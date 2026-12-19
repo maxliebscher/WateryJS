@@ -210,7 +210,7 @@ float waterBedFocus(vec2 irradiance,float column,float energy){
   vec2 flux=1.+(irradiance-1.)*response*nearWeight;
   return clamp(flux.x*flux.y-1.,-.86,2.4)*clamp(energy,.0,1.);
 }
-`;function x({minX:e,maxX:t,minZ:n,maxZ:r,width:i=256,height:a=i,range:o=3,sample:s}={}){if(typeof s!=`function`||![e,t,n,r,o].every(Number.isFinite)||e>=t||n>=r||o<=0||![i,a].every(e=>Number.isInteger(e)&&e>=2&&e<=4096))throw RangeError(`Expected finite ordered bounds, a positive range and a 2D sampling grid`);let c=new Uint8ClampedArray(i*a*4),l={},u=0,d,f;for(let p=0,m=0;p<a;p++)for(let h=0;h<i;h++,m+=4){let g=e+(t-e)*h/(i-1),_=n+(r-n)*p/(a-1);l.x=l.z=l.foam=0,l.sun=1,l.depth=l.mobility=void 0;let v=s(g,_,l)??l,y=v.x??0,b=v.z??0,x=v.foam??0,S=v.sun??1;if(v.depth!==void 0){if(!Number.isFinite(v.depth))throw RangeError(`Non-finite depth`);d??=new Uint8ClampedArray(i*a).fill(255),d[m/4]=v.depth*255}if(v.mobility!==void 0){if(!Number.isFinite(v.mobility)||v.mobility<0||v.mobility>1)throw RangeError(`Expected sediment mobility 0–1`);f??=new Uint8ClampedArray(i*a),f[m/4]=v.mobility*255}if(!Number.isFinite(y+b+x+S))throw RangeError(`Non-finite current at `+g+`, `+_);Math.max(Math.abs(y),Math.abs(b))>o&&u++,c[m]=128+127*Math.max(-1,y/o),c[m+1]=128+127*Math.max(-1,b/o),c[m+2]=255*x,c[m+3]=255*S}return{data:new Uint8Array(c.buffer),width:i,height:a,minX:e,maxX:t,minZ:n,maxZ:r,range:o,clipped:u,depth:d&&new Uint8Array(d.buffer),mobility:f&&new Uint8Array(f.buffer)}}function S(e,t,n,r={}){let{minX:i,maxX:a,minZ:o,maxZ:s,width:c,height:l,data:u,range:d}=e,f=Math.max(0,Math.min(c-1,(t-i)*(c-1)/(a-i))),p=Math.max(0,Math.min(l-1,(n-o)*(l-1)/(s-o))),m=Math.min(c-2,Math.floor(f)),h=Math.min(l-2,Math.floor(p)),g=f-m,_=p-h,v=4*(m+c*h);function y(e){let t=v+e,n=v+c*4+e;return(u[t]*(1-g)+u[t+4]*g)*(1-_)+(u[n]*(1-g)+u[n+4]*g)*_}r.x=(y(0)-128)*d/127,r.z=(y(1)-128)*d/127,r.foam=y(2)/255,r.sun=y(3)/255;let b=e.mobility,x=v/4;return b?r.mobility=((b[x]*(1-g)+b[x+1]*g)*(1-_)+(b[x+c]*(1-g)+b[x+c+1]*g)*_)/255:r.mobility!=null&&(r.mobility=0),r}function C(e,t,n){if(!e?.depth)return null;let{minX:r,maxX:i,minZ:a,maxZ:o,width:s,height:c,depth:l}=e;if(!(t>=r&&t<=i&&n>=a&&n<=o))return null;let u=(t-r)/(i-r)*(s-1),d=(n-a)/(o-a)*(c-1),f=Math.min(s-2,Math.floor(u)),p=Math.min(c-2,Math.floor(d)),m=f+s*p,h=u-f,g=d-p,_=(1-h)*(1-g),v=h*(1-g),y=(1-h)*g,b=h*g;return _>1e-12&&l[m]===255||v>1e-12&&l[m+1]===255||y>1e-12&&l[m+s]===255||b>1e-12&&l[m+s+1]===255?null:(_*l[m]+v*l[m+1]+y*l[m+s]+b*l[m+s+1])/255}var w=(e,t=!0)=>[e,`>`,t?`(?:\\.0|0\\.0?)`:`0?\\.5`,!1],T={diagnostics:{on:e=>e.waOptions.value.y!==0||e.waInspect.value.w>0,cut:[w(`waInspect.w`),[`(?:waMode|mode)`,`==`,`[1-9]\\d*\\.0?`,!1],[`waMode`,`>`,`17\\.5`,!1],[`mode`,`==`,`(?:\\.0|0\\.0?)`,!0]]},port:{on:e=>e.waPort.value.x>0,cut:[w(`waPort.x`)]},sheet:{on:e=>e.waMedium.value.w>.5,cut:[w(`waMedium.w`,!1),[`waMedium.w`,`>`,`1\\.5`,!1],w(`masked`,!1)]},roll:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>1.5&&e.waChart.value.x<2.5,cut:[w(`curl`,!1),[`curl`,`<`,`0?\\.5`,!0],w(`folded`,!1),[`folded`,`<`,`0?\\.5`,!0]]},fall:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>.5&&e.waChart.value.x<1.5,cut:[w(`falling`),[`falling`,`>`,`0?\\.001`,!1],w(`chute`),[`chute`,`<`,`0?\\.001`,!0]]},plume:{on:e=>e.waPlume.value.w>.001,cut:[[`waPlume.w`,`>`,`0?\\.001`,!1]]},mist:{on:e=>e.waMistBox.value.w>.001,cut:[[`waMistBox.w`,`>`,`0?\\.001`,!1]]},ponds:{on:e=>e.waShoreState.value.x>.5,cut:[w(`waShoreState.x`,!1)]},reservoirs:{on:e=>e.waReservoirDepth.value.x>0,cut:[w(`waReservoirDepth.x`)]},shades:{on:e=>e.waOccU0.value.w>.5,cut:[w(`waOccU0.w`,!1)]},silt:{on:e=>e.waOptions.value.w>0,cut:[w(`waOptions.w`)]},hulls:{on:e=>e.waTouch.value.x>.5,cut:[w(`waTouch.x`,!1)]}},E=Object.keys(T),D=(e,t=[])=>E.filter(n=>T[n].on(e)||t.includes(n));function O(e,t=null,n=[]){let r=e,i=(e,t)=>{let n=r.replace(e,t);if(n===r)throw Error(`Surface shader has no `+e);r=n};t!==null&&(i(/\bwet\s*<\s*-\s*7\.0?/,t?`wet<=.5`:`wet>.5`),i(/(\bside\b[^=;]*=\s*)wet\b/,`$1`+(t?`1.`:`0.`)));for(let e of n)for(let[t,n,r,a]of T[e].cut)i(RegExp(`\\b`+t.replace(`.`,`\\.`)+`\\s*`+n+`\\s*`+r+`(?![\\d.])`,`g`),String(a));return r}var k=Object.fromEntries([`waEye`,`waMotion`,`waClock`,`waBounds`,`waMap`,`waFetch`,`waTurnA`,`waTurnB`,`waOrigin`,`waGrain`,`waDrift`,`waPhase`,`waTiles`,`waBandA`,`waBandB`,`waDynamics`,`waOpt`,`waPort`,`waBankBounds`].map(e=>[e,`vec4`])),A={waAtlas:`array`,waField:`map`,waHistory:`colour`,waBank:`map`,waSheet:`colour`},j=`
+`;function x({minX:e,maxX:t,minZ:n,maxZ:r,width:i=256,height:a=i,range:o=3,sample:s}={}){if(typeof s!=`function`||![e,t,n,r,o].every(Number.isFinite)||e>=t||n>=r||o<=0||![i,a].every(e=>Number.isInteger(e)&&e>=2&&e<=4096))throw RangeError(`Expected finite ordered bounds, a positive range and a 2D sampling grid`);let c=new Uint8ClampedArray(i*a*4),l={},u=0,d,f;for(let p=0,m=0;p<a;p++)for(let h=0;h<i;h++,m+=4){let g=e+(t-e)*h/(i-1),_=n+(r-n)*p/(a-1);l.x=l.z=l.foam=0,l.sun=1,l.depth=l.mobility=void 0;let v=s(g,_,l)??l,y=v.x??0,b=v.z??0,x=v.foam??0,S=v.sun??1;if(v.depth!==void 0){if(!Number.isFinite(v.depth))throw RangeError(`Non-finite depth`);d??=new Uint8ClampedArray(i*a).fill(255),d[m/4]=v.depth*255}if(v.mobility!==void 0){if(!Number.isFinite(v.mobility)||v.mobility<0||v.mobility>1)throw RangeError(`Expected sediment mobility 0–1`);f??=new Uint8ClampedArray(i*a),f[m/4]=v.mobility*255}if(!Number.isFinite(y+b+x+S))throw RangeError(`Non-finite current at `+g+`, `+_);Math.max(Math.abs(y),Math.abs(b))>o&&u++,c[m]=128+127*Math.max(-1,y/o),c[m+1]=128+127*Math.max(-1,b/o),c[m+2]=255*x,c[m+3]=255*S}return{data:new Uint8Array(c.buffer),width:i,height:a,minX:e,maxX:t,minZ:n,maxZ:r,range:o,clipped:u,depth:d&&new Uint8Array(d.buffer),mobility:f&&new Uint8Array(f.buffer)}}function S(e,t,n,r={}){let{minX:i,maxX:a,minZ:o,maxZ:s,width:c,height:l,data:u,range:d}=e,f=Math.max(0,Math.min(c-1,(t-i)*(c-1)/(a-i))),p=Math.max(0,Math.min(l-1,(n-o)*(l-1)/(s-o))),m=Math.min(c-2,Math.floor(f)),h=Math.min(l-2,Math.floor(p)),g=f-m,_=p-h,v=4*(m+c*h);function y(e){let t=v+e,n=v+c*4+e;return(u[t]*(1-g)+u[t+4]*g)*(1-_)+(u[n]*(1-g)+u[n+4]*g)*_}r.x=(y(0)-128)*d/127,r.z=(y(1)-128)*d/127,r.foam=y(2)/255,r.sun=y(3)/255;let b=e.mobility,x=v/4;return b?r.mobility=((b[x]*(1-g)+b[x+1]*g)*(1-_)+(b[x+c]*(1-g)+b[x+c+1]*g)*_)/255:r.mobility!=null&&(r.mobility=0),r}function C(e,t,n){if(!e?.depth)return null;let{minX:r,maxX:i,minZ:a,maxZ:o,width:s,height:c,depth:l}=e;if(!(t>=r&&t<=i&&n>=a&&n<=o))return null;let u=(t-r)/(i-r)*(s-1),d=(n-a)/(o-a)*(c-1),f=Math.min(s-2,Math.floor(u)),p=Math.min(c-2,Math.floor(d)),m=f+s*p,h=u-f,g=d-p,_=(1-h)*(1-g),v=h*(1-g),y=(1-h)*g,b=h*g;return _>1e-12&&l[m]===255||v>1e-12&&l[m+1]===255||y>1e-12&&l[m+s]===255||b>1e-12&&l[m+s+1]===255?null:(_*l[m]+v*l[m+1]+y*l[m+s]+b*l[m+s+1])/255}var w=(e,t=!0)=>[e,`>`,t?`(?:\\.0|0\\.0?)`:`0?\\.5`,!1],T={diagnostics:{on:e=>e.waOptions.value.y!==0||e.waInspect.value.w>0,cut:[w(`waInspect.w`),[`(?:waMode|mode)`,`==`,`[1-9]\\d*\\.0?`,!1],[`waMode`,`>`,`17\\.5`,!1],[`mode`,`==`,`(?:\\.0|0\\.0?)`,!0]]},port:{on:e=>e.waPort.value.x>0,cut:[w(`waPort.x`)]},sheet:{on:e=>e.waMedium.value.w>.5,cut:[w(`waMedium.w`,!1),[`waMedium.w`,`>`,`1\\.5`,!1],w(`masked`,!1)]},roll:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>1.5&&e.waChart.value.x<2.5,cut:[w(`curl`,!1),[`curl`,`<`,`0?\\.5`,!0],w(`folded`,!1),[`folded`,`<`,`0?\\.5`,!0]]},fall:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>.5&&e.waChart.value.x<1.5,cut:[w(`falling`),[`falling`,`>`,`0?\\.001`,!1],w(`chute`),[`chute`,`<`,`0?\\.001`,!0]]},plume:{on:e=>e.waPlume.value.w>.001,cut:[[`waPlume.w`,`>`,`0?\\.001`,!1]]},mist:{on:e=>e.waMistBox.value.w>.001,cut:[[`waMistBox.w`,`>`,`0?\\.001`,!1]]},ponds:{on:e=>e.waShoreState.value.x>.5,cut:[w(`waShoreState.x`,!1)]},reservoirs:{on:e=>e.waReservoirDepth.value.x>0,cut:[w(`waReservoirDepth.x`)]},shades:{on:e=>e.waOccU0.value.w>.5,cut:[w(`waOccU0.w`,!1)]},silt:{on:e=>e.waOptions.value.w>0,cut:[w(`waOptions.w`)]},hulls:{on:e=>e.waTouch.value.x>.5,cut:[w(`waTouch.x`,!1)]}},E=Object.keys(T),D=(e,t=[])=>E.filter(n=>T[n].on(e)||t.includes(n));function O(e,t=null,n=[]){let r=e,i=(e,t)=>{let n=r.replace(e,t);if(n===r)throw Error(`Surface shader has no `+e);r=n};t!==null&&(i(/\bwet\s*<\s*-\s*7\.0?/,t?`wet<=.5`:`wet>.5`),i(/(\bside\b[^=;]*=\s*)wet\b/,`$1`+(t?`1.`:`0.`)));for(let e of n)for(let[t,n,r,a]of T[e].cut)i(RegExp(`\\b`+t.replace(`.`,`\\.`)+`\\s*`+n+`\\s*`+r+`(?![\\d.])`,`g`),String(a));return r}var k=Object.fromEntries([`waEye`,`waMotion`,`waClock`,`waBounds`,`waMap`,`waFetch`,`waTurnA`,`waTurnB`,`waOrigin`,`waGrain`,`waDrift`,`waPhase`,`waTiles`,`waBandA`,`waBandB`,`waDynamics`,`waOpt`,`waPort`,`waBankBounds`,`waRest`].map(e=>[e,`vec4`])),A={waAtlas:`array`,waField:`map`,waHistory:`colour`,waBank:`map`,waSheet:`colour`},j=`
 // Periodic, C1-continuous quadratic B-spline through three atlas slices.
 vec4 waSample(vec2 p,vec4 frames,float scale,float lod){
   vec2 q=p*scale;
@@ -254,12 +254,30 @@ vec4 waSite(vec2 p){
   vec4 a=read_waField(waMap.xy+clamp(q,vec2(0.),vec2(1.))*(vec2(1.)-2.*waMap.xy),0.);
   return vec4(waMotion.xy+(a.xy*255.-vec2(128.))*(waMap.w*waMap.z/127.),a.z*waMap.w,a.w);
 }
+// A bank with stones in a current carries a second page below the first:
+// static head, its slope and the share of contact foam (stone-head.js).
+vec2 waBankPage(vec2 uv,float page){
+  if(waRest.x<=.0)return uv;
+  return vec2(uv.x,.5*page+clamp(.5*uv.y,waRest.x,.5-waRest.x));
+}
+vec4 waRestAt(vec2 p){
+  if(waRest.x<=.0)return vec4(.0,.0,.0,1.);
+  vec2 uv=(p-waBankBounds.xy)*waBankBounds.zw;
+  vec2 edges=min(uv,vec2(1.)-uv);
+  float cover=smoothstep(.0,.022,min(edges.x,edges.y));
+  if(cover<=.0)return vec4(.0,.0,.0,1.);
+  vec4 q=read_waBank(waBankPage(uv,1.),0.);
+  float t=waClock.x;
+  float breath=1.+.17*sin(2.07345115*t+9.1*p.x-6.3*p.y)+.13*sin(1.31946891*t-5.2*p.x-11.7*p.y)+.08*sin(3.20442451*t+17.3*p.x+4.9*p.y);
+  vec3 lift=(q.xyz*255.-vec3(128.))*(breath/127.)*waRest.yzz;
+  return mix(vec4(.0,.0,.0,1.),vec4(lift,q.w),cover);
+}
 vec4 waBeach(vec2 p){
   if(waBankBounds.z<=0.)return vec4(1.,0.,0.,0.);
   vec2 uv=(p-waBankBounds.xy)*waBankBounds.zw;
   vec2 edges=min(uv,vec2(1.)-uv);
   float cover=smoothstep(.0,.022,min(edges.x,edges.y));
-  vec4 q=read_waBank(uv,0.);
+  vec4 q=read_waBank(waBankPage(uv,.0),0.);
   return mix(vec4(1.,0.,0.,0.),vec4((q.xyz*255.-vec3(128.))/127.,q.w),cover);
 }
 float waWash(vec2 p,float d){
@@ -288,7 +306,11 @@ float waWaterY(vec2 p){
   if(waFetch.z>.0)gain=.19+.9*min(1.47,weather.y);
   float h=(swell*(.00032+.00038*weather.x)+ripple*.00012*gain)*mix(.43,1.,smoothstep(.0,.53,d));
   float wake=waDrift.w*clamp(site.z,.0,1.);
-  h+=waDrift.z*waHead(velocity)*max(wake,1.-smoothstep(.19,.62,d))-.0042*wake;
+  // The baked head knows bow from lee. The local speed does not, so it
+  // only keeps the passing vortices once a head is available.
+  float contour=.0;
+  if(waRest.x<=.0)contour=1.-smoothstep(.19,.62,d);
+  h+=waDrift.z*waHead(velocity)*max(wake,contour)-.0042*wake+waRestAt(p).x;
   float lip=.0036*waPort.w*exp(-abs(d)/.021);
   return waEye.w+history+waOpt.y*(h+lip+waWash(p,d)*(1.-smoothstep(.09,.89,d)));
 }
@@ -697,7 +719,8 @@ vec3 waDive(vec3 eye,vec3 view,float distanceToBed,vec3 opaque,float exitDistanc
     vec4 bank=waBeach(p);
     slope*=mix(.48,1.,smoothstep(.0,.32,bank.x));
     vec2 streak=waTraces(p,width);
-    slope+=waContactSlope(p,bank,width,field,streak);
+    vec4 rest=waRestAt(p);
+    slope+=waContactSlope(p,bank,width,field,streak,rest);
     vec3 n=normalize(vec3(slope.x*waOpt.y+waSection.x,-1.,slope.y*waOpt.y+waSection.y));
     float entrained=.0;
     float folded=.0;
@@ -838,7 +861,7 @@ vec3 waDive(vec3 eye,vec3 view,float distanceToBed,vec3 opaque,float exitDistanc
       wSurvey*=1.-cover;
       wProbe*=1.-cover;
     }
-    float foam=waShoreFoam(p,field,history,bank,streak,width,lod).x;
+    float foam=waShoreFoam(p,field,history,bank,streak,width,lod,waRestAt(p).w).x;
     if(folded>.5){
       foam=max(foam,clamp(.19*entrained+.94*skin.x,.0,1.));
       vec3 scatter=waTone.rgb+waSky.rgb*(.095+.23*skin.y);
@@ -908,9 +931,9 @@ vec2 waTraces(vec2 p,float width){
   float level=max(.0,log2(max(.001,width*waDrift.x*.91)));
   return read_waSheet(q,level).rg*waMargin(q);
 }
-vec2 waContactSlope(vec2 p,vec4 bank,float width,vec4 field,vec2 traces){
+vec2 waContactSlope(vec2 p,vec4 bank,float width,vec4 field,vec2 traces,vec4 rest){
   float d=bank.x;
-  if(waPort.w<=.0||d<-.095||width>.18)return vec2(.0);
+  if(waPort.w<=.0||d<-.095||width>.18)return rest.yz;
   float t=waClock.x;
   vec2 normal=bank.yz;
   float a=3.51858377*t+7.82*d+p.x*1.76-p.y*.57;
@@ -921,9 +944,13 @@ vec2 waContactSlope(vec2 p,vec4 bank,float width,vec4 field,vec2 traces){
   float lip=.137*exp(-abs(d)/.021)*(1.-smoothstep(.006,.048,width));
   float force=smoothstep(.05,.81,length(field.xy));
   float bow=sin(37.*d+.72*sin(a))*exp(-abs(d)*13.)*(.041*bank.a+.027*force);
+  // Short standing ripples ride on the cushion ahead of a stone. They
+  // need the pressure rise, so quiet water and the lee stay free of them.
+  float cushion=smoothstep(.0006,.006,rest.x)*exp(-max(.0,d)*9.)*(1.-smoothstep(.004,.02,width));
+  bow+=cushion*.075*sin(118.*d+1.9*sin(a)+p.x*13.1+p.y*7.7)*(.55+.45*sin(b+p.x*9.7));
   vec2 edge=ripple*.71-normal*(lip+bow);
   float roll=waDrift.w*smoothstep(.0,.48,field.z);
-  if(waDrift.z>.5&&(d<.62||roll>.001)&&width<.087){
+  if(waDrift.z>.5&&(d<.62&&waRest.x<=.0||roll>.001)&&width<.087){
     vec2 h=vec2(.036,.0);
     vec2 east=waSite(p+h).xy;
     vec2 west=waSite(p-h).xy;
@@ -933,7 +960,8 @@ vec2 waContactSlope(vec2 p,vec4 bank,float width,vec4 field,vec2 traces){
     float curl=(east.y-west.y-south.x+north.x)/.072;
     vec2 radial=vec2(field.y,-field.x);
     vec2 swirl=radial*(.083*clamp(curl*.24,-1.,1.));
-    float extent=max(roll,1.-smoothstep(.19,.62,d));
+    float extent=roll;
+    if(waRest.x<=.0)extent=max(roll,1.-smoothstep(.19,.62,d));
     edge+=(gradient*.89+swirl*(1.+.45*roll))*extent*(1.-smoothstep(.023,.087,width));
   }
   // A low, broad shoulder in the reflection follows the same passing
@@ -942,7 +970,7 @@ vec2 waContactSlope(vec2 p,vec4 bank,float width,vec4 field,vec2 traces){
     vec2 side=vec2(-field.y,field.x)/max(.1,length(field.xy));
     edge+=side*.018*traces.y*sin(p.x*13.7+p.y*17.3+t*1.32);
   }
-  return waPort.w*edge*(1.-smoothstep(.027,.16,width));
+  return waPort.w*edge*(1.-smoothstep(.027,.16,width))+rest.yz;
 }
 // Follow a local arc over a short interval, then blend two staggered
 // origins. This moves the fine pores with the long-lived pathline, even
@@ -952,7 +980,7 @@ vec2 waCellOrigin(vec2 p,vec2 velocity,float dt,float drift){
   if(drift>.5)travel=mix(velocity,waSite(p-velocity*(.5*dt)).xy,.91);
   return p-travel*dt;
 }
-vec3 waShoreFoam(vec2 p,vec4 field,vec4 history,vec4 bank,vec2 traces,float width,float lod){
+vec3 waShoreFoam(vec2 p,vec4 field,vec4 history,vec4 bank,vec2 traces,float width,float lod,float share){
   if(waPort.z<=0.||width>.16||bank.x<-.19)return vec3(.0);
   float d=bank.x;
   if(d>.34&&traces.y+traces.x<.004)return vec3(.0);
@@ -990,13 +1018,16 @@ vec3 waShoreFoam(vec2 p,vec4 field,vec4 history,vec4 bank,vec2 traces,float widt
   float impact=clamp(bank.w*.91+force*.33+drift*field.z*.38,.0,1.);
   float energy=.22+.41*waMotion.z+.45*impact+.27*surge;
   float reach=.005+(.021+.038*energy+.036*impact)*pocket+.028*history.z;
+  reach*=.4+.6*share;
   reach*=mix(.82,1.,smoothstep(.07,.46,impact));
   float swash=1.-smoothstep(.001,reach+.009,abs(wet-.009));
   float rim=1.-smoothstep(.0,.0045+width*.47,abs(wet-.009-.68*reach));
+  // A stone in a current keeps foam only where the flow leaves it: the
+  // static page thins the rest until the film tears along its islands.
   float neck=1.-smoothstep(.001,.012+width*.37,abs(wet-.004));
   float stock=swash*(.012+.32*pocket+.28*energy)+rim*.20*energy+neck*.15;
   stock+=contact*(.17*history.z+.105*impact);
-  stock*=.63+.37*smoothstep(.27,.69,.46*islands+.54*clump+.13*impact);
+  stock*=share*(.63+.37*smoothstep(.27,.69,.46*islands+.54*clump+.13*impact));
   float knots=(clump-.5)*.56+(grain-.5)*.54+(islands-.5)*.36;
   float deposit=smoothstep(.125,.74,stock+knots)*smoothstep(.015,.22,stock);
   // Preserve the small separated islands after leaving the bank. The
@@ -1283,7 +1314,7 @@ vec4 ctStep(vec2 q){
   return vec4(clamp(s.xy,vec2(-2.),vec2(2.))*shore,clamp(s.z,.0,1.)*shore,clamp(s.w,.0,1.));
 }
 `;function re(e){if(!e||typeof e!=`object`)throw TypeError(`Expected a contact state or null`);for(let t of Object.keys(e))if(![`x`,`z`,`radius`,`depth`].includes(t))throw TypeError(`Unknown contact field: `+t);let{x:t,z:n,radius:r=.1,depth:i=r*.5}=e;if(![t,n,r,i].every(Number.isFinite)||r<.005||r>2||i<0||i>3)throw RangeError(`Expected finite x, z, radius 0.005–2 m and depth 0–3 m`);return{x:t,z:n,radius:r,depth:i}}function ie(e){let t=Array.from({length:4},()=>({id:null})),n=Array.from({length:U},()=>({time:-1/0})),r={},i={x:0,z:0,depth:0},a={x:0,z:0,depth:0},o=0,s=-1/0,c=0,l=0,u=0,d=new Float32Array(16),f=new Float32Array(16),p=new Float32Array(16);function m(e){return t.find(t=>t.id===e)}function h(e){d.fill(0,e,e+4),f.fill(0,e,e+4),p.fill(0,e,e+4)}function g(e,t,n){let r=4*n;if(!f[r+3])return 0;let i=e-d[r],a=t-d[r+1],o=Math.max(.001,d[r+2]),s=Math.max(Math.hypot(i,a),1e-4),c=Math.max(s,o),l=i/s,u=a/s,p=-f[r],m=-f[r+1],h=o/c,g=p*l+m*u,_=p+.5*h**3*(p-3*g*l),v=m+.5*h**3*(m-3*g*u),y=p*p+m*m,b=y-_*_-v*v,x=K((g/Math.max(.001,Math.sqrt(y))-.1)/.6),S=-.3*y*h*h,C=G(d[r+3]/(.45*o))*f[r+3],w=Math.min(1,(i*i+a*a)/(o*o));return(b+(Math.min(b,S)-b)*x)*.051*C*w*(1-K((c-3*o)/(2*o)))}function _(e,t,n){let r=e.time-e.ptime,i=r>1e-9?G((t-e.ptime)/r):1;n.x=e.px+(e.x-e.px)*i,n.z=e.pz+(e.z-e.pz)*i,n.depth=e.pdepth+(e.depth-e.pdepth)*i;let a=K((t-e.born)/V)*(1-K((t-e.released)/H));return n.depth*=a,n.gain=a,n}function v(e,t,n,r){Object.assign(e,{id:t,x:n.x,z:n.z,px:n.x,pz:n.z,radius:n.radius,depth:n.depth,pdepth:n.depth,time:r,ptime:r,born:r,released:1/0,travel:0,mark:null})}return{body:d,move:f,past:p,set(e,n,r){if(!Number.isFinite(r))throw RangeError(`Expected finite elapsed seconds`);if(typeof e!=`string`&&!Number.isInteger(e))throw TypeError(`Expected a string or integer contact id`);let i=m(e);if(n===null){i&&i.released===1/0&&(i.released=Math.max(r,i.time));return}let a=re(n);if(!i){if(i=t.find(e=>e.id===null),!i)throw RangeError(`At most 4 contacts can be live`);v(i,e,a,r);return}let o=r-i.time,s=Math.hypot(a.x-i.x,a.z-i.z);o<-1e-9||s>.75||o>1e-9&&s/o>8||o<=1e-9&&s>.05?(c++,v(i,e,a,r)):(o>1e-9&&(i.px=i.x,i.pz=i.z,i.pdepth=i.depth,i.ptime=i.time),i.x=a.x,i.z=a.z,i.depth=a.depth,i.radius=a.radius,i.time=r,i.released!==1/0&&(i.released=1/0))},state(n,o=1/60){let s=0;l=0;for(let c=0;c<4;c++){let u=t[c],m=4*c;if(u.id===null||n<u.born-1e-9||(_(u,n,i),_(u,n-o,a),i.gain<=0&&a.gain<=0)){h(m);continue}e(i.x,i.z,r,n);let g=n-o<u.born?0:(i.x-a.x)/o,v=n-o<u.born?0:(i.z-a.z)/o,y=g-r.x,b=v-r.z,x=(i.depth-a.depth)/o;d[m]=i.x,d[m+1]=i.z,d[m+2]=u.radius,d[m+3]=i.depth,f[m]=y,f[m+1]=b,f[m+2]=x,f[m+3]=Math.max(i.gain,1e-4),p[m]=a.x,p[m+1]=a.z,p[m+2]=a.depth,p[m+3]=0,l+=2*u.radius*i.depth*Math.hypot(y,b)+Math.PI*u.radius*u.radius*Math.abs(x),s++}return s},advance(i,a=1/60){if(i<s-1e-9)for(let e of n)e.time=-1/0;s=i;let c=this.state(i,a);for(let s=0;s<4;s++){let c=t[s],l=4*s;if(c.id!==null&&i>=c.released+H+4*a-1e-9){c.id=null,u++,h(l);continue}if(!f[l+3])continue;let p=f[l],m=f[l+1],g=Math.hypot(p,m);c.travel+=g*a;let _=.5*c.radius,v=0;for(;c.travel>=_&&v<8;){c.travel-=_;let t=c.travel/Math.max(g,1e-6),a=n[o];o=(o+1)%U,e(d[l],d[l+1],r,i),Object.assign(a,{x:d[l]-(f[l]+r.x)*t,z:d[l+1]-(f[l+1]+r.z)*t,ux:r.x,uz:r.z,vx:p,vz:m,radius:c.radius,strength:G(d[l+3]/(.45*c.radius))*f[l+3],time:i-t}),v++}}return c},perturb(e,t,r,i){let a=0,o=0,s=0;for(let n=0;n<4;n++){let r=4*n;if(!f[r+3])continue;let i=e-d[r],s=t-d[r+1],c=d[r+2],l=Math.max(Math.hypot(i,s),1e-4),u=i/l,p=s/l,m=-f[r],h=-f[r+1],g=c/Math.max(l,c),_=.5*g*g*g,v=m*u+h*p,y=1-K((l-.82*c)/(.2*c)),b=G(d[r+3]/(.45*c))*f[r+3]*(1-K((l-3*c)/(2*c)));a+=((m-3*v*u)*_*(1-y)+f[r]*y)*b,o+=((h-3*v*p)*_*(1-y)+f[r+1]*y)*b}for(let i of n){let n=r-i.time;if(!(n>0&&n<W))continue;let c=i.x+i.ux*n,l=i.z+i.uz*n,u=i.radius*(1.1+.9*n),d=i.strength*Math.exp(-n*.62-((e-c)**2+(t-l)**2)/(u*u))*.32/(1+n);a+=i.vx*d,o+=i.vz*d,s=Math.max(s,d*Math.hypot(i.vx,i.vz)*3)}return i.x+=a,i.z+=o,i.foam=Math.max(i.foam??0,G(s)),i},height(e,t){let n=0;for(let r=0;r<4;r++)n+=g(e,t,r);return G(n,-.03,.03)},clear(){for(let e of t)e.id=null;for(let e of n)e.time=-1/0;d.fill(0),f.fill(0),p.fill(0),s=-1/0,l=0},get live(){return t.some(e=>e.id!==null)},get stats(){return{sources:t.filter(e=>e.id!==null).length,limit:4,flux:l,jumps:c,lifted:u,trail:n.filter(e=>e.time>s-W).length}},ids(){return t.filter(e=>e.id!==null).map(e=>e.id)}}}function ae(n,i,o,c,l,f){let{minX:p,minZ:m,maxX:g,maxZ:_,width:v,height:y,range:b}=c,x=g-p,S=_-m,C=Math.max(8,Math.round(l*x/Math.max(x,S))),w=Math.max(8,Math.round(l*S/Math.max(x,S))),T=1/60,E=[0,1].map(()=>new h(C,w,{type:a,minFilter:t,magFilter:t,depthBuffer:!1,generateMipmaps:!1}));for(let e of E)e.texture.name=`WateryJS contact momentum and air`;let D={ctPast:{value:E[0].texture},ctField:{value:i},ctWet:{value:o}};for(let e of Object.keys(ee))D[e]={value:new r};D.ctArea.value.set(p,m,x,S),D.ctMap.value.set(.5/v,.5/y,0,0),D.ctGrid.value.set(1/C,1/w,.09,.62);let O=new s,k=n?n.createContactPass(D):new e({uniforms:D,depthWrite:!1,depthTest:!1,vertexShader:B,fragmentShader:[`varying vec2 waCoord;`,...Object.keys(ee).map(e=>`uniform vec4 `+e+`;`),...Object.keys(te).map(e=>`uniform sampler2D `+e+`; vec4 read_`+e+`(vec2 q,float m){return textureLod(`+e+`,q,m);}`),ne,`void main(){gl_FragColor=ctStep(waCoord);}`].join(`
-`)}),A=new d(new u(2,2),k);A.frustumCulled=!1,n&&(A.onBeforeRender=k.userData.sync),O.add(A);let j,M=0,N=0,P=-1/0,F=!1;return{texture:E[0].texture,get running(){return F},advance(e,t,n,r){let i=Math.floor(n*60+1e-6),a=j===void 0||i<j||i-j>6,o=a?i:Math.max(j+1,i-2);D.ctFlow.value.set(...r.current,b*r.flow/127,0);let s=!1;for(let n=o;n<=i;n++){let r=n/60,i=f.advance(r,T);if(i&&(P=r),!i&&r-P>4.5)F&&(F=!1,M=0),j=n;else{D.ctTouch.value.set(T,1,a&&n===o||!F?0:1,0);for(let e=0;e<4;e++)D[`ctBody`+e].value.fromArray(f.body,4*e),D[`ctMove`+e].value.fromArray(f.move,4*e);D.ctPast.value=E[M].texture,M=1-M,e.setRenderTarget(E[M]),e.render(O,t),F=!0,s=!0,j=n,N++}}return!s&&a&&(j=i),this.texture=E[M].texture,F},clear(){j=void 0,P=-1/0,F=!1,M=0},get stats(){return{width:C,height:w,steps:N,running:F,bytes:2*C*w*8}},dispose(){for(let e of E)e.dispose();k.dispose(),A.geometry.dispose(),o.dispose()}}}function oe(e){let n=e.depth?new o(e.depth,e.width,e.height,g):new o(new Uint8Array([255]),1,1,g);return n.minFilter=n.magFilter=t,n.needsUpdate=!0,n}var se={...F,waSoilA:`vec4`,waSoilB:`vec4`,...Object.fromEntries(Array.from({length:6},(e,t)=>[`waLift`+t,`vec4`])),...M,...Object.fromEntries(q(`wa`).map(e=>[e,`vec4`])),waDrift:`vec4`,waFilter:`vec4`,waPhase:`vec4`,waTiles:`vec4`,waBedTexel:`vec4`,waPool:`vec4`,waBankBounds:`vec4`,waPort:`vec4`,waDynamics:`vec4`,waSurvey:`vec4`,waVolume:`vec4`,waOptions:`vec4`,waMedium:`vec4`,waBox0:`vec4`,waBox1:`vec4`,waBox2:`vec4`,waBox3:`vec4`,waPlane0:`vec4`,waPlane1:`vec4`,waPlane2:`vec4`,waPlane3:`vec4`,waReservoirDepth:`vec4`,waCurrent0:`vec4`,waCurrent1:`vec4`,waCurrent2:`vec4`,waCurrent3:`vec4`,waOrigin:`vec4`,waGrain:`vec4`,waSection:`vec4`,waInside:`vec4`,waCut0:`vec4`,waCut1:`vec4`,waCut2:`vec4`,waCut3:`vec4`,waCutBed:`vec4`,waEye:`vec4`,waLens:`vec4`,waClip:`vec4`,waFrame:`mat3`,waSun:`vec4`,waTone:`vec4`,waSky:`vec4`,waLight:`vec4`,waAir:`vec4`,waOpt:`vec4`,waMotion:`vec4`,waClock:`vec4`,waBounds:`vec4`,waMap:`vec4`,waBandA:`vec4`,waBandB:`vec4`,waBandC:`vec4`,waHitA:`vec4`,waHitB:`vec4`,waHitC:`vec4`,waHitD:`vec4`,waHitE:`vec4`,waHitF:`vec4`,waShore0:`vec4`,waShore1:`vec4`,waShore2:`vec4`,waShore3:`vec4`,waShoreRange:`vec4`,waShoreState:`vec4`,waHollow0:`vec4`,waHollow1:`vec4`,waHollow2:`vec4`,waHollow3:`vec4`,waHollowLevel0:`vec4`,waHollowLevel1:`vec4`,waHollowLevel2:`vec4`,waHollowLevel3:`vec4`,waOccC0:`vec4`,waOccU0:`vec4`,waOccV0:`vec4`,waOccC1:`vec4`,waOccU1:`vec4`,waOccV1:`vec4`,waTransit:`vec4`,waInspect:`vec4`,waChart:`vec4`,waWashBox:`vec4`,waWashState:`vec4`,waFetch:`vec4`,waTurnA:`vec4`,waTurnB:`vec4`},ce={waRays:`colour`,waBubbles:`map`,waBank:`map`,waAirProbe:`colour`,waColour:`colour`,waMirror:`colour`,waHistory:`colour`,waBed:`colour`,waBedDepth:`depth`,waSheet:`colour`,waSheetDepth:`depth`,waDepth:`depth`,waField:`map`,waEnv:`map`,waNoise:`map`,waAtlas:`array`};function le(e,t,n,r){let i=_[n],a=(e%i.period+i.period)%i.period*i.frames/i.period,o=Math.round(a);t.set(r+(o-1+i.frames)%i.frames,r+o%i.frames,r+(o+1)%i.frames,a-o)}var ue=b.slice(b.indexOf(`float waterBedFocus(`)),de=(e,t)=>t===`array`?`vec4 read_`+e+`(vec2 q,float layer,float level){return textureLod(`+e+`,vec3(q,layer),level);}`:t===`depth`?`float read_`+e+`(vec2 q){return textureLod(`+e+`,q,0.).x;}`:`vec4 read_`+e+`(vec2 q,float level){return textureLod(`+e+`,q,level);}`,fe=`
+`)}),A=new d(new u(2,2),k);A.frustumCulled=!1,n&&(A.onBeforeRender=k.userData.sync),O.add(A);let j,M=0,N=0,P=-1/0,F=!1;return{texture:E[0].texture,get running(){return F},advance(e,t,n,r){let i=Math.floor(n*60+1e-6),a=j===void 0||i<j||i-j>6,o=a?i:Math.max(j+1,i-2);D.ctFlow.value.set(...r.current,b*r.flow/127,0);let s=!1;for(let n=o;n<=i;n++){let r=n/60,i=f.advance(r,T);if(i&&(P=r),!i&&r-P>4.5)F&&(F=!1,M=0),j=n;else{D.ctTouch.value.set(T,1,a&&n===o||!F?0:1,0);for(let e=0;e<4;e++)D[`ctBody`+e].value.fromArray(f.body,4*e),D[`ctMove`+e].value.fromArray(f.move,4*e);D.ctPast.value=E[M].texture,M=1-M,e.setRenderTarget(E[M]),e.render(O,t),F=!0,s=!0,j=n,N++}}return!s&&a&&(j=i),this.texture=E[M].texture,F},clear(){j=void 0,P=-1/0,F=!1,M=0},get stats(){return{width:C,height:w,steps:N,running:F,bytes:2*C*w*8}},dispose(){for(let e of E)e.dispose();k.dispose(),A.geometry.dispose(),o.dispose()}}}function oe(e){let n=e.depth?new o(e.depth,e.width,e.height,g):new o(new Uint8Array([255]),1,1,g);return n.minFilter=n.magFilter=t,n.needsUpdate=!0,n}var se={...F,waSoilA:`vec4`,waSoilB:`vec4`,...Object.fromEntries(Array.from({length:6},(e,t)=>[`waLift`+t,`vec4`])),...M,...Object.fromEntries(q(`wa`).map(e=>[e,`vec4`])),waDrift:`vec4`,waRest:`vec4`,waFilter:`vec4`,waPhase:`vec4`,waTiles:`vec4`,waBedTexel:`vec4`,waPool:`vec4`,waBankBounds:`vec4`,waPort:`vec4`,waDynamics:`vec4`,waSurvey:`vec4`,waVolume:`vec4`,waOptions:`vec4`,waMedium:`vec4`,waBox0:`vec4`,waBox1:`vec4`,waBox2:`vec4`,waBox3:`vec4`,waPlane0:`vec4`,waPlane1:`vec4`,waPlane2:`vec4`,waPlane3:`vec4`,waReservoirDepth:`vec4`,waCurrent0:`vec4`,waCurrent1:`vec4`,waCurrent2:`vec4`,waCurrent3:`vec4`,waOrigin:`vec4`,waGrain:`vec4`,waSection:`vec4`,waInside:`vec4`,waCut0:`vec4`,waCut1:`vec4`,waCut2:`vec4`,waCut3:`vec4`,waCutBed:`vec4`,waEye:`vec4`,waLens:`vec4`,waClip:`vec4`,waFrame:`mat3`,waSun:`vec4`,waTone:`vec4`,waSky:`vec4`,waLight:`vec4`,waAir:`vec4`,waOpt:`vec4`,waMotion:`vec4`,waClock:`vec4`,waBounds:`vec4`,waMap:`vec4`,waBandA:`vec4`,waBandB:`vec4`,waBandC:`vec4`,waHitA:`vec4`,waHitB:`vec4`,waHitC:`vec4`,waHitD:`vec4`,waHitE:`vec4`,waHitF:`vec4`,waShore0:`vec4`,waShore1:`vec4`,waShore2:`vec4`,waShore3:`vec4`,waShoreRange:`vec4`,waShoreState:`vec4`,waHollow0:`vec4`,waHollow1:`vec4`,waHollow2:`vec4`,waHollow3:`vec4`,waHollowLevel0:`vec4`,waHollowLevel1:`vec4`,waHollowLevel2:`vec4`,waHollowLevel3:`vec4`,waOccC0:`vec4`,waOccU0:`vec4`,waOccV0:`vec4`,waOccC1:`vec4`,waOccU1:`vec4`,waOccV1:`vec4`,waTransit:`vec4`,waInspect:`vec4`,waChart:`vec4`,waWashBox:`vec4`,waWashState:`vec4`,waFetch:`vec4`,waTurnA:`vec4`,waTurnB:`vec4`},ce={waRays:`colour`,waBubbles:`map`,waBank:`map`,waAirProbe:`colour`,waColour:`colour`,waMirror:`colour`,waHistory:`colour`,waBed:`colour`,waBedDepth:`depth`,waSheet:`colour`,waSheetDepth:`depth`,waDepth:`depth`,waField:`map`,waEnv:`map`,waNoise:`map`,waAtlas:`array`};function le(e,t,n,r){let i=_[n],a=(e%i.period+i.period)%i.period*i.frames/i.period,o=Math.round(a);t.set(r+(o-1+i.frames)%i.frames,r+o%i.frames,r+(o+1)%i.frames,a-o)}var ue=b.slice(b.indexOf(`float waterBedFocus(`)),de=(e,t)=>t===`array`?`vec4 read_`+e+`(vec2 q,float layer,float level){return textureLod(`+e+`,vec3(q,layer),level);}`:t===`depth`?`float read_`+e+`(vec2 q){return textureLod(`+e+`,q,0.).x;}`:`vec4 read_`+e+`(vec2 q,float level){return textureLod(`+e+`,q,level);}`,fe=`
 ${ue}
 
 float waDistance(vec2 q){
@@ -2037,7 +2068,9 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
   }
   float hullRest=.0;
   if(waTouch.x>.5&&(waPort.x<=.0||mode==1.||mode==17.))hullRest=wcRest(p);
-  float height=history.x+hullRest+(swell.z*(.00032+.00038*wind)+ripple.z*.00012)*waOpt.y*shore;
+  vec4 rest=vec4(.0,.0,.0,1.);
+  if(masked<.5)rest=waRestAt(p);
+  float height=history.x+hullRest+rest.x*waOpt.y+(swell.z*(.00032+.00038*wind)+ripple.z*.00012)*waOpt.y*shore;
   float shift=clamp(height/min(-.012,dot(sight,up)),-.32,.32);
   if(waPort.x<=.0)range+=shift*(1.-masked);
   at=start+sight*range;
@@ -2109,7 +2142,7 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
   slope*=mix(.48,1.,smoothstep(.0,.32,bank.x));
   float foamPixel=min(width,range*waClip.w*3.1);
   vec2 streak=waTraces(p,foamPixel);
-  slope+=waContactSlope(p,bank,width,field,streak);
+  slope+=waContactSlope(p,bank,width,field,streak,rest);
   float rimAir=hull.z*smoothstep(-.005,.014,raw);
   streak=max(streak,vec2(.87,.64)*rimAir);
   vec3 wrinkle=vec3(slope.x,0.,slope.y);
@@ -2391,7 +2424,7 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
     lit=mix(lit,emulsion,white*.41*waChart.z);
     lit=mix(lit,milk,foam);
   }
-  vec3 froth=waShoreFoam(p,field,history,bank,streak,foamPixel,lod);
+  vec3 froth=waShoreFoam(p,field,history,bank,streak,foamPixel,lod,rest.w);
   lit*=1.-.25*hull.w*(1.-fresnel);
   float shelf=froth.x;
   vec3 bubbles=waSky.rgb*(.17+.083*field.a)+waLight.xyz*(.048+.34*direct);
@@ -2439,7 +2472,7 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
     return vec3(max(.0,curl),abs(curl)*.15,max(.0,-curl));
   }
   if(waMode==17.){
-    float lift=(history.x+hullRest)*70.;
+    float lift=(history.x+hullRest+rest.x*waOpt.y)*70.;
     return vec3(max(.0,lift),.55*history.z+.2*length(field.xy),max(.0,-lift))+vec3(.03);
   }
   if(waMode==15.)return vec3(.0);
@@ -2466,6 +2499,8 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
   float film=smoothstep(-.001,.008,raw);
   film*=curtainCover;
   float skim=smoothstep(-.003,.003,raw)*(1.-smoothstep(.002,.009+.23*foamPixel,raw));
+  // The bright meniscus follows the foam: no drawn outline on a stone.
+  skim*=.16+.84*rest.w;
   vec3 blended=mix(opaque,lit*(1.-.205*rim),film);
   if(waBankBounds.z>.0)blended+=waSky.rgb*(.035+.041*field.a)*skim*(1.-shelf);
   return blended;
@@ -2578,6 +2613,7 @@ vec4 wkField(vec2 coord){
   if(wkBankRect.z>.0){
     vec2 bankUV=(p-wkBankRect.xy)*wkBankRect.zw;
     if(min(bankUV.x,bankUV.y)<.0||max(bankUV.x,bankUV.y)>1.)return base;
+    if(wkTouch.w>.0)bankUV=vec2(bankUV.x,clamp(.5*bankUV.y,wkTouch.w,.5-wkTouch.w));
     d=(read_wkBank(bankUV,.0).x*255.-128.)/127.;
   }
   if(d<=.0)return base;
@@ -2602,8 +2638,8 @@ vec4 wkField(vec2 coord){
   }
   return vec4(velocity,energy,base.w);
 }
-`;function we(n,i,o,c,l,f,p=null){let{minX:m,minZ:g,maxX:_,maxZ:v,width:y,height:b,range:x}=c,S=.5/y,C=.5/b,w=x*f.flow/127,T={wkBase:{value:i},wkBank:o,wkContact:{value:i}};for(let e of Object.keys(xe))T[e]={value:new r};T.wkArea.value.set(m,g,(_-m)/(1-2*S),(v-g)/(1-2*C)),T.wkMap.value.set(S,C,l?.used??0,Number(!!n)),T.wkFlow.value.set(...f.current,w,1/(255*w)),T.wkTouchArea.value.set(m,g,_-m,v-g);let E=f.bank;if(E){let e=(E.maxX-E.minX)/(E.width-1),t=(E.maxZ-E.minZ)/(E.height-1);T.wkBankRect.value.set(E.minX-.5*e,E.minZ-.5*t,1/(e*E.width),1/(t*E.height))}let D=ye.flatMap(e=>[T[`wkCore`+e].value,T[`wkMotion`+e].value,T[`wkStrain`+e].value]),O=Array.from({length:4},(e,t)=>[T[`wkBody`+t].value,T[`wkMove`+t].value]),k=new h(y,b,{type:a,depthBuffer:!1,minFilter:t,magFilter:t,generateMipmaps:!1});k.texture.name=`WateryJS instantaneous current`;let A=n?n.createWakePass(T):new e({uniforms:T,vertexShader:Y,depthTest:!1,depthWrite:!1,toneMapped:!1,fragmentShader:[`varying vec2 waCoord;`,...Object.keys(xe).map(e=>`uniform vec4 `+e+`;`),...Object.keys(Se).map(e=>`uniform sampler2D `+e+`; vec4 read_`+e+`(vec2 p,float m){return textureLod(`+e+`,p,m);}`),Ce,`void main(){gl_FragColor=wkField(waCoord);}`].join(`
-`)}),j=new s,M=new d(new u(2,2),A);M.frustumCulled=!1,n&&(M.onBeforeRender=A.userData.sync),j.add(M);let N,P,F=!1;return{project(e,t,n,r=n){let a=!!p?.contacts.live,o=!!p?.field?.running;if(N!==n||P!==r||a||o||F){if(P=r,l){let e=l.state(r);for(let t=0;t<3*l.used;t++)D[t].fromArray(e,t*4)}let s=a&&p.contacts.state(n)>0;T.wkTouch.value.set(s||o?1:0,+!!o,0,0),T.wkContact.value=o?p.field.texture:i;for(let e=0;e<4;e++)O[e][0].fromArray(p?.contacts.body??be,s?4*e:0),O[e][1].fromArray(p?.contacts.move??be,s?4*e:0),s||(O[e][1].w=0);F=s||o,e.setRenderTarget(k),e.render(j,t),N=n}return k.texture},dispose(){k.dispose(),M.geometry.dispose(),A.dispose()}}}var Te=(e,t=0,n=1)=>Math.max(t,Math.min(e,n));function Ee({field:e,bank:t,wake:n,count:r=1024,seed:i=1,flow:a=1,current:o=[0,0]}){if(!Number.isInteger(r)||r<1||r>4096||!Number.isFinite(a)||a<0||!Number.isFinite(o[0])||!Number.isFinite(o[1])||!e?.data||!t?.data)throw RangeError(`Invalid foam transport`);let s=i^3801709923,c=()=>(s=Math.imul(s,1664525)+1013904223>>>0)/4294967296,{minX:l,minZ:u,maxX:d,maxZ:f,width:p,height:m}=e,h=(d-l)/(p-1),g=(f-u)/(m-1),_=e.data,v=ge(t),y=n?.period??20,b=n?4*y/20:1,x=[],C=[],w=0;for(let t=1;t<m-1;t++)for(let n=1;n<p-1;n++){let r=t*p+n,i=r*4;if(_[i+2]<4||e.depth?.[r]===0)continue;let s=v(l+n*h,u+t*g);if(s<.009||s>.74)continue;let c=(_[i]-128)*e.range*a/127+o[0],d=(_[i+1]-128)*e.range*a/127+o[1],f=Math.hypot(c,d);f<.037||(w+=Math.min(.76,f+.07)*(_[i+2]/255)**1.55,x.push(r),C.push(w))}if(!w)return null;let T=new Float32Array(r*b*65*4),E=new Float32Array(r*4),D={},O={},k=(e,t)=>e>l&&t>u&&e<d&&t<f&&v(e,t)>.003,A=(t,r,i,s)=>{S(e,t,r,s),s.x=a*s.x+o[0],s.z=a*s.z+o[1],n&&n.perturb(t,r,i,s,!0)},j=0,M=0;for(let e=0;e<r;e++){let t=w*(e+c())/r;for(;M<C.length-1&&C[M]<t;)M++;let i=x[M],a=l+(i%p+c()-.5)*h,o=u+(Math.floor(i/p)+c()-.5)*g;if(!k(a,o))continue;let s=n?y/b:1800/Math.round(1800/(2.65+c()*2.68)),d=s/64,f=c(),m=.0065+c()**2*.028,_=j*4*b*65,v=0;for(let e=0;e<b;e++){let t=s*(e-f),n=a,r=o;for(let e=0;e<=64;e++){let i=t+d*e;if(A(n,r,i,D),T[_++]=n,T[_++]=r,T[_++]=D.x,T[_++]=D.z,e===64)break;let a=Te(Math.ceil(Math.hypot(D.x,D.z)*d/.029),1,6),o=d/a;for(let e=0;e<a;e++){e>0&&A(n,r,i+e*o,D),A(n+D.x*o*.5,r+D.z*o*.5,i+(e+.5)*o,O);let t=n+o*O.x,a=r+o*O.z;if(!k(t,a))break;n=t,r=a,v+=Math.hypot(O.x,O.z)*o}}}v<.075*b||(E.set([f,s,j,m],j*4),j++)}if(!j)return null;for(let e=2;e<j*4;e+=4)E[e]=(E[e]+.5)/j;return{paths:T.subarray(0,j*4*b*65),seeds:E.subarray(0,j*4),count:j,cycles:b}}var De=Object.fromEntries([`drSeed`,`drClock`,`drArea`,...q(`dr`)].map(e=>[e,`vec4`])),Oe=`
+`;function we(n,i,o,c,l,f,p=null,m=0){let{minX:g,minZ:_,maxX:v,maxZ:y,width:b,height:x,range:S}=c,C=.5/b,w=.5/x,T=S*f.flow/127,E={wkBase:{value:i},wkBank:o,wkContact:{value:i}};for(let e of Object.keys(xe))E[e]={value:new r};E.wkArea.value.set(g,_,(v-g)/(1-2*C),(y-_)/(1-2*w)),E.wkMap.value.set(C,w,l?.used??0,Number(!!n)),E.wkFlow.value.set(...f.current,T,1/(255*T)),E.wkTouchArea.value.set(g,_,v-g,y-_);let D=f.bank;if(D){let e=(D.maxX-D.minX)/(D.width-1),t=(D.maxZ-D.minZ)/(D.height-1);E.wkBankRect.value.set(D.minX-.5*e,D.minZ-.5*t,1/(e*D.width),1/(t*D.height))}let O=ye.flatMap(e=>[E[`wkCore`+e].value,E[`wkMotion`+e].value,E[`wkStrain`+e].value]),k=Array.from({length:4},(e,t)=>[E[`wkBody`+t].value,E[`wkMove`+t].value]),A=new h(b,x,{type:a,depthBuffer:!1,minFilter:t,magFilter:t,generateMipmaps:!1});A.texture.name=`WateryJS instantaneous current`;let j=n?n.createWakePass(E):new e({uniforms:E,vertexShader:Y,depthTest:!1,depthWrite:!1,toneMapped:!1,fragmentShader:[`varying vec2 waCoord;`,...Object.keys(xe).map(e=>`uniform vec4 `+e+`;`),...Object.keys(Se).map(e=>`uniform sampler2D `+e+`; vec4 read_`+e+`(vec2 p,float m){return textureLod(`+e+`,p,m);}`),Ce,`void main(){gl_FragColor=wkField(waCoord);}`].join(`
+`)}),M=new s,N=new d(new u(2,2),j);N.frustumCulled=!1,n&&(N.onBeforeRender=j.userData.sync),M.add(N);let P,F,I=!1;return{project(e,t,n,r=n){let a=!!p?.contacts.live,o=!!p?.field?.running;if(P!==n||F!==r||a||o||I){if(F=r,l){let e=l.state(r);for(let t=0;t<3*l.used;t++)O[t].fromArray(e,t*4)}let s=a&&p.contacts.state(n)>0;E.wkTouch.value.set(s||o?1:0,+!!o,0,m),E.wkContact.value=o?p.field.texture:i;for(let e=0;e<4;e++)k[e][0].fromArray(p?.contacts.body??be,s?4*e:0),k[e][1].fromArray(p?.contacts.move??be,s?4*e:0),s||(k[e][1].w=0);I=s||o,e.setRenderTarget(A),e.render(M,t),P=n}return A.texture},dispose(){A.dispose(),N.geometry.dispose(),j.dispose()}}}var Te=(e,t=0,n=1)=>Math.max(t,Math.min(e,n));function Ee({field:e,bank:t,wake:n,count:r=1024,seed:i=1,flow:a=1,current:o=[0,0]}){if(!Number.isInteger(r)||r<1||r>4096||!Number.isFinite(a)||a<0||!Number.isFinite(o[0])||!Number.isFinite(o[1])||!e?.data||!t?.data)throw RangeError(`Invalid foam transport`);let s=i^3801709923,c=()=>(s=Math.imul(s,1664525)+1013904223>>>0)/4294967296,{minX:l,minZ:u,maxX:d,maxZ:f,width:p,height:m}=e,h=(d-l)/(p-1),g=(f-u)/(m-1),_=e.data,v=ge(t),y=n?.period??20,b=n?4*y/20:1,x=[],C=[],w=0;for(let t=1;t<m-1;t++)for(let n=1;n<p-1;n++){let r=t*p+n,i=r*4;if(_[i+2]<4||e.depth?.[r]===0)continue;let s=v(l+n*h,u+t*g);if(s<.009||s>.74)continue;let c=(_[i]-128)*e.range*a/127+o[0],d=(_[i+1]-128)*e.range*a/127+o[1],f=Math.hypot(c,d);f<.037||(w+=Math.min(.76,f+.07)*(_[i+2]/255)**1.55,x.push(r),C.push(w))}if(!w)return null;let T=new Float32Array(r*b*65*4),E=new Float32Array(r*4),D={},O={},k=(e,t)=>e>l&&t>u&&e<d&&t<f&&v(e,t)>.003,A=(t,r,i,s)=>{S(e,t,r,s),s.x=a*s.x+o[0],s.z=a*s.z+o[1],n&&n.perturb(t,r,i,s,!0)},j=0,M=0;for(let e=0;e<r;e++){let t=w*(e+c())/r;for(;M<C.length-1&&C[M]<t;)M++;let i=x[M],a=l+(i%p+c()-.5)*h,o=u+(Math.floor(i/p)+c()-.5)*g;if(!k(a,o))continue;let s=n?y/b:1800/Math.round(1800/(2.65+c()*2.68)),d=s/64,f=c(),m=.0065+c()**2*.028,_=j*4*b*65,v=0;for(let e=0;e<b;e++){let t=s*(e-f),n=a,r=o;for(let e=0;e<=64;e++){let i=t+d*e;if(A(n,r,i,D),T[_++]=n,T[_++]=r,T[_++]=D.x,T[_++]=D.z,e===64)break;let a=Te(Math.ceil(Math.hypot(D.x,D.z)*d/.029),1,6),o=d/a;for(let e=0;e<a;e++){e>0&&A(n,r,i+e*o,D),A(n+D.x*o*.5,r+D.z*o*.5,i+(e+.5)*o,O);let t=n+o*O.x,a=r+o*O.z;if(!k(t,a))break;n=t,r=a,v+=Math.hypot(O.x,O.z)*o}}}v<.075*b||(E.set([f,s,j,m],j*4),j++)}if(!j)return null;for(let e=2;e<j*4;e+=4)E[e]=(E[e]+.5)/j;return{paths:T.subarray(0,j*4*b*65),seeds:E.subarray(0,j*4),count:j,cycles:b}}var De=Object.fromEntries([`drSeed`,`drClock`,`drArea`,...q(`dr`)].map(e=>[e,`vec4`])),Oe=`
 vec2 drPart(vec2 w,vec4 body,vec4 pace){
   if(pace.w<=.0)return w;
   vec2 d=w-body.xy;
@@ -2704,6 +2740,8 @@ vec4 dsStep(vec2 q){
   if(dsBankRect.z>.0){
     vec2 bankUV=(p-dsBankRect.xy)*dsBankRect.zw;
     vec2 sides=min(bankUV,vec2(1.)-bankUV);
+    // dsTouch.w: the bank shares its texture with the head of the stones.
+    if(dsTouch.w>.0)bankUV=vec2(bankUV.x,clamp(.5*bankUV.y,dsTouch.w,.5-dsTouch.w));
     vec4 code=read_dsBank(bankUV,0.);
     bank=vec4((code.xyz*255.-vec3(128.))/127.,code.w);
     coast=(1.-smoothstep(.04,.31,bank.x))*smoothstep(-.05,.006,bank.x)*smoothstep(.0,.018,min(sides.x,sides.y));
@@ -2771,7 +2809,7 @@ vec4 dsStep(vec2 q){
   return vec4(clamp(h,-.12,.12),clamp(v,-3.,3.),min(foam,1.),min(mud,1.));
 }
 `;function Ie(n,i,o,c,l,f=null,p=.62){let{minX:m,minZ:g,maxX:_,maxZ:v,range:y}=c,b=_-m,x=v-g,S=Math.max(8,Math.round(l*b/Math.max(b,x))),C=Math.max(8,Math.round(l*x/Math.max(b,x))),w=(S/b)**2,T=(C/x)**2,E=1/60,D=Math.min(1.44,.85/(E*E*(w+T))),O=[0,1].map(()=>new h(S,C,{type:a,minFilter:t,magFilter:t,depthBuffer:!1,generateMipmaps:!1})),k={dsBank:i.waBank,dsPast:{value:O[0].texture},dsField:i.waField,dsWet:{value:o},dsNoise:i.waNoise,dsContact:{value:o}};for(let e of Object.keys(Me))k[e]={value:new r};let A=Array.from({length:4},(e,t)=>[k[`dsBody`+t].value,k[`dsMove`+t].value,k[`dsLast`+t].value]);k.dsArea.value.set(m,g,b,x),k.dsGrid.value.set(1/S,1/C,w,T);let j=[`dsA`,`dsB`,`dsC`,`dsD`,`dsE`,`dsF`].map(e=>k[e].value),M=new s,N=n?n.createStep(k):new e({uniforms:k,depthWrite:!1,depthTest:!1,vertexShader:Y,fragmentShader:[`varying vec2 waCoord;`,...Object.keys(Me).map(e=>`uniform vec4 `+e+`;`),...Object.keys(Ne).map(e=>`uniform sampler2D `+e+`; vec4 read_`+e+`(vec2 q,float m){return textureLod(`+e+`,q,m);}`),Fe,`void main(){gl_FragColor=dsStep(waCoord);}`].join(`
-`)}),P=new d(new u(2,2),N);P.frustumCulled=!1,n&&(P.onBeforeRender=N.userData.sync),M.add(P);let F,I=0,L=0;return{advance(e,t,n,r,a){let s=Math.floor(n*60+1e-6),c=F===void 0||s<F||s-F>6,l=c?s:Math.max(F+1,s-2);k.dsBankRect.value.copy(i.waBankBounds.value),k.dsWetEdge.value.set(a.bank?a.shoreFoam:0,a.wind,a.runup,Number((a.foamDrift>0||!!a.field?.stoneFlow)&&!a.sheet&&!!a.bank)),k.dsFlow.value.set(...a.current,y*a.flow/127,a.flow);let u=f?.field?.running?f.field.texture:null;k.dsContact.value=u??o;for(let n=l;n<=s;n++){k.dsClock.value.set(E,+!c,D,n%6e3/60);let i=f?.contacts.live?f.contacts.state(n/60,E):0;k.dsTouch.value.set(i||u?1:0,p,+!!u,0);for(let e=0;e<4;e++)i?(A[e][0].fromArray(f.contacts.body,4*e),A[e][1].fromArray(f.contacts.move,4*e),A[e][2].fromArray(f.contacts.past,4*e)):A[e][1].w=0;for(let e=0;e<j.length;e++){let t=r[e],i=Math.ceil(t.time*60-1e-6),a=i<=n&&i>=(c?n:F-1)&&!t.applied;j[e].set(t.x,t.z,a?t.strength:0,a?t.silt??1:0),a&&(t.applied=!0)}k.dsPast.value=O[I].texture,I=1-I,e.setRenderTarget(O[I]),e.render(M,t),F=n,L++}i.waHistory.value=O[I].texture,i.waDynamics.value.set(1/S,1/C,S/b,C/x)},clear(){F=void 0},get stats(){return{width:S,height:C,steps:L,bytes:S*C*16}},dispose(){for(let e of O)e.dispose();N.dispose(),P.geometry.dispose(),o.dispose()}}}var Le={...k,...M,waSun:`vec4`,waBandC:`vec4`,waPool:`vec4`},Re=A,ze=j+N+`
+`)}),P=new d(new u(2,2),N);P.frustumCulled=!1,n&&(P.onBeforeRender=N.userData.sync),M.add(P);let F,I=0,L=0;return{advance(e,t,n,r,a){let s=Math.floor(n*60+1e-6),c=F===void 0||s<F||s-F>6,l=c?s:Math.max(F+1,s-2);k.dsBankRect.value.copy(i.waBankBounds.value),k.dsWetEdge.value.set(a.bank?a.shoreFoam:0,a.wind,a.runup,Number((a.foamDrift>0||!!a.field?.stoneFlow)&&!a.sheet&&!!a.bank)),k.dsFlow.value.set(...a.current,y*a.flow/127,a.flow);let u=f?.field?.running?f.field.texture:null;k.dsContact.value=u??o;for(let n=l;n<=s;n++){k.dsClock.value.set(E,+!c,D,n%6e3/60);let a=f?.contacts.live?f.contacts.state(n/60,E):0;k.dsTouch.value.set(a||u?1:0,p,+!!u,i.waRest?.value.x??0);for(let e=0;e<4;e++)a?(A[e][0].fromArray(f.contacts.body,4*e),A[e][1].fromArray(f.contacts.move,4*e),A[e][2].fromArray(f.contacts.past,4*e)):A[e][1].w=0;for(let e=0;e<j.length;e++){let t=r[e],i=Math.ceil(t.time*60-1e-6),a=i<=n&&i>=(c?n:F-1)&&!t.applied;j[e].set(t.x,t.z,a?t.strength:0,a?t.silt??1:0),a&&(t.applied=!0)}k.dsPast.value=O[I].texture,I=1-I,e.setRenderTarget(O[I]),e.render(M,t),F=n,L++}i.waHistory.value=O[I].texture,i.waDynamics.value.set(1/S,1/C,S/b,C/x)},clear(){F=void 0},get stats(){return{width:S,height:C,steps:L,bytes:S*C*16}},dispose(){for(let e of O)e.dispose();N.dispose(),P.geometry.dispose(),o.dispose()}}}var Le={...k,...M,waSun:`vec4`,waBandC:`vec4`,waPool:`vec4`},Re=A,ze=j+N+`
 vec2 waBend(vec2 p,vec2 flow){
   vec4 weather=waLocalWeather(p);
   float wind=weather.x;
@@ -2807,4 +2845,4 @@ vec4 waLightField(vec2 uv){
   return vec4(offset,x.x+z.y,x.x*z.y-x.y*z.x);
 }
 `;function Be(n,r){let i=new h(1,1,{type:a,minFilter:t,magFilter:t,depthBuffer:!1});i.texture.name=`WateryJS refracted sun rays`;let o=n?n.createLightPass(r):new e({uniforms:r,depthWrite:!1,depthTest:!1,vertexShader:Y,toneMapped:!1,fragmentShader:[`varying vec2 waCoord;`,...Object.keys(Le).map(e=>`uniform vec4 `+e+`;`),...Object.entries(Re).map(([e,t])=>t===`array`?`uniform highp sampler2DArray `+e+`; vec4 read_`+e+`(vec2 q,float i,float m){return textureLod(`+e+`,vec3(q,i),m);}`:`uniform highp sampler2D `+e+`; vec4 read_`+e+`(vec2 q,float m){return textureLod(`+e+`,q,m);}`),ze,`void main(){gl_FragColor=waLightField(waCoord);}`].join(`
-`)}),c=new s,l=new d(new u(2,2),o);l.frustumCulled=!1,n&&(l.onBeforeRender=o.userData.sync),c.add(l);let f,p,m;return{invalidate(){f=void 0},project(e,t,n,a){let o=5.76/a,s=r.waEye.value,l=(Math.round(s.x/o)-a*.5)*o,u=(Math.round(s.z/o)-a*.5)*o;return r.waPool.value.set(l,u,1/5.76,o),(n!==f||p!==l||m!==u||i.width!==a)&&(i.setSize(a,a),e.setRenderTarget(i),e.render(c,t),f=n,p=l,m=u),i.texture},dispose(){l.geometry.dispose(),o.dispose(),i.dispose()}}}export{O as A,oe as C,k as D,A as E,x as M,S as N,D as O,ee as S,P as T,se as _,Ne as a,ie as b,De as c,xe as d,me as f,ce as g,pe as h,Ie as i,C as j,E as k,we as l,le as m,Re as n,Me as o,ve as p,Le as r,je as s,Be as t,Se as u,Y as v,I as w,te as x,ae as y};
+`)}),c=new s,l=new d(new u(2,2),o);l.frustumCulled=!1,n&&(l.onBeforeRender=o.userData.sync),c.add(l);let f,p,m;return{invalidate(){f=void 0},project(e,t,n,a){let o=5.76/a,s=r.waEye.value,l=(Math.round(s.x/o)-a*.5)*o,u=(Math.round(s.z/o)-a*.5)*o;return r.waPool.value.set(l,u,1/5.76,o),(n!==f||p!==l||m!==u||i.width!==a)&&(i.setSize(a,a),e.setRenderTarget(i),e.render(c,t),f=n,p=l,m=u),i.texture},dispose(){l.geometry.dispose(),o.dispose(),i.dispose()}}}export{E as A,ee as C,A as D,P as E,C as M,x as N,k as O,S as P,te as S,I as T,ce as _,Ne as a,ae as b,De as c,xe as d,ge as f,pe as g,le as h,Ie as i,O as j,D as k,we as l,ve as m,Re as n,Me as o,me as p,Le as r,je as s,Be as t,Se as u,se as v,oe as w,ie as x,Y as y};

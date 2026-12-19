@@ -1,4 +1,4 @@
-import"./three.core-BkCwB-2w.js";import{Ht as e}from"./three.webgpu-JlT9n-Db.js";import{Ct as t,Xc as n,_d as r,ad as i,gu as a,ji as o,lc as s,ld as c,pd as l,qu as u,sc as d,zd as f}from"./three.tsl-DNG-aDn0.js";import{A as p,D as m,E as h,S as g,_,a as v,c as y,d as b,g as x,n as S,o as C,r as w,u as T,x as E}from"./light-field-C1OynrZ6.js";var D=`fn waterySurface(coord:vec2f,val_waPlume:vec4f,val_waPlumeBox:vec4f,val_waMistBox:vec4f,val_waJet0:vec4f,val_waMist0:vec4f,val_waJet1:vec4f,val_waMist1:vec4f,val_waJet2:vec4f,val_waMist2:vec4f,val_waJet3:vec4f,val_waMist3:vec4f,val_waJet4:vec4f,val_waMist4:vec4f,val_waJet5:vec4f,val_waMist5:vec4f,val_waJet6:vec4f,val_waMist6:vec4f,val_waJet7:vec4f,val_waMist7:vec4f,val_waSoilA:vec4f,val_waSoilB:vec4f,val_waLift0:vec4f,val_waLift1:vec4f,val_waLift2:vec4f,val_waLift3:vec4f,val_waLift4:vec4f,val_waLift5:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waTouch:vec4f,val_waBody0:vec4f,val_waMove0:vec4f,val_waBody1:vec4f,val_waMove1:vec4f,val_waBody2:vec4f,val_waMove2:vec4f,val_waBody3:vec4f,val_waMove3:vec4f,val_waDrift:vec4f,val_waFilter:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBedTexel:vec4f,val_waPool:vec4f,val_waBankBounds:vec4f,val_waPort:vec4f,val_waDynamics:vec4f,val_waSurvey:vec4f,val_waVolume:vec4f,val_waOptions:vec4f,val_waMedium:vec4f,val_waBox0:vec4f,val_waBox1:vec4f,val_waBox2:vec4f,val_waBox3:vec4f,val_waPlane0:vec4f,val_waPlane1:vec4f,val_waPlane2:vec4f,val_waPlane3:vec4f,val_waReservoirDepth:vec4f,val_waCurrent0:vec4f,val_waCurrent1:vec4f,val_waCurrent2:vec4f,val_waCurrent3:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waSection:vec4f,val_waInside:vec4f,val_waCut0:vec4f,val_waCut1:vec4f,val_waCut2:vec4f,val_waCut3:vec4f,val_waCutBed:vec4f,val_waEye:vec4f,val_waLens:vec4f,val_waClip:vec4f,val_waFrame:mat3x3f,val_waSun:vec4f,val_waTone:vec4f,val_waSky:vec4f,val_waLight:vec4f,val_waAir:vec4f,val_waOpt:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waBandC:vec4f,val_waHitA:vec4f,val_waHitB:vec4f,val_waHitC:vec4f,val_waHitD:vec4f,val_waHitE:vec4f,val_waHitF:vec4f,val_waShore0:vec4f,val_waShore1:vec4f,val_waShore2:vec4f,val_waShore3:vec4f,val_waShoreRange:vec4f,val_waShoreState:vec4f,val_waHollow0:vec4f,val_waHollow1:vec4f,val_waHollow2:vec4f,val_waHollow3:vec4f,val_waHollowLevel0:vec4f,val_waHollowLevel1:vec4f,val_waHollowLevel2:vec4f,val_waHollowLevel3:vec4f,val_waOccC0:vec4f,val_waOccU0:vec4f,val_waOccV0:vec4f,val_waOccC1:vec4f,val_waOccU1:vec4f,val_waOccV1:vec4f,val_waTransit:vec4f,val_waInspect:vec4f,val_waChart:vec4f,val_waWashBox:vec4f,val_waWashState:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,waRays:texture_2d<f32>,waRaysS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waColour:texture_2d<f32>,waColourS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBed:texture_2d<f32>,waBedS:sampler,waBedDepth:texture_depth_2d,waSheet:texture_2d<f32>,waSheetS:sampler,waSheetDepth:texture_depth_2d,waDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler)->vec4f{
+import"./three.core-BkCwB-2w.js";import{Ht as e}from"./three.webgpu-JlT9n-Db.js";import{Ct as t,Xc as n,_d as r,ad as i,gu as a,ji as o,lc as s,ld as c,pd as l,qu as u,sc as d,zd as f}from"./three.tsl-DNG-aDn0.js";import{C as p,D as m,O as h,S as g,_,a as v,c as y,d as b,j as x,n as S,o as C,r as w,u as T,v as E}from"./light-field-BU1d6tfA.js";var D=`fn waterySurface(coord:vec2f,val_waPlume:vec4f,val_waPlumeBox:vec4f,val_waMistBox:vec4f,val_waJet0:vec4f,val_waMist0:vec4f,val_waJet1:vec4f,val_waMist1:vec4f,val_waJet2:vec4f,val_waMist2:vec4f,val_waJet3:vec4f,val_waMist3:vec4f,val_waJet4:vec4f,val_waMist4:vec4f,val_waJet5:vec4f,val_waMist5:vec4f,val_waJet6:vec4f,val_waMist6:vec4f,val_waJet7:vec4f,val_waMist7:vec4f,val_waSoilA:vec4f,val_waSoilB:vec4f,val_waLift0:vec4f,val_waLift1:vec4f,val_waLift2:vec4f,val_waLift3:vec4f,val_waLift4:vec4f,val_waLift5:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waTouch:vec4f,val_waBody0:vec4f,val_waMove0:vec4f,val_waBody1:vec4f,val_waMove1:vec4f,val_waBody2:vec4f,val_waMove2:vec4f,val_waBody3:vec4f,val_waMove3:vec4f,val_waDrift:vec4f,val_waRest:vec4f,val_waFilter:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBedTexel:vec4f,val_waPool:vec4f,val_waBankBounds:vec4f,val_waPort:vec4f,val_waDynamics:vec4f,val_waSurvey:vec4f,val_waVolume:vec4f,val_waOptions:vec4f,val_waMedium:vec4f,val_waBox0:vec4f,val_waBox1:vec4f,val_waBox2:vec4f,val_waBox3:vec4f,val_waPlane0:vec4f,val_waPlane1:vec4f,val_waPlane2:vec4f,val_waPlane3:vec4f,val_waReservoirDepth:vec4f,val_waCurrent0:vec4f,val_waCurrent1:vec4f,val_waCurrent2:vec4f,val_waCurrent3:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waSection:vec4f,val_waInside:vec4f,val_waCut0:vec4f,val_waCut1:vec4f,val_waCut2:vec4f,val_waCut3:vec4f,val_waCutBed:vec4f,val_waEye:vec4f,val_waLens:vec4f,val_waClip:vec4f,val_waFrame:mat3x3f,val_waSun:vec4f,val_waTone:vec4f,val_waSky:vec4f,val_waLight:vec4f,val_waAir:vec4f,val_waOpt:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waBandC:vec4f,val_waHitA:vec4f,val_waHitB:vec4f,val_waHitC:vec4f,val_waHitD:vec4f,val_waHitE:vec4f,val_waHitF:vec4f,val_waShore0:vec4f,val_waShore1:vec4f,val_waShore2:vec4f,val_waShore3:vec4f,val_waShoreRange:vec4f,val_waShoreState:vec4f,val_waHollow0:vec4f,val_waHollow1:vec4f,val_waHollow2:vec4f,val_waHollow3:vec4f,val_waHollowLevel0:vec4f,val_waHollowLevel1:vec4f,val_waHollowLevel2:vec4f,val_waHollowLevel3:vec4f,val_waOccC0:vec4f,val_waOccU0:vec4f,val_waOccV0:vec4f,val_waOccC1:vec4f,val_waOccU1:vec4f,val_waOccV1:vec4f,val_waTransit:vec4f,val_waInspect:vec4f,val_waChart:vec4f,val_waWashBox:vec4f,val_waWashState:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,waRays:texture_2d<f32>,waRaysS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waColour:texture_2d<f32>,waColourS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBed:texture_2d<f32>,waBedS:sampler,waBedDepth:texture_depth_2d,waSheet:texture_2d<f32>,waSheetS:sampler,waSheetDepth:texture_depth_2d,waDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler)->vec4f{
 waPlume=val_waPlume;
 waPlumeBox=val_waPlumeBox;
 waMistBox=val_waMistBox;
@@ -40,6 +40,7 @@ waMove2=val_waMove2;
 waBody3=val_waBody3;
 waMove3=val_waMove3;
 waDrift=val_waDrift;
+waRest=val_waRest;
 waFilter=val_waFilter;
 waPhase=val_waPhase;
 waTiles=val_waTiles;
@@ -168,6 +169,7 @@ var<private> waMove2:vec4f;
 var<private> waBody3:vec4f;
 var<private> waMove3:vec4f;
 var<private> waDrift:vec4f;
+var<private> waRest:vec4f;
 var<private> waFilter:vec4f;
 var<private> waPhase:vec4f;
 var<private> waTiles:vec4f;
@@ -349,6 +351,30 @@ fn waSite(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f ) -> vec4f {
 	let a: vec4f = read_waField(waField,waFieldS, waMap.xy + ( clamp( q, vec2f( 0. ), vec2f( 1. ) ) * ( vec2f( 1. ) - ( 2. * waMap.xy ) ) ), 0. );
 	return vec4f( waMotion.xy + ( ( ( a.xy * 255. ) - vec2f( 128. ) ) * ( ( waMap.w * waMap.z ) / 127. ) ), a.z * waMap.w, a.w );
 }
+// A bank with stones in a current carries a second page below the first:
+// static head, its slope and the share of contact foam (stone-head.js).
+fn waBankPage( uv: vec2f, page: f32 ) -> vec2f {
+	if ( waRest.x <= .0 ) {
+		return uv;
+	}
+	return vec2f( uv.x, ( .5 * page ) + clamp( .5 * uv.y, waRest.x, .5 - waRest.x ) );
+}
+fn waRestAt(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
+	if ( waRest.x <= .0 ) {
+		return vec4f( .0, .0, .0, 1. );
+	}
+	let uv: vec2f = ( p - waBankBounds.xy ) * waBankBounds.zw;
+	let edges: vec2f = min( uv, vec2f( 1. ) - uv );
+	let cover: f32 = smoothstep( .0, .022, min( edges.x, edges.y ) );
+	if ( cover <= .0 ) {
+		return vec4f( .0, .0, .0, 1. );
+	}
+	let q: vec4f = read_waBank(waBank,waBankS, waBankPage( uv, 1. ), 0. );
+	let t: f32 = waClock.x;
+	let breath: f32 = ( ( 1. + ( .17 * sin( ( ( 2.07345115 * t ) + ( 9.1 * p.x ) ) - ( 6.3 * p.y ) ) ) ) + ( .13 * sin( ( ( 1.31946891 * t ) - ( 5.2 * p.x ) ) - ( 11.7 * p.y ) ) ) ) + ( .08 * sin( ( ( 3.20442451 * t ) + ( 17.3 * p.x ) ) + ( 4.9 * p.y ) ) );
+	let lift: vec3f = ( ( ( q.xyz * 255. ) - vec3f( 128. ) ) * ( breath / 127. ) ) * waRest.yzz;
+	return mix( vec4f( .0, .0, .0, 1. ), vec4f( lift, q.w ), cover );
+}
 fn waBeach(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
 	if ( waBankBounds.z <= 0. ) {
 		return vec4f( 1., 0., 0., 0. );
@@ -356,7 +382,7 @@ fn waBeach(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
 	let uv: vec2f = ( p - waBankBounds.xy ) * waBankBounds.zw;
 	let edges: vec2f = min( uv, vec2f( 1. ) - uv );
 	let cover: f32 = smoothstep( .0, .022, min( edges.x, edges.y ) );
-	let q: vec4f = read_waBank(waBank,waBankS, uv, 0. );
+	let q: vec4f = read_waBank(waBank,waBankS, waBankPage( uv, .0 ), 0. );
 	return mix( vec4f( 1., 0., 0., 0. ), vec4f( ( ( q.xyz * 255. ) - vec3f( 128. ) ) / 127., q.w ), cover );
 }
 fn waWash(waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler, p: vec2f, d: f32 ) -> f32 {
@@ -389,7 +415,13 @@ fn waWaterY(waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,
 	}
 	var h: f32 = ( ( swell * ( .00032 + ( .00038 * weather.x ) ) ) + ( ( ripple * .00012 ) * gain ) ) * mix( .43, 1., smoothstep( .0, .53, d ) );
 	let wake: f32 = waDrift.w * clamp( site.z, .0, 1. );
-	h += ( ( waDrift.z * waHead( velocity ) ) * max( wake, 1. - smoothstep( .19, .62, d ) ) ) - ( .0042 * wake );
+	// The baked head knows bow from lee. The local speed does not, so it
+	// only keeps the passing vortices once a head is available.
+	var contour: f32 = .0;
+	if ( waRest.x <= .0 ) {
+		contour = 1. - smoothstep( .19, .62, d );
+	}
+	h += ( ( ( waDrift.z * waHead( velocity ) ) * max( wake, contour ) ) - ( .0042 * wake ) ) + waRestAt(waBank,waBankS, p ).x;
 	let lip: f32 = ( .0036 * waPort.w ) * exp( -abs( d ) / .021 );
 	return ( waEye.w + history ) + ( waOpt.y * ( ( h + lip ) + ( waWash(waBank,waBankS,waSheet,waSheetS, p, d ) * ( 1. - smoothstep( .09, .89, d ) ) ) ) );
 }
@@ -1046,10 +1078,10 @@ fn waTraces(waSheet:texture_2d<f32>,waSheetS:sampler, p: vec2f, width: f32 ) -> 
 	let level: f32 = max( .0, log2( max( .001, ( width * waDrift.x ) * .91 ) ) );
 	return read_waSheet(waSheet,waSheetS, q, level ).rg * waMargin( q );
 }
-fn waContactSlope(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f, bank: vec4f, width: f32, field: vec4f, traces: vec2f ) -> vec2f {
+fn waContactSlope(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f, bank: vec4f, width: f32, field: vec4f, traces: vec2f, rest: vec4f ) -> vec2f {
 	let d: f32 = bank.x;
 	if ( ( ( waPort.w <= .0 ) || ( d < -.095 ) ) || ( width > .18 ) ) {
-		return vec2f( .0 );
+		return rest.yz;
 	}
 	let t: f32 = waClock.x;
 	let normal: vec2f = bank.yz;
@@ -1060,10 +1092,14 @@ fn waContactSlope(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f, bank: vec4
 	ripple *= ( .005 + ( .019 * waMotion.z ) ) * ( 1. - smoothstep( .064, .51, d ) );
 	let lip: f32 = ( .137 * exp( -abs( d ) / .021 ) ) * ( 1. - smoothstep( .006, .048, width ) );
 	let force: f32 = smoothstep( .05, .81, length( field.xy ) );
-	let bow: f32 = ( sin( ( 37. * d ) + ( .72 * sin( a ) ) ) * exp( -abs( d ) * 13. ) ) * ( ( .041 * bank.a ) + ( .027 * force ) );
+	var bow: f32 = ( sin( ( 37. * d ) + ( .72 * sin( a ) ) ) * exp( -abs( d ) * 13. ) ) * ( ( .041 * bank.a ) + ( .027 * force ) );
+	// Short standing ripples ride on the cushion ahead of a stone. They
+	// need the pressure rise, so quiet water and the lee stay free of them.
+	let cushion: f32 = ( smoothstep( .0006, .006, rest.x ) * exp( -max( .0, d ) * 9. ) ) * ( 1. - smoothstep( .004, .02, width ) );
+	bow += ( ( cushion * .075 ) * sin( ( ( ( 118. * d ) + ( 1.9 * sin( a ) ) ) + ( p.x * 13.1 ) ) + ( p.y * 7.7 ) ) ) * ( .55 + ( .45 * sin( b + ( p.x * 9.7 ) ) ) );
 	var edge: vec2f = ( ripple * .71 ) - ( normal * ( lip + bow ) );
 	let roll: f32 = waDrift.w * smoothstep( .0, .48, field.z );
-	if ( ( ( waDrift.z > .5 ) && ( ( d < .62 ) || ( roll > .001 ) ) ) && ( width < .087 ) ) {
+	if ( ( ( waDrift.z > .5 ) && ( ( ( d < .62 ) && ( waRest.x <= .0 ) ) || ( roll > .001 ) ) ) && ( width < .087 ) ) {
 		let h: vec2f = vec2f( .036, .0 );
 		let east: vec2f = waSite(waField,waFieldS, p + h ).xy;
 		let west: vec2f = waSite(waField,waFieldS, p - h ).xy;
@@ -1073,7 +1109,10 @@ fn waContactSlope(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f, bank: vec4
 		let curl: f32 = ( ( ( east.y - west.y ) - south.x ) + north.x ) / .072;
 		let radial: vec2f = vec2f( field.y, -field.x );
 		let swirl: vec2f = radial * ( .083 * clamp( curl * .24, -1., 1. ) );
-		let extent: f32 = max( roll, 1. - smoothstep( .19, .62, d ) );
+		var extent: f32 = roll;
+		if ( waRest.x <= .0 ) {
+			extent = max( roll, 1. - smoothstep( .19, .62, d ) );
+		}
 		edge += ( ( ( gradient * .89 ) + ( swirl * ( 1. + ( .45 * roll ) ) ) ) * extent ) * ( 1. - smoothstep( .023, .087, width ) );
 	}
 	// A low, broad shoulder in the reflection follows the same passing
@@ -1082,7 +1121,7 @@ fn waContactSlope(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f, bank: vec4
 		let side: vec2f = vec2f( -field.y, field.x ) / max( .1, length( field.xy ) );
 		edge += ( ( side * .018 ) * traces.y ) * sin( ( ( p.x * 13.7 ) + ( p.y * 17.3 ) ) + ( t * 1.32 ) );
 	}
-	return ( waPort.w * edge ) * ( 1. - smoothstep( .027, .16, width ) );
+	return ( ( waPort.w * edge ) * ( 1. - smoothstep( .027, .16, width ) ) ) + rest.yz;
 }
 // Follow a local arc over a short interval, then blend two staggered
 // origins. This moves the fine pores with the long-lived pathline, even
@@ -1094,7 +1133,7 @@ fn waCellOrigin(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f, velocity: ve
 	}
 	return p - ( travel * dt );
 }
-fn waShoreFoam(waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler, p: vec2f, field: vec4f, history: vec4f, bank: vec4f, traces: vec2f, width: f32, lod: f32 ) -> vec3f {
+fn waShoreFoam(waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler, p: vec2f, field: vec4f, history: vec4f, bank: vec4f, traces: vec2f, width: f32, lod: f32, share: f32 ) -> vec3f {
 	if ( ( ( waPort.z <= 0. ) || ( width > .16 ) ) || ( bank.x < -.19 ) ) {
 		return vec3f( .0 );
 	}
@@ -1138,13 +1177,16 @@ fn waShoreFoam(waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,wa
 	let impact: f32 = clamp( ( ( bank.w * .91 ) + ( force * .33 ) ) + ( ( drift * field.z ) * .38 ), .0, 1. );
 	let energy: f32 = ( ( .22 + ( .41 * waMotion.z ) ) + ( .45 * impact ) ) + ( .27 * surge );
 	var reach: f32 = ( .005 + ( ( ( .021 + ( .038 * energy ) ) + ( .036 * impact ) ) * pocket ) ) + ( .028 * history.z );
+	reach *= .4 + ( .6 * share );
 	reach *= mix( .82, 1., smoothstep( .07, .46, impact ) );
 	let swash: f32 = 1. - smoothstep( .001, reach + .009, abs( wet - .009 ) );
 	let rim: f32 = 1. - smoothstep( .0, .0045 + ( width * .47 ), abs( ( wet - .009 ) - ( .68 * reach ) ) );
+	// A stone in a current keeps foam only where the flow leaves it: the
+	// static page thins the rest until the film tears along its islands.
 	let neck: f32 = 1. - smoothstep( .001, .012 + ( width * .37 ), abs( wet - .004 ) );
 	var stock: f32 = ( ( swash * ( ( .012 + ( .32 * pocket ) ) + ( .28 * energy ) ) ) + ( ( rim * .20 ) * energy ) ) + ( neck * .15 );
 	stock += contact * ( ( .17 * history.z ) + ( .105 * impact ) );
-	stock *= .63 + ( .37 * smoothstep( .27, .69, ( ( .46 * islands ) + ( .54 * clump ) ) + ( .13 * impact ) ) );
+	stock *= share * ( .63 + ( .37 * smoothstep( .27, .69, ( ( .46 * islands ) + ( .54 * clump ) ) + ( .13 * impact ) ) ) );
 	let knots: f32 = ( ( ( clump - .5 ) * .56 ) + ( ( grain - .5 ) * .54 ) ) + ( ( islands - .5 ) * .36 );
 	let deposit: f32 = smoothstep( .125, .74, stock + knots ) * smoothstep( .015, .22, stock );
 	// Preserve the small separated islands after leaving the bank. The
@@ -1835,7 +1877,8 @@ fn waDive(waField:texture_2d<f32>,waFieldS:sampler,waBank:texture_2d<f32>,waBank
 		let bank: vec4f = waBeach(waBank,waBankS, p );
 		slope *= mix( .48, 1., smoothstep( .0, .32, bank.x ) );
 		let streak: vec2f = waTraces(waSheet,waSheetS, p, width );
-		slope += waContactSlope(waField,waFieldS, p, bank, width, field, streak );
+		let rest: vec4f = waRestAt(waBank,waBankS, p );
+		slope += waContactSlope(waField,waFieldS, p, bank, width, field, streak, rest );
 		var n: vec3f = normalize( vec3f( ( slope.x * waOpt.y ) + waSection.x, -1., ( slope.y * waOpt.y ) + waSection.y ) );
 		var entrained: f32 = .0;
 		var folded: f32 = .0;
@@ -1983,7 +2026,7 @@ fn waDive(waField:texture_2d<f32>,waFieldS:sampler,waBank:texture_2d<f32>,waBank
 			wSurvey *= 1. - cover;
 			wProbe *= 1. - cover;
 		}
-		var foam: f32 = waShoreFoam(waBank,waBankS,waSheet,waSheetS,waNoise,waNoiseS,waField,waFieldS,waBubbles,waBubblesS, p, field, history, bank, streak, width, lod ).x;
+		var foam: f32 = waShoreFoam(waBank,waBankS,waSheet,waSheetS,waNoise,waNoiseS,waField,waFieldS,waBubbles,waBubblesS, p, field, history, bank, streak, width, lod, waRestAt(waBank,waBankS, p ).w ).x;
 		if ( folded > .5 ) {
 			foam = max( foam, clamp( ( .19 * entrained ) + ( .94 * skin.x ), .0, 1. ) );
 			let scatter: vec3f = waTone.rgb + ( waSky.rgb * ( .095 + ( .23 * skin.y ) ) );
@@ -2410,7 +2453,11 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	if ( ( waTouch.x > .5 ) && ( ( ( waPort.x <= .0 ) || ( mode == 1. ) ) || ( mode == 17. ) ) ) {
 		hullRest = wcRest( p );
 	}
-	let height: f32 = ( history.x + hullRest ) + ( ( ( ( swell.z * ( .00032 + ( .00038 * wind ) ) ) + ( ripple.z * .00012 ) ) * waOpt.y ) * shore );
+	var rest: vec4f = vec4f( .0, .0, .0, 1. );
+	if ( masked < .5 ) {
+		rest = waRestAt(waBank,waBankS, p );
+	}
+	let height: f32 = ( ( history.x + hullRest ) + ( rest.x * waOpt.y ) ) + ( ( ( ( swell.z * ( .00032 + ( .00038 * wind ) ) ) + ( ripple.z * .00012 ) ) * waOpt.y ) * shore );
 	let shift: f32 = clamp( height / min( -.012, dot( sight, up ) ), -.32, .32 );
 	if ( waPort.x <= .0 ) {
 		range += shift * ( 1. - masked );
@@ -2505,7 +2552,7 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	slope *= mix( .48, 1., smoothstep( .0, .32, bank.x ) );
 	let foamPixel: f32 = min( width, ( range * waClip.w ) * 3.1 );
 	var streak: vec2f = waTraces(waSheet,waSheetS, p, foamPixel );
-	slope += waContactSlope(waField,waFieldS, p, bank, width, field, streak );
+	slope += waContactSlope(waField,waFieldS, p, bank, width, field, streak, rest );
 	let rimAir: f32 = hull.z * smoothstep( -.005, .014, raw );
 	streak = max( streak, vec2f( .87, .64 ) * rimAir );
 	var wrinkle: vec3f = vec3f( slope.x, 0., slope.y );
@@ -2823,7 +2870,7 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 		lit = mix( lit, emulsion, ( white * .41 ) * waChart.z );
 		lit = mix( lit, milk, foam );
 	}
-	let froth: vec3f = waShoreFoam(waBank,waBankS,waSheet,waSheetS,waNoise,waNoiseS,waField,waFieldS,waBubbles,waBubblesS, p, field, history, bank, streak, foamPixel, lod );
+	let froth: vec3f = waShoreFoam(waBank,waBankS,waSheet,waSheetS,waNoise,waNoiseS,waField,waFieldS,waBubbles,waBubblesS, p, field, history, bank, streak, foamPixel, lod, rest.w );
 	lit *= 1. - ( ( .25 * hull.w ) * ( 1. - fresnel ) );
 	let shelf: f32 = froth.x;
 	var bubbles: vec3f = ( waSky.rgb * ( .17 + ( .083 * field.a ) ) ) + ( waLight.xyz * ( .048 + ( .34 * direct ) ) );
@@ -2894,7 +2941,7 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 		return vec3f( max( .0, curl ), abs( curl ) * .15, max( .0, -curl ) );
 	}
 	if ( waMode == 17. ) {
-		let lift: f32 = ( history.x + hullRest ) * 70.;
+		let lift: f32 = ( ( history.x + hullRest ) + ( rest.x * waOpt.y ) ) * 70.;
 		return vec3f( max( .0, lift ), ( .55 * history.z ) + ( .2 * length( field.xy ) ), max( .0, -lift ) ) + vec3f( .03 );
 	}
 	if ( waMode == 15. ) {
@@ -2944,7 +2991,9 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	let rim: f32 = 1. - smoothstep( .0, .053, max( .0, raw ) );
 	var film: f32 = smoothstep( -.001, .008, raw );
 	film *= curtainCover;
-	let skim: f32 = smoothstep( -.003, .003, raw ) * ( 1. - smoothstep( .002, .009 + ( .23 * foamPixel ), raw ) );
+	var skim: f32 = smoothstep( -.003, .003, raw ) * ( 1. - smoothstep( .002, .009 + ( .23 * foamPixel ), raw ) );
+	// The bright meniscus follows the foam: no drawn outline on a stone.
+	skim *= .16 + ( .84 * rest.w );
 	var blended: vec3f = mix( opaque, lit * ( 1. - ( .205 * rim ) ), film );
 	if ( waBankBounds.z > .0 ) {
 		blended += ( ( waSky.rgb * ( .035 + ( .041 * field.a ) ) ) * skim ) * ( 1. - shelf );
@@ -3216,8 +3265,12 @@ fn dsStep(dsWet:texture_2d<f32>,dsWetS:sampler,dsField:texture_2d<f32>,dsFieldS:
 	var coast: f32 = 0.;
 	var wash: f32 = 0.;
 	if ( dsBankRect.z > .0 ) {
-		let bankUV: vec2f = ( p - dsBankRect.xy ) * dsBankRect.zw;
+		var bankUV: vec2f = ( p - dsBankRect.xy ) * dsBankRect.zw;
 		let sides: vec2f = min( bankUV, vec2f( 1. ) - bankUV );
+		// dsTouch.w: the bank shares its texture with the head of the stones.
+		if ( dsTouch.w > .0 ) {
+			bankUV = vec2f( bankUV.x, clamp( .5 * bankUV.y, dsTouch.w, .5 - dsTouch.w ) );
+		}
 		let code: vec4f = read_dsBank(dsBank,dsBankS, bankUV, 0. );
 		bank = vec4f( ( ( code.xyz * 255. ) - vec3f( 128. ) ) / 127., code.w );
 		coast = ( ( 1. - smoothstep( .04, .31, bank.x ) ) * smoothstep( -.05, .006, bank.x ) ) * smoothstep( .0, .018, min( sides.x, sides.y ) );
@@ -3350,7 +3403,7 @@ fn waDisplace( p: vec4f, a: vec4f, clockData: vec4f, shape: vec4f ) -> vec4f {
 	return vec4f( p.x, y, p.z, air );
 
 }
-`,A=`fn wateryInterface(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
+`,A=`fn wateryInterface(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,val_waRest:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
 waEye=val_waEye;
 waMotion=val_waMotion;
 waClock=val_waClock;
@@ -3370,6 +3423,7 @@ waDynamics=val_waDynamics;
 waOpt=val_waOpt;
 waPort=val_waPort;
 waBankBounds=val_waBankBounds;
+waRest=val_waRest;
 return waGridPoint(waHistory,waHistoryS,waBank,waBankS,waSheet,waSheetS,waAtlas,waAtlasS,waField,waFieldS,coord);
 }
 var<private> waEye:vec4f;
@@ -3391,6 +3445,7 @@ var<private> waDynamics:vec4f;
 var<private> waOpt:vec4f;
 var<private> waPort:vec4f;
 var<private> waBankBounds:vec4f;
+var<private> waRest:vec4f;
 fn read_waAtlas(waAtlas:texture_2d_array<f32>,waAtlasS:sampler,q:vec2f,layer:f32,m:f32)->vec4f{return textureSampleLevel(waAtlas,waAtlasS,q,i32(layer),m);}
 fn read_waField(waField:texture_2d<f32>,waFieldS:sampler,q:vec2f,m:f32)->vec4f{return textureSampleLevel(waField,waFieldS,q,m);}
 fn read_waHistory(waHistory:texture_2d<f32>,waHistoryS:sampler,q:vec2f,m:f32)->vec4f{return textureSampleLevel(waHistory,waHistoryS,vec2f(q.x,1.-q.y),m);}
@@ -3449,6 +3504,30 @@ fn waSite(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f ) -> vec4f {
 	let a: vec4f = read_waField(waField,waFieldS, waMap.xy + ( clamp( q, vec2f( 0. ), vec2f( 1. ) ) * ( vec2f( 1. ) - ( 2. * waMap.xy ) ) ), 0. );
 	return vec4f( waMotion.xy + ( ( ( a.xy * 255. ) - vec2f( 128. ) ) * ( ( waMap.w * waMap.z ) / 127. ) ), a.z * waMap.w, a.w );
 }
+// A bank with stones in a current carries a second page below the first:
+// static head, its slope and the share of contact foam (stone-head.js).
+fn waBankPage( uv: vec2f, page: f32 ) -> vec2f {
+	if ( waRest.x <= .0 ) {
+		return uv;
+	}
+	return vec2f( uv.x, ( .5 * page ) + clamp( .5 * uv.y, waRest.x, .5 - waRest.x ) );
+}
+fn waRestAt(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
+	if ( waRest.x <= .0 ) {
+		return vec4f( .0, .0, .0, 1. );
+	}
+	let uv: vec2f = ( p - waBankBounds.xy ) * waBankBounds.zw;
+	let edges: vec2f = min( uv, vec2f( 1. ) - uv );
+	let cover: f32 = smoothstep( .0, .022, min( edges.x, edges.y ) );
+	if ( cover <= .0 ) {
+		return vec4f( .0, .0, .0, 1. );
+	}
+	let q: vec4f = read_waBank(waBank,waBankS, waBankPage( uv, 1. ), 0. );
+	let t: f32 = waClock.x;
+	let breath: f32 = ( ( 1. + ( .17 * sin( ( ( 2.07345115 * t ) + ( 9.1 * p.x ) ) - ( 6.3 * p.y ) ) ) ) + ( .13 * sin( ( ( 1.31946891 * t ) - ( 5.2 * p.x ) ) - ( 11.7 * p.y ) ) ) ) + ( .08 * sin( ( ( 3.20442451 * t ) + ( 17.3 * p.x ) ) + ( 4.9 * p.y ) ) );
+	let lift: vec3f = ( ( ( q.xyz * 255. ) - vec3f( 128. ) ) * ( breath / 127. ) ) * waRest.yzz;
+	return mix( vec4f( .0, .0, .0, 1. ), vec4f( lift, q.w ), cover );
+}
 fn waBeach(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
 	if ( waBankBounds.z <= 0. ) {
 		return vec4f( 1., 0., 0., 0. );
@@ -3456,7 +3535,7 @@ fn waBeach(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
 	let uv: vec2f = ( p - waBankBounds.xy ) * waBankBounds.zw;
 	let edges: vec2f = min( uv, vec2f( 1. ) - uv );
 	let cover: f32 = smoothstep( .0, .022, min( edges.x, edges.y ) );
-	let q: vec4f = read_waBank(waBank,waBankS, uv, 0. );
+	let q: vec4f = read_waBank(waBank,waBankS, waBankPage( uv, .0 ), 0. );
 	return mix( vec4f( 1., 0., 0., 0. ), vec4f( ( ( q.xyz * 255. ) - vec3f( 128. ) ) / 127., q.w ), cover );
 }
 fn waWash(waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler, p: vec2f, d: f32 ) -> f32 {
@@ -3489,7 +3568,13 @@ fn waWaterY(waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,
 	}
 	var h: f32 = ( ( swell * ( .00032 + ( .00038 * weather.x ) ) ) + ( ( ripple * .00012 ) * gain ) ) * mix( .43, 1., smoothstep( .0, .53, d ) );
 	let wake: f32 = waDrift.w * clamp( site.z, .0, 1. );
-	h += ( ( waDrift.z * waHead( velocity ) ) * max( wake, 1. - smoothstep( .19, .62, d ) ) ) - ( .0042 * wake );
+	// The baked head knows bow from lee. The local speed does not, so it
+	// only keeps the passing vortices once a head is available.
+	var contour: f32 = .0;
+	if ( waRest.x <= .0 ) {
+		contour = 1. - smoothstep( .19, .62, d );
+	}
+	h += ( ( ( waDrift.z * waHead( velocity ) ) * max( wake, contour ) ) - ( .0042 * wake ) ) + waRestAt(waBank,waBankS, p ).x;
 	let lip: f32 = ( .0036 * waPort.w ) * exp( -abs( d ) / .021 );
 	return ( waEye.w + history ) + ( waOpt.y * ( ( h + lip ) + ( waWash(waBank,waBankS,waSheet,waSheetS, p, d ) * ( 1. - smoothstep( .09, .89, d ) ) ) ) );
 }
@@ -3498,7 +3583,7 @@ fn waGridPoint(waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f3
 	let q: vec2f = s * s;
 	let p: vec2f = waEye.xz + ( s * ( vec2f( .21 ) + ( q * ( vec2f( 2.4 ) + ( q * ( vec2f( 8. ) + ( q * 56. ) ) ) ) ) ) );
 	return vec4f( p.x, waWaterY(waHistory,waHistoryS,waBank,waBankS,waSheet,waSheetS,waAtlas,waAtlasS,waField,waFieldS, p ), p.y, 1. );
-}`,j=`fn wateryCaustics(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waSun:vec4f,val_waBandC:vec4f,val_waPool:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
+}`,j=`fn wateryCaustics(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,val_waRest:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waSun:vec4f,val_waBandC:vec4f,val_waPool:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
 waEye=val_waEye;
 waMotion=val_waMotion;
 waClock=val_waClock;
@@ -3518,6 +3603,7 @@ waDynamics=val_waDynamics;
 waOpt=val_waOpt;
 waPort=val_waPort;
 waBankBounds=val_waBankBounds;
+waRest=val_waRest;
 waSolar=val_waSolar;
 waLightA=val_waLightA;
 waLightB=val_waLightB;
@@ -3546,6 +3632,7 @@ var<private> waDynamics:vec4f;
 var<private> waOpt:vec4f;
 var<private> waPort:vec4f;
 var<private> waBankBounds:vec4f;
+var<private> waRest:vec4f;
 var<private> waSolar:vec4f;
 var<private> waLightA:vec4f;
 var<private> waLightB:vec4f;
@@ -3611,6 +3698,30 @@ fn waSite(waField:texture_2d<f32>,waFieldS:sampler, p: vec2f ) -> vec4f {
 	let a: vec4f = read_waField(waField,waFieldS, waMap.xy + ( clamp( q, vec2f( 0. ), vec2f( 1. ) ) * ( vec2f( 1. ) - ( 2. * waMap.xy ) ) ), 0. );
 	return vec4f( waMotion.xy + ( ( ( a.xy * 255. ) - vec2f( 128. ) ) * ( ( waMap.w * waMap.z ) / 127. ) ), a.z * waMap.w, a.w );
 }
+// A bank with stones in a current carries a second page below the first:
+// static head, its slope and the share of contact foam (stone-head.js).
+fn waBankPage( uv: vec2f, page: f32 ) -> vec2f {
+	if ( waRest.x <= .0 ) {
+		return uv;
+	}
+	return vec2f( uv.x, ( .5 * page ) + clamp( .5 * uv.y, waRest.x, .5 - waRest.x ) );
+}
+fn waRestAt(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
+	if ( waRest.x <= .0 ) {
+		return vec4f( .0, .0, .0, 1. );
+	}
+	let uv: vec2f = ( p - waBankBounds.xy ) * waBankBounds.zw;
+	let edges: vec2f = min( uv, vec2f( 1. ) - uv );
+	let cover: f32 = smoothstep( .0, .022, min( edges.x, edges.y ) );
+	if ( cover <= .0 ) {
+		return vec4f( .0, .0, .0, 1. );
+	}
+	let q: vec4f = read_waBank(waBank,waBankS, waBankPage( uv, 1. ), 0. );
+	let t: f32 = waClock.x;
+	let breath: f32 = ( ( 1. + ( .17 * sin( ( ( 2.07345115 * t ) + ( 9.1 * p.x ) ) - ( 6.3 * p.y ) ) ) ) + ( .13 * sin( ( ( 1.31946891 * t ) - ( 5.2 * p.x ) ) - ( 11.7 * p.y ) ) ) ) + ( .08 * sin( ( ( 3.20442451 * t ) + ( 17.3 * p.x ) ) + ( 4.9 * p.y ) ) );
+	let lift: vec3f = ( ( ( q.xyz * 255. ) - vec3f( 128. ) ) * ( breath / 127. ) ) * waRest.yzz;
+	return mix( vec4f( .0, .0, .0, 1. ), vec4f( lift, q.w ), cover );
+}
 fn waBeach(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
 	if ( waBankBounds.z <= 0. ) {
 		return vec4f( 1., 0., 0., 0. );
@@ -3618,7 +3729,7 @@ fn waBeach(waBank:texture_2d<f32>,waBankS:sampler, p: vec2f ) -> vec4f {
 	let uv: vec2f = ( p - waBankBounds.xy ) * waBankBounds.zw;
 	let edges: vec2f = min( uv, vec2f( 1. ) - uv );
 	let cover: f32 = smoothstep( .0, .022, min( edges.x, edges.y ) );
-	let q: vec4f = read_waBank(waBank,waBankS, uv, 0. );
+	let q: vec4f = read_waBank(waBank,waBankS, waBankPage( uv, .0 ), 0. );
 	return mix( vec4f( 1., 0., 0., 0. ), vec4f( ( ( q.xyz * 255. ) - vec3f( 128. ) ) / 127., q.w ), cover );
 }
 fn waWash(waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler, p: vec2f, d: f32 ) -> f32 {
@@ -3651,7 +3762,13 @@ fn waWaterY(waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,
 	}
 	var h: f32 = ( ( swell * ( .00032 + ( .00038 * weather.x ) ) ) + ( ( ripple * .00012 ) * gain ) ) * mix( .43, 1., smoothstep( .0, .53, d ) );
 	let wake: f32 = waDrift.w * clamp( site.z, .0, 1. );
-	h += ( ( waDrift.z * waHead( velocity ) ) * max( wake, 1. - smoothstep( .19, .62, d ) ) ) - ( .0042 * wake );
+	// The baked head knows bow from lee. The local speed does not, so it
+	// only keeps the passing vortices once a head is available.
+	var contour: f32 = .0;
+	if ( waRest.x <= .0 ) {
+		contour = 1. - smoothstep( .19, .62, d );
+	}
+	h += ( ( ( waDrift.z * waHead( velocity ) ) * max( wake, contour ) ) - ( .0042 * wake ) ) + waRestAt(waBank,waBankS, p ).x;
 	let lip: f32 = ( .0036 * waPort.w ) * exp( -abs( d ) / .021 );
 	return ( waEye.w + history ) + ( waOpt.y * ( ( h + lip ) + ( waWash(waBank,waBankS,waSheet,waSheetS, p, d ) * ( 1. - smoothstep( .09, .89, d ) ) ) ) );
 }
@@ -4069,9 +4186,12 @@ fn wkField(wkBase:texture_2d<f32>,wkBaseS:sampler,wkBank:texture_2d<f32>,wkBankS
 	let p: vec2f = wkArea.xy + ( ( uv - wkMap.xy ) * wkArea.zw );
 	var d: f32 = 1.;
 	if ( wkBankRect.z > .0 ) {
-		let bankUV: vec2f = ( p - wkBankRect.xy ) * wkBankRect.zw;
+		var bankUV: vec2f = ( p - wkBankRect.xy ) * wkBankRect.zw;
 		if ( ( min( bankUV.x, bankUV.y ) < .0 ) || ( max( bankUV.x, bankUV.y ) > 1. ) ) {
 			return base;
+		}
+		if ( wkTouch.w > .0 ) {
+			bankUV = vec2f( bankUV.x, clamp( .5 * bankUV.y, wkTouch.w, .5 - wkTouch.w ) );
 		}
 		d = ( ( read_wkBank(wkBank,wkBankS, bankUV, .0 ).x * 255. ) - 128. ) / 127.;
 	}
@@ -4267,7 +4387,7 @@ fn ctStep(ctWet:texture_2d<f32>,ctWetS:sampler,ctField:texture_2d<f32>,ctFieldS:
 	s = ctAdd( s, at, ctBody3, ctMove3, dt );
 	let shore: f32 = smoothstep( .0, .02, depth );
 	return vec4f( clamp( s.xy, vec2f( -2. ), vec2f( 2. ) ) * shore, clamp( s.z, .0, 1. ) * shore, clamp( s.w, .0, 1. ) );
-}`,I=(e,t,n)=>U(e,_,x,p(D,t,n),`surface`),L=e=>U(e,m,h,A,`interface`),R=e=>U(e,w,S,j,`sun rays`),z=e=>U(e,b,T,P,`vortex shedding`),B=e=>U(e,C,v,O,`local dynamics`),V=e=>U(e,g,E,F,`contact field`);function H(t,r,o){let s=new e,c=[i().flipY(),u(r)];for(let e of o){let t=a(e.map);c.push(t),e.sampler&&c.push(n(t))}return s.fragmentNode=f(t)(...c),s.vertexNode=l(d.xy,.5,1),s}function U(t,r,o,s,c){let p=[i()],m=[];for(let[e,n]of Object.entries(r))p.push(u(t[e].value,n));for(let[e,r]of Object.entries(o)){let i=t[e],o=a(i.value);o.getUniformHash=()=>o.uuid,m.push({ref:i,node:o}),p.push(o),r!==`depth`&&p.push(n(o))}let h=new e;h.name=`WateryJS `+c;let g=f(s)(...p);return c===`interface`?(h.side=2,h.positionNode=g.xyz,h.fragmentNode=l(1),h.toneMapped=!1):(h.depthTest=h.depthWrite=!1,h.vertexNode=l(d.xy,.5,1),h.fragmentNode=g),h.userData.sync=()=>{for(let{ref:e,node:t}of m)t.value=e.value},h}function W(t,n=!1){let i=a(t.profileMap.value),l=u(t.clockData.value),d=u(t.shape.value),p=f(`
+}`,I=(e,t,n)=>U(e,E,_,x(D,t,n),`surface`),L=e=>U(e,h,m,A,`interface`),R=e=>U(e,w,S,j,`sun rays`),z=e=>U(e,b,T,P,`vortex shedding`),B=e=>U(e,C,v,O,`local dynamics`),V=e=>U(e,p,g,F,`contact field`);function H(t,r,o){let s=new e,c=[i().flipY(),u(r)];for(let e of o){let t=a(e.map);c.push(t),e.sampler&&c.push(n(t))}return s.fragmentNode=f(t)(...c),s.vertexNode=l(d.xy,.5,1),s}function U(t,r,o,s,c){let p=[i()],m=[];for(let[e,n]of Object.entries(r))p.push(u(t[e].value,n));for(let[e,r]of Object.entries(o)){let i=t[e],o=a(i.value);o.getUniformHash=()=>o.uuid,m.push({ref:i,node:o}),p.push(o),r!==`depth`&&p.push(n(o))}let h=new e;h.name=`WateryJS `+c;let g=f(s)(...p);return c===`interface`?(h.side=2,h.positionNode=g.xyz,h.fragmentNode=l(1),h.toneMapped=!1):(h.depthTest=h.depthWrite=!1,h.vertexNode=l(d.xy,.5,1),h.fragmentNode=g),h.userData.sync=()=>{for(let{ref:e,node:t}of m)t.value=e.value},h}function W(t,n=!1){let i=a(t.profileMap.value),l=u(t.clockData.value),d=u(t.shape.value),p=f(`
 fn waterGrid(map:texture_2d<f32>, id:u32, delta:vec2i, clockData:vec4f, shape:vec4f)->vec4f{
   let dims=vec2i(clockData.yz);
   let row=i32(id)/dims.x;
