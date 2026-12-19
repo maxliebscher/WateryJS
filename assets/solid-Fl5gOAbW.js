@@ -1,0 +1,1 @@
+export{t as createIceMaterial}from"./solid-DsOTylhe.js";

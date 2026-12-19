@@ -1,1 +1,0 @@
-export{t as createIceMaterial}from"./solid-D8a5Fqew.js";
