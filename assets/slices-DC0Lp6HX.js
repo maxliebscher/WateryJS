@@ -1,0 +1,1 @@
+function e(e){for(;;){let t=e.next();if(t.done)return t.value}}async function t(e){let t=performance.now();for(;;){let n=e.next();if(n.done)return n.value;globalThis.document?.hidden||performance.now()-t<7||(await new Promise(e=>setTimeout(e)),t=performance.now())}}export{e as n,t};

@@ -1,4 +1,4 @@
-import{B as e,Co as t,Dr as n,Gn as r,Hn as i,Ht as a,Is as o,It as s,Nn as c,Pt as l,Qr as u,Qt as d,So as f,Ts as p,Un as m,V as h,Yi as g,Zi as _,Zr as v,do as y,eo as b,et as x,jn as S,jr as C,lo as w,mn as T,oo as E,pi as D}from"./three.core-BkCwB-2w.js";import{n as O,t as k}from"./dialect-CoKnqA30.js";import{n as A}from"./slices-E5UfqUQk.js";import{n as j,o as M}from"./spectrum-CvHBg20a.js";import{t as N}from"./column-CTqqd2q6.js";var P=N+`
+import{B as e,Co as t,Dr as n,Gn as r,Hn as i,Ht as a,Is as o,It as s,Nn as c,Pt as l,Qr as u,Qt as d,So as f,Ts as p,Un as m,V as h,Yi as g,Zi as _,Zr as v,do as y,eo as b,et as x,jn as S,jr as C,lo as w,mn as T,oo as E,pi as D}from"./three.core-BkCwB-2w.js";import{n as O,t as k}from"./dialect-CoKnqA30.js";import{n as A}from"./slices-DC0Lp6HX.js";import{n as j,o as M}from"./spectrum-CvHBg20a.js";import{t as N}from"./column-CTqqd2q6.js";var P=N+`
 uniform sampler2D waterBedColor,waterBedDepth;
 uniform vec2 waterPixel,waterProjectionOffset;
 uniform vec4 waterClip;
