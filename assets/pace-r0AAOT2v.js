@@ -1,0 +1,1 @@
+function e(e=60){let t=[],n=null,r=null,i=1e3/e,a=1;function o(o){let s=n==null?0:o-n;if(n=o,s>.5&&s<100){t.push(s),t.length>21&&t.shift(),i=[...t].sort((e,t)=>e-t)[t.length>>1];let n=Math.max(1,Math.floor(1e3/e/i+.1)),r=1e3/i;a=r/n-e<=1.3*(e-r/(n+1))?n:n+1}return r!=null&&o-r<(a-.5)*i?!1:(r=o,!0)}return{due:o,reset(){n=r=null},get every(){return a}}}export{e as t};

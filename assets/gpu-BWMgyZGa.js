@@ -1,7 +1,8 @@
-import"./three.core-BkCwB-2w.js";import{Ht as e}from"./three.webgpu-JlT9n-Db.js";import{Ct as t,Xc as n,_d as r,ad as i,gu as a,ji as o,lc as s,ld as c,pd as l,qu as u,sc as d,zd as f}from"./three.tsl-DNG-aDn0.js";import{C as p,D as m,O as h,S as g,_,a as v,c as y,d as b,j as x,n as S,o as C,r as w,u as T,v as E}from"./light-field-DOAubUhH.js";var D=`fn waterySurface(coord:vec2f,val_waPlume:vec4f,val_waPlumeBox:vec4f,val_waMistBox:vec4f,val_waJet0:vec4f,val_waMist0:vec4f,val_waJet1:vec4f,val_waMist1:vec4f,val_waJet2:vec4f,val_waMist2:vec4f,val_waJet3:vec4f,val_waMist3:vec4f,val_waJet4:vec4f,val_waMist4:vec4f,val_waJet5:vec4f,val_waMist5:vec4f,val_waJet6:vec4f,val_waMist6:vec4f,val_waJet7:vec4f,val_waMist7:vec4f,val_waSoilA:vec4f,val_waSoilB:vec4f,val_waLift0:vec4f,val_waLift1:vec4f,val_waLift2:vec4f,val_waLift3:vec4f,val_waLift4:vec4f,val_waLift5:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waTouch:vec4f,val_waBody0:vec4f,val_waMove0:vec4f,val_waBody1:vec4f,val_waMove1:vec4f,val_waBody2:vec4f,val_waMove2:vec4f,val_waBody3:vec4f,val_waMove3:vec4f,val_waDrift:vec4f,val_waRest:vec4f,val_waFilter:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBedTexel:vec4f,val_waPool:vec4f,val_waBankBounds:vec4f,val_waPort:vec4f,val_waDynamics:vec4f,val_waSurvey:vec4f,val_waVolume:vec4f,val_waOptions:vec4f,val_waMedium:vec4f,val_waBox0:vec4f,val_waBox1:vec4f,val_waBox2:vec4f,val_waBox3:vec4f,val_waPlane0:vec4f,val_waPlane1:vec4f,val_waPlane2:vec4f,val_waPlane3:vec4f,val_waReservoirDepth:vec4f,val_waCurrent0:vec4f,val_waCurrent1:vec4f,val_waCurrent2:vec4f,val_waCurrent3:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waSection:vec4f,val_waInside:vec4f,val_waCut0:vec4f,val_waCut1:vec4f,val_waCut2:vec4f,val_waCut3:vec4f,val_waCutBed:vec4f,val_waEye:vec4f,val_waLens:vec4f,val_waClip:vec4f,val_waFrame:mat3x3f,val_waSun:vec4f,val_waTone:vec4f,val_waSky:vec4f,val_waLight:vec4f,val_waAir:vec4f,val_waOpt:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waBandC:vec4f,val_waHitA:vec4f,val_waHitB:vec4f,val_waHitC:vec4f,val_waHitD:vec4f,val_waHitE:vec4f,val_waHitF:vec4f,val_waShore0:vec4f,val_waShore1:vec4f,val_waShore2:vec4f,val_waShore3:vec4f,val_waShoreRange:vec4f,val_waShoreState:vec4f,val_waHollow0:vec4f,val_waHollow1:vec4f,val_waHollow2:vec4f,val_waHollow3:vec4f,val_waHollowLevel0:vec4f,val_waHollowLevel1:vec4f,val_waHollowLevel2:vec4f,val_waHollowLevel3:vec4f,val_waOccC0:vec4f,val_waOccU0:vec4f,val_waOccV0:vec4f,val_waOccC1:vec4f,val_waOccU1:vec4f,val_waOccV1:vec4f,val_waTransit:vec4f,val_waInspect:vec4f,val_waChart:vec4f,val_waWashBox:vec4f,val_waWashState:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,waRays:texture_2d<f32>,waRaysS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waColour:texture_2d<f32>,waColourS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBed:texture_2d<f32>,waBedS:sampler,waBedDepth:texture_depth_2d,waSheet:texture_2d<f32>,waSheetS:sampler,waSheetDepth:texture_depth_2d,waDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler)->vec4f{
+import"./three.core-BkCwB-2w.js";import{Ht as e}from"./three.webgpu-JlT9n-Db.js";import{Ct as t,Xc as n,_d as r,ad as i,gu as a,ji as o,lc as s,ld as c,pd as l,qu as u,sc as d,zd as f}from"./three.tsl-DNG-aDn0.js";import{C as p,F as m,I as h,S as g,_,a as v,c as y,d as b,n as x,o as S,r as C,u as w,v as T,z as E}from"./light-field-D_h41NMj.js";var D=`fn waterySurface(coord:vec2f,val_waPlume:vec4f,val_waPlumeBox:vec4f,val_waMistBox:vec4f,val_waSurge:vec4f,val_waJet0:vec4f,val_waMist0:vec4f,val_waJet1:vec4f,val_waMist1:vec4f,val_waJet2:vec4f,val_waMist2:vec4f,val_waJet3:vec4f,val_waMist3:vec4f,val_waJet4:vec4f,val_waMist4:vec4f,val_waJet5:vec4f,val_waMist5:vec4f,val_waJet6:vec4f,val_waMist6:vec4f,val_waJet7:vec4f,val_waMist7:vec4f,val_waSoilA:vec4f,val_waSoilB:vec4f,val_waLift0:vec4f,val_waLift1:vec4f,val_waLift2:vec4f,val_waLift3:vec4f,val_waLift4:vec4f,val_waLift5:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waTouch:vec4f,val_waBody0:vec4f,val_waMove0:vec4f,val_waBody1:vec4f,val_waMove1:vec4f,val_waBody2:vec4f,val_waMove2:vec4f,val_waBody3:vec4f,val_waMove3:vec4f,val_waDrift:vec4f,val_waRest:vec4f,val_waFilter:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBedTexel:vec4f,val_waPool:vec4f,val_waBankBounds:vec4f,val_waPort:vec4f,val_waDynamics:vec4f,val_waSurvey:vec4f,val_waVolume:vec4f,val_waOptions:vec4f,val_waMedium:vec4f,val_waBox0:vec4f,val_waBox1:vec4f,val_waBox2:vec4f,val_waBox3:vec4f,val_waPlane0:vec4f,val_waPlane1:vec4f,val_waPlane2:vec4f,val_waPlane3:vec4f,val_waReservoirDepth:vec4f,val_waCurrent0:vec4f,val_waCurrent1:vec4f,val_waCurrent2:vec4f,val_waCurrent3:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waSection:vec4f,val_waInside:vec4f,val_waCut0:vec4f,val_waCut1:vec4f,val_waCut2:vec4f,val_waCut3:vec4f,val_waCutBed:vec4f,val_waEye:vec4f,val_waLens:vec4f,val_waClip:vec4f,val_waFrame:mat3x3f,val_waSun:vec4f,val_waTone:vec4f,val_waSky:vec4f,val_waLight:vec4f,val_waAir:vec4f,val_waOpt:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waBandC:vec4f,val_waHitA:vec4f,val_waHitB:vec4f,val_waHitC:vec4f,val_waHitD:vec4f,val_waHitE:vec4f,val_waHitF:vec4f,val_waShore0:vec4f,val_waShore1:vec4f,val_waShore2:vec4f,val_waShore3:vec4f,val_waShoreRange:vec4f,val_waShoreState:vec4f,val_waHollow0:vec4f,val_waHollow1:vec4f,val_waHollow2:vec4f,val_waHollow3:vec4f,val_waHollowLevel0:vec4f,val_waHollowLevel1:vec4f,val_waHollowLevel2:vec4f,val_waHollowLevel3:vec4f,val_waOccC0:vec4f,val_waOccU0:vec4f,val_waOccV0:vec4f,val_waOccC1:vec4f,val_waOccU1:vec4f,val_waOccV1:vec4f,val_waTransit:vec4f,val_waInspect:vec4f,val_waChart:vec4f,val_waWashBox:vec4f,val_waWashState:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,waRays:texture_2d<f32>,waRaysS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waColour:texture_2d<f32>,waColourS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBed:texture_2d<f32>,waBedS:sampler,waBedDepth:texture_depth_2d,waSheet:texture_2d<f32>,waSheetS:sampler,waSheetDepth:texture_depth_2d,waDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler)->vec4f{
 waPlume=val_waPlume;
 waPlumeBox=val_waPlumeBox;
 waMistBox=val_waMistBox;
+waSurge=val_waSurge;
 waJet0=val_waJet0;
 waMist0=val_waMist0;
 waJet1=val_waJet1;
@@ -131,6 +132,7 @@ return vec4f(waShade(waHistory,waHistoryS,waBank,waBankS,waSheet,waSheetS,waAtla
 var<private> waPlume:vec4f;
 var<private> waPlumeBox:vec4f;
 var<private> waMistBox:vec4f;
+var<private> waSurge:vec4f;
 var<private> waJet0:vec4f;
 var<private> waMist0:vec4f;
 var<private> waJet1:vec4f;
@@ -445,7 +447,7 @@ fn waSkyLight(waEnv:texture_2d<f32>,waEnvS:sampler, d: vec3f, level: f32 ) -> ve
 	if ( waSky.w > 0. ) {
 		let uv: vec2f = vec2f( ( atan2( direction.x, -direction.z ) * .159154943 ) + .5, ( asin( direction.y ) * .318309886 ) + .5 );
 		let env: vec3f = read_waEnv(waEnv,waEnvS, uv, level ).rgb;
-		c = mix( c, env, waSky.w );
+		c = env * waSky.w;
 	}
 	return c;
 }
@@ -494,6 +496,29 @@ fn waLastVisible( origin: vec3f, ray: vec3f, distanceLimit: f32 ) -> f32 {
 	let edge: vec2f = min( nearEdge, farEdge );
 	return clamp( min( edge.x, edge.y ), .0, distanceLimit );
 }
+// Past the frame the outermost texels carry on for a while: a bank does not
+// end where the picture does, and a pale strip of sky along its edge shows.
+fn waPast( q: vec2f ) -> f32 {
+	let k: vec2f = max( -q, q - vec2f( 1. ) );
+	return max( .0, max( k.x, k.y ) );
+}
+// Share of a step across the screen that still shows something solid.
+fn waSkyline(waDepth:texture_depth_2d, uv: vec2f, way: vec2f ) -> f32 {
+	var a: f32 = .0;
+	var b: f32 = 1.;
+	if ( waDistance(waDepth, clamp( uv + way, waClip.zw * .5, vec2f( 1. ) - ( waClip.zw * .5 ) ) ) < ( waClip.y * .996 ) ) {
+		return 1.;
+	}
+	for ( var k: i32 = 0; k < 4; k = k + 1 ) {
+		let mid: f32 = .5 * ( a + b );
+		if ( waDistance(waDepth, clamp( uv + ( way * mid ), waClip.zw * .5, vec2f( 1. ) - ( waClip.zw * .5 ) ) ) < ( waClip.y * .996 ) ) {
+			a = mid;
+		} else {
+			b = mid;
+		}
+	}
+	return .5 * ( a + b );
+}
 // Resolve only geometry above the plane. Misses and occluded samples
 // fade to the host's environment rather than picking up the river bed.
 fn waTrace(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampler, origin: vec3f, ray: vec3f, travel: f32, waterLevel: f32 ) -> vec4f {
@@ -503,45 +528,87 @@ fn waTrace(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampler, 
 	}
 	var d: f32 = .057 + ( .006 * travel );
 	var last: f32 = .005;
+	let rim: vec2f = waClip.zw * .5;
 	for ( var j: i32 = 0; j < 13; j = j + 1 ) {
 		let p: vec3f = origin + ( ray * d );
 		var q: vec2f = waProject( p );
-		let clipped: bool = min( min( q.x, q.y ), min( 1. - q.x, 1. - q.y ) ) <= .0;
-		if ( clipped ) {
-			d = waLastVisible( origin, ray, d );
-			if ( d <= last ) {
-				break;
-			}
-			q = waProject( origin + ( ray * d ) );
+		var past: f32 = waPast( q );
+		if ( past > .45 ) {
+			break;
 		}
+		q = clamp( q, rim, vec2f( 1. ) - rim );
 		let z: f32 = waDistance(waDepth, q );
 		let gap: f32 = ( travel - ( eyeRay.z * d ) ) - z;
 		if ( ( gap > 0. ) && ( z < ( waClip.y * .996 ) ) ) {
 			var a: f32 = last;
 			var b: f32 = d;
-			for ( var k: i32 = 0; k < 4; k = k + 1 ) {
+			// The march doubles its stride about every other step, so a far
+			// bracket is metres long. Stop too early and the rest of it decides,
+			// pixel by pixel, between a hit and a miss.
+			for ( var k: i32 = 0; k < 9; k = k + 1 ) {
 				let mid: f32 = .5 * ( a + b );
-				let uv: vec2f = waProject( origin + ( ray * mid ) );
+				let uv: vec2f = clamp( waProject( origin + ( ray * mid ) ), rim, vec2f( 1. ) - rim );
 				if ( ( travel - ( eyeRay.z * mid ) ) > waDistance(waDepth, uv ) ) {
 					b = mid;
 				} else {
 					a = mid;
 				}
 			}
-			let uv: vec2f = waProject( origin + ( ray * b ) );
+			var uv: vec2f = waProject( origin + ( ray * b ) );
+			past = waPast( uv );
+			uv = clamp( uv, rim, vec2f( 1. ) - rim );
 			let depth: f32 = waDistance(waDepth, uv );
 			let actual: f32 = ( waEye.y + ( waView( uv ).y * depth ) ) - waterLevel;
-			let error: f32 = abs( ( travel - ( eyeRay.z * b ) ) - depth );
-			let ok: f32 = ( 1. - smoothstep( .064, .39 + ( .075 * b ), error ) ) * smoothstep( -.004, .027, actual );
-			return vec4f( read_waColour(waColour,waColourS, uv, 0. ).rgb, ok * waMargin( uv ) );
-		}
-		if ( clipped ) {
-			break;
+			var error: f32 = abs( ( travel - ( eyeRay.z * b ) ) - depth );
+			// Depth texels are point samples. A receiver seen edge-on, such as the
+			// underside of a slab, climbs by more than the tolerance from one
+			// texel to the next. Its smaller one-sided step is that slope; at a
+			// silhouette, where the ray passes behind, it stays small.
+			let above: f32 = abs( waDistance(waDepth, uv + vec2f( .0, waClip.w ) ) - depth );
+			let below: f32 = abs( waDistance(waDepth, uv - vec2f( .0, waClip.w ) ) - depth );
+			error = max( .0, error - ( 2. * min( above, below ) ) );
+			var ok: f32 = ( 1. - smoothstep( .064, .39 + ( .075 * b ), error ) ) * smoothstep( -.004, .027, actual );
+			if ( ok <= .0 ) {
+				return vec4f( .0 );
+			}
+			// Ripples too fine for the normal spread the mirrored ray. Its print on
+			// the receiver grows with the way back, mostly upright: crisp at a wall's foot, soft
+			// towards its top. Look for the skyline to either side and above.
+			let blur: vec2f = min( ( vec2f( .15, 1. ) * waLens.xy ) * ( ( .05 * b ) / max( .1, depth ) ), vec2f( .03, .05 ) );
+			var open: f32 = min( waSkyline(waDepth, uv, vec2f( blur.x, .0 ) ), waSkyline(waDepth, uv, vec2f( -blur.x, .0 ) ) );
+			open = min( open, waSkyline(waDepth, uv, vec2f( .0, blur.y ) ) );
+			ok *= smoothstep( .0, 1., open );
+			let side: vec2f = ( blur * .45 ) * open;
+			var c: vec3f = .4 * read_waColour(waColour,waColourS, uv, 0. ).rgb;
+			c += .2 * read_waColour(waColour,waColourS, clamp( uv + vec2f( side.x, .0 ), rim, vec2f( 1. ) - rim ), 0. ).rgb;
+			c += .2 * read_waColour(waColour,waColourS, clamp( uv - vec2f( side.x, .0 ), rim, vec2f( 1. ) - rim ), 0. ).rgb;
+			c += .2 * read_waColour(waColour,waColourS, clamp( uv + vec2f( .0, side.y ), rim, vec2f( 1. ) - rim ), 0. ).rgb;
+			return vec4f( c, ok * ( 1. - smoothstep( .08, .45, past ) ) );
 		}
 		last = d;
 		d = ( 1.47 * d ) + .037;
 	}
 	return vec4f( 0. );
+}
+// Slope of the rings a fall sends out over a still pool. Five places along
+// its foot beat on their own slow clocks. Short waves die first, so the water
+// is busy beside the foam, then regular, then a mirror.
+fn waFallRings( p: vec2f, width: f32 ) -> vec2f {
+	var sum: vec2f = vec2f( .0 );
+	let mid: f32 = .5 * ( waPlumeBox.x + waPlumeBox.y );
+	// The clock wraps after 100 s. Whole turns per wrap keep the rings running.
+	let turn: f32 = .0628318531 * waClock.x;
+	for ( var j: i32 = 0; j < 5; j = j + 1 ) {
+		let n: f32 = f32( j );
+		let d: vec2f = p - vec2f( ( waPlume.x + ( 3.5 * waPlume.y ) ) + ( waSurge.w * ( ( ( .2 * n ) - .4 ) + ( .05 * sin( 2.4 * n ) ) ) ), mid + ( .07 * sin( 4.1 * n ) ) );
+		let r: f32 = max( .05, length( d ) );
+		let k: f32 = 29. + ( 4.3 * sin( ( 1.9 * n ) + .6 ) );
+		let beat: f32 = .6 + ( .4 * sin( ( ( 1.7 * r ) - ( ( 13. + ( 2. * n ) ) * turn ) ) + ( 2.3 * n ) ) );
+		var a: f32 = ( ( cos( ( ( k * r ) - ( 271. * turn ) ) + ( 2.6 * n ) ) * exp( -.8 * r ) ) * beat ) * ( 1. - smoothstep( .04, .11, width ) );
+		a += ( ( ( .8 * cos( ( ( ( 1.75 * k ) * r ) - ( 366. * turn ) ) + ( 1.3 * n ) ) ) * exp( -1.7 * r ) ) * beat ) * ( 1. - smoothstep( .02, .06, width ) );
+		sum += ( d / r ) * a;
+	}
+	return sum;
 }
 fn waFresnel( incident: f32 ) -> f32 {
 	let t: f32 = sqrt( 1. - ( ( 1. - ( incident * incident ) ) * .56278136 ) );
@@ -643,9 +710,9 @@ fn waInterface( start: vec3f, sight: vec3f ) -> vec4f {
 // The measured colour stays with the host. Extend only the light path.
 fn waFloorHit( origin: vec3f, ray: vec3f, base: vec3f, box: vec4f, plane: vec4f, stream: vec4f, depth: f32 ) -> vec4f {
 	let floorY: f32 = ( waEye.w + plane.x ) - depth;
-	let error: f32 = abs( ( base.y - floorY ) - dot( base.xz - box.xy, plane.yz ) );
+	let error: f32 = ( base.y - floorY ) - dot( base.xz - box.xy, plane.yz );
 	let drop: f32 = dot( ray.xz, plane.yz ) - ray.y;
-	if ( ( ( depth <= .0 ) || ( error > .026 ) ) || ( drop < .1 ) ) {
+	if ( ( ( depth <= .0 ) || ( error < -.026 ) ) || ( drop < .1 ) ) {
 		return vec4f( .0 );
 	}
 	let span: f32 = ( ( origin.y - floorY ) - dot( origin.xz - box.xy, plane.yz ) ) / drop;
@@ -659,7 +726,12 @@ fn waFloorHit( origin: vec3f, ray: vec3f, base: vec3f, box: vec4f, plane: vec4f,
 	if ( plane.w > .5 ) {
 		radius = dot( p, p );
 	}
-	return vec4f( hit, ( 1. - smoothstep( .004, .026, error ) ) * ( 1. - smoothstep( .94, 1., radius ) ) );
+	// A low view meets the side of a pier long before the bed behind it. The
+	// refracted ray dives steeper and often lands short of that wall: both
+	// sides of the pier's edge then look at one and the same floor.
+	let spare: f32 = length( base.xz - origin.xz ) - ( span * length( ray.xz ) );
+	let agree: f32 = max( 1. - smoothstep( .004, .026, abs( error ) ), smoothstep( .0, .5, spare ) );
+	return vec4f( hit, agree * ( 1. - smoothstep( .94, 1., radius ) ) );
 }
 fn waMud( p: vec2f, flow: vec2f, hit: vec4f, lift: vec4f ) -> f32 {
 	if ( ( hit.z < .0 ) || ( lift.w <= .0 ) ) {
@@ -812,7 +884,7 @@ fn waHull( p: vec2f, body: vec4f, pace: vec4f, width: f32 ) -> vec4f {
 	return vec4f( -n * ( climb - ripple ), stock, seal ) * immersion;
 }
 // Deep-water ship waves behind a hull, metres. Transverse crests with
-// k = g/U², curved by stationary phase, inside the 19.5° Kelvin wedge and
+// k = g/UÂ², curved by stationary phase, inside the 19.5Â° Kelvin wedge and
 // damped with distance. The 3.4 cm shallow-water grid cannot carry them.
 fn wcKelvin( p: vec2f, body: vec4f, pace: vec4f ) -> f32 {
 	let speed: f32 = length( pace.xy );
@@ -1362,18 +1434,21 @@ fn waBoil(waNoise:texture_2d<f32>,waNoiseS:sampler, q: vec2f, tilt: vec2f, white
 	let slab: f32 = read_waNoise(waNoise,waNoiseS, slow, lod + .6 ).a;
 	let tatter: f32 = read_waNoise(waNoise,waNoiseS, vec2f( ( 1.7 * q.x ) + ( .17 * q.y ), .6 * ( q.y - ( .78 * run ) ) ) + ( .24 * vec2f( slab - .5 ) ), lod + .7 ).a;
 	let relief: f32 = slab - read_waNoise(waNoise,waNoiseS, slow + ( vec2f( .035, -.014 ) * sign( waSun.x + .001 ) ), lod + 1. ).a;
+	let grain: f32 = read_waNoise(waNoise,waNoiseS, vec2f( ( 3.9 * q.x ) - ( .4 * q.y ), 1.25 * ( q.y - ( .84 * run ) ) ) + ( .3 * vec2f( tatter - .5 ) ), lod + 1.8 ).a;
 	let stock: f32 = ( .56 * slab ) + ( .44 * tatter );
 	let cut: f32 = mix( .64, .33, smoothstep( .0, .6, white ) ) - ( .2 * smoothstep( .6, 1., white ) );
 	// Some stretches of the edge are cut sharp, the others thin out.
 	let soft: f32 = mix( .018, .1, smoothstep( .4, .62, slab ) );
 	let cover: f32 = smoothstep( cut - soft, cut + soft, stock );
 	let edge: f32 = cover * ( 1. - smoothstep( cut + .03, cut + .13, stock ) );
-	return vec4f( cover, edge * smoothstep( .3, .6, tatter ), ( ( 3.4 * relief ) + ( 1.7 * ( tatter - .5 ) ) ) - ( .9 * clamp( ( stock - cut ) - .1, .0, .22 ) ), slab );
+	return vec4f( cover, edge * smoothstep( .3, .6, tatter ), ( ( ( 3. * relief ) + ( 1.5 * ( tatter - .5 ) ) ) + ( .9 * ( grain - .5 ) ) ) - ( .9 * clamp( ( stock - cut ) - .1, .0, .22 ) ), slab );
 }
 // Fresh foam is white all through and lit from every side. It has no facing.
 fn waBoilTint( boil: vec4f, normal: vec3f, direct: f32, white: f32 ) -> vec3f {
 	let fresh: f32 = smoothstep( .5, .95, white );
-	let shade: f32 = clamp( ( ( .16 + ( .5 * dot( normalize( mix( normal, vec3f( .0, 1., .0 ), fresh ) ), waSun.xyz ) ) ) + boil.z ) + ( .2 * fresh ), .16 * fresh, 1. );
+	let lift: f32 = ( ( ( .5 * dot( normalize( mix( normal, vec3f( .0, 1., .0 ), fresh ) ), waSun.xyz ) ) + boil.z ) + ( .2 * fresh ) ) - .3;
+	// Bend towards both ends. A hard limit leaves flat blue-grey cut-outs.
+	let shade: f32 = ( .46 + ( .06 * fresh ) ) + ( ( .74 * lift ) / sqrt( 1. + ( ( 2.5 * lift ) * lift ) ) );
 	let body: vec3f = ( ( waSky.rgb * ( .11 + ( .28 * shade ) ) ) + ( waTone.rgb * .36 ) ) + ( waLight.xyz * ( ( .19 * shade ) * direct ) );
 	return mix( body, ( waSky.rgb * .49 ) + ( waLight.xyz * ( .1 + ( .54 * direct ) ) ), boil.y );
 }
@@ -2268,6 +2343,17 @@ fn waPonds(waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waNoise:texture_2d<f32
 fn waWashUV( tile: vec2f ) -> vec2f {
 	return vec2f( tile.x, ( ( clamp( tile.y, .0, 1. ) * waWashState.x ) + 1. ) / ( ( 2. * waWashState.x ) + 4. ) );
 }
+// Sand the run-out has reached: darker, with a sheen at grazing angles.
+fn waSoaked(waBank:texture_2d<f32>,waBankS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler, rgb: vec3f, ground: vec3f, view: vec3f, covered: f32 ) -> vec3f {
+	var wet: f32 = 1. - smoothstep( .0, .24, ground.y - waEye.w );
+	if ( waWashBox.z > .0 ) {
+		let tile: vec2f = ( ground.xz - waWashBox.xy ) * waWashBox.zw;
+		wet = mix( wet, read_waBank(waBank,waBankS, waWashUV( tile ), .0 ).b, waMargin( tile ) );
+	}
+	let shine: vec3f = waSkyLight(waEnv,waEnvS, reflect( view, vec3f( 0., 1., 0. ) ), 2. );
+	let glancing: f32 = waFresnel( clamp( -view.y, .0, 1. ) );
+	return mix( rgb, mix( rgb * .51, shine, glancing * .71 ), max( wet, covered ) );
+}
 fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampler,waSheetDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waBedDepth:texture_depth_2d,waBed:texture_2d<f32>,waBedS:sampler,waRays:texture_2d<f32>,waRaysS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler, uv: vec2f, wetSide: f32, crossing: f32, mode: f32 ) -> vec3f {
 	let start: vec3f = waEye.xyz;
 	let sight: vec3f = waView( uv );
@@ -2339,16 +2425,7 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 			range = sheetRange;
 			if ( range >= z ) {
 				if ( waVolume.z > .5 ) {
-					let gap: f32 = base.y - waEye.w;
-					var wet: f32 = 1. - smoothstep( .0, .24, gap );
-					if ( waWashBox.z > .0 ) {
-						let tile: vec2f = ( base.xz - waWashBox.xy ) * waWashBox.zw;
-						let film: vec4f = read_waBank(waBank,waBankS, waWashUV( tile ), .0 );
-						wet = mix( wet, film.b, waMargin( tile ) );
-					}
-					let shine: vec3f = waSkyLight(waEnv,waEnvS, reflect( view, vec3f( 0., 1., 0. ) ), 2. );
-					let glancing: f32 = waFresnel( clamp( -view.y, .0, 1. ) );
-					return mix( opaque, mix( opaque * .51, shine, glancing * .71 ), wet );
+					return waSoaked(waBank,waBankS,waEnv,waEnvS, opaque, base, view, .0 );
 				}
 				return opaque;
 			}
@@ -2448,6 +2525,11 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 				materialPoint = mix( p, vec2f( p.x, ( 1.92 * travel ) - .20 ), smoothstep( -.16, .0, travel ) );
 			} else {
 				poolFilm = 1.;
+				// This surface dips in and out of the still pool it stands in. Level
+				// it where they cross, or every crossing draws the edge of a lens.
+				if ( waReservoirDepth.x > .0 ) {
+					up = normalize( mix( vec3f( .0, 1., .0 ), up, smoothstep( .0, .045, at.y - waPlume.z ) ) );
+				}
 			}
 		} else if ( waChart.x < 2.5 ) {
 			curl = 1.;
@@ -2576,10 +2658,12 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	if ( falling > .001 ) {
 		let tongue: f32 = read_waNoise(waNoise,waNoiseS, chute * vec2f( .61, .44 ), lod ).a - .5;
 		let slip: vec2f = chute + vec2f( .13 * tongue, ( .082 * tongue ) + ( .024 * ripple.x ) );
-		let fibre: f32 = read_waNoise(waNoise,waNoiseS, slip * vec2f( 2.74, .94 ), lod + .3 ).a;
+		// The faster the water falls, the longer the eye smears its threads.
+		let smear: f32 = smoothstep( .08, .42, travel );
+		let fibre: f32 = read_waNoise(waNoise,waNoiseS, slip * vec2f( 2.74, .94 ), ( lod + .3 ) + ( .35 * smear ) ).a;
 		let tear: f32 = read_waNoise(waNoise,waNoiseS, vec2f( ( .84 * slip.x ) + ( .29 * slip.y ), slip.y - ( .21 * slip.x ) ) * 2.12, lod + .24 ).a;
 		veilNoise = clamp( ( ( .24 * tongue ) + ( .66 * fibre ) ) + ( .34 * tear ), .0, 1. );
-		strands = read_waNoise(waNoise,waNoiseS, slip * vec2f( 6.6, 2.1 ), lod + .78 ).a;
+		strands = read_waNoise(waNoise,waNoiseS, slip * vec2f( 6.6, 2.1 ), ( lod + .78 ) + ( .6 * smear ) ).a;
 		let breaks: f32 = smoothstep( .22, .79, ( ( ( .43 * fibre ) + ( .37 * tear ) ) + ( .32 * strands ) ) + ( .23 * tongue ) );
 		curtainCover = smoothstep( .02, .94, curtainCover + ( ( ( ( breaks - .57 ) * 4. ) * curtainCover ) * ( 1. - curtainCover ) ) );
 		atomized = smoothstep( .26, 1.02, ( ( ( ( .52 * aeration ) + ( .38 * veilNoise ) ) + ( .22 * tear ) ) + ( .21 * tongue ) ) + ( .19 * ( strands - .44 ) ) );
@@ -2598,6 +2682,9 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 			rainRim = wet.z * rain;
 		}
 		slope += rings;
+	}
+	if ( ( ( ( waReservoirDepth.x > .0 ) && ( waPlume.w > .001 ) ) && ( falling < .001 ) ) && ( abs( at.y - waPlume.z ) < .4 ) ) {
+		slope += .44 * waFallRings( p, width );
 	}
 	slope += response;
 	var hull: vec4f = vec4f( .0 );
@@ -2634,7 +2721,9 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	var path: f32 = depth / max( .37, -down.y );
 	let seen: vec4f = waRefract(waDepth, at, down, level, path, range - z );
 	var bent: vec2f = seen.xy;
-	var trust: f32 = seen.w * smoothstep( .0, .052, raw );
+	// That search looks for a bed below the level. Behind a falling sheet it
+	// would cut whatever stands there off at the height of the film.
+	var trust: f32 = ( seen.w * smoothstep( .0, .052, raw ) ) * ( 1. - falling );
 	var receiver: vec3f = base;
 	var hitDepth: f32 = depth;
 	var extent: f32 = .0;
@@ -2706,7 +2795,12 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 		let fill: f32 = floorHit.w * ( 1. - lightingTrust );
 		receiver = mix( receiver, floorHit.xyz, fill );
 		path = mix( path, length( floorHit.xyz - at ), fill );
-		floorLight += fill;
+		// Nobody has seen that spot of the bed: the pixel's own colour, far from it,
+		// belongs to a pier or a shadow behind it and would print their outline on the water.
+		// Grey stone under this sky and sun holds for the whole reservoir.
+		let strange: f32 = smoothstep( .3, 1.1, length( base - floorHit.xyz ) );
+		bed = mix( bed, ( waSky.rgb * .13 ) + ( waLight.xyz * .15 ), fill * strange );
+		floorLight = max( floorLight, fill * strange );
 	}
 	// Occluders shade the glint and the sunlit upper water column here.
 	var openAt: f32 = 1.;
@@ -2727,6 +2821,13 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	let loss: vec3f = waExtinction();
 	let trans: vec3f = exp( -loss * path ) * waLightLeg( receiver, entry, lightLevel, open, focus );
 	let veil: vec3f = ( waTone.rgb * ( .43 + ( ( .64 * field.a ) * openAt ) ) ) * ( 1. - exp( -path * ( density + .57 ) ) );
+	// The sand under the film is as dark as the wet sand beside it. Deeper
+	// water fills with its own light and hides that difference.
+	let washed: bool = ( waVolume.z > .5 ) && ( curl > .5 );
+	if ( washed ) {
+		bed *= mix( .51, 1., smoothstep( .04, .55, depth ) );
+		opaque = waSoaked(waBank,waBankS,waEnv,waEnvS, opaque, base, view, smoothstep( -.004, .002, raw ) );
+	}
 	var inside: vec3f = ( bed * trans ) + veil;
 	if ( curl > .5 ) {
 		// At the lip, the straight-ahead background can be tens of metres
@@ -2839,7 +2940,21 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	lit = mix( lit, ( waSky.rgb * .43 ) + ( reflection * .48 ), clamp( rainRim * .26, .0, .41 ) * shore );
 	if ( falling > .0 ) {
 		let stream: vec3f = mix( waTone.rgb * ( .69 + atomized ), reflection, .095 + ( .14 * veilNoise ) );
-		let behind: vec3f = read_waColour(waColour,waColourS, bent, 0. ).rgb;
+		// A thin film only shifts what stands behind it.
+		var through: vec2f = clamp( uv + ( ( ( ( transpose( waFrame ) * ( normal - up ) ) . xy ) * waLens.xy ) * ( .06 / max( .2, range ) ) ), waClip.zw * .5, vec2f( 1. ) - ( waClip.zw * .5 ) );
+		if ( waDistance(waDepth, through ) < range ) {
+			through = uv;
+		}
+		var behind: vec3f = read_waColour(waColour,waColourS, through, 0. ).rgb;
+		// The opaque layer knows no pool. Looking down through a fraying end one
+		// sees its surface, not the dry ground below it.
+		let pool: f32 = ( waPlume.z - start.y ) / min( -.00001, sight.y );
+		let over: f32 = ( ( step( sight.y, -.00001 ) * step( range, pool ) ) * step( .0001, waPlume.w ) ) * smoothstep( .0, .04, z - pool );
+		if ( over > .0 ) {
+			let mirrored: vec3f = mix( ( waTone.rgb * 1.1 ) + ( waSky.rgb * .09 ), waSkyLight(waEnv,waEnvS, reflect( view, vec3f( .0, 1., .0 ) ), 2. ), .4 * waFresnel( clamp( -view.y, .0, 1. ) ) );
+			behind = mix( behind, mirrored, over );
+			opaque = mix( opaque, mirrored, over );
+		}
 		let voidSide: f32 = 1. - smoothstep( .42, .93, abs( up.y ) );
 		let gauge: f32 = mix( .32, .68, voidSide );
 		// At grazing angles a stream sees the dark, turbulent underside
@@ -2858,8 +2973,9 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	var foam: f32 = 0.;
 	if ( ( waChart.x > 3.2 ) && ( masked > .5 ) ) {
 		// Pressed water at a stone glows, the pocket behind it lies in the dark.
-		let glow: vec3f = ( waTone.rgb * ( 1.5 + ( 1.5 * direct ) ) ) + ( waSky.rgb * .05 );
-		lit = mix( lit, glow, ( .4 * smoothstep( .004, .04, pile ) ) * ( 1. - fresnel ) );
+		// Air in it greys the green: a faint light, not a coloured gel.
+		let glow: vec3f = ( waTone.rgb * ( 1.2 + ( 1.1 * direct ) ) ) + ( waSky.rgb * .12 );
+		lit = mix( lit, glow, ( .27 * smoothstep( .004, .05, pile ) ) * ( 1. - fresnel ) );
 		lit *= 1. - ( .3 * smoothstep( .004, .03, -pile ) );
 	}
 	if ( ( white > .003 ) && ( poolFilm > .5 ) ) {
@@ -2913,12 +3029,19 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 		lit = mix( lit, milky, foam );
 	}
 	if ( ( falling > .001 ) && ( waPlume.w > .001 ) ) {
-		// The last hand's breadth of the sheet drowns in its own impact.
+		// Every boil throws foam up the foot of the sheet on its own clock. In
+		// between and at the thin ends only a narrow hem hides the contact.
 		let climb: f32 = at.y - waPlume.z;
-		if ( climb < .44 ) {
-			let drowned: f32 = 1.06 - ( climb * 2.6 );
+		let along: f32 = ( ( p.x - waPlume.x ) / waSurge.w ) - .4375;
+		let far: vec3f = ( vec3f( along ) - vec3f( -0.30, 0.07, 0.35 ) ) / vec3f( 0.17, 0.10, 0.13 );
+		let top: f32 = .055 + dot( waSurge.xyz, exp( -far * far ) );
+		let up: f32 = climb / top;
+		if ( up < 2. ) {
+			let drowned: f32 = 1.1 - ( .62 * up );
 			let boil: vec4f = waBoil(waNoise,waNoiseS, vec2f( p.x, p.y - climb ), vec2f( .0 ), drowned, lod );
-			let bury: f32 = ( waChart.z * boil.x ) * ( 1. - smoothstep( .2, .42, climb ) );
+			// It ends in the sheet's own strands, never at a level of its own.
+			let reach: f32 = ( up + ( 1.5 * ( .5 - veilNoise ) ) ) + ( .8 * ( .5 - boil.w ) );
+			let bury: f32 = ( waChart.z * boil.x ) * ( 1. - smoothstep( .7, 1.25, reach ) );
 			lit = mix( lit, waBoilTint( boil, vec3f( .0, 1., .0 ), direct, drowned ), bury );
 			foam = max( foam, bury );
 		}
@@ -2946,14 +3069,23 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 			}
 		}
 		if ( beach > .0 ) {
-			var raft: vec4f = waRollPair(waNoise,waNoiseS,waBubbles,waBubblesS, p + parcels.xy, ( p + parcels.zw ) + vec2f( .717, 1.212 ), waWashState.y, white, width );
+			// The running edge gathers the bubbles of the film into a broken lace.
+			let grit: f32 = read_waNoise(waNoise,waNoiseS, p * 1.7, lod ).a;
+			white = max( white, ( ( ( .18 + ( .5 * grit ) ) * beach ) * waVolume.z ) * ( 1. - smoothstep( .002, .008, raw ) ) );
+			// Where a bore overruns the film ahead, two patterns meet in one cell.
+			// Widen the footprint by that compression, or it draws fine lines.
+			let spot: vec2f = ( p - waWashBox.xy ) * waWashBox.zw;
+			let reach: vec2f = vec2f( .0, .5 / waWashState.x );
+			let along: vec4f = ( read_waBank(waBank,waBankS, waWashUV( spot + reach ) + vec2f( .0, .5 ), .0 ) - read_waBank(waBank,waBankS, waWashUV( spot - reach ) + vec2f( .0, .5 ), .0 ) ) * ( waWashBox.w * waWashState.x );
+			let squeeze: f32 = min( 24., max( abs( 1. + along.y ), abs( 1. + along.w ) ) );
+			var raft: vec4f = waRollPair(waNoise,waNoiseS,waBubbles,waBubblesS, p + parcels.xy, ( p + parcels.zw ) + vec2f( .717, 1.212 ), waWashState.y, white, width * mix( 1., squeeze, smoothstep( 2.5, 9., squeeze ) ) );
 			if ( steep > .0 ) {
 				let lip: vec2f = vec2f( p.x, ( .27 * p.y ) - ( at.y - waEye.w ) );
 				raft = mix( raft, waRollFilm(waNoise,waNoiseS,waBubbles,waBubblesS, lip, white, width ), steep );
 			}
 			film = mix( film, raft, beach );
 		}
-		foam = clamp( ( waChart.z * film.x ) * smoothstep( .0, .013, raw ), .0, 1. );
+		foam = clamp( ( waChart.z * film.x ) * smoothstep( .0, mix( .013, .004, beach ), raw ), .0, 1. );
 		let faceLight: f32 = clamp( .39 + ( .61 * dot( normal, waSun.xyz ) ), .0, 1. );
 		let milk: vec3f = ( ( waSky.rgb * ( .25 + ( .16 * film.w ) ) ) + ( ( waLight.xyz * ( .13 + ( .61 * faceLight ) ) ) * direct ) ) * film.y;
 		let emulsion: vec3f = ( waTone.rgb * 1.14 ) + ( vec3f( .039, .1, .11 ) * ( .46 + film.z ) );
@@ -3076,8 +3208,14 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 		let scatter: vec3f = ( waTone.rgb * ( 1.19 + ( 1.86 * facing ) ) ) + vec3f( .007, .032, .038 );
 		lit = mix( lit, scatter, lipShade * .18 );
 	}
-	let haze: f32 = 1. - exp( -waAir.w * range );
-	lit = mix( lit, waSky.rgb, haze );
+	var haze: f32 = 1. - exp( -waAir.w * range );
+	var air: vec3f = waSky.rgb;
+	// Far open sea ends in the foot of the sky it stands against.
+	if ( washed && ( waSky.w > .0 ) ) {
+		air = waSkyLight(waEnv,waEnvS, vec3f( view.x, .0, view.z ), 2. );
+		haze = max( haze, .92 * smoothstep( 35., 120., range ) );
+	}
+	lit = mix( lit, air, haze );
 	let rim: f32 = 1. - smoothstep( .0, .053, max( .0, raw ) );
 	var film: f32 = smoothstep( -.001, .008, raw );
 	film *= curtainCover;
@@ -4508,7 +4646,7 @@ fn ctStep(ctWet:texture_2d<f32>,ctWetS:sampler,ctField:texture_2d<f32>,ctFieldS:
 	s = ctAdd( s, at, ctBody3, ctMove3, dt );
 	let shore: f32 = smoothstep( .0, .02, depth );
 	return vec4f( clamp( s.xy, vec2f( -2. ), vec2f( 2. ) ) * shore, clamp( s.z, .0, 1. ) * shore, clamp( s.w, .0, 1. ) );
-}`,I=(e,t,n)=>U(e,E,_,x(D,t,n),`surface`),L=e=>U(e,h,m,A,`interface`),R=e=>U(e,w,S,j,`sun rays`),z=e=>U(e,b,T,P,`vortex shedding`),B=e=>U(e,C,v,O,`local dynamics`),V=e=>U(e,p,g,F,`contact field`);function H(t,r,o){let s=new e,c=[i().flipY(),u(r)];for(let e of o){let t=a(e.map);c.push(t),e.sampler&&c.push(n(t))}return s.fragmentNode=f(t)(...c),s.vertexNode=l(d.xy,.5,1),s}function U(t,r,o,s,c){let p=[i()],m=[];for(let[e,n]of Object.entries(r))p.push(u(t[e].value,n));for(let[e,r]of Object.entries(o)){let i=t[e],o=a(i.value);o.getUniformHash=()=>o.uuid,m.push({ref:i,node:o}),p.push(o),r!==`depth`&&p.push(n(o))}let h=new e;h.name=`WateryJS `+c;let g=f(s)(...p);return c===`interface`?(h.side=2,h.positionNode=g.xyz,h.fragmentNode=l(1),h.toneMapped=!1):(h.depthTest=h.depthWrite=!1,h.vertexNode=l(d.xy,.5,1),h.fragmentNode=g),h.userData.sync=()=>{for(let{ref:e,node:t}of m)t.value=e.value},h}function W(t,n=!1){let i=a(t.profileMap.value),l=u(t.clockData.value),d=u(t.shape.value),p=f(`
+}`,I=(e,t,n)=>U(e,T,_,E(D,t,n),`surface`),L=e=>U(e,h,m,A,`interface`),R=e=>U(e,C,x,j,`sun rays`),z=e=>U(e,b,w,P,`vortex shedding`),B=e=>U(e,S,v,O,`local dynamics`),V=e=>U(e,p,g,F,`contact field`);function H(t,r,o){let s=new e,c=[i().flipY(),u(r)];for(let e of o){let t=a(e.map);c.push(t),e.sampler&&c.push(n(t))}return s.fragmentNode=f(t)(...c),s.vertexNode=l(d.xy,.5,1),s}function U(t,r,o,s,c){let p=[i()],m=[];for(let[e,n]of Object.entries(r))p.push(u(t[e].value,n));for(let[e,r]of Object.entries(o)){let i=t[e],o=a(i.value);o.getUniformHash=()=>o.uuid,m.push({ref:i,node:o}),p.push(o),r!==`depth`&&p.push(n(o))}let h=new e;h.name=`WateryJS `+c;let g=f(s)(...p);return c===`interface`?(h.side=2,h.positionNode=g.xyz,h.fragmentNode=l(1),h.toneMapped=!1):(h.depthTest=h.depthWrite=!1,h.vertexNode=l(d.xy,.5,1),h.fragmentNode=g),h.userData.sync=()=>{for(let{ref:e,node:t}of m)t.value=e.value},h}function W(t,n=!1){let i=a(t.profileMap.value),l=u(t.clockData.value),d=u(t.shape.value),p=f(`
 fn waterGrid(map:texture_2d<f32>, id:u32, delta:vec2i, clockData:vec4f, shape:vec4f)->vec4f{
   let dims=vec2i(clockData.yz);
   let row=i32(id)/dims.x;
