@@ -1,4 +1,4 @@
-import{B as e,Fs as t,Hn as n,I as r,Is as i,Po as a,Un as o,V as s,Zr as c}from"./three.core-BkCwB-2w.js";import{c as l,r as u,t as d}from"./solid-B6QX9XJl.js";var f=`
+import{B as e,Fs as t,Hn as n,I as r,Is as i,Po as a,Un as o,V as s,Zr as c}from"./three.core-BkCwB-2w.js";import{c as l,r as u,t as d}from"./solid-BwwfHOYd.js";var f=`
 fn icicleGrowth(form:vec4f,state:vec4f)->f32{
   return clamp((state.x-form.z)/max(.02,form.w-form.z),0.,1.);
 }
