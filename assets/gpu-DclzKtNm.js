@@ -1,4 +1,4 @@
-import"./three.core-BkCwB-2w.js";import{Ht as e}from"./three.webgpu-JlT9n-Db.js";import{Ct as t,Xc as n,_d as r,ad as i,gu as a,ji as o,lc as s,ld as c,pd as l,qu as u,sc as d,zd as f}from"./three.tsl-DNG-aDn0.js";import{C as p,F as m,I as h,S as g,_,a as v,c as y,d as b,n as x,o as S,r as C,u as w,v as T,z as E}from"./light-field-D_h41NMj.js";var D=`fn waterySurface(coord:vec2f,val_waPlume:vec4f,val_waPlumeBox:vec4f,val_waMistBox:vec4f,val_waSurge:vec4f,val_waJet0:vec4f,val_waMist0:vec4f,val_waJet1:vec4f,val_waMist1:vec4f,val_waJet2:vec4f,val_waMist2:vec4f,val_waJet3:vec4f,val_waMist3:vec4f,val_waJet4:vec4f,val_waMist4:vec4f,val_waJet5:vec4f,val_waMist5:vec4f,val_waJet6:vec4f,val_waMist6:vec4f,val_waJet7:vec4f,val_waMist7:vec4f,val_waSoilA:vec4f,val_waSoilB:vec4f,val_waLift0:vec4f,val_waLift1:vec4f,val_waLift2:vec4f,val_waLift3:vec4f,val_waLift4:vec4f,val_waLift5:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waTouch:vec4f,val_waBody0:vec4f,val_waMove0:vec4f,val_waBody1:vec4f,val_waMove1:vec4f,val_waBody2:vec4f,val_waMove2:vec4f,val_waBody3:vec4f,val_waMove3:vec4f,val_waDrift:vec4f,val_waRest:vec4f,val_waFilter:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBedTexel:vec4f,val_waPool:vec4f,val_waBankBounds:vec4f,val_waPort:vec4f,val_waDynamics:vec4f,val_waSurvey:vec4f,val_waVolume:vec4f,val_waOptions:vec4f,val_waMedium:vec4f,val_waBox0:vec4f,val_waBox1:vec4f,val_waBox2:vec4f,val_waBox3:vec4f,val_waPlane0:vec4f,val_waPlane1:vec4f,val_waPlane2:vec4f,val_waPlane3:vec4f,val_waReservoirDepth:vec4f,val_waCurrent0:vec4f,val_waCurrent1:vec4f,val_waCurrent2:vec4f,val_waCurrent3:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waSection:vec4f,val_waInside:vec4f,val_waCut0:vec4f,val_waCut1:vec4f,val_waCut2:vec4f,val_waCut3:vec4f,val_waCutBed:vec4f,val_waEye:vec4f,val_waLens:vec4f,val_waClip:vec4f,val_waFrame:mat3x3f,val_waSun:vec4f,val_waTone:vec4f,val_waSky:vec4f,val_waLight:vec4f,val_waAir:vec4f,val_waOpt:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waBandC:vec4f,val_waHitA:vec4f,val_waHitB:vec4f,val_waHitC:vec4f,val_waHitD:vec4f,val_waHitE:vec4f,val_waHitF:vec4f,val_waShore0:vec4f,val_waShore1:vec4f,val_waShore2:vec4f,val_waShore3:vec4f,val_waShoreRange:vec4f,val_waShoreState:vec4f,val_waHollow0:vec4f,val_waHollow1:vec4f,val_waHollow2:vec4f,val_waHollow3:vec4f,val_waHollowLevel0:vec4f,val_waHollowLevel1:vec4f,val_waHollowLevel2:vec4f,val_waHollowLevel3:vec4f,val_waOccC0:vec4f,val_waOccU0:vec4f,val_waOccV0:vec4f,val_waOccC1:vec4f,val_waOccU1:vec4f,val_waOccV1:vec4f,val_waTransit:vec4f,val_waInspect:vec4f,val_waChart:vec4f,val_waWashBox:vec4f,val_waWashState:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,waRays:texture_2d<f32>,waRaysS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waColour:texture_2d<f32>,waColourS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBed:texture_2d<f32>,waBedS:sampler,waBedDepth:texture_depth_2d,waSheet:texture_2d<f32>,waSheetS:sampler,waSheetDepth:texture_depth_2d,waDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler)->vec4f{
+import"./three.core-BkCwB-2w.js";import{Ht as e}from"./three.webgpu-JlT9n-Db.js";import{Ct as t,Xc as n,_d as r,ad as i,gu as a,ji as o,lc as s,ld as c,pd as l,qu as u,sc as d,tl as f,zd as p}from"./three.tsl-DNG-aDn0.js";import{C as m,F as h,I as g,S as _,_ as v,a as y,c as b,d as x,n as S,o as C,r as w,u as T,v as E,z as D}from"./light-field-XpcmmUun.js";var O=`fn waterySurface(coord:vec2f,val_waPlume:vec4f,val_waPlumeBox:vec4f,val_waMistBox:vec4f,val_waSurge:vec4f,val_waJet0:vec4f,val_waMist0:vec4f,val_waJet1:vec4f,val_waMist1:vec4f,val_waJet2:vec4f,val_waMist2:vec4f,val_waJet3:vec4f,val_waMist3:vec4f,val_waJet4:vec4f,val_waMist4:vec4f,val_waJet5:vec4f,val_waMist5:vec4f,val_waJet6:vec4f,val_waMist6:vec4f,val_waJet7:vec4f,val_waMist7:vec4f,val_waSoilA:vec4f,val_waSoilB:vec4f,val_waLift0:vec4f,val_waLift1:vec4f,val_waLift2:vec4f,val_waLift3:vec4f,val_waLift4:vec4f,val_waLift5:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waTouch:vec4f,val_waBody0:vec4f,val_waMove0:vec4f,val_waBody1:vec4f,val_waMove1:vec4f,val_waBody2:vec4f,val_waMove2:vec4f,val_waBody3:vec4f,val_waMove3:vec4f,val_waDrift:vec4f,val_waRest:vec4f,val_waFilter:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBedTexel:vec4f,val_waPool:vec4f,val_waBankBounds:vec4f,val_waPort:vec4f,val_waDynamics:vec4f,val_waSurvey:vec4f,val_waVolume:vec4f,val_waOptions:vec4f,val_waMedium:vec4f,val_waBox0:vec4f,val_waBox1:vec4f,val_waBox2:vec4f,val_waBox3:vec4f,val_waPlane0:vec4f,val_waPlane1:vec4f,val_waPlane2:vec4f,val_waPlane3:vec4f,val_waReservoirDepth:vec4f,val_waCurrent0:vec4f,val_waCurrent1:vec4f,val_waCurrent2:vec4f,val_waCurrent3:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waSection:vec4f,val_waInside:vec4f,val_waCut0:vec4f,val_waCut1:vec4f,val_waCut2:vec4f,val_waCut3:vec4f,val_waCutBed:vec4f,val_waEye:vec4f,val_waLens:vec4f,val_waClip:vec4f,val_waFrame:mat3x3f,val_waSun:vec4f,val_waTone:vec4f,val_waSky:vec4f,val_waLight:vec4f,val_waAir:vec4f,val_waOpt:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waBandC:vec4f,val_waHitA:vec4f,val_waHitB:vec4f,val_waHitC:vec4f,val_waHitD:vec4f,val_waHitE:vec4f,val_waHitF:vec4f,val_waShore0:vec4f,val_waShore1:vec4f,val_waShore2:vec4f,val_waShore3:vec4f,val_waShoreRange:vec4f,val_waShoreState:vec4f,val_waHollow0:vec4f,val_waHollow1:vec4f,val_waHollow2:vec4f,val_waHollow3:vec4f,val_waHollowLevel0:vec4f,val_waHollowLevel1:vec4f,val_waHollowLevel2:vec4f,val_waHollowLevel3:vec4f,val_waOccC0:vec4f,val_waOccU0:vec4f,val_waOccV0:vec4f,val_waOccC1:vec4f,val_waOccU1:vec4f,val_waOccV1:vec4f,val_waTransit:vec4f,val_waInspect:vec4f,val_waChart:vec4f,val_waWashBox:vec4f,val_waWashState:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,waRays:texture_2d<f32>,waRaysS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waColour:texture_2d<f32>,waColourS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBed:texture_2d<f32>,waBedS:sampler,waBedDepth:texture_depth_2d,waSheet:texture_2d<f32>,waSheetS:sampler,waSheetDepth:texture_depth_2d,waDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler)->vec4f{
 waPlume=val_waPlume;
 waPlumeBox=val_waPlumeBox;
 waMistBox=val_waMistBox;
@@ -575,7 +575,10 @@ fn waTrace(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampler, 
 			// the receiver grows with the way back, mostly upright: crisp at a wall's foot, soft
 			// towards its top. Look for the skyline to either side and above.
 			let blur: vec2f = min( ( vec2f( .15, 1. ) * waLens.xy ) * ( ( .05 * b ) / max( .1, depth ) ), vec2f( .03, .05 ) );
-			var open: f32 = min( waSkyline(waDepth, uv, vec2f( blur.x, .0 ) ), waSkyline(waDepth, uv, vec2f( -blur.x, .0 ) ) );
+			// Sideways one row up: on the lower edge of a slab the sky shows through
+			// every pixel step of that edge, and each step would print a thin line.
+			let row: vec2f = uv + vec2f( .0, 1.5 * waClip.w );
+			var open: f32 = min( waSkyline(waDepth, row, vec2f( blur.x, .0 ) ), waSkyline(waDepth, row, vec2f( -blur.x, .0 ) ) );
 			open = min( open, waSkyline(waDepth, uv, vec2f( .0, blur.y ) ) );
 			ok *= smoothstep( .0, 1., open );
 			let side: vec2f = ( blur * .45 ) * open;
@@ -2354,6 +2357,44 @@ fn waSoaked(waBank:texture_2d<f32>,waBankS:sampler,waEnv:texture_2d<f32>,waEnvS:
 	let glancing: f32 = waFresnel( clamp( -view.y, .0, 1. ) );
 	return mix( rgb, mix( rgb * .51, shine, glancing * .71 ), max( wet, covered ) );
 }
+// Is there water in front of what a neighbouring texel shows?
+fn waVeiled(waDepth:texture_depth_2d,waSheetDepth:texture_depth_2d, q: vec2f, z: f32, wetSide: f32 ) -> f32 {
+	let d: f32 = waDistance(waDepth, q );
+	if ( d < ( z * 1.02 ) ) {
+		return 0.;
+	}
+	let y: f32 = ( waEye.y + ( waView( q ).y * d ) ) - waEye.w;
+	if ( wetSide > .5 ) {
+		return step( .03, y );
+	}
+	if ( y < .0 ) {
+		return 1.;
+	}
+	if ( waMedium.w > .5 ) {
+		var s: f32 = read_waSheetDepth(waSheetDepth, q );
+		if ( waOpt.w > .5 ) {
+			s = 1. - s;
+		}
+		if ( ( s < 1. ) && ( ( waClip.x / ( ( 1. - s ) + ( s * ( waClip.x / waClip.y ) ) ) ) < d ) ) {
+			return 1.;
+		}
+	}
+	return 0.;
+}
+// Samples blend the rim of a leaf with the bare bed behind it, or from below with
+// the raw sky, before any water is drawn: a dark, sandy or blue outline. Take the colour one texel further in.
+fn waInset(waDepth:texture_depth_2d,waSheetDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampler, uv: vec2f, z: f32, wetSide: f32, opaque: vec3f ) -> vec3f {
+	let e: vec2f = waClip.zw;
+	let k: vec2f = vec2f( waVeiled(waDepth,waSheetDepth, uv - vec2f( e.x, .0 ), z, wetSide ) - waVeiled(waDepth,waSheetDepth, uv + vec2f( e.x, .0 ), z, wetSide ), waVeiled(waDepth,waSheetDepth, uv - vec2f( .0, e.y ), z, wetSide ) - waVeiled(waDepth,waSheetDepth, uv + vec2f( .0, e.y ), z, wetSide ) );
+	if ( dot( k, k ) < .5 ) {
+		return opaque;
+	}
+	let q: vec2f = uv + ( k * e );
+	if ( abs( waDistance(waDepth, q ) - z ) > ( z * .05 ) ) {
+		return opaque;
+	}
+	return read_waColour(waColour,waColourS, q, 0. ).rgb;
+}
 fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampler,waSheetDepth:texture_depth_2d,waField:texture_2d<f32>,waFieldS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waNoise:texture_2d<f32>,waNoiseS:sampler,waBubbles:texture_2d<f32>,waBubblesS:sampler,waEnv:texture_2d<f32>,waEnvS:sampler,waAirProbe:texture_2d<f32>,waAirProbeS:sampler,waBedDepth:texture_depth_2d,waBed:texture_2d<f32>,waBedS:sampler,waRays:texture_2d<f32>,waRaysS:sampler,waMirror:texture_2d<f32>,waMirrorS:sampler, uv: vec2f, wetSide: f32, crossing: f32, mode: f32 ) -> vec3f {
 	let start: vec3f = waEye.xyz;
 	let sight: vec3f = waView( uv );
@@ -2361,6 +2402,9 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 	let z: f32 = waDistance(waDepth, uv );
 	var opaque: vec3f = read_waColour(waColour,waColourS, uv, 0. ).rgb;
 	let base: vec3f = start + ( sight * z );
+	if ( ( waTransit.w > .5 ) && ( ( wetSide > .5 ) || ( base.y > waEye.w ) ) ) {
+		opaque = waInset(waDepth,waSheetDepth,waColour,waColourS, uv, z, wetSide, opaque );
+	}
 	if ( wetSide > .5 ) {
 		var exitDistance: f32 = crossing * length( sight );
 		if ( waPort.x <= 0. ) {
@@ -2768,6 +2812,14 @@ fn waComposite(waDepth:texture_depth_2d,waColour:texture_2d<f32>,waColourS:sampl
 			blend *= 1. - wcCover( at.xz, down );
 		}
 		blend *= mix( 1., smoothstep( .013, .083, raw ), contactZone );
+		if ( ( waReservoirDepth.x > .0 ) && ( interfaceHit.w >= .0 ) ) {
+			// One survey serves basins one above the other. A bed far below the
+			// floor of this one belongs to the pool underneath.
+			let own: f32 = select( select( select( waReservoirDepth.w, waReservoirDepth.z, interfaceHit.w < 2.5 ), waReservoirDepth.y, interfaceHit.w < 1.5 ), waReservoirDepth.x, interfaceHit.w < .5 );
+			if ( own > .0 ) {
+				blend *= 1. - smoothstep( .08, .2, ( at.y - survey.y ) - own );
+			}
+		}
 		if ( blend > .0 ) {
 			bed = mix( bed, read_waBed(waBed,waBedS, waBedUV( survey.xz ), 0. ).rgb, blend );
 			depth = mix( depth, at.y - survey.y, blend );
@@ -3337,7 +3389,7 @@ fn waShade(waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,w
 		}
 	}
 	return mix( waShadeView(waHistory,waHistoryS,waBank,waBankS,waSheet,waSheetS,waAtlas,waAtlasS,waField,waFieldS,waSheetDepth,waDepth,waColour,waColourS,waNoise,waNoiseS,waBubbles,waBubblesS,waEnv,waEnvS,waAirProbe,waAirProbeS,waBedDepth,waBed,waBedS,waRays,waRaysS,waMirror,waMirrorS, q, mode ), vec3f( .9 ), rim );
-}`,O=`fn wateryStep(coord:vec2f,val_dsBankRect:vec4f,val_dsWetEdge:vec4f,val_dsArea:vec4f,val_dsGrid:vec4f,val_dsFlow:vec4f,val_dsClock:vec4f,val_dsA:vec4f,val_dsB:vec4f,val_dsC:vec4f,val_dsD:vec4f,val_dsE:vec4f,val_dsF:vec4f,val_dsTouch:vec4f,val_dsBody0:vec4f,val_dsMove0:vec4f,val_dsBody1:vec4f,val_dsMove1:vec4f,val_dsBody2:vec4f,val_dsMove2:vec4f,val_dsBody3:vec4f,val_dsMove3:vec4f,val_dsLast0:vec4f,val_dsLast1:vec4f,val_dsLast2:vec4f,val_dsLast3:vec4f,dsBank:texture_2d<f32>,dsBankS:sampler,dsPast:texture_2d<f32>,dsPastS:sampler,dsField:texture_2d<f32>,dsFieldS:sampler,dsWet:texture_2d<f32>,dsWetS:sampler,dsNoise:texture_2d<f32>,dsNoiseS:sampler,dsContact:texture_2d<f32>,dsContactS:sampler)->vec4f{
+}`,k=`fn wateryStep(coord:vec2f,val_dsBankRect:vec4f,val_dsWetEdge:vec4f,val_dsArea:vec4f,val_dsGrid:vec4f,val_dsFlow:vec4f,val_dsClock:vec4f,val_dsA:vec4f,val_dsB:vec4f,val_dsC:vec4f,val_dsD:vec4f,val_dsE:vec4f,val_dsF:vec4f,val_dsTouch:vec4f,val_dsBody0:vec4f,val_dsMove0:vec4f,val_dsBody1:vec4f,val_dsMove1:vec4f,val_dsBody2:vec4f,val_dsMove2:vec4f,val_dsBody3:vec4f,val_dsMove3:vec4f,val_dsLast0:vec4f,val_dsLast1:vec4f,val_dsLast2:vec4f,val_dsLast3:vec4f,dsBank:texture_2d<f32>,dsBankS:sampler,dsPast:texture_2d<f32>,dsPastS:sampler,dsField:texture_2d<f32>,dsFieldS:sampler,dsWet:texture_2d<f32>,dsWetS:sampler,dsNoise:texture_2d<f32>,dsNoiseS:sampler,dsContact:texture_2d<f32>,dsContactS:sampler)->vec4f{
 dsBankRect=val_dsBankRect;
 dsWetEdge=val_dsWetEdge;
 dsArea=val_dsArea;
@@ -3568,7 +3620,7 @@ fn dsStep(dsWet:texture_2d<f32>,dsWetS:sampler,dsField:texture_2d<f32>,dsFieldS:
 	let mud: f32 = settled + ( ( ( .99 * stir ) + ( ( 2. * abs( touch ) ) * bottom.g ) ) * ( 1. - smoothstep( .23, .94, depth ) ) );
 	foam *= 1. - hull;
 	return vec4f( clamp( h, -.12, .12 ), clamp( v, -3., 3. ), min( foam, 1. ), min( mud, 1. ) );
-}`,k=`fn waGridHash( p: vec2f ) -> f32 {
+}`,A=`fn waGridHash( p: vec2f ) -> f32 {
 
 	let q: vec2f = p - ( floor( p / vec2f( 127., 113. ) ) * vec2f( 127., 113. ) );
 	let s: f32 = ( ( 17. * q.x ) + ( 43. * q.y ) ) + ( ( 7. * q.x ) * q.y );
@@ -3662,7 +3714,7 @@ fn waDisplace( p: vec4f, a: vec4f, clockData: vec4f, shape: vec4f ) -> vec4f {
 	return vec4f( p.x, y, p.z, air );
 
 }
-`,A=`fn wateryInterface(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,val_waRest:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
+`,j=`fn wateryInterface(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,val_waRest:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
 waEye=val_waEye;
 waMotion=val_waMotion;
 waClock=val_waClock;
@@ -3842,7 +3894,7 @@ fn waGridPoint(waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f3
 	let q: vec2f = s * s;
 	let p: vec2f = waEye.xz + ( s * ( vec2f( .21 ) + ( q * ( vec2f( 2.4 ) + ( q * ( vec2f( 8. ) + ( q * 56. ) ) ) ) ) ) );
 	return vec4f( p.x, waWaterY(waHistory,waHistoryS,waBank,waBankS,waSheet,waSheetS,waAtlas,waAtlasS,waField,waFieldS, p ), p.y, 1. );
-}`,j=`fn wateryCaustics(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,val_waRest:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waSun:vec4f,val_waBandC:vec4f,val_waPool:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
+}`,M=`fn wateryCaustics(coord:vec2f,val_waEye:vec4f,val_waMotion:vec4f,val_waClock:vec4f,val_waBounds:vec4f,val_waMap:vec4f,val_waFetch:vec4f,val_waTurnA:vec4f,val_waTurnB:vec4f,val_waOrigin:vec4f,val_waGrain:vec4f,val_waDrift:vec4f,val_waPhase:vec4f,val_waTiles:vec4f,val_waBandA:vec4f,val_waBandB:vec4f,val_waDynamics:vec4f,val_waOpt:vec4f,val_waPort:vec4f,val_waBankBounds:vec4f,val_waRest:vec4f,val_waSolar:vec4f,val_waLightA:vec4f,val_waLightB:vec4f,val_waLightC:vec4f,val_waSun:vec4f,val_waBandC:vec4f,val_waPool:vec4f,waAtlas:texture_2d_array<f32>,waAtlasS:sampler,waField:texture_2d<f32>,waFieldS:sampler,waHistory:texture_2d<f32>,waHistoryS:sampler,waBank:texture_2d<f32>,waBankS:sampler,waSheet:texture_2d<f32>,waSheetS:sampler)->vec4f{
 waEye=val_waEye;
 waMotion=val_waMotion;
 waClock=val_waClock;
@@ -4080,7 +4132,7 @@ fn waLightField(waField:texture_2d<f32>,waFieldS:sampler,waBank:texture_2d<f32>,
 	let base: vec3f = refract( -waSun.xyz, vec3f( .0, 1., .0 ), .7501875 );
 	let offset: vec2f = ( ( ( ( ax + bx ) + az ) + bz ) * .25 ) - ( base.xz / max( .38, -base.y ) );
 	return vec4f( offset, x.x + z.y, ( x.x * z.y ) - ( x.y * z.x ) );
-}`,M=`fn wateryDrift(coord:vec2f,val_drSeed:vec4f,val_drClock:vec4f,val_drArea:vec4f,val_drTouch:vec4f,val_drBody0:vec4f,val_drMove0:vec4f,val_drBody1:vec4f,val_drMove1:vec4f,val_drBody2:vec4f,val_drMove2:vec4f,val_drBody3:vec4f,val_drMove3:vec4f,drPaths:texture_2d<f32>,drPathsS:sampler,drContact:texture_2d<f32>,drContactS:sampler)->vec4f{
+}`,N=`fn wateryDrift(coord:vec2f,val_drSeed:vec4f,val_drClock:vec4f,val_drArea:vec4f,val_drTouch:vec4f,val_drBody0:vec4f,val_drMove0:vec4f,val_drBody1:vec4f,val_drMove1:vec4f,val_drBody2:vec4f,val_drMove2:vec4f,val_drBody3:vec4f,val_drMove3:vec4f,drPaths:texture_2d<f32>,drPathsS:sampler,drContact:texture_2d<f32>,drContactS:sampler)->vec4f{
 drSeed=val_drSeed;
 drClock=val_drClock;
 drArea=val_drArea;
@@ -4160,7 +4212,7 @@ fn drPosition(drPaths:texture_2d<f32>,drPathsS:sampler,drContact:texture_2d<f32>
 		pos = ( ( ( world - drArea.xy ) / drArea.zw ) * 2. ) - vec2f( 1. );
 	}
 	return vec4f( pos, opacity, drSeed.x );
-}`,N=`fn wateryInk(coord:vec2f,val_drMask:vec4f,drNoise:texture_2d<f32>,drNoiseS:sampler,drCells:texture_2d<f32>,drCellsS:sampler)->vec4f{
+}`,P=`fn wateryInk(coord:vec2f,val_drMask:vec4f,drNoise:texture_2d<f32>,drNoiseS:sampler,drCells:texture_2d<f32>,drCellsS:sampler)->vec4f{
 drMask=val_drMask;
 return drInk(drNoise,drNoiseS,drCells,drCellsS,coord);
 }
@@ -4183,7 +4235,7 @@ fn drInk(drNoise:texture_2d<f32>,drNoiseS:sampler,drCells:texture_2d<f32>,drCell
 	let cells: vec4f = read_drCells(drCells,drCellsS, uv * .82, 1.32 );
 	let flecks: f32 = ( ( 1. - ( cells.r * 1.35 ) ) + ( cells.g * .86 ) ) + ( ( cells.b - .5 ) * .33 );
 	return vec4f( drMask.z * vec2f( fringe * flecks, .37 * soft ), .0, 1. );
-}`,P=`fn wateryWake(coord:vec2f,val_wkArea:vec4f,val_wkMap:vec4f,val_wkFlow:vec4f,val_wkBankRect:vec4f,val_wkTouchArea:vec4f,val_wkCore0:vec4f,val_wkMotion0:vec4f,val_wkStrain0:vec4f,val_wkCore1:vec4f,val_wkMotion1:vec4f,val_wkStrain1:vec4f,val_wkCore2:vec4f,val_wkMotion2:vec4f,val_wkStrain2:vec4f,val_wkCore3:vec4f,val_wkMotion3:vec4f,val_wkStrain3:vec4f,val_wkCore4:vec4f,val_wkMotion4:vec4f,val_wkStrain4:vec4f,val_wkCore5:vec4f,val_wkMotion5:vec4f,val_wkStrain5:vec4f,val_wkCore6:vec4f,val_wkMotion6:vec4f,val_wkStrain6:vec4f,val_wkCore7:vec4f,val_wkMotion7:vec4f,val_wkStrain7:vec4f,val_wkCore8:vec4f,val_wkMotion8:vec4f,val_wkStrain8:vec4f,val_wkCore9:vec4f,val_wkMotion9:vec4f,val_wkStrain9:vec4f,val_wkCore10:vec4f,val_wkMotion10:vec4f,val_wkStrain10:vec4f,val_wkCore11:vec4f,val_wkMotion11:vec4f,val_wkStrain11:vec4f,val_wkCore12:vec4f,val_wkMotion12:vec4f,val_wkStrain12:vec4f,val_wkCore13:vec4f,val_wkMotion13:vec4f,val_wkStrain13:vec4f,val_wkCore14:vec4f,val_wkMotion14:vec4f,val_wkStrain14:vec4f,val_wkCore15:vec4f,val_wkMotion15:vec4f,val_wkStrain15:vec4f,val_wkCore16:vec4f,val_wkMotion16:vec4f,val_wkStrain16:vec4f,val_wkCore17:vec4f,val_wkMotion17:vec4f,val_wkStrain17:vec4f,val_wkCore18:vec4f,val_wkMotion18:vec4f,val_wkStrain18:vec4f,val_wkCore19:vec4f,val_wkMotion19:vec4f,val_wkStrain19:vec4f,val_wkCore20:vec4f,val_wkMotion20:vec4f,val_wkStrain20:vec4f,val_wkCore21:vec4f,val_wkMotion21:vec4f,val_wkStrain21:vec4f,val_wkCore22:vec4f,val_wkMotion22:vec4f,val_wkStrain22:vec4f,val_wkCore23:vec4f,val_wkMotion23:vec4f,val_wkStrain23:vec4f,val_wkTouch:vec4f,val_wkBody0:vec4f,val_wkMove0:vec4f,val_wkBody1:vec4f,val_wkMove1:vec4f,val_wkBody2:vec4f,val_wkMove2:vec4f,val_wkBody3:vec4f,val_wkMove3:vec4f,wkBase:texture_2d<f32>,wkBaseS:sampler,wkBank:texture_2d<f32>,wkBankS:sampler,wkContact:texture_2d<f32>,wkContactS:sampler)->vec4f{
+}`,F=`fn wateryWake(coord:vec2f,val_wkArea:vec4f,val_wkMap:vec4f,val_wkFlow:vec4f,val_wkBankRect:vec4f,val_wkTouchArea:vec4f,val_wkCore0:vec4f,val_wkMotion0:vec4f,val_wkStrain0:vec4f,val_wkCore1:vec4f,val_wkMotion1:vec4f,val_wkStrain1:vec4f,val_wkCore2:vec4f,val_wkMotion2:vec4f,val_wkStrain2:vec4f,val_wkCore3:vec4f,val_wkMotion3:vec4f,val_wkStrain3:vec4f,val_wkCore4:vec4f,val_wkMotion4:vec4f,val_wkStrain4:vec4f,val_wkCore5:vec4f,val_wkMotion5:vec4f,val_wkStrain5:vec4f,val_wkCore6:vec4f,val_wkMotion6:vec4f,val_wkStrain6:vec4f,val_wkCore7:vec4f,val_wkMotion7:vec4f,val_wkStrain7:vec4f,val_wkCore8:vec4f,val_wkMotion8:vec4f,val_wkStrain8:vec4f,val_wkCore9:vec4f,val_wkMotion9:vec4f,val_wkStrain9:vec4f,val_wkCore10:vec4f,val_wkMotion10:vec4f,val_wkStrain10:vec4f,val_wkCore11:vec4f,val_wkMotion11:vec4f,val_wkStrain11:vec4f,val_wkCore12:vec4f,val_wkMotion12:vec4f,val_wkStrain12:vec4f,val_wkCore13:vec4f,val_wkMotion13:vec4f,val_wkStrain13:vec4f,val_wkCore14:vec4f,val_wkMotion14:vec4f,val_wkStrain14:vec4f,val_wkCore15:vec4f,val_wkMotion15:vec4f,val_wkStrain15:vec4f,val_wkCore16:vec4f,val_wkMotion16:vec4f,val_wkStrain16:vec4f,val_wkCore17:vec4f,val_wkMotion17:vec4f,val_wkStrain17:vec4f,val_wkCore18:vec4f,val_wkMotion18:vec4f,val_wkStrain18:vec4f,val_wkCore19:vec4f,val_wkMotion19:vec4f,val_wkStrain19:vec4f,val_wkCore20:vec4f,val_wkMotion20:vec4f,val_wkStrain20:vec4f,val_wkCore21:vec4f,val_wkMotion21:vec4f,val_wkStrain21:vec4f,val_wkCore22:vec4f,val_wkMotion22:vec4f,val_wkStrain22:vec4f,val_wkCore23:vec4f,val_wkMotion23:vec4f,val_wkStrain23:vec4f,val_wkTouch:vec4f,val_wkBody0:vec4f,val_wkMove0:vec4f,val_wkBody1:vec4f,val_wkMove1:vec4f,val_wkBody2:vec4f,val_wkMove2:vec4f,val_wkBody3:vec4f,val_wkMove3:vec4f,wkBase:texture_2d<f32>,wkBaseS:sampler,wkBank:texture_2d<f32>,wkBankS:sampler,wkContact:texture_2d<f32>,wkContactS:sampler)->vec4f{
 wkArea=val_wkArea;
 wkMap=val_wkMap;
 wkFlow=val_wkFlow;
@@ -4499,7 +4551,7 @@ fn wkField(wkBase:texture_2d<f32>,wkBaseS:sampler,wkBank:texture_2d<f32>,wkBankS
 		energy = max( energy, air * shore );
 	}
 	return vec4f( velocity, energy, base.w );
-}`,F=`fn wateryContact(coord:vec2f,val_ctArea:vec4f,val_ctMap:vec4f,val_ctFlow:vec4f,val_ctGrid:vec4f,val_ctTouch:vec4f,val_ctBody0:vec4f,val_ctMove0:vec4f,val_ctBody1:vec4f,val_ctMove1:vec4f,val_ctBody2:vec4f,val_ctMove2:vec4f,val_ctBody3:vec4f,val_ctMove3:vec4f,ctPast:texture_2d<f32>,ctPastS:sampler,ctField:texture_2d<f32>,ctFieldS:sampler,ctWet:texture_2d<f32>,ctWetS:sampler)->vec4f{
+}`,I=`fn wateryContact(coord:vec2f,val_ctArea:vec4f,val_ctMap:vec4f,val_ctFlow:vec4f,val_ctGrid:vec4f,val_ctTouch:vec4f,val_ctBody0:vec4f,val_ctMove0:vec4f,val_ctBody1:vec4f,val_ctMove1:vec4f,val_ctBody2:vec4f,val_ctMove2:vec4f,val_ctBody3:vec4f,val_ctMove3:vec4f,ctPast:texture_2d<f32>,ctPastS:sampler,ctField:texture_2d<f32>,ctFieldS:sampler,ctWet:texture_2d<f32>,ctWetS:sampler)->vec4f{
 ctArea=val_ctArea;
 ctMap=val_ctMap;
 ctFlow=val_ctFlow;
@@ -4646,7 +4698,15 @@ fn ctStep(ctWet:texture_2d<f32>,ctWetS:sampler,ctField:texture_2d<f32>,ctFieldS:
 	s = ctAdd( s, at, ctBody3, ctMove3, dt );
 	let shore: f32 = smoothstep( .0, .02, depth );
 	return vec4f( clamp( s.xy, vec2f( -2. ), vec2f( 2. ) ) * shore, clamp( s.z, .0, 1. ) * shore, clamp( s.w, .0, 1. ) );
-}`,I=(e,t,n)=>U(e,T,_,E(D,t,n),`surface`),L=e=>U(e,h,m,A,`interface`),R=e=>U(e,C,x,j,`sun rays`),z=e=>U(e,b,w,P,`vortex shedding`),B=e=>U(e,S,v,O,`local dynamics`),V=e=>U(e,p,g,F,`contact field`);function H(t,r,o){let s=new e,c=[i().flipY(),u(r)];for(let e of o){let t=a(e.map);c.push(t),e.sampler&&c.push(n(t))}return s.fragmentNode=f(t)(...c),s.vertexNode=l(d.xy,.5,1),s}function U(t,r,o,s,c){let p=[i()],m=[];for(let[e,n]of Object.entries(r))p.push(u(t[e].value,n));for(let[e,r]of Object.entries(o)){let i=t[e],o=a(i.value);o.getUniformHash=()=>o.uuid,m.push({ref:i,node:o}),p.push(o),r!==`depth`&&p.push(n(o))}let h=new e;h.name=`WateryJS `+c;let g=f(s)(...p);return c===`interface`?(h.side=2,h.positionNode=g.xyz,h.fragmentNode=l(1),h.toneMapped=!1):(h.depthTest=h.depthWrite=!1,h.vertexNode=l(d.xy,.5,1),h.fragmentNode=g),h.userData.sync=()=>{for(let{ref:e,node:t}of m)t.value=e.value},h}function W(t,n=!1){let i=a(t.profileMap.value),l=u(t.clockData.value),d=u(t.shape.value),p=f(`
+}`,L=(e,t,n)=>G(e,E,v,D(O,t,n),`surface`),R=e=>G(e,g,h,j,`interface`),z=e=>G(e,w,S,M,`sun rays`),B=e=>G(e,x,T,F,`vortex shedding`),V=e=>G(e,C,y,k,`local dynamics`),H=e=>G(e,m,_,I,`contact field`);function U(t,r,o){let s=new e,c=[i().flipY(),u(r)];for(let e of o){let t=a(e.map);c.push(t),e.sampler&&c.push(n(t))}return s.fragmentNode=p(t)(...c),s.vertexNode=l(d.xy,.5,1),s}function W(t){let n=new e;return n.name=`WateryJS depth resolve`,n.depthTest=!1,n.toneMapped=!1,n.vertexNode=l(d.xy,.5,1),n.depthNode=p(`fn resolveDepth(at:vec2f,map:texture_depth_multisampled_2d)->f32{
+    let p=vec2i(at);
+    let d=vec4f(textureLoad(map,p,0),textureLoad(map,p,1),textureLoad(map,p,2),textureLoad(map,p,3));
+    let low=min(min(d.x,d.y),min(d.z,d.w));
+    let high=max(max(d.x,d.y),max(d.z,d.w));
+    // Distance goes with 1/(1-d), or with 1/d when depth is reversed.
+    if(1.-low>(1.-high)*1.02||high>low*1.02){return d.x;}
+    return dot(d,vec4f(.25));
+  }`)(f.xy,a(t)),n.fragmentNode=l(0),n}function G(t,r,o,s,c){let f=[i()],m=[];for(let[e,n]of Object.entries(r))f.push(u(t[e].value,n));for(let[e,r]of Object.entries(o)){let i=t[e],o=a(i.value);o.getUniformHash=()=>o.uuid,m.push({ref:i,node:o}),f.push(o),r!==`depth`&&f.push(n(o))}let h=new e;h.name=`WateryJS `+c;let g=p(s)(...f);return c===`interface`?(h.side=2,h.positionNode=g.xyz,h.fragmentNode=l(1),h.toneMapped=!1):(h.depthTest=h.depthWrite=!1,h.vertexNode=l(d.xy,.5,1),h.fragmentNode=g),h.userData.sync=()=>{for(let{ref:e,node:t}of m)t.value=e.value},h}function K(t,n=!1){let i=a(t.profileMap.value),l=u(t.clockData.value),d=u(t.shape.value),f=p(`
 fn waterGrid(map:texture_2d<f32>, id:u32, delta:vec2i, clockData:vec4f, shape:vec4f)->vec4f{
   let dims=vec2i(clockData.yz);
   let row=i32(id)/dims.x;
@@ -4658,16 +4718,16 @@ fn waterGrid(map:texture_2d<f32>, id:u32, delta:vec2i, clockData:vec4f, shape:ve
   let p=waDisplace(textureLoad(map,origin,0),a,clockData,shape);
   return vec4f(p.x,select(p.y,p.y-a.z,lower),p.zw);
 }
-${k}`),m=(e,t)=>p(i,r,o(e,t),l,d),h=m(0,0).toVar();if(n){let t=new e;return t.name=`WateryJS exit distance`,t.toneMapped=!1,t.positionNode=h.xyz,t.fragmentNode=f(`
+${A}`),m=(e,t)=>f(i,r,o(e,t),l,d),h=m(0,0).toVar();if(n){let t=new e;return t.name=`WateryJS exit distance`,t.toneMapped=!1,t.positionNode=h.xyz,t.fragmentNode=p(`
 fn waterRear(view:vec3f)->vec4f{
   let n=cross(dpdx(view),dpdy(view));
   let incidence=abs(dot(n,view))*inverseSqrt(max(1e-28,dot(n,n)*dot(view,view)));
   return vec4f(-view.z,incidence,0.,-1.);
-}`)(s),t}let g=f(`
+}`)(s),t}let g=p(`
 fn waterGridNormal(u:vec3f,v:vec3f,id:u32,data:vec4f)->vec3f{
   let n=cross(v,u);
   return select(n,-n,id>=u32(data.y*data.z))*inverseSqrt(max(1e-16,dot(n,n)));
-}`),_=f(`
+}`),_=p(`
 fn waterGridFilm(map:texture_2d<f32>,id:u32,data:vec4f,foam:f32)->vec3f{
   if(data.w<1.5){return vec3f(foam,1.,1.);}
   let col=i32(data.y);
@@ -4677,7 +4737,7 @@ fn waterGridFilm(map:texture_2d<f32>,id:u32,data:vec4f,foam:f32)->vec3f{
   let chart=textureLoad(map,cell,0);
   if(data.w>2.5){return vec3f(foam,chart.x*10.-7.,chart.y);}
   return vec3f(foam,chart.x,select(chart.y,min(chart.y,chart.w),lower));
-}`),v=f(`
+}`),v=p(`
 fn waterGridEncode(n:vec3f,film:vec3f,data:vec4f)->vec4f{
   if(film.z<0.){discard;}
   var oct=n.xz/max(1e-7,dot(abs(n),vec3f(1.)));
@@ -4688,4 +4748,4 @@ fn waterGridEncode(n:vec3f,film:vec3f,data:vec4f)->vec4f{
     encoded=vec2f(tile+.875*clamp(film.x,0.,1.),film.y-.25*tile);
   }
   return vec4f(.5+.5*oct,encoded);
-}`),y=m(1,0).xyz.sub(m(-1,0).xyz),b=m(0,1).xyz.sub(m(0,-1).xyz),x=new e;return x.name=`WateryJS displaced sheet`,x.side=2,x.toneMapped=!1,x.positionNode=h.xyz,x.fragmentNode=v(c(g(y,b,r,l)),c(_(i,r,l,h.w)),l),x}function G(r){let o=a(r.drPaths.value),s=a(r.drNoise.value),d=a(r.drCells.value),p=a(r.drContact.value);p.getUniformHash=()=>p.uuid;let m=Object.keys(y).map(e=>e===`drSeed`?t(`drSeed`,`vec4`):u(r[e].value,`vec4`)),h=f(M)(i(),...m,o,n(o),p,n(p)).toVar(),g=c(l(i(),h.zw)),_=new e;return _.name=`WateryJS foam drift`,_.vertexNode=l(h.xy,.5,1),_.fragmentNode=f(N)(g.xy,g,s,n(s),d,n(d)),_.userData.sync=()=>{p.value=r.drContact.value},_}export{V as createContactPass,L as createInterfacePass,R as createLightPass,I as createPass,B as createStep,z as createWakePass,G as driftMaterial,W as gridMaterial,H as gridPass};
+}`),y=m(1,0).xyz.sub(m(-1,0).xyz),b=m(0,1).xyz.sub(m(0,-1).xyz),x=new e;return x.name=`WateryJS displaced sheet`,x.side=2,x.toneMapped=!1,x.positionNode=h.xyz,x.fragmentNode=v(c(g(y,b,r,l)),c(_(i,r,l,h.w)),l),x}function q(r){let o=a(r.drPaths.value),s=a(r.drNoise.value),d=a(r.drCells.value),f=a(r.drContact.value);f.getUniformHash=()=>f.uuid;let m=Object.keys(b).map(e=>e===`drSeed`?t(`drSeed`,`vec4`):u(r[e].value,`vec4`)),h=p(N)(i(),...m,o,n(o),f,n(f)).toVar(),g=c(l(i(),h.zw)),_=new e;return _.name=`WateryJS foam drift`,_.vertexNode=l(h.xy,.5,1),_.fragmentNode=p(P)(g.xy,g,s,n(s),d,n(d)),_.userData.sync=()=>{f.value=r.drContact.value},_}export{H as createContactPass,W as createDepthPass,R as createInterfacePass,z as createLightPass,L as createPass,V as createStep,B as createWakePass,q as driftMaterial,K as gridMaterial,U as gridPass};

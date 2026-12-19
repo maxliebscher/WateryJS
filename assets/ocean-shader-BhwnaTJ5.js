@@ -220,7 +220,9 @@ fn seaWedge(p: vec2f, wake: vec4f, wake2: vec4f, foot: f32) -> vec4f {
   let t: f32 = clock.x;
   let S: f32 = clock.y;
   let fw: vec2f = fwidth(grid);
-  let foot: f32 = max(max(fw.x, fw.y), 0.0005);${b}
+  // Calm water also filters what the ship passes within one shutter time (1/40 s).
+  // A bright thread thinner than that stands in a pixel for one frame only.
+  let foot: f32 = length(vec2f(max(max(fw.x, fw.y), 0.0005), 0.025 * clock.z * wake2.x));${b}
 
   // Local hull disturbance (pile-up, reflection, wash) and the steady wedge.
   let fs: vec4f = seaFieldShade(world.xz, rect, finfo, TEXARG(fieldTex));

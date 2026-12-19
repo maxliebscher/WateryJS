@@ -210,7 +210,7 @@ float waterBedFocus(vec2 irradiance,float column,float energy){
   vec2 flux=1.+(irradiance-1.)*response*nearWeight;
   return clamp(flux.x*flux.y-1.,-.86,2.4)*clamp(energy,.0,1.);
 }
-`;function M({minX:e,maxX:t,minZ:n,maxZ:r,width:i=256,height:a=i,range:o=3,sample:s}={}){if(typeof s!=`function`||![e,t,n,r,o].every(Number.isFinite)||e>=t||n>=r||o<=0||![i,a].every(e=>Number.isInteger(e)&&e>=2&&e<=4096))throw RangeError(`Expected finite ordered bounds, a positive range and a 2D sampling grid`);let c=new Uint8ClampedArray(i*a*4),l={},u=0,d,f;for(let p=0,m=0;p<a;p++)for(let h=0;h<i;h++,m+=4){let g=e+(t-e)*h/(i-1),_=n+(r-n)*p/(a-1);l.x=l.z=l.foam=0,l.sun=1,l.depth=l.mobility=void 0;let v=s(g,_,l)??l,y=v.x??0,b=v.z??0,x=v.foam??0,S=v.sun??1;if(v.depth!==void 0){if(!Number.isFinite(v.depth))throw RangeError(`Non-finite depth`);d??=new Uint8ClampedArray(i*a).fill(255),d[m/4]=v.depth*255}if(v.mobility!==void 0){if(!Number.isFinite(v.mobility)||v.mobility<0||v.mobility>1)throw RangeError(`Expected sediment mobility 0–1`);f??=new Uint8ClampedArray(i*a),f[m/4]=v.mobility*255}if(!Number.isFinite(y+b+x+S))throw RangeError(`Non-finite current at `+g+`, `+_);Math.max(Math.abs(y),Math.abs(b))>o&&u++,c[m]=128+127*Math.max(-1,y/o),c[m+1]=128+127*Math.max(-1,b/o),c[m+2]=255*x,c[m+3]=255*S}return{data:new Uint8Array(c.buffer),width:i,height:a,minX:e,maxX:t,minZ:n,maxZ:r,range:o,clipped:u,depth:d&&new Uint8Array(d.buffer),mobility:f&&new Uint8Array(f.buffer)}}function N(e,t,n,r={}){let{minX:i,maxX:a,minZ:o,maxZ:s,width:c,height:l,data:u,range:d}=e,f=Math.max(0,Math.min(c-1,(t-i)*(c-1)/(a-i))),p=Math.max(0,Math.min(l-1,(n-o)*(l-1)/(s-o))),m=Math.min(c-2,Math.floor(f)),h=Math.min(l-2,Math.floor(p)),g=f-m,_=p-h,v=4*(m+c*h);function y(e){let t=v+e,n=v+c*4+e;return(u[t]*(1-g)+u[t+4]*g)*(1-_)+(u[n]*(1-g)+u[n+4]*g)*_}r.x=(y(0)-128)*d/127,r.z=(y(1)-128)*d/127,r.foam=y(2)/255,r.sun=y(3)/255;let b=e.mobility,x=v/4;return b?r.mobility=((b[x]*(1-g)+b[x+1]*g)*(1-_)+(b[x+c]*(1-g)+b[x+c+1]*g)*_)/255:r.mobility!=null&&(r.mobility=0),r}function P(e,t,n){if(!e?.depth)return null;let{minX:r,maxX:i,minZ:a,maxZ:o,width:s,height:c,depth:l}=e;if(!(t>=r&&t<=i&&n>=a&&n<=o))return null;let u=(t-r)/(i-r)*(s-1),d=(n-a)/(o-a)*(c-1),f=Math.min(s-2,Math.floor(u)),p=Math.min(c-2,Math.floor(d)),m=f+s*p,h=u-f,g=d-p,_=(1-h)*(1-g),v=h*(1-g),y=(1-h)*g,b=h*g;return _>1e-12&&l[m]===255||v>1e-12&&l[m+1]===255||y>1e-12&&l[m+s]===255||b>1e-12&&l[m+s+1]===255?null:(_*l[m]+v*l[m+1]+y*l[m+s]+b*l[m+s+1])/255}var F=(e,t=!0)=>[e,`>`,t?`(?:\\.0|0\\.0?)`:`0?\\.5`,!1],I={diagnostics:{on:e=>e.waOptions.value.y!==0||e.waInspect.value.w>0,cut:[F(`waInspect.w`),[`(?:waMode|mode)`,`==`,`[1-9]\\d*\\.0?`,!1],[`waMode`,`>`,`17\\.5`,!1],[`mode`,`==`,`(?:\\.0|0\\.0?)`,!0]]},port:{on:e=>e.waPort.value.x>0,cut:[F(`waPort.x`)]},sheet:{on:e=>e.waMedium.value.w>.5,cut:[F(`waMedium.w`,!1),[`waMedium.w`,`>`,`1\\.5`,!1],F(`masked`,!1)]},roll:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>1.5&&e.waChart.value.x<2.5,cut:[F(`curl`,!1),[`curl`,`<`,`0?\\.5`,!0],F(`folded`,!1),[`folded`,`<`,`0?\\.5`,!0]]},fall:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>.5&&e.waChart.value.x<1.5,cut:[F(`falling`),[`falling`,`>`,`0?\\.001`,!1],F(`chute`),[`chute`,`<`,`0?\\.001`,!0]]},plume:{on:e=>e.waPlume.value.w>.001,cut:[[`waPlume.w`,`>`,`0?\\.001`,!1]]},mist:{on:e=>e.waMistBox.value.w>.001,cut:[[`waMistBox.w`,`>`,`0?\\.001`,!1]]},ponds:{on:e=>e.waShoreState.value.x>.5,cut:[F(`waShoreState.x`,!1)]},reservoirs:{on:e=>e.waReservoirDepth.value.x>0,cut:[F(`waReservoirDepth.x`)]},shades:{on:e=>e.waOccU0.value.w>.5,cut:[F(`waOccU0.w`,!1)]},silt:{on:e=>e.waOptions.value.w>0,cut:[F(`waOptions.w`)]},hulls:{on:e=>e.waTouch.value.x>.5,cut:[F(`waTouch.x`,!1)]}},L=Object.keys(I),ee=(e,t=[])=>L.filter(n=>I[n].on(e)||t.includes(n));function R(e,t=null,n=[]){let r=e,i=(e,t)=>{let n=r.replace(e,t);if(n===r)throw Error(`Surface shader has no `+e);r=n};t!==null&&(i(/\bwet\s*<\s*-\s*7\.0?/,t?`wet<=.5`:`wet>.5`),i(/(\bside\b[^=;]*=\s*)wet\b/,`$1`+(t?`1.`:`0.`)));for(let e of n)for(let[t,n,r,a]of I[e].cut)i(RegExp(`\\b`+t.replace(`.`,`\\.`)+`\\s*`+n+`\\s*`+r+`(?![\\d.])`,`g`),String(a));return r}var z=Object.fromEntries([`waEye`,`waMotion`,`waClock`,`waBounds`,`waMap`,`waFetch`,`waTurnA`,`waTurnB`,`waOrigin`,`waGrain`,`waDrift`,`waPhase`,`waTiles`,`waBandA`,`waBandB`,`waDynamics`,`waOpt`,`waPort`,`waBankBounds`,`waRest`].map(e=>[e,`vec4`])),te={waAtlas:`array`,waField:`map`,waHistory:`colour`,waBank:`map`,waSheet:`colour`},ne=`
+`;function M({minX:e,maxX:t,minZ:n,maxZ:r,width:i=256,height:a=i,range:o=3,sample:s}={}){if(typeof s!=`function`||![e,t,n,r,o].every(Number.isFinite)||e>=t||n>=r||o<=0||![i,a].every(e=>Number.isInteger(e)&&e>=2&&e<=4096))throw RangeError(`Expected finite ordered bounds, a positive range and a 2D sampling grid`);let c=new Uint8ClampedArray(i*a*4),l={},u=0,d,f;for(let p=0,m=0;p<a;p++)for(let h=0;h<i;h++,m+=4){let g=e+(t-e)*h/(i-1),_=n+(r-n)*p/(a-1);l.x=l.z=l.foam=0,l.sun=1,l.depth=l.mobility=void 0;let v=s(g,_,l)??l,y=v.x??0,b=v.z??0,x=v.foam??0,S=v.sun??1;if(v.depth!==void 0){if(!Number.isFinite(v.depth))throw RangeError(`Non-finite depth`);d??=new Uint8ClampedArray(i*a).fill(255),d[m/4]=v.depth*255}if(v.mobility!==void 0){if(!Number.isFinite(v.mobility)||v.mobility<0||v.mobility>1)throw RangeError(`Expected sediment mobility 0–1`);f??=new Uint8ClampedArray(i*a),f[m/4]=v.mobility*255}if(!Number.isFinite(y+b+x+S))throw RangeError(`Non-finite current at `+g+`, `+_);Math.max(Math.abs(y),Math.abs(b))>o&&u++,c[m]=128+127*Math.max(-1,y/o),c[m+1]=128+127*Math.max(-1,b/o),c[m+2]=255*x,c[m+3]=255*S}return{data:new Uint8Array(c.buffer),width:i,height:a,minX:e,maxX:t,minZ:n,maxZ:r,range:o,clipped:u,depth:d&&new Uint8Array(d.buffer),mobility:f&&new Uint8Array(f.buffer)}}function N(e,t,n,r={}){let{minX:i,maxX:a,minZ:o,maxZ:s,width:c,height:l,data:u,range:d}=e,f=Math.max(0,Math.min(c-1,(t-i)*(c-1)/(a-i))),p=Math.max(0,Math.min(l-1,(n-o)*(l-1)/(s-o))),m=Math.min(c-2,Math.floor(f)),h=Math.min(l-2,Math.floor(p)),g=f-m,_=p-h,v=4*(m+c*h);function y(e){let t=v+e,n=v+c*4+e;return(u[t]*(1-g)+u[t+4]*g)*(1-_)+(u[n]*(1-g)+u[n+4]*g)*_}r.x=(y(0)-128)*d/127,r.z=(y(1)-128)*d/127,r.foam=y(2)/255,r.sun=y(3)/255;let b=e.mobility,x=v/4;return b?r.mobility=((b[x]*(1-g)+b[x+1]*g)*(1-_)+(b[x+c]*(1-g)+b[x+c+1]*g)*_)/255:r.mobility!=null&&(r.mobility=0),r}function P(e,t,n){if(!e?.depth)return null;let{minX:r,maxX:i,minZ:a,maxZ:o,width:s,height:c,depth:l}=e;if(!(t>=r&&t<=i&&n>=a&&n<=o))return null;let u=(t-r)/(i-r)*(s-1),d=(n-a)/(o-a)*(c-1),f=Math.min(s-2,Math.floor(u)),p=Math.min(c-2,Math.floor(d)),m=f+s*p,h=u-f,g=d-p,_=(1-h)*(1-g),v=h*(1-g),y=(1-h)*g,b=h*g;return _>1e-12&&l[m]===255||v>1e-12&&l[m+1]===255||y>1e-12&&l[m+s]===255||b>1e-12&&l[m+s+1]===255?null:(_*l[m]+v*l[m+1]+y*l[m+s]+b*l[m+s+1])/255}var F=(e,t=!0)=>[e,`>`,t?`(?:\\.0|0\\.0?)`:`0?\\.5`,!1],I={diagnostics:{on:e=>e.waOptions.value.y!==0||e.waInspect.value.w>0,cut:[F(`waInspect.w`),[`(?:waMode|mode)`,`==`,`[1-9]\\d*\\.0?`,!1],[`waMode`,`>`,`17\\.5`,!1],[`mode`,`==`,`(?:\\.0|0\\.0?)`,!0]]},port:{on:e=>e.waPort.value.x>0,cut:[F(`waPort.x`)]},sheet:{on:e=>e.waMedium.value.w>.5,cut:[F(`waMedium.w`,!1),[`waMedium.w`,`>`,`1\\.5`,!1],F(`masked`,!1)]},roll:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>1.5&&e.waChart.value.x<2.5,cut:[F(`curl`,!1),[`curl`,`<`,`0?\\.5`,!0],F(`folded`,!1),[`folded`,`<`,`0?\\.5`,!0]]},fall:{on:e=>e.waMedium.value.w>.5&&e.waChart.value.x>.5&&e.waChart.value.x<1.5,cut:[F(`falling`),[`falling`,`>`,`0?\\.001`,!1],F(`chute`),[`chute`,`<`,`0?\\.001`,!0]]},plume:{on:e=>e.waPlume.value.w>.001,cut:[[`waPlume.w`,`>`,`0?\\.001`,!1]]},mist:{on:e=>e.waMistBox.value.w>.001,cut:[[`waMistBox.w`,`>`,`0?\\.001`,!1]]},ponds:{on:e=>e.waShoreState.value.x>.5,cut:[F(`waShoreState.x`,!1)]},reservoirs:{on:e=>e.waReservoirDepth.value.x>0,cut:[F(`waReservoirDepth.x`)]},shades:{on:e=>e.waOccU0.value.w>.5,cut:[F(`waOccU0.w`,!1)]},rims:{on:e=>e.waTransit?.value.w>.5,cut:[F(`waTransit.w`,!1)]},silt:{on:e=>e.waOptions.value.w>0,cut:[F(`waOptions.w`)]},hulls:{on:e=>e.waTouch.value.x>.5,cut:[F(`waTouch.x`,!1)]}},L=Object.keys(I),ee=(e,t=[])=>L.filter(n=>I[n].on(e)||t.includes(n));function R(e,t=null,n=[]){let r=e,i=(e,t)=>{let n=r.replace(e,t);if(n===r)throw Error(`Surface shader has no `+e);r=n};t!==null&&(i(/\bwet\s*<\s*-\s*7\.0?/,t?`wet<=.5`:`wet>.5`),i(/(\bside\b[^=;]*=\s*)wet\b/,`$1`+(t?`1.`:`0.`)));for(let e of n)for(let[t,n,r,a]of I[e].cut)i(RegExp(`\\b`+t.replace(`.`,`\\.`)+`\\s*`+n+`\\s*`+r+`(?![\\d.])`,`g`),String(a));return r}var z=Object.fromEntries([`waEye`,`waMotion`,`waClock`,`waBounds`,`waMap`,`waFetch`,`waTurnA`,`waTurnB`,`waOrigin`,`waGrain`,`waDrift`,`waPhase`,`waTiles`,`waBandA`,`waBandB`,`waDynamics`,`waOpt`,`waPort`,`waBankBounds`,`waRest`].map(e=>[e,`vec4`])),te={waAtlas:`array`,waField:`map`,waHistory:`colour`,waBank:`map`,waSheet:`colour`},ne=`
 // Periodic, C1-continuous quadratic B-spline through three atlas slices.
 vec4 waSample(vec2 p,vec4 frames,float scale,float lod){
   vec2 q=p*scale;
@@ -1732,7 +1732,10 @@ vec4 waTrace(vec3 origin,vec3 ray,float travel,float waterLevel){
       // the receiver grows with the way back, mostly upright: crisp at a wall's foot, soft
       // towards its top. Look for the skyline to either side and above.
       vec2 blur=min(vec2(.15,1.)*waLens.xy*(.05*b/max(.1,depth)),vec2(.03,.05));
-      float open=min(waSkyline(uv,vec2(blur.x,.0)),waSkyline(uv,vec2(-blur.x,.0)));
+      // Sideways one row up: on the lower edge of a slab the sky shows through
+      // every pixel step of that edge, and each step would print a thin line.
+      vec2 row=uv+vec2(.0,1.5*waClip.w);
+      float open=min(waSkyline(row,vec2(blur.x,.0)),waSkyline(row,vec2(-blur.x,.0)));
       open=min(open,waSkyline(uv,vec2(.0,blur.y)));
       ok*=smoothstep(.0,1.,open);
       vec2 side=blur*.45*open;
@@ -2254,6 +2257,31 @@ vec3 waSoaked(vec3 rgb,vec3 ground,vec3 view,float covered){
   float glancing=waFresnel(clamp(-view.y,.0,1.));
   return mix(rgb,mix(rgb*.51,shine,glancing*.71),max(wet,covered));
 }
+// Is there water in front of what a neighbouring texel shows?
+float waVeiled(vec2 q,float z,float wetSide){
+  float d=waDistance(q);
+  if(d<z*1.02)return 0.;
+  float y=waEye.y+waView(q).y*d-waEye.w;
+  if(wetSide>.5)return step(.03,y);
+  if(y<.0)return 1.;
+  if(waMedium.w>.5){
+    float s=read_waSheetDepth(q);
+    if(waOpt.w>.5)s=1.-s;
+    if(s<1.&&waClip.x/((1.-s)+s*(waClip.x/waClip.y))<d)return 1.;
+  }
+  return 0.;
+}
+// Samples blend the rim of a leaf with the bare bed behind it, or from below with
+// the raw sky, before any water is drawn: a dark, sandy or blue outline. Take the colour one texel further in.
+vec3 waInset(vec2 uv,float z,float wetSide,vec3 opaque){
+  vec2 e=waClip.zw;
+  vec2 k=vec2(waVeiled(uv-vec2(e.x,.0),z,wetSide)-waVeiled(uv+vec2(e.x,.0),z,wetSide),
+    waVeiled(uv-vec2(.0,e.y),z,wetSide)-waVeiled(uv+vec2(.0,e.y),z,wetSide));
+  if(dot(k,k)<.5)return opaque;
+  vec2 q=uv+k*e;
+  if(abs(waDistance(q)-z)>z*.05)return opaque;
+  return read_waColour(q,0.).rgb;
+}
 vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
   vec3 start=waEye.xyz;
   vec3 sight=waView(uv);
@@ -2261,6 +2289,7 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
   float z=waDistance(uv);
   vec3 opaque=read_waColour(uv,0.).rgb;
   vec3 base=start+sight*z;
+  if(waTransit.w>.5&&(wetSide>.5||base.y>waEye.w))opaque=waInset(uv,z,wetSide,opaque);
   if(wetSide>.5){
     float exitDistance=crossing*length(sight);
     if(waPort.x<=0.){
@@ -2590,6 +2619,12 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
     // reach an immersed hull, keep the colour the camera actually saw.
     if(waTouch.x>.5)blend*=1.-wcCover(at.xz,down);
     blend*=mix(1.,smoothstep(.013,.083,raw),contactZone);
+    if(waReservoirDepth.x>.0&&interfaceHit.w>=.0){
+      // One survey serves basins one above the other. A bed far below the
+      // floor of this one belongs to the pool underneath.
+      float own=interfaceHit.w<.5?waReservoirDepth.x:interfaceHit.w<1.5?waReservoirDepth.y:interfaceHit.w<2.5?waReservoirDepth.z:waReservoirDepth.w;
+      if(own>.0)blend*=1.-smoothstep(.08,.2,at.y-survey.y-own);
+    }
     if(blend>.0){
       bed=mix(bed,read_waBed(waBedUV(survey.xz),0.).rgb,blend);
       depth=mix(depth,at.y-survey.y,blend);
