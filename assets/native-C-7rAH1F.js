@@ -1,6 +1,6 @@
-import"./three.core-BkCwB-2w.js";import{Ht as e,Zn as t}from"./three.webgpu-JlT9n-Db.js";import{Xc as n,ad as r,dc as i,gu as a,ld as o,pd as s,qu as c,sc as l,ys as u,zd as d}from"./three.tsl-DNG-aDn0.js";import{a as f,o as p,t as m}from"./inputs-Dnr2KPKE.js";var h=Array.from({length:6},(e,t)=>t),g=[...m.map(e=>`v_`+e+`:vec4f`),...h.map(e=>`v_lgStone`+e+`:vec4f`)].join(`,`),_=[...m.map(e=>e+`=v_`+e+`;`),...h.map(e=>`lgStones[`+e+`]=v_lgStone`+e+`;`)].join(`
-`),v=[...m.map(e=>`var<private> `+e+`:vec4f;`),`var<private> lgStones:array<vec4f,6>;`].join(`
-`),y=e=>e+`:texture_2d<f32>,`+e+`S:sampler`,b=[`lgCaustic`,`lgSwell`].map(y).join(`,`),x=`lgCaustic,lgCausticS,lgSwell,lgSwellS`,S=b+`,`+[`lgOpaque`,`lgRipple`,`lgBedMap`].map(y).join(`,`),C=x+`,lgOpaque,lgOpaqueS,lgRipple,lgRippleS,lgBedMap,lgBedMapS`,w=`
+import"./three.core-BkCwB-2w.js";import{Ht as e,Zn as t}from"./three.webgpu-JlT9n-Db.js";import{Cl as n,Ct as r,Qa as i,Xc as a,ad as o,dc as s,dd as c,fd as l,fr as u,gu as d,kr as f,ld as p,lo as m,mr as h,ms as g,no as _,oc as v,pd as y,qu as b,sc as x,yl as S,ys as C,zd as w}from"./three.tsl-DNG-aDn0.js";import{a as T,o as E,t as D}from"./inputs-C4V0-K5h.js";var O=Array.from({length:6},(e,t)=>t),k=[...D.map(e=>`v_`+e+`:vec4f`),...O.map(e=>`v_lgStone`+e+`:vec4f`)].join(`,`),A=[...D.map(e=>e+`=v_`+e+`;`),...O.map(e=>`lgStones[`+e+`]=v_lgStone`+e+`;`)].join(`
+`),j=[...D.map(e=>`var<private> `+e+`:vec4f;`),`var<private> lgStones:array<vec4f,6>;`].join(`
+`),M=e=>e+`:texture_2d<f32>,`+e+`S:sampler`,N=[`lgCaustic`,`lgSwell`].map(M).join(`,`),P=`lgCaustic,lgCausticS,lgSwell,lgSwellS`,F=N+`,`+[`lgOpaque`,`lgRipple`,`lgBedMap`,`lgCover`].map(M).join(`,`),I=P+`,lgOpaque,lgOpaqueS,lgRipple,lgRippleS,lgBedMap,lgBedMapS,lgCover,lgCoverS`,L=`
 const LG_PI:f32=3.14159265;
 const LG_IOR:f32=1.333;
 fn lgHash(p:vec2f)->f32{
@@ -67,7 +67,7 @@ fn lgLayerMix(c:vec3f,d:f32)->f32{
   if(d<lgLayers.z){return mix(c.y,c.z,(d-lgLayers.y)/(lgLayers.z-lgLayers.y));}
   return mix(c.z,1.0,smoothstep(lgLayers.z,lgLayers.z*2.6,d));
 }
-fn lgFocus(${b},p:vec3f,depth:f32,gx:vec2f,gy:vec2f)->f32{
+fn lgFocus(${N},p:vec3f,depth:f32,gx:vec2f,gy:vec2f)->f32{
   let entry=p.xz+lgSunW.xz/lgSunW.y*depth;
   let texel=2.0*lgTiles.w;let metre=lgTiles.y*texel;
   let su=entry/lgTiles.y+lgTiles.w;
@@ -118,19 +118,23 @@ fn lgUnder(n:vec3f,depth:f32,focus:f32,shade:f32,ao:f32)->vec3f{
 fn lgAirLit(n:vec3f,shade:f32,ao:f32)->vec3f{
   return (lgSunColor.xyz*lgSun.w*max(dot(n,lgSun.xyz),0.0)*shade+lgSkyE.xyz*(0.58+0.42*n.y)*ao)/LG_PI;
 }
-`,T=`
-fn lgGround(${b},p:vec3f,geo:vec3f,dpx:vec3f,dpy:vec3f)->vec4f{
+`,R=`
+fn lgGround(${N},p:vec3f,geo:vec3f,tint:vec3f,dpx:vec3f,dpy:vec3f)->vec4f{
   var n=normalize(geo);
   let fp=max(length(dpx),length(dpy));
   let depth=lgLevel.x-p.y;
-  let stone=lgKind.x>0.5;
+  let leaf=lgKind.x>1.5;
+  let stone=lgKind.x>0.5&&!leaf;
   var albedo:vec3f;
-  if(stone){
+  if(leaf){
+    n=normalize(n*sign(dot(n,lgSunW.xyz))+0.29*lgSunW.xyz);
+    albedo=tint;
+  }else if(stone){
     albedo=lgStoneColour(p,fp);
     let b=lgNoiseD(p.xz*23.0+p.y*11.0);
     n=normalize(n+vec3f(b.y,0.0,b.z)*0.05*(1.0-smoothstep(0.003,0.012,fp)));
   }else{
-    albedo=lgSandColour(p,fp);
+    albedo=lgSandColour(p,fp)*tint;
     let g=lgSandSlope(p.xz,fp)*clamp(n.y*2.0-1.0,0.0,1.0);
     n=normalize(n-vec3f(g.x,0.0,g.y));
     let above=p.y-lgLevel.x;
@@ -141,16 +145,25 @@ fn lgGround(${b},p:vec3f,geo:vec3f,dpx:vec3f,dpy:vec3f)->vec4f{
   var shade=1.0;var ao=1.0;
   if(!stone){
     shade=lgShadow(p,l);
-    for(var i=0;i<6;i=i+1){ao=ao*lgSphereOcclusion(p,n,lgStones[i]);}
+    if(!leaf){for(var i=0;i<6;i=i+1){ao=ao*lgSphereOcclusion(p,n,lgStones[i]);}}
   }
   var radiance:vec3f;
   if(depth>0.0){
-    let focus=lgFocus(${x},p,depth,dpx.xz/lgTiles.x,dpy.xz/lgTiles.x);
+    let focus=lgFocus(${P},p,depth,dpx.xz/lgTiles.x,dpy.xz/lgTiles.x);
     radiance=albedo*lgUnder(n,depth,focus,shade,ao);
+    if(leaf){
+      let v=normalize(lgEye.xyz-p);
+      let rim=1.0-abs(dot(normalize(geo),v));
+      let sheen=rim*rim*(0.17+0.13*min(1.7,focus));
+      var lobe=clamp(dot(n,normalize(v+lgSunW.xyz)),0.0,1.0);
+      lobe*=lobe;lobe*=lobe;lobe*=lobe;
+      let gleam=(sheen+0.31*lobe*lobe)*shade;
+      radiance=radiance*vec3f(1.23,1.04,1.12)+sqrt(max(albedo,vec3f(0.0)))*vec3f(0.39,0.55,0.57)*gleam;
+    }
   }else{radiance=albedo*lgAirLit(n,shade,ao);}
   return vec4f(radiance,1.0/(1.0+length(p-lgEye.xyz)*0.125));
 }
-`,E=`
+`,z=`
 fn lgRay(uv:vec2f)->vec3f{return normalize(lgFwd.xyz+(2.0*uv.x-1.0)*lgRight.xyz+(2.0*uv.y-1.0)*lgUp.xyz);}
 fn lgProject(p:vec3f)->vec3f{
   let r=p-lgEye.xyz;
@@ -158,18 +171,18 @@ fn lgProject(p:vec3f)->vec3f{
   let ndc=vec2f(dot(r,lgRight.xyz)/(lgRight.w*lgRight.w),dot(r,lgUp.xyz)/(lgUp.w*lgUp.w))/max(z,1e-4);
   return vec3f(0.5+0.5*ndc,z);
 }
-fn lgOpaqueAt(${S},uv:vec2f)->vec4f{return textureSampleLevel(lgOpaque,lgOpaqueS,vec2f(uv.x,1.0-uv.y),0.0);}
+fn lgOpaqueAt(${F},uv:vec2f)->vec4f{return textureSampleLevel(lgOpaque,lgOpaqueS,vec2f(uv.x,1.0-uv.y),0.0);}
 fn lgDistance(a:f32)->f32{if(a>1e-5){return 8.0*(1.0/a-1.0);}return 1e5;}
-fn lgWaves(${S},xz:vec2f,detail:f32)->vec3f{
+fn lgWaves(${F},xz:vec2f,detail:f32)->vec3f{
   let a=textureSampleLevel(lgSwell,lgSwellS,xz/lgTiles.y+lgTiles.w,0.0).xyz;
   let b=textureSampleLevel(lgRipple,lgRippleS,xz/lgTiles.x+lgTiles.z,0.0).xyz;
   return a+b*detail;
 }
 fn lgDetail(t:f32,pxa:f32)->f32{return 1.0-smoothstep(0.012,0.06,t*pxa);}
-fn lgSide(${S},o:vec3f,d:vec3f,t:f32,side:f32,pxa:f32)->f32{
-  return side*(o.y+d.y*t-lgLevel.x-lgWaves(${C},o.xz+d.xz*t,lgDetail(t,pxa)).x);
+fn lgSide(${F},o:vec3f,d:vec3f,t:f32,side:f32,pxa:f32)->f32{
+  return side*(o.y+d.y*t-lgLevel.x-lgWaves(${I},o.xz+d.xz*t,lgDetail(t,pxa)).x);
 }
-fn lgSurface(${S},o:vec3f,d:vec3f,t0:f32,t1:f32,side:f32,pxa:f32)->f32{
+fn lgSurface(${F},o:vec3f,d:vec3f,t0:f32,t1:f32,side:f32,pxa:f32)->f32{
   let dy=select(d.y,1e-5,abs(d.y)<1e-5);
   // Compute grids keep the peak in the first texel. The CPU path
   // passes its bound directly, retaining the same intersection bracket.
@@ -178,16 +191,16 @@ fn lgSurface(${S},o:vec3f,d:vec3f,t0:f32,t1:f32,side:f32,pxa:f32)->f32{
   let ta=(lgLevel.x+span-o.y)/dy;let tb=(lgLevel.x-span-o.y)/dy;
   let lo=max(t0,min(ta,tb));let hi=min(t1,max(ta,tb));
   if(lo>=hi){return -1.0;}
-  var pt=lo;var pf=lgSide(${C},o,d,lo,side,pxa);
+  var pt=lo;var pf=lgSide(${I},o,d,lo,side,pxa);
   if(pf>=0.0){return lo;}
   for(var i=1;i<=24;i=i+1){
     let s=f32(i)/24.0;let t=lo+(hi-lo)*s*s;
-    let f=lgSide(${C},o,d,t,side,pxa);
+    let f=lgSide(${I},o,d,t,side,pxa);
     if(f>=0.0){
       var a=pt;var b=t;var fa=pf;var fb=f;
       for(var k=0;k<5;k=k+1){
         let m=a+(b-a)*clamp(fa/(fa-fb),0.15,0.85);
-        let fm=lgSide(${C},o,d,m,side,pxa);
+        let fm=lgSide(${I},o,d,m,side,pxa);
         if(fm>=0.0){b=m;fb=fm;}else{a=m;fa=fm;}
       }
       return a+(b-a)*fa/(fa-fb);
@@ -196,22 +209,22 @@ fn lgSurface(${S},o:vec3f,d:vec3f,t0:f32,t1:f32,side:f32,pxa:f32)->f32{
   }
   return -1.0;
 }
-fn lgBedHeight(${S},xz:vec2f)->f32{
+fn lgBedHeight(${F},xz:vec2f)->f32{
   let u=(xz-lgBedBox.xy)*lgBedBox.zw;
   let inside=step(0.0,u.x)*step(0.0,u.y)*step(u.x,1.0)*step(u.y,1.0);
   return mix(lgBedInfo.x,textureSampleLevel(lgBedMap,lgBedMapS,clamp(u,vec2f(0.0),vec2f(1.0)),0.0).x,inside);
 }
-fn lgTraceBed(${S},o:vec3f,d:vec3f,tmax:f32)->f32{
+fn lgTraceBed(${F},o:vec3f,d:vec3f,tmax:f32)->f32{
   var pt=0.0;
   for(var i=1;i<=16;i=i+1){
     let s=f32(i)/16.0;let t=tmax*s*s;
     let p=o+d*t;
-    if(p.y<lgBedHeight(${C},p.xz)){
+    if(p.y<lgBedHeight(${I},p.xz)){
       var a=pt;var b=t;
       for(var k=0;k<6;k=k+1){
         let m=0.5*(a+b);
         let q=o+d*m;
-        if(q.y<lgBedHeight(${C},q.xz)){b=m;}else{a=m;}
+        if(q.y<lgBedHeight(${I},q.xz)){b=m;}else{a=m;}
       }
       return 0.5*(a+b);
     }
@@ -219,12 +232,12 @@ fn lgTraceBed(${S},o:vec3f,d:vec3f,tmax:f32)->f32{
   }
   return -1.0;
 }
-fn lgSolid(${S},xz:vec2f)->vec3f{
+fn lgSolid(${F},xz:vec2f)->vec3f{
   let u=(xz-lgSolidBox.xy)*lgSolidBox.zw;
   if(lgSolidBox.z<=0.0||min(min(u.x,u.y),min(1.0-u.x,1.0-u.y))<0.0){return vec3f(-65504.0,0.0,0.0);}
   return textureSampleLevel(lgBedMap,lgBedMapS,u,0.0).yzw;
 }
-fn lgReceiver(${S},o:vec3f,d:vec3f,floorT:f32,limit:f32)->f32{
+fn lgReceiver(${F},o:vec3f,d:vec3f,floorT:f32,limit:f32)->f32{
   if(lgSolidBox.z<=0.0){return floorT;}
   var best=select(limit,floorT,floorT>0.0);
   for(var i=0;i<6;i=i+1){
@@ -239,12 +252,12 @@ fn lgReceiver(${S},o:vec3f,d:vec3f,floorT:f32,limit:f32)->f32{
     for(var j=1;j<=10;j=j+1){
       let t=mix(start,end,f32(j)*0.1);
       let p=o+d*t;
-      if(p.y<lgSolid(${C},p.xz).x){
+      if(p.y<lgSolid(${I},p.xz).x){
         var b=t;
         for(var k=0;k<6;k=k+1){
           let m=0.5*(a+b);
           let q=o+d*m;
-          if(q.y<lgSolid(${C},q.xz).x){b=m;}else{a=m;}
+          if(q.y<lgSolid(${I},q.xz).x){b=m;}else{a=m;}
         }
         best=b;
         break;
@@ -254,36 +267,49 @@ fn lgReceiver(${S},o:vec3f,d:vec3f,floorT:f32,limit:f32)->f32{
   }
   return select(floorT,best,best<limit);
 }
-fn lgBedNormal(${S},xz:vec2f)->vec3f{
+fn lgBedNormal(${F},xz:vec2f)->vec3f{
   let e=lgBedInfo.y;
-  let hx=lgBedHeight(${C},xz+vec2f(e,0.0))-lgBedHeight(${C},xz-vec2f(e,0.0));
-  let hz=lgBedHeight(${C},xz+vec2f(0.0,e))-lgBedHeight(${C},xz-vec2f(0.0,e));
+  let hx=lgBedHeight(${I},xz+vec2f(e,0.0))-lgBedHeight(${I},xz-vec2f(e,0.0));
+  let hz=lgBedHeight(${I},xz+vec2f(0.0,e))-lgBedHeight(${I},xz-vec2f(0.0,e));
   return normalize(vec3f(-hx,2.0*e,-hz));
 }
-fn lgBedLight(${S},b:vec3f,fp:f32)->vec3f{
-  let solid=lgSolid(${C},b.xz);
+fn lgBedLight(${F},b:vec3f,fp:f32)->vec3f{
+  let solid=lgSolid(${I},b.xz);
   let objectHit=abs(solid.x-b.y)<0.012;
-  let n=select(lgBedNormal(${C},b.xz),normalize(vec3f(solid.y,sqrt(max(0.002,1.0-dot(solid.yz,solid.yz))),solid.z)),objectHit);
+  let n=select(lgBedNormal(${I},b.xz),normalize(vec3f(solid.y,sqrt(max(0.002,1.0-dot(solid.yz,solid.yz))),solid.z)),objectHit);
   let depth=lgLevel.x-b.y;
-  let albedo=select(lgSandColour(b,fp),lgStoneColour(b,fp),objectHit);
+  var albedo=select(lgSandColour(b,fp),lgStoneColour(b,fp),objectHit);
+  if(!objectHit&&lgBedInfo.z>0.0){
+    let uv=(b.xz-lgCoverBox.xy)*lgCoverBox.zw;
+    if(min(min(uv.x,uv.y),min(1.0-uv.x,1.0-uv.y))>0.0){
+      let c=textureSampleLevel(lgCover,lgCoverS,uv,0.0);
+      albedo=albedo*(1.0-c.w)+c.xyz;
+    }
+  }
   let shade=select(lgShadow(b,select(lgSun.xyz,lgSunW.xyz,depth>0.0)),1.0,objectHit);
   if(depth<=0.0){return mix(albedo,lgLandColour(b),smoothstep(0.8,3.5,-depth))*lgAirLit(n,shade,1.0);}
   let g=max(fp,0.002)/lgTiles.x;
-  return albedo*lgUnder(n,depth,lgFocus(${x},b,depth,vec2f(g,0.0),vec2f(0.0,g)),shade,1.0);
+  return albedo*lgUnder(n,depth,lgFocus(${P},b,depth,vec2f(g,0.0),vec2f(0.0,g)),shade,1.0);
 }
-fn lgBedRadiance(${S},b:vec3f,fp:f32)->vec3f{
+fn lgBedRadiance(${F},b:vec3f,fp:f32)->vec3f{
   let s=lgProject(b);
-  let edge=smoothstep(0.0,0.02,min(min(s.x,s.y),min(1.0-s.x,1.0-s.y)));
+  let edge=smoothstep(0.0,select(0.02,0.135,lgBedInfo.z>0.0),min(min(s.x,s.y),min(1.0-s.x,1.0-s.y)));
   var trust=0.0;
   var seen=vec3f(0.0);
   if(s.z>lgEye.w&&edge>0.0){
-    let o=lgOpaqueAt(${C},s.xy);
+    let o=lgOpaqueAt(${I},s.xy);
     let want=length(b-lgEye.xyz);
     trust=edge*(1.0-smoothstep(0.005,0.021,abs(lgDistance(o.w)-want)/(want+0.3)));
+    if(lgBedInfo.z>0.0 && b.y<lgLevel.x){
+      let gap=want-lgDistance(o.w);
+      let lift=gap*max(0.22,abs(b.y-lgEye.y)/max(want,0.001));
+      let keep=1.0-smoothstep(lgBedInfo.z*0.83,lgBedInfo.z,lift);
+      if(gap>0.0){trust=max(trust,edge*keep);}
+    }
     seen=o.xyz;
   }
   if(trust>0.995){return seen;}
-  return mix(lgBedLight(${C},b,fp),seen,trust);
+  return mix(lgBedLight(${I},b,fp),seen,trust);
 }
 fn lgSky(r:vec3f)->vec3f{
   let y=max(r.y,1e-5);
@@ -316,7 +342,7 @@ fn lgWater(colour:vec3f,a:vec3f,d:vec3f,len:f32)->vec3f{
   return colour*exp(-c*len)+b*single+b*(1.0-g)*multi;
 }
 fn lgAir(colour:vec3f,len:f32)->vec3f{return mix(colour,lgHorizon.xyz*0.95,1.0-exp(-len/lgZenith.w));}
-fn lgBelow(${S},s:vec3f,d:vec3f,n:vec3f,fp:f32)->vec3f{
+fn lgBelow(${F},s:vec3f,d:vec3f,n:vec3f,fp:f32)->vec3f{
   let ci=max(dot(d,n),0.02);
   var rr=reflect(d,-n);
   rr.y=min(rr.y,-0.02);
@@ -327,50 +353,67 @@ fn lgBelow(${S},s:vec3f,d:vec3f,n:vec3f,fp:f32)->vec3f{
     let rt=refract(d,-n,LG_IOR);
     up=(lgSky(rt)+lgGlint(rt,0.012+fp*0.6))*(LG_IOR*LG_IOR);
   }
-  let tb=lgReceiver(${C},s,rr,lgTraceBed(${C},s,rr,45.0),45.0);
+  let tb=lgReceiver(${I},s,rr,lgTraceBed(${I},s,rr,45.0),45.0);
   var down:vec3f;
-  if(tb>0.0){down=lgWater(lgBedRadiance(${C},s+rr*tb,fp+tb*0.003),s,rr,tb);}
+  if(tb>0.0){down=lgWater(lgBedRadiance(${I},s+rr*tb,fp+tb*0.003),s,rr,tb);}
   else{down=lgWater(vec3f(0.0),s,rr,1e5);}
   return f*down+(1.0-f)*up;
 }
-fn lgAbove(${S},s:vec3f,d:vec3f,n:vec3f,fp:f32)->vec3f{
+fn lgAbove(${F},s:vec3f,d:vec3f,n:vec3f,fp:f32)->vec3f{
   let ci=max(-dot(d,n),0.02);
   var rr=reflect(d,n);
   rr.y=abs(rr.y);
   let f=lgFresnel(ci,1.0/LG_IOR);
   let refl=lgSky(rr)+lgGlint(rr,0.02+fp*0.6);
   let rt=refract(d,n,1.0/LG_IOR);
-  let tb=lgReceiver(${C},s,rt,lgTraceBed(${C},s,rt,60.0),60.0);
+  let tb=lgReceiver(${I},s,rt,lgTraceBed(${I},s,rt,60.0),60.0);
   var bed:vec3f;
-  if(tb>0.0){bed=lgWater(lgBedRadiance(${C},s+rt*tb,fp),s,rt,tb);}
+  if(tb>0.0){bed=lgWater(lgBedRadiance(${I},s+rt*tb,fp),s,rt,tb);}
   else{bed=lgWater(vec3f(0.0),s,rt,1e5);}
   return f*refl+(1.0-f)*bed/(LG_IOR*LG_IOR);
 }
-fn lgShade(${S},uv:vec2f)->vec3f{
+fn lgShade(${F},uv:vec2f)->vec3f{
   let eye=lgEye.xyz;let d=lgRay(uv);
   let pxa=2.0*lgUp.w*lgScreen.w;let port=lgLevel.y;
   let p0=eye+d*port;
-  let gap=p0.y-lgLevel.x-lgWaves(${C},p0.xz,1.0).x;
+  let gap=p0.y-lgLevel.x-lgWaves(${I},p0.xz,1.0).x;
   let wet=gap<0.0;
-  let o=lgOpaqueAt(${C},uv);
+  let o=lgOpaqueAt(${I},uv);
   let dist=lgDistance(o.w);let has=select(0.0,1.0,o.w>1e-5);
-  let ts=lgSurface(${C},eye,d,port,min(dist,600.0),select(-1.0,1.0,wet),pxa);
+  let ts=lgSurface(${I},eye,d,port,min(dist,600.0),select(-1.0,1.0,wet),pxa);
   var col:vec3f;
   if(ts>0.0){
     let s=eye+d*ts;
-    let w=lgWaves(${C},s.xz,lgDetail(ts,pxa));
+    let w=lgWaves(${I},s.xz,lgDetail(ts,pxa));
     let n=normalize(vec3f(-w.y,1.0,-w.z));
     let fp=ts*pxa;
-    if(wet){col=lgWater(lgBelow(${C},s,d,n,fp),p0,d,max(ts-port,0.0));}
-    else{col=lgAir(lgAbove(${C},s,d,n,fp),ts);}
+    if(wet){col=lgWater(lgBelow(${I},s,d,n,fp),p0,d,max(ts-port,0.0));}
+    else{col=lgAir(lgAbove(${I},s,d,n,fp),ts);}
   }else if(wet){col=lgWater(o.xyz*has,p0,d,max(dist-port,0.0));}
   else if(has>0.5){col=lgAir(o.xyz,dist);}
   else{col=lgSky(d);}
+  if(wet && lgBedInfo.w>0.0){
+    let extent=min(5.0,max(0.0,select(dist,ts,ts>0.0)-port));
+    let l=lgSunW.xz/lgSunW.y;
+    let start=(p0.xz+l*(lgLevel.x-p0.y))/lgTiles.x;
+    let stepRay=(d.xz-l*d.y)*extent/lgTiles.x;
+    let mean=max(textureSampleLevel(lgCaustic,lgCausticS,vec2f(0.5),16.0).xyz,vec3f(0.01));
+    var glow=0.0;
+    for(var k=0;k<3;k=k+1){
+      let t=(f32(k)+0.5)/3.0;
+      let uv0=start+stepRay*t;
+      let beam=textureSampleLevel(lgCaustic,lgCausticS,vec2f(uv0.x,-uv0.y),4.0+t).xyz/mean;
+      let focus=lgLayerMix(beam,lgLevel.x-p0.y-d.y*t*extent);
+      glow+=min(1.75,max(0.0,focus-0.77));
+    }
+    let scatter=lgAbsorb.w*lgSun.w*lgSunW.w*lgBedInfo.w;
+    col+=vec3f(0.071,0.22,0.262)*scatter*glow*smoothstep(0.35,3.8,extent)*(1.0+d.y);
+  }
   let px=port*pxa;
   let line=1.0-smoothstep(0.4*px,1.9*px,abs(gap));
   let lip=1.0-smoothstep(0.0,1.1*px,abs(gap-2.2*px));
   return col*(1.0-0.62*line)+lgHorizon.xyz*0.2*lip;
 }
-`,D=[`fn lagoonGround(world:vec3f,normal:vec3f,`+g+`,`+b+`)->vec4f{`,`let dpx=dpdx(world);let dpy=dpdy(world);`,_,`return lgGround(`+x+`,world,normal,dpx,dpy);`,`}`,v,w,T].join(`
-`),O=[`fn lagoonComposite(coord:vec2f,`+g+`,`+S+`)->vec4f{`,_,`return vec4f(lgShade(`+C+`,coord),1.0);`,`}`,v,w,E].join(`
-`);function k(e,t){let n=m.map(n=>c(n===`lgKind`?t:e[n].value,`vec4`));for(let t=0;t<6;t++)n.push(c(e.lgStones.value[t],`vec4`));return n}function A(e){let t=[];for(let r of e){let e=a(r);e.getUniformHash=()=>e.uuid,t.push(e,n(e))}return t}function j(t,n,r){let i=new e;Object.assign(i,f);let a=c(n,`vec4`),u=d(p)(l,c(t.lgTiles.value,`vec4`),a,c(t.lgSun.value,`vec4`),c(t.lgSunW.value,`vec4`),c(t.lgLayers.value.w,`float`),...A([r]));return i.vertexNode=s(u.xy,.5,1),i.fragmentNode=s(a.yzw.mul(o(u.z)),1),i}function M(t,n,r){let a=new e;return a.name=`Lagoon ground`,a.fragmentNode=d(D)(i,u,...k(t,n),...A([r.caustic,r.swell])),a.blending=0,a.fog=!1,a}function N(t,n){let i=new e;return i.name=`Lagoon water`,i.depthTest=i.depthWrite=!1,i.vertexNode=s(l.xy,.5,1),i.fragmentNode=d(O)(r(),...k(t,t.lgKind.value),...A([n.caustic,n.swell,n.opaque,n.ripple,n.bed])),i.fog=!1,i}export{t as StorageTexture,N as compositeMaterial,M as groundMaterial,j as photonMaterial};
+`,B=[`fn lagoonGround(world:vec3f,normal:vec3f,tint:vec3f,`+k+`,`+N+`)->vec4f{`,`let dpx=dpdx(world);let dpy=dpdy(world);`,A,`return lgGround(`+P+`,world,normal,tint,dpx,dpy);`,`}`,j,L,R].join(`
+`),V=[`fn lagoonComposite(coord:vec2f,`+k+`,`+F+`)->vec4f{`,A,`return vec4f(lgShade(`+I+`,coord),1.0);`,`}`,j,L,z].join(`
+`);function H(e,t){let n=D.map(n=>b(n===`lgKind`?t:e[n].value,`vec4`));for(let t=0;t<6;t++)n.push(b(e.lgStones.value[t],`vec4`));return n}function U(e){let t=[];for(let n of e){let e=d(n);e.getUniformHash=()=>e.uuid,t.push(e,a(e))}return t}function W(t,n,r){let i=new e;Object.assign(i,T);let a=b(n,`vec4`),o=w(E)(x,b(t.lgTiles.value,`vec4`),a,b(t.lgSun.value,`vec4`),b(t.lgSunW.value,`vec4`),b(t.lgLayers.value.w,`float`),...U([r]));return i.vertexNode=y(o.xy,.5,1),i.fragmentNode=y(a.yzw.mul(p(o.z)),1),i}function G(e,t,a){let s=r(`lagoonRoot`,`vec4`),d=r(`lagoonHabit`,`vec4`),x=b(t.lgLevel.value,`vec4`).w,C=o().x,w=S(h(s.xz,c(1.42,.75)).sub(x.mul(1.21265476)).add(C.mul(.86))),T=S(h(s.xz,c(-.82,2.4)).sub(x.mul(.74141587)).add(C.mul(.61))),E=w.mul(.72).add(T.mul(.29)).add(.34).mul(d.w),D=c(.93,.36).mul(E.div(f(1).add(E.mul(E).mul(.55)))),O=e=>c(d.x.mul(e.x).sub(d.y.mul(e.z)),d.y.mul(e.x).add(d.x.mul(e.z))),k=v.y,A=r(`lagoonRange`,`vec4`),j=b(t.lgEye.value,`vec4`).xyz,M=u(j,m.mul(y(s.xyz,1)).xyz),N=n(A.x,A.y,M).mul(n(A.z,A.w,M).oneMinus()),P=N.mul(N.mul(-.71).add(1.71)),F=O(v).add(D.mul(k.mul(C))).mul(P),I=k.mul(f(1).sub(h(D,D).mul(C).mul(C).mul(.59)));e.positionNode=s.xyz.add(l(F.x,I.mul(P.mul(2).min(1)),F.y).mul(s.w));let L=O(g),R=g.y.sub(h(L,D).mul(C).mul(1.45));return{normal:p(_.mul(l(L.x,R,L.y)).normalize()),tint:p(a.mul(d.z).mul(i(.22,1.29,n(.06,.91,C))))}}function K(t,n,i,a){let o=new e;o.name=`Lagoon ground`;let c=a?r(`color`,`vec3`):l(1),{normal:u,tint:d}=n.x===2?G(o,t,c):{normal:C,tint:c};return o.fragmentNode=w(B)(s,u,d,...H(t,n),...U([i.caustic,i.swell])),o.blending=0,o.fog=!1,o}function q(t,n){let r=new e;r.name=`Lagoon water`,r.depthTest=r.depthWrite=!1,r.vertexNode=y(x.xy,.5,1);let i=d(n.bed);return i.getUniformHash=()=>i.uuid,n.coverNode=i,r.fragmentNode=w(V)(o(),...H(t,t.lgKind.value),...U([n.caustic,n.swell,n.opaque,n.ripple,n.bed]),i,a(i)),r.fog=!1,r}export{t as StorageTexture,q as compositeMaterial,K as groundMaterial,W as photonMaterial};
