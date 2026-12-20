@@ -1,11 +1,13 @@
 // Pack ice on the open sea: plates, leads, pancakes, brash and ridges. The
 // picture is a function of time, `freeze` and `melt`; contact between floes is
 // solved from the drift at that instant, so nothing has to be replayed.
-import {BatchedMesh,BufferAttribute,BufferGeometry,Color,DoubleSide,Group,InstancedMesh,Matrix4,
+import {BatchedMesh,BufferAttribute,BufferGeometry,Color,DoubleSide,DynamicDrawUsage,Group,InstancedBufferAttribute,InstancedMesh,Matrix4,
   MeshBasicMaterial,OrthographicCamera,Scene} from 'three'
 import {mulberry32} from '../offshore/random.js'
 import {createNoise,ease,floeSolid,floeTop,looseIce,partition} from './floes.js'
 import {heaveAt,packHeave,packInside} from './pack-field.js'
+import {seaTransport} from '../offshore/ocean-shader.js'
+import {shaderPair} from '../offshore/dialect.js'
 
 const TAU=Math.PI*2
 const clamp=(x,a,b)=>x<a?a:x>b?b:x
@@ -22,30 +24,45 @@ function solid(position,ice,index){
 }
 // Rounds of soft ice that rubbed against each other until their rims stood up.
 function pancake(seed){
-  const random=mulberry32(seed),M=40,p=[],ice=[],index=[]
+  const random=mulberry32(seed),M=32,p=[],ice=[],index=[]
   const lobes=[random()*TAU,random()*TAU,random()*TAU]
-  const rings=[[.0005,.015,.5],[.55,.02,.5],[.78,.03,.6],[.88,.10,1],[.96,.095,.9],[1,.03,.3],[.97,-.06,0],[.70,-.22,0],[.0005,-.24,0]]
-  for(const [k,[r,y,snow]] of rings.entries())for(let i=0;i<M;i++){
-    const a=i/M*TAU,w=1+.07*Math.sin(2*a+lobes[0])+.05*Math.sin(3*a+lobes[1])+.03*Math.sin(5*a+lobes[2])
-    p.push(Math.cos(a)*r*w,y*(k===3||k===4?1+.28*Math.sin(5*a+lobes[1])+.2*Math.sin(9*a+lobes[2]):1),Math.sin(a)*r*w)
-    ice.push(.5,k>2&&k<6?.4:.3,snow,k>5?.8:.2)
-    if(k){const b=(i+1)%M,o=(k-1)*M,n=k*M;index.push(o+i,o+b,n+i,o+b,n+b,n+i)}
+  // Only rubbed sections roll up. Between them the edge falls away, so a
+  // passing wave can flood the centre without leaving a ring in mid-water.
+  const rings=[[.48,.058,.39],[.73,.054,.53],[.87,.047,.75],[.96,.028,.7],[1,-.005,.24],[.97,-.074,0],[.70,-.21,0]]
+  p.push(0,.061,0);ice.push(.54,.16,.34,.31)
+  for(let k=1;k<=rings.length;k++)for(let i=0;i<M;i++){
+    const [r,y,snow]=rings[k-1]
+    const a=i/M*TAU,w=1+.12*Math.sin(2*a+lobes[0])+.08*Math.sin(3*a+lobes[1])+.045*Math.sin(7*a+lobes[2])
+    const scrape=ease(.1,1,.46+.43*Math.sin(2*a+lobes[1])+.26*Math.cos(5*a+lobes[2])+.16*Math.sin(9*a+lobes[0]))
+    const lip=k===3||k===4?.057:k===2||k===5?.016:0
+    p.push(Math.cos(a)*r*w,y+lip*scrape,Math.sin(a)*r*w)
+    ice.push(.54,k>2&&k<6?.24:.16,snow*mix(1,.51+.6*scrape,r),k>5?.8:.31)
+    const b=(i+1)%M,n=1+(k-1)*M,o=n-M
+    if(k===1)index.push(0,n+b,n+i)
+    else index.push(o+i,o+b,n+i,o+b,n+b,n+i)
   }
+  const keel=p.length/3,last=keel-M
+  p.push(0,-.24,0);ice.push(.54,.16,0,.8)
+  for(let i=0;i<M;i++)index.push(last+i,last+(i+1)%M,keel)
   return solid(p,ice,index)
 }
-// A broken piece: a long, lopsided slab with a slanting top. No two radii and
-// no two corner heights agree, so nothing reads as a box.
-function shard(seed,tall=.5,snow=.6,body=Math.max(.16,tall*.8),pale=0){
-  const random=mulberry32(seed*7919),M=6+Math.floor(random()*3),p=[],ice=[]
-  const jag=Array.from({length:M},()=>[mix(.5,1.05,random()),(random()-.5)*.8,(random()-.5),mix(.72,1,random())])
-  const lean=random()*TAU,wedge=.22+.3*random()
-  const ring=(r,y,rough,slant)=>jag.map(([k,turn,h,t],i)=>{
-    const a=(i+turn)/M*TAU,x=Math.cos(a)*k*r*1.25,z=Math.sin(a)*k*r*.85
-    return [x*t,(y+rough*h+slant*Math.cos(a-lean))*tall,z]
-  })
-  const A=ring(.84,.48,.12,wedge),B=ring(1,.22,.22,wedge),C=ring(.80,-.5,.25,-.1)
-  const tri=(a,b,c,s,w)=>{p.push(...a,...b,...c);for(let i=0;i<3;i++)ice.push(body,w+pale,s,.25)}
-  const mid=v=>[0,1,2].map(i=>v.reduce((s,q)=>s+q[i],0)/M),up=mid(A),down=mid(C);up[1]+=.06*tall
+// Brash shears through the thinner side of an inclined sheet. The chip,
+// shoulder and keel share the same plane, even where one edge tapers out.
+function shard(seed,tall=.5,snow=.6){
+  const random=mulberry32(seed*7919),M=9+Math.floor(random()*3),p=[],ice=[]
+  const skew=random()-.5,lean=random()*TAU,body=Math.max(.16,tall*.8)
+  const A=[],B=[],C=[]
+  for(let i=0;i<M;i++){
+    const a=(i+.44*(random()-.5))/M*TAU,r=mix(.59,1.04,random())
+    const z=.64*r*Math.sin(a),x=1.22*r*Math.cos(a)+skew*z
+    const slope=.19*x-.14*z,h=.61+.27*Math.cos(a-lean)+.21*random()
+    const at=(s,d)=>[x*s,tall*(slope*s+d*h),z*s]
+    A.push(at(.61+.34*random(),.23+.24*random()))
+    B.push(at(1,.025+.075*random()))
+    C.push(at(.58+.32*random(),-.41-.21*random()))
+  }
+  const tri=(a,b,c,s,w)=>{p.push(...a,...b,...c);for(let i=0;i<3;i++)ice.push(body,w,s,.25)}
+  const up=[0,.47*tall,0],down=[0,-.55*tall,0]
   for(let i=0;i<M;i++){
     const j=(i+1)%M
     tri(up,A[j],A[i],snow,.15)
@@ -54,6 +71,47 @@ function shard(seed,tall=.5,snow=.6,body=Math.max(.16,tall*.8),pale=0){
     tri(down,C[i],C[j],0,.1)
   }
   return solid(p,ice)
+}
+// A peeled sheet riding up over a neighbouring floe. Its two fractured
+// edges follow different paths. The upper one is scalloped by lost chips,
+// exposing a narrow clear lip between the snow and the weathered underside.
+function raft(seed){
+  const random=mulberry32(seed),n=14,cols=[0,.063,.34,.68,.94,1],w=cols.length
+  const p=[],ice=[],index=[],rim=[],offset=(n+1)*w
+  const skew=random()-.5,ridge=.24+.54*random(),notch=.09+.17*random(),phase=TAU*random()
+  const stations=Array.from({length:n+1},(_,i)=>{
+    const t=i/n,s=Math.sin(Math.PI*t),dent=notch*(1-ease(.0,.13,Math.abs(t-ridge)))
+    const a=-.09-(.28+.32*random())*s**.67+dent+.13*skew*(t-.5)
+    const b=.06+(.21+.21*random())*s**.91
+    return {a,b,t,x:1.9*(t-.5)+.036*(random()-.5),thickness:.063+.067*random(),chip:random()}
+  })
+  for(const top of [true,false])for(const [i,s] of stations.entries())for(const [j,v] of cols.entries()){
+    const z=mix(s.a,s.b,v),x=s.x+z*skew
+    const exposed=j===0||j===w-1||i===0||i===n
+    const curl=.035*Math.cos(4*s.t+phase)-.065*z+.022*(s.chip-.5)
+    const y=curl+s.thickness*(top?(exposed?.13:.54):-.48)+.011*(random()-.5)
+    const snow=top&&!exposed?.5+.33*s.chip+.11*Math.cos(6*v+phase):0
+    const id=p.length/3
+    p.push(x,y,z);ice.push(.25+2.9*s.thickness,.13+.27*s.chip,snow,top?.16:.58)
+    if(i&&j){
+      const a=id-w-1,b=id-1,c=id-w
+      if(top)index.push(a,c,b,b,c,id)
+      else index.push(a,b,c,b,id,c)
+    }
+  }
+  for(let i=0;i<=n;i++)rim.push(i*w)
+  for(let j=1;j<w;j++)rim.push(n*w+j)
+  for(let i=n-1;i>=0;i--)rim.push(i*w+w-1)
+  for(let j=w-2;j>0;j--)rim.push(j)
+  // Split normals at the fracture. Reuse positions on both lips exactly.
+  for(let i=0;i<rim.length;i++){
+    const a=rim[i],b=rim[(i+1)%rim.length],k=p.length/3
+    for(const id of [a,b,a+offset,b+offset]){
+      p.push(p[id*3],p[id*3+1],p[id*3+2]);ice.push(.38,.09,0,.37)
+    }
+    index.push(k,k+1,k+2,k+1,k+3,k+2)
+  }
+  return solid(p,ice,index)
 }
 const code=sd=>clamp((sd+5)/8,0,1)
 // Flat stand-ins for the map: height is the signed distance, so the depth test
@@ -70,10 +128,12 @@ function stamp(points,halo,depth,seed,inset=3){
     put(x+nx*halo,z+nz*halo,-halo)
     put(x,z,0)
     const rim=Math.min(inset,r*.8)
-    put(x*(1-rim/r),z*(1-rim/r),inset<1?2.8:rim)
+    // Young rounds and brash can wash under a swell. Exaggerating their
+    // inradius would cut a rigid hole in the water over every small piece.
+    put(x*(1-rim/r),z*(1-rim/r),rim)
     last=Math.max(last,rim)
   }
-  put(0,0,inset<1?2.9:last)
+  put(0,0,last)
   for(let i=0;i<n;i++){
     const a=3*i,b=3*((i+1)%n)
     index.push(a,b,a+1,b,b+1,a+1,a+1,b+1,a+2,b+1,b+2,a+2,a+2,b+2,3*n)
@@ -92,6 +152,34 @@ function batch(geometries,material,name){
   for(const g of geometries){mesh.addInstance(mesh.addGeometry(g));g.dispose()}
   mesh.name=name;mesh.sortObjects=false;mesh.frustumCulled=false
   return mesh
+}
+
+// The camera can look along a lead and see solid keels next to open water.
+// A constant fog colour on the keels would reveal the distant edge of the
+// pack. Borrow the sea's live uniforms and attenuate before tone mapping.
+async function lightKeels(material,{sun,volume,time}){
+  const path=shaderPair(`
+fn iceWaterPath(rgb:vec3f,delta:vec3f,sun:vec4f,volume:vec4f,clock:vec4f)->vec3f{
+  if(clock.z>=.0){return rgb;}
+  let d:f32=max(length(delta),.001);
+  let col:vec3f=seaTransport(delta/d,d,rgb,-clock.z,volume,sun);
+  return mix(rgb,col,smoothstep(.0,.08,-clock.z));
+}`,seaTransport)
+  if(material.isNodeMaterial){
+    const {positionWorld,cameraPosition,output,uniform,vec4,wgslFn}=await import('three/tsl')
+    const tint=wgslFn(path.wgsl)(output.rgb,positionWorld.sub(cameraPosition),uniform(sun),uniform(volume),uniform(time))
+    material.outputNode=vec4(tint,output.a)
+  }else{
+    const compile=material.onBeforeCompile,key=material.customProgramCacheKey()
+    material.customProgramCacheKey=()=>key+'-keels'
+    material.onBeforeCompile=shader=>{
+      compile(shader)
+      Object.assign(shader.uniforms,{keelSun:{value:sun},keelVolume:{value:volume},keelTime:{value:time}})
+      shader.fragmentShader='uniform vec4 keelSun,keelVolume,keelTime;\n'+path.glsl+'\n'+shader.fragmentShader
+        .replace('#include <opaque_fragment>',`outgoingLight=iceWaterPath(outgoingLight,-vViewPosition*mat3(viewMatrix),keelSun,keelVolume,keelTime);
+  #include <opaque_fragment>`)
+    }
+  }
 }
 
 export async function createPackIce({renderer,sea,material,seed=6138,extent=[300,240],position=[0,0],
@@ -125,7 +213,9 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
   const own=!material
   if(own){
     const {createIceMaterial}=await import('./solid.js')
-    material=await createIceMaterial({renderer,seed,leak:.75,frost:.08,wind:breeze})
+    material=await createIceMaterial({renderer,seed,leak:.24,frost:.21,wind:breeze,
+      tint:[.115,.55,.68],depth:.81,cracks:.24,scale:2.05,sky:.57,crag:4.7})
+    if(sea.pack.medium)await lightKeels(material,sea.pack.medium)
   }
   packEdge.set(rim.x,rim.y,rim.z,rim.w)
   const object=new Group(),flats=new Scene(),random=mulberry32(seed^0xB10C)
@@ -164,8 +254,14 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
       const big=mix(.34,1.45,random()**1.8)*clamp(height,.5,1.2)
       const base=floeTop(f,x,z)
       if(base===null&&!grown)continue
-      blocks.push({floe,x,z,y:(base??.1)+tall*random()**.7,size:big,yaw:Math.atan2(ux,uz)+(random()-.5)*3,
-        tilt:(q<0?-1:1)*mix(.1,.95,random()**1.4),roll:(random()-.5)*.8,flat:mix(.30,.55,random()),grown:grown?mix(.66,.86,random()):0,kind:n%3})
+      const lift=tall*random()**.7,yaw=Math.atan2(ux,uz)+(random()-.5)*3
+      const tilt=(q<0?-1:1)*mix(.1,.95,random()**1.4),roll=(random()-.5)*.8
+      // The short fragments need a foot in the snow even on a tall ridge.
+      const reach=big*(.052+mix(.30,.55,random())*Math.abs(Math.sin(tilt))+.43*Math.abs(roll))
+      const rise=Math.min(lift,reach),inLead=base===null
+      const y=inLead?0:base+rise
+      const lean=inLead?.54:1
+      blocks.push({floe,x,z,y,inLead,size:big,yaw,tilt:tilt*lean,roll:roll*lean,grown:grown?mix(.66,.86,random()):0})
     }
   }
   for(const [i,f] of floes.entries()){
@@ -193,32 +289,40 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
       const s=big*(k===0?1:mix(.4,.8,random())),flat=k===n,tilt=flat?mix(.12,.26,random()):mix(.3,.66,random())
       const x=Math.cos(a)*R+(k?(random()-.5)*big*1.5:0),z=Math.sin(a)*R+(k?(random()-.5)*big*1.5:0),base=floeTop(f,x,z)
       if(base===null)continue
-      const y=base+s*(flat?.16:.52*Math.sin(tilt)-.1)
-      slabs.push({floe:i,x,z,y,size:s,yaw:face+(random()-.5)*.9,tilt,roll:(random()-.5)*.35,grown:0})
-      high=Math.max(high,y+s*.8*Math.sin(tilt))
+      const rise=s*(flat?.017:.11*Math.sin(tilt)),y=base+rise
+      slabs.push({floe:i,x,z,y,size:s*.86,yaw:face+(random()-.5)*.9,tilt:tilt*.86,roll:(random()-.5)*.24,grown:0})
+      high=Math.max(high,y+s*.53*Math.sin(tilt))
     }
     landmarks.push({x:f.x+Math.cos(a)*R,z:f.z+Math.sin(a)*R,height:high,inside:deep})
   }
   function swarm(geometries,list,name,kind){
-    // The ice material gives up to 1000 instances a pattern of their own.
+    // Visible instances are packed in a different order as the camera moves.
+    // Carry the piece's original key alongside its matrix, never its slot.
+    for(let i=0;i<list.length;i++)list[i].variant=i+1
     const parts=Math.max(geometries.length,Math.ceil(list.length/1000))
     const sets=Array.from({length:parts},(_,k)=>{
-      const g=geometries[k%geometries.length],own=list.filter((_,i)=>i%parts===k)
+      const source=geometries[k%geometries.length],own=list.filter((_,i)=>i%parts===k)
+      const g=k<geometries.length?source:source.clone()
+      const variant=new InstancedBufferAttribute(new Float32Array(Math.max(1,own.length)),1)
+      g.setAttribute('iceVariant',variant.setUsage(DynamicDrawUsage))
       const mesh=new InstancedMesh(g,material,Math.max(1,own.length))
       mesh.name=name;mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true;mesh.count=0
       object.add(mesh)
-      return {mesh,own}
+      return {mesh,own,variant}
     })
     return {sets,kind}
   }
   const pads=swarm([pancake(seed+1),pancake(seed+2),pancake(seed+3)],rounds,'Pancake ice')
   const brash=swarm([shard(seed%97+1,.34),shard(seed%97+2,.46),shard(seed%97+3,.26)],chips,'Brash ice')
-  const rubble=swarm([shard(seed%89+4,.28,.95),shard(seed%89+5,.40,.8),shard(seed%89+6,.34,.9)],blocks,'Pressure ridges')
-  const raised=swarm([shard(seed%83+3,.46,.95,1.1,.1),shard(seed%83+8,.56,.95,1,.05),shard(seed%83+12,.4,.95,1.2,.15)],slabs,'Upturned slabs')
+  const rubble=swarm([shard(seed%89+4,.17,.95),shard(seed%89+5,.23,.8),shard(seed%89+6,.16,.9)],blocks,'Pressure ridges')
+  const raised=swarm(Array.from({length:6},(_,i)=>raft(seed+157*i)),slabs,'Upturned slabs')
   object.add(plates)
   const circle=[]
   for(let i=0;i<12;i++)circle.push(Math.cos(i/12*TAU),Math.sin(i/12*TAU))
-  const dots=new InstancedMesh(stamp(circle,.5,.55,.5,.5),chart,Math.max(1,rounds.length+chips.length))
+  const capacity=rounds.length+chips.length+blocks.reduce((n,b)=>n+Number(b.inLead),0)
+  const dots=new InstancedMesh(stamp(circle,.5,.55,.5,.5),chart,Math.max(1,capacity))
+  const floater=new Color(1,1,1),thin=new Color(1,.32,1)
+  dots.setColorAt(0,floater);dots.instanceColor.setUsage(DynamicDrawUsage)
   dots.frustumCulled=false
   flats.add(dots)
 
@@ -325,7 +429,38 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     version++
     return true
   }
-  const flat=new Matrix4()
+  const flat=new Matrix4(),thawed={x:0,y:0,z:0}
+  // Bind one vertex on the underside to a triangle of the supporting floe.
+  // The fragment shrinks around that contact as its host melts. Only solve
+  // once per piece, even if the camera culls it and brings it back later.
+  function seat(b,positions){
+    const M=b.local
+    place(M,0,0,0,0,0,b.yaw,b.size,b.size)
+    M.multiply(flat.makeRotationX(b.tilt)).multiply(flat.makeRotationZ(b.roll))
+    const e=M.elements
+    let low=Infinity,near=Infinity,tip=0,inner=0
+    for(let i=0;i<positions.length;i+=3){
+      const x=positions[i],y=positions[i+1],z=positions[i+2]
+      const h=e[1]*x+e[5]*y+e[9]*z
+      if(h<low){low=h;tip=i}
+      const radius=x*x+z*z
+      if(h<0&&radius<near){near=radius;inner=i}
+    }
+    // At an overhang the lowest tip may be over open water. Try the heel
+    // instead, placing it on the known interior centre as a last resort.
+    for(let k=0;k<3;k++){
+      const i=k===0?tip:inner,x=positions[i],y=positions[i+1],z=positions[i+2]
+      const dx=e[0]*x+e[4]*y+e[8]*z,dy=e[1]*x+e[5]*y+e[9]*z,dz=e[2]*x+e[6]*y+e[10]*z
+      const h=floeTop(floes[b.floe],b.x+(k===2?0:dx),b.z+(k===2?0:dz),0,thawed)
+      if(h===null)continue
+      // Keep the original bounds centre independent of visibility history.
+      b.coldX=k===2?b.x-dx:b.x
+      b.coldZ=k===2?b.z-dz:b.z
+      b.y=Math.min(b.y,h-dy-.01)
+      b.thawedX=thawed.x-.72*dx;b.thawedY=thawed.y+.72*(b.y-h);b.thawedZ=thawed.z-.72*dz
+      break
+    }
+  }
   function follow(p,i,w){
     // Floes turn by a degree or two: the small-angle form is exact enough.
     const q=pose[i],f=floes[i],dx=p.x-f.x,dz=p.z-f.z,s=q.yaw,c=1-.5*s*s
@@ -365,7 +500,7 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     let marks=0
     const mat={elements:null,offset:0}
     function float(set,scaleOf,height,foot=1){
-      for(const {mesh,own} of set.sets){
+      for(const {mesh,own,variant} of set.sets){
         let n=0
         mat.elements=mesh.instanceMatrix.array
         for(const p of own){
@@ -376,15 +511,17 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
           if(lens&&hidden(p.px,p.pz,r))continue
           surface(p.px,p.pz)
           const dx=spot[0],y=spot[1],dz=spot[2],sx=spot[3],sz=spot[4]
+          variant.array[n]=p.variant
           mat.offset=16*n++
           const bob=(p.r<.4?1.6:.5)*(1-freeze)*.12
           place(mat,p.px+dx,y+sea.pack.level+height(p,s),p.pz+dz,sx+bob*Math.sin(p.seed*40+now*1.7),sz+bob*Math.cos(p.seed*70+now*1.4),p.seed*TAU+slow*Math.sin(p.kind*9+now*.1),r,clamp(r,.12,1))
           if(r>.18){
+            dots.setColorAt(marks,floater)
             const e=dots.instanceMatrix.array,o=16*marks++
             e.fill(0,o,o+16);e[o]=e[o+10]=r*foot;e[o+5]=e[o+15]=1;e[o+12]=p.px;e[o+14]=p.pz
           }
         }
-        mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true
+        mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;variant.needsUpdate=true
       }
     }
     const slow=.3*(1-ease(.4,.8,freeze)),f=freeze,m=melt
@@ -393,10 +530,9 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
       // a wide lead follows; thaw eats them again.
       const start=.20+.22*p.kind+.10*clamp(p.gap/9,0,1)
       return ease(start,start+.26,f)*(1-.9*m*(1-ease(.55,.95,f)))
-    },(p,s)=>.02+.04*p.seed+.05*p.r+(p.deep<12?.04:0)-.07*ease(.8,1,f))
+    },(p,s)=>clamp(p.r*s,.12,1)*(.044+.031*p.seed-.041*ease(.8,1,f)))
     float(brash,p=>(p.deep<0?clamp(1.1+p.deep/26,0,1):1)*mix(1,.55,m*p.kind),(p,s)=>mix(-.05,.05,p.kind)*p.r,.58)
-    dots.count=marks;dots.visible=marks>0;dots.instanceMatrix.needsUpdate=true
-    for(const set of [rubble,raised])for(const {mesh,own} of set.sets){
+    for(const set of [rubble,raised])for(const {mesh,own,variant} of set.sets){
       let n=0
       for(const b of own){
         const q=pose[b.floe]
@@ -405,12 +541,19 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
         if(up<=0)continue
         // A slab leans about its long axis, then rolls. Only growth and thaw
         // move it on its floe.
-        if(b.up!==up||b.thaw!==m){
-          b.up=up;b.thaw=m;b.local??=new Matrix4()
-          const s=b.size*mix(1,.72,m)
-          place(b.local,b.x,b.y-1.6*(1-up)-.15*m,b.z,0,0,b.yaw,s,s)
+        if(b.up!==up||b.thaw!==shape){
+          if(!b.local){
+            b.local=new Matrix4()
+            if(!b.inLead)seat(b,mesh.geometry.attributes.position.array)
+          }
+          b.up=up;b.thaw=shape
+          const s=b.size*mix(1,.72,shape)
+          if(b.inLead)place(b.local,b.x,0,b.z,0,0,b.yaw,s,s)
+          else place(b.local,mix(b.coldX,b.thawedX,shape),mix(b.y,b.thawedY,shape)-1.6*(1-up),
+            mix(b.coldZ,b.thawedZ,shape),0,0,b.yaw,s,s)
           flat.makeRotationX(b.tilt);b.local.multiply(flat);flat.makeRotationZ(b.roll);b.local.multiply(flat)
         }
+        variant.array[n]=b.variant
         const A=pose[b.floe].matrix.elements,B=b.local.elements,out=mesh.instanceMatrix.array,o=16*n++
         for(let c=0;c<16;c+=4){
           const x=B[c],y=B[c+1],z=B[c+2],w=c===12?1:0
@@ -419,9 +562,32 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
           out[o+c+2]=A[2]*x+A[6]*y+A[10]*z+A[14]*w
           out[o+c+3]=w
         }
+        if(b.inLead){
+          // A ridge can grow across the gap. Outside the supporting plate
+          // there is no freeboard and no phase lag from its mass. Sample at
+          // the water label, then apply horizontal and vertical swell once.
+          const x=q.x+A[0]*b.x+A[8]*b.z,z=q.z+A[2]*b.x+A[10]*b.z
+          const h=packHeave(x,z,packEdge,packState)
+          sea.probes.ride(x,z,now,ride)
+          const draft=b.size*mix(1,.72,m)*(.052+.92*(1-up))
+          out[o+12]=x+h*ride.dx
+          out[o+13]=sea.pack.level+h*ride.y-draft
+          out[o+14]=z+h*ride.dz
+          // Project the contact into the existing map in rest coordinates.
+          const touch=ease(.63,1,up)
+          if(touch*b.size>.12){
+            // Green is the draught. The low chips barely enter the new ice.
+            dots.setColorAt(marks,thin)
+            const e=dots.instanceMatrix.array,k=16*marks++
+            e.fill(0,k,k+16);e[k+5]=e[k+15]=1;e[k+12]=x;e[k+14]=z
+            e[k]=out[o]*touch;e[k+2]=out[o+2]*touch
+            e[k+8]=out[o+8]*.54*touch;e[k+10]=out[o+10]*.54*touch
+          }
+        }
       }
-      mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true
+      mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;variant.needsUpdate=true
     }
+    dots.count=marks;dots.visible=marks>0;dots.instanceMatrix.needsUpdate=true;dots.instanceColor.needsUpdate=true
   }
   // Thaw moves the vertices themselves: corners round off, hollows sink below
   // the pond level. 1/64 steps are finer than a pixel and cost nothing at rest.

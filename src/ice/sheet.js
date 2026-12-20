@@ -17,7 +17,9 @@ export function createIceSheet(graph,material,thickness=.016) {
     const triStart=indexes.length/3
     const poly=polygon.map(([x,z])=>new T.Vector2(x,z))
     const faces=T.ShapeUtils.triangulateShape(poly,[])
-    const h=(x,z)=>thickness*(.42+.64*ramp(.06,.32,Math.hypot(x,z))+.038*Math.sin(35*z+3*x))
+    // Both sides sample the same uneven underside, including tiny spalls.
+    const h=(x,z)=>thickness*(.46+.60*ramp(.06,.32,Math.hypot(x,z))+.055*Math.sin(35*z+3*x)
+      +.064*Math.sin(147*z-74*x)*Math.cos(115*x+68*z)+.039*Math.cos(332*x+197*z))
     for(const sign of [1,-1]){
       const offset=pos.length/3
       for(const [x,z] of polygon)vertex(x,(sign===1?.231*thickness:.231*thickness-h(x,z)),z,sign,sign)

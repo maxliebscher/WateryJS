@@ -6,8 +6,10 @@ const size=new Vector2()
  * colour and depth of the host scene without that ice. Call capture() before
  * every picture, with the camera of that picture. `sight` is the way in metres
  * after which a third of an enclosed object is left. `scale` sizes the picture.
+ * For a free-standing piece, `through` caps the path at the thickness estimate.
  */
-export function createIceView({sight=.5,scale=1}={}){
+export function createIceView({sight=.5,scale=1,through=false}={}){
+  if(typeof through!=='boolean')throw TypeError('Expected boolean through')
   if(!(sight>0&&sight<1e4))throw RangeError('Invalid sight through ice')
   if(!(scale>=.1&&scale<=1))throw RangeError('Invalid scale of an ice view')
   const make=(w,h)=>{
@@ -18,7 +20,7 @@ export function createIceView({sight=.5,scale=1}={}){
   // A picture cannot read itself. While it is drawn the ice holds the blank.
   const target=make(1,1),blank=make(1,1),nodes=[]
   const uniforms={seenColor:{value:blank.texture},seenDepth:{value:blank.depthTexture},
-    seenLens:{value:new Vector4(1,1,0,0)},seenRange:{value:new Vector4(-1,-1,-1,0)},seenWay:{value:new Vector4(sight,0,0,0)}}
+    seenLens:{value:new Vector4(1,1,0,0)},seenRange:{value:new Vector4(-1,-1,-1,0)},seenWay:{value:new Vector4(sight,0,0,through?1:0)}}
   const way=uniforms.seenWay.value
   let live=true
   function show(t){
@@ -76,14 +78,20 @@ fn iceAim(at:vec3f,lens:vec4f,range:vec4f)->vec2f{
 }
 fn iceSeen(at:vec3f,ray:vec3f,mask:vec4f,inner:vec4f,absorb:vec3f,lens:vec4f,range:vec4f,way:vec4f,COLOR,DEPTH)->vec4f{
   if(way.y<.5){return vec4f(0.);}
-  let clear:f32=(1.-mask.x)*(1.-.7*mask.y)*(1.-.8*clamp(inner.x+.5*inner.y,0.,1.));
+  let outward:vec3f=normalize(mix(vec3f(.0,.0,-1.),at,-range.z));
+  let rim:f32=smoothstep(.03,.31,1.-dot(outward,ray));
+  let clear:f32=(1.-mask.x)*(1.-.7*mask.y)*(1.-.8*clamp(inner.x+.5*inner.y,0.,1.))*(1.-way.w*(.14+.7*rim));
   if(clear<.004){return vec4f(0.);}
   // The straight line tells how deep the body lies, the bent one where it shows.
   let first:f32=clamp(iceGap(iceAim(at,lens,range),at,range,way,DEPTHARG),0.,2.*way.x);
-  let spot:vec2f=iceAim(at+ray*first,lens,range);
+  // Inside a thin rod the inclined far face bends the background too.
+  // Limit the parallax, keeping the offset continuous as the gap closes.
+  let path:f32=mix(first,min(first,mask.w),way.w);
+  let arm:f32=path+way.w*min(first-path,min(.15,2.1*path));
+  let spot:vec2f=iceAim(at+ray*arm,lens,range);
   // Cloud in the ice spreads the picture with depth.
   let w:f32=abs(range.z*at.z+range.w);
-  let blur:f32=first*(.012+.1*mask.y+.03*inner.w);
+  let blur:f32=path*(.012+.1*mask.y+.03*inner.w);
   let reach:vec2f=.5*lens.xy*blur/w;
   let lod:f32=log2(max(1.,.7*reach.y*WIDE));
   var sum:vec4f=vec4f(0.);
@@ -91,8 +99,11 @@ fn iceSeen(at:vec3f,ray:vec3f,mask:vec4f,inner:vec4f,absorb:vec3f,lens:vec4f,ran
     let k:f32=f32(i);
     let uv:vec2f=clamp(spot+reach*sqrt(k/8.)*vec2f(cos(2.4*k),sin(2.4*k)),vec2f(.0005),vec2f(.9995));
     let gap:f32=iceGap(uv,at,range,way,DEPTHARG);
-    let part:f32=step(0.,gap)*exp(-max(0.,gap)/way.x);
-    sum=sum+vec4f(min(SEE(uv,lod),vec3f(64.))*exp(-absorb*max(0.,gap))*part,part);
+    // Do not tint the air between the rear surface and a distant object.
+    // Reject foreground pixels at a silhouette on both renderers.
+    let leg:f32=mix(max(0.,gap),clamp(gap,0.,mask.w),way.w);
+    let part:f32=step(0.,gap)*exp(-leg/way.x);
+    sum=sum+vec4f(min(SEE(uv,lod),vec3f(64.))*exp(-absorb*leg)*part,part);
   }
   return sum*(clear/9.);
 }`

@@ -4,7 +4,7 @@ const MIN_SEGMENTS = 32
 const MAX_SEGMENTS = 384
 const LINEAR_WEIGHT = 0.035
 const CUBIC_WEIGHT = 0.008
-const MAX_GPU_DISPLACEMENT = 0.012
+const MAX_GPU_DISPLACEMENT = 0.026
 
 /**
  * Maps a normalized coordinate u in [-1, 1] to [-extent, extent].

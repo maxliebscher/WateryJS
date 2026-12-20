@@ -81,8 +81,13 @@ export function createFront({seed=6138,width=720,height=56,depth=1800,waterline=
     x:(-.5+(i+.2+.6*hash01(salt,i,61))/Math.max(1,Math.round(width/190)))*width,
     r:size*(7+9*hash01(salt,i,62)),h:size*(5+9*hash01(salt,i,63))}))
   const notch=(x,y)=>{
-    const h=y-waterline
-    let cut=4.6*size*(.4+1.1*noise(x/19+s,4.5,1.5))*Math.exp(-(((h-size*(.6+3.4*(noise(x/13/size+s,8.5,2.5)-.5)))/(3.1*size))**2))
+    const h=y-waterline,u=x/size
+    // Differential erosion. Headlands survive between tidal hollows, with a
+    // shallow second ledge left by an older tide. Never cut a continuous hem.
+    const soft=ramp(.31,.76,noise(u/16+s,4.5,1.5)),lip=noise(u/6.3,1.1,s)
+    const level=h/size-.35-2.7*(noise(u/12+s,8.5,2.5)-.5)-.85*(lip-.5)
+    let cut=size*((.24+soft*(2.5+2.3*lip))*Math.exp(-((level/(1.55+1.45*soft))**2))
+      +.88*lip*Math.exp(-(((level-3.1)/1.08)**2)))
     for(const c of caves){
       const a=1-((x-c.x)/c.r)**2-(Math.max(0,h)/c.h)**2
       if(a>0)cut+=size*11*Math.sqrt(a)*ramp(0,.35,a)
@@ -94,16 +99,22 @@ export function createFront({seed=6138,width=720,height=56,depth=1800,waterline=
   function shape(p,out){
     const [x,y,z]=p,h=(y-waterline)/height
     // Crushed ice in patches, sound ice with a few large plates next to it.
-    const torn=ramp(.40,.60,noise(x/24/size+s,y/21/size+3.1,z/24/size)),free=ramp(-.25,-.08,h)
+    const torn=ramp(.40,.60,noise(x/24/size+s,(y-waterline)/21/size+3.1,z/24/size)),free=ramp(-.25,-.08,h)
     // No rows: the lattice under the blocks is bent by a slow drift.
-    const u=x+size*3*(noise(y/15/size,x/22/size,s+1)-.5),w=y+size*4*(noise(x/13/size,y/24/size,s+5)-.5)
-    const big=blocks(u/(10*size),w/(9*size)+z*.01,salt),mid=blocks(u/(3.3*size)+z*.05,w/(4.6*size),salt+31)
-    const side=blocks(z/(6*size),w/(8*size)+x*.01,salt+57),sliver=blocks(z/(3*size)+x*.04,w/(4*size),salt+77)
-    // The rim is ragged: every column ends at a height of its own.
-    const crown=ramp(.42,.8,h),rim=blocks(x/(4.4*size),z/(4.4*size),salt+91),tooth=blocks(x/(2.1*size),z/(2.1*size),salt+93)
-    out[0]=x+size*(1.2*side+(.2+.5*torn)*sliver-.8)*.3
-    out[1]=y+size*crown*(4.4*rim+(.3+1.*torn)*tooth-2.6)
-    out[2]=z+size*free*(2.6*big+(.2+1.5*torn)*mid-1.9)-notch(x,y)
+    const X=x/size,Y=(y-waterline)/size,Z=z/size
+    const belt=noise(X/31+s,Y/22,Z/32)-.5,slant=noise(X/16+s,1.8,Z/26)-.5
+    const u=X+4.8*belt+.16*Y+1.4*slant,w=Y+5*(noise(X/16,Y/24,s+5)-.5)-.14*X
+    const big=blocks(u/9.3,w/13+Z*.013,salt),mid=blocks(u/3.3+Z*.055,w/4.6,salt+31)
+    const side=blocks(Z/6,w/8+X*.01,salt+57),sliver=blocks(Z/3+X*.04,w/4,salt+77)
+    // Slabs shear along inclined joints. Their fluted faces lead from the
+    // crown down into the splash zone, cut across by softer beds.
+    const seam=Math.abs(noise(u/9,w/36,s+17)-.47)
+    const split=(1-ramp(.01,.115,seam))*(.3+2.2*ramp(.28,.65,noise(u/26,w/15,s+8)))
+    const ledge=ramp(.35,.68,noise(u/15,w/3.7,Z/10+s))-.5
+    const crown=ramp(.32,.85,h),rim=blocks(u/5.6,Z/5.1,salt+91),tooth=blocks(X/2.1,Z/2.1,salt+93)
+    out[0]=x+size*(.55*(side-.5)+(.09+.2*torn)*sliver+1.9*belt+.75*slant)
+    out[1]=y+size*(crown*(4.4*rim+(.3+torn)*tooth-2.6+4.5*slant-.94*split)+free*.42*ledge)
+    out[2]=z+size*free*(2.3*big+(.42+1.15*torn)*mid-1.42+4.8*slant+1.2*ledge-split)-notch(x,y)
     return out
   }
   // Dirt lies in old snow layers that were tilted and folded on the way, and
@@ -120,7 +131,11 @@ export function createFront({seed=6138,width=720,height=56,depth=1800,waterline=
     return Math.min(1,sum+(m*m<9?.55*Math.exp(-m*m)*(.35+noise(x/1.7,y/6,z/2)):0))
   }
   // Old bubble-free ice: lens-shaped bands without white.
-  const blue=(x,y,z)=>ramp(.58,.74,noise(x/44+.02*y,(y+.22*x)/11,z/40+s))
+  const blue=(x,y,z)=>{
+    const u=x/size,v=(y-waterline)/size,w=z/size
+    const bed=v+.18*u-.09*w+5*noise(u/28,w/22,s+7)
+    return ramp(.34,.79,.64*noise(u/31+.013*v,bed/8,w/25+s)+.36*noise(u/16,bed/2.9,w/10+s))
+  }
 
   const cells=[],spacing=23*size,pitch=16*size,columns=Math.ceil(width/spacing),sites=[]
   for(let r=0;r<rows;r++)for(let c=0;c<columns;c++){

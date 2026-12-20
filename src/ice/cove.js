@@ -36,8 +36,8 @@ function streaks(seed){
   const w=32,h=256,data=new Uint8Array(w*h*4)
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const u=(i+.5)/w,v=j/h,wrap=(f,q)=>{const a=noise(u*q,v*f,seed%89),b=noise(u*q,(v-1)*f,seed%89);return mix(a,b,v)}
-    const a=.6*wrap(5,11)+.4*wrap(17,19),edge=Math.sin(Math.PI*u)**.6,k=4*(j*w+i)
-    data[k]=data[k+1]=data[k+2]=Math.round(255*(.72+.28*a));data[k+3]=Math.round(255*edge*ramp(.2,.5,a))
+    const a=.6*wrap(5,11)+.4*wrap(17,19),edge=Math.sin(Math.PI*u)**1.62*mix(.2,1,ramp(.22,.74,a)),k=4*(j*w+i)
+    data[k]=data[k+1]=data[k+2]=Math.round(255*(.72+.28*a));data[k+3]=Math.round(255*edge*ramp(.14,.53,a))
   }
   const map=new DataTexture(data,w,h,RGBAFormat)
   map.wrapT=RepeatWrapping;map.generateMipmaps=true;map.minFilter=LinearMipmapLinearFilter;map.magFilter=LinearFilter;map.needsUpdate=true
@@ -87,7 +87,7 @@ export async function createCove({front,renderer,material,walls,floats,height,se
   const map=streaks(seed),melt=new MeshBasicMaterial({map,transparent:true,depthWrite:false,side:DoubleSide,color:0xb9d4e4,opacity:.6}),falls=[],rows=26,strands=9,ring=6
   const count=Math.max(2,Math.round(width/130)),places=Array.from({length:count},(_,k)=>{
     const x=((k+.25+.5*h(k,1,5))/count-.5)*width*.86
-    return {x,top:waterline+front.crest(x)*(.5+.22*h(k,2,5)),wide:size*(.5+.8*h(k,3,5))}
+    return {x,top:waterline+front.crest(x)*(.5+.22*h(k,2,5)),wide:size*(.38+.71*h(k,3,5))}
   })
   const spots=places.flatMap(p=>Array.from({length:rows+1},(_,i)=>[p.x+size*1.3*(noise(i*.34,p.x,2)-.5)*(i/rows),mix(p.top,waterline-.4,i/rows)]))
   const found=wallAt(walls,spots)
@@ -98,7 +98,7 @@ export async function createCove({front,renderer,material,walls,floats,height,se
     for(const a of line){z=Math.max(Number.isFinite(a[2])?a[2]:z,z);a[2]=z+.25*size}
     if(!Number.isFinite(line[0][2]))continue
     const vertices=[],uv=[],index=[]
-    line.forEach(([x,y,q],i)=>{const w=p.wide*(.5+.8*i/rows)/2;for(const e of [-1,1]){vertices.push(x+e*w,y,q);uv.push(e*.5+.5,(p.top-y)/(16*size))}
+    line.forEach(([x,y,q],i)=>{const w=p.wide*(.34+1.23*i/rows)*(.8+.39*noise(i*.76,p.x,3))/2;for(const e of [-1,1]){vertices.push(x+e*w,y,q);uv.push(e*.5+.5,(p.top-y)/(16*size))}
       if(i){const a=2*i;index.push(a-2,a,a-1,a-1,a,a+1)}})
     const geometry=new BufferGeometry()
     geometry.setAttribute('position',new BufferAttribute(new Float32Array(vertices),3));geometry.setAttribute('uv',new BufferAttribute(new Float32Array(uv),2));geometry.setIndex(index)

@@ -16,12 +16,27 @@ export const season=t=>{
 const shots={
   edge:[0,2.2,0,.30,-.14,44],
   leads:[-6,40,-22,-.12,-.64,44],
-  below:[4,-5,-34,.45,.34,70]
+  below:[4,-5,-34,.45,.50,72]
+}
+// Bake the same sky the sea reflects into a small light probe for the ice.
+function packSky({sun,sunlight,intensity,horizon,zenith},dome){
+  const aim=new T.Vector3(...sun).normalize()
+  const haze={horizon,zenith,light:[...sunlight,1],sun:aim.toArray()}
+  const W=64,H=32,pixels=new Float32Array(W*H*4)
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    const a=((i+.5)/W-.5)*2*Math.PI,b=((j+.5)/H-.5)*Math.PI
+    pixels.set([...skyRadiance([Math.cos(a)*Math.cos(b),Math.sin(b),Math.sin(a)*Math.cos(b)],haze),1],4*(j*W+i))
+  }
+  if(!dome){
+    dome=new T.DataTexture(pixels,W,H,T.RGBAFormat,T.FloatType)
+    dome.mapping=T.EquirectangularReflectionMapping;dome.minFilter=dome.magFilter=T.LinearFilter;dome.needsUpdate=true
+  }
+  return {aim,haze,dome,pixels,intensity}
 }
 export async function build({r,scene,camera,params,seed,inputs}){
   const gpu=!!r.isWebGPURenderer
-  const optics={calm:1,horizon:[.70,.27,.43,4.6],zenith:[.045,.11,.44,.85],sunlight:[1,.47,.17],
-    sun:[-.52,.112,-.84],intensity:1.9,fog:.0005,volume:[.003,.056,.122],density:.42}
+  const optics={calm:1,horizon:[.59,.585,.57,4.7],zenith:[.07,.15,.26,.56],sunlight:[1,.78,.56],
+    sun:[-.52,.157,-.84],intensity:1.36,fog:.0017,volume:[.004,.048,.077],density:.64}
   const swell={height:1.5,period:8.2,heading:[-.35,-1],spread:20}
   const water=await createOpenSea({renderer:r,seed,ice:true,physicsGrid:64,n:params.has('n')?Number(params.get('n')):undefined,optics,
     backend:params.get('fft')||'auto',
@@ -30,19 +45,28 @@ export async function build({r,scene,camera,params,seed,inputs}){
     material:params.has('plain')?new T.MeshPhysicalMaterial({color:0xe4eef6,roughness:.62}):undefined})
   scene.add(water.object,pack.object)
   if(params.has('dry'))water.mesh.visible=false
-  const aim=new T.Vector3(...optics.sun).normalize()
-  const sun=new T.DirectionalLight(new T.Color(1,.55,.25),17)
+  const daylight=packSky(optics)
+  // WebGPU rebuilds the material graph when the environment texture changes.
+  // Reuse it and refresh its pixels. WebGL caches each static probe separately.
+  const sunrise=packSky({sun:[-.51,.122,-.84],intensity:2.42,sunlight:[1,.492,.232],
+    horizon:[.86,.376,.335,8.85],zenith:[.025,.128,.362,1.15]},gpu?daylight.dome:null)
+  const edge={probe:sunrise,sun:[1,.56,.342],key:12.56,sky:[.265,.435,1],fill:1.056,back:[.24,.39,.935],bounce:1.79,
+    env:.196,exposure:1.12,mist:.00195,water:[.003,.041,.125],haze:.00053}
+  const leads={probe:daylight,sun:[1,.65,.38],key:10,sky:[.335,.51,.995],fill:.94,back:[.30,.49,.98],bounce:1.78,
+    env:.205,exposure:1.04,mist:.00265,water:[.0035,.040,.108],haze:.00081}
+  const below={probe:daylight,sun:[.24,.79,.92],key:1.04,sky:[.54,.71,.86],fill:1.51,back:[.46,.64,.78],bounce:.42,
+    env:.066,exposure:1.07,mist:params.has('plain')?.062:0,water:optics.volume,haze:optics.fog}
+  const sun=new T.DirectionalLight()
   sun.castShadow=true
   sun.shadow.mapSize.set(4096,4096)
   sun.shadow.bias=-.0004;sun.shadow.normalBias=.06
-  const sky=new T.HemisphereLight(new T.Color(.20,.42,1),new T.Color(.04,.32,.46),.72)
+  const sky=new T.HemisphereLight(0xffffff,new T.Color(.063,.19,.24))
   // The blue half of the sky, opposite the sun, models the drifts in shade.
-  const back=new T.DirectionalLight(new T.Color(.22,.42,1),2.6)
+  const back=new T.DirectionalLight()
   back.position.set(.8,.42,.30)
   scene.add(back)
   scene.add(sun,sun.target,sky)
   scene.fog=new T.FogExp2(0xffffff,.0021)
-  const haze={horizon:optics.horizon,zenith:optics.zenith,light:[...optics.sunlight,1],sun:aim.toArray()}
   const look=new T.Vector3(),centre=new T.Vector3()
   // Over open water, a few metres off the first floes,
   // with the tallest raised slabs of the rim in the right third.
@@ -50,15 +74,6 @@ export async function build({r,scene,camera,params,seed,inputs}){
   const seat=pack.landmarks.filter(m=>{const d=pack.inside(...from(m));return d<-3&&d>-14&&Math.abs(m.x)<110}).sort((a,b)=>b.height-a.height)[0]
   if(seat)[shots.edge[0],shots.edge[2]]=from(seat)
   else while(pack.inside(shots.edge[0],shots.edge[2])>-11)shots.edge[2]+=.5
-  // The sky lights the ice and stands in its ponds.
-  const W=64,H=32,pixels=new Float32Array(W*H*4)
-  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
-    const a=((i+.5)/W-.5)*2*Math.PI,b=((j+.5)/H-.5)*Math.PI
-    pixels.set([...skyRadiance([Math.cos(a)*Math.cos(b),Math.sin(b),Math.sin(a)*Math.cos(b)],haze),1],4*(j*W+i))
-  }
-  const dome=new T.DataTexture(pixels,W,H,T.RGBAFormat,T.FloatType)
-  dome.mapping=T.EquirectangularReflectionMapping;dome.minFilter=dome.magFilter=T.LinearFilter;dome.needsUpdate=true
-  scene.environment=dome;scene.environmentIntensity=.32
   // Under the widest lead near by, so daylight falls in.
   let best=0
   for(let x=-40;x<=40;x+=4)for(let z=-75;z<=-25;z+=4){
@@ -83,28 +98,53 @@ export async function build({r,scene,camera,params,seed,inputs}){
     look.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(centre.copy(camera.position).add(look))
     camera.updateMatrixWorld()
+    const light=under?below:view==='leads'?leads:edge
+    const {aim,haze,dome,pixels,intensity}=light.probe
+    const medium=water.pack.medium
+    // Only the shot selects the sky. Orbiting leaves it anchored in world space.
+    if(scene.environment!==dome||dome.image.data!==pixels){
+      if(dome.image.data!==pixels){
+        dome.image.data=pixels
+        dome.needsUpdate=true;dome.needsPMREMUpdate=true
+      }
+      scene.environment=dome
+      medium.sun.set(aim.x,aim.y,aim.z,intensity)
+      medium.light.set(haze.light[0],haze.light[1],haze.light[2],medium.light.w)
+      medium.horizon.fromArray(haze.horizon)
+      medium.zenith.fromArray(haze.zenith)
+    }
+    medium.volume.set(...light.water,optics.density)
+    medium.time.w=light.haze
     water.update(camera,t)
     pack.update(t,{...state,camera})
-    // Shadows follow the lens: fine in the low views, wide from above.
-    const high=Math.max(0,camera.position.y),span=view==='leads'?95:62,reach=view==='leads'?high*1.55:span*.72
-    const flat=Math.hypot(look.x,look.z)||1,grain=2*span/4096
-    centre.set(Math.round((x+look.x/flat*reach)/grain/64)*grain*64,0,Math.round((z+look.z/flat*reach)/grain/64)*grain*64)
+    // Orbiting changes only the lens direction. Keep the shadow projection
+    // locked to the floes, including its sub-texel phase.
+    const span=view==='leads'?112:67,flat=Math.hypot(look.x,look.z)||1
+    centre.set(x,0,z)
     Object.assign(sun.shadow.camera,{left:-span,right:span,top:span*.22+4,bottom:-span*.22-4,near:1,far:400})
     sun.shadow.camera.updateProjectionMatrix()
     sun.target.position.copy(centre);sun.position.copy(centre).addScaledVector(aim,200)
     // Under water distance ends in exactly the colour the sea gives its depths.
     const mu=Math.max(0,(look.x*aim.x+look.z*aim.z)/flat),deep=Math.exp(camera.position.y*.091)*(.65+.79*mu*mu)
     const far=under?optics.volume.map(v=>v*deep):skyRadiance([look.x/flat,0,look.z/flat],haze)
-    scene.fog.density=under?.034:.0021
-    scene.fog.color.setRGB(...gpu?far:displayed(far,r.toneMappingExposure))
+    scene.fog.density=light.mist
+    scene.fog.color.setRGB(...gpu?far:displayed(far,light.exposure))
     // The sun cannot shade through metres of ice: no shadow map below.
-    sun.shadow.intensity=under?0:1;sun.intensity=under?4:17
-    r.toneMappingExposure=under?1.35:1.1
+    sun.shadow.intensity=under?0:1
+    sun.color.setRGB(...light.sun);sun.intensity=light.key
+    back.color.setRGB(...light.back);back.intensity=light.bounce
+    sky.color.setRGB(...light.sky);sky.intensity=light.fill
+    scene.environmentIntensity=light.env
+    r.toneMappingExposure=light.exposure
     r.render(scene,camera)
   }
   return {water,draw,hint:'Drag to look around · Scroll for height',
     timeline:{duration:()=>LENGTH,loop:()=>true},
     proof:()=>({study:'pack',value:state.freeze,unit:'freeze',melt:state.melt,...pack.stats}),
     pack,
-    dispose(){dome.dispose();scene.environment=null;pack.dispose();water.dispose();sun.shadow.dispose();scene.fog=null}}
+    dispose(){
+      daylight.dome.dispose()
+      if(!gpu)sunrise.dome.dispose()
+      scene.environment=null;pack.dispose();water.dispose();sun.shadow.dispose();scene.fog=null
+    }}
 }

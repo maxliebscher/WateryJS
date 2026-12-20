@@ -60,7 +60,12 @@ export function winterGrid(nx=84,nz=60) {
       const u=(i%nx)/(nx-1),v=Math.floor(i/nx)/(nz-1)
       const thread=.694+.085*Math.sin(6*v+1)+.038*Math.cos(12*v)
       const shelf=.46+(.35+.15*Math.sin(17*u+8*v))*Math.cos(6*u-3*v)
-      const flow=1.38*Math.exp(-(((u-thread)/.117)**2))+.28*u+.17*shelf
+      // The current turns around shallow pockets. Slower eddies build ice
+      // earlier on the sheltered bank, locally necking the open lead.
+      const bend=.018*Math.sin(23*v+11*u)+.007*Math.cos(67*v+19*u)
+      const width=.112+.019*Math.cos(35*v-24*u)+.009*Math.sin(86*u+43*v)
+      const lee=.84+.16*Math.sin(37*u+19*v)+.06*Math.cos(108*v-51*u)
+      const flow=1.46*lee*Math.exp(-(((u-thread-bend)/width)**2))+.28*u+.17*shelf
       const depth=.11+2.67*ramp(.018,.58,u+.08*Math.sin(v*9))*(.6+.64*shelf)
       cells.push(iceColumn(depth,flow))
       profiles.push({shade:.75+.42*shelf,snow:.33+.7*shelf+.17*Math.sin(27*u+39*v)+.14*Math.sin(68*u-31*v)})

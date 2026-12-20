@@ -9,8 +9,9 @@ function clouds(n=128){
   for(let k=0;k<4;k++)for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const x=(i+.5)/n*2-1,y=(j+.5)/n*2-1,s=k*17.3
     const f=.5*noise(x*2.2+s,y*2.2,1.5)+.28*noise(x*5+s,y*5,4.5)+.15*noise(x*11+s,y*11,7.5)+.07*noise(x*23,y*23+s,9.5)
-    const r=Math.hypot(x,y),a=ramp(.2,.8,1.1-r+1.9*(f-.5))*ramp(1,.72,r)
-    const o=4*((j+(k>>1)*n)*w+i+(k&1)*n),lit=.74+.5*(f-.35)
+    const r=Math.hypot(x,y),grain=noise(x*37,y*37,s+7)
+    const a=ramp(.13,.74,1.04-r+2.35*(f-.5)+.22*(grain-.5))*ramp(1,.70,r)
+    const o=4*((j+(k>>1)*n)*w+i+(k&1)*n),lit=.72+.86*(f-.39)+.11*grain
     data[o]=data[o+1]=data[o+2]=Math.max(0,Math.min(255,255*lit));data[o+3]=255*a
   }
   const map=new DataTexture(data,w,w,RGBAFormat,UnsignedByteType)

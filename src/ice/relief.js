@@ -1,6 +1,7 @@
 // Broken old ice as a tile: tilted blocks and splinters stuck in each other,
 // with a few long splits. Slope in R and G,
-// height in B, openness in A. It repeats in both directions.
+// relief in B (an intact lip next to a dark break), openness in A.
+// The unsplit stone variant retains its height in B.
 import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RGBAFormat,RepeatWrapping,UnsignedByteType} from 'three'
 import {hash01} from '../offshore/random.js'
 import {runSliced,runThrough} from './slices.js'
@@ -71,15 +72,32 @@ export function* reliefData(seed,splits=3){
   yield* breakUp(h,{nx:3,ny:2,gain:.06,lean:1.1,steep:5,tall:1.05,salt:salt+11})
   yield* breakUp(h,{nx:8,ny:6,gain:.05,lean:2.1,steep:5,tall:1.25,salt:salt+23,mask:crushed})
   yield* breakUp(h,{nx:23,ny:17,gain:.019,lean:2.6,steep:5,tall:1.1,salt:salt+37,mask:crushed})
-  // Long splits run down through everything, seldom and thin.
-  for(let k=0;k<splits;k++){
-    const x0=hash01(salt,k,71)*N,y0=hash01(salt,k,72)*N,long=N*(.25+.5*hash01(salt,k,73)),tilt=.3*(hash01(salt,k,74)-.5)
-    for(let y=0,x=x0,way=tilt;y<long;y++){
-      if(!(y%23))way=tilt+.5*(hash01(salt+k,y,75)-.5)
-      x+=way
-      const w=1.7*Math.min(1,y/60,(long-y)/60)
-      for(let e=-4;e<=4;e++)h[mod(Math.round(y0-y),N)*N+mod(Math.floor(x)+e,N)]-=.035*sat(w-Math.abs(e-(x-Math.floor(x))))
+  // Primary joints open at the centre, taper to a hairline and occasionally
+  // fork. Store the shadow and frost next to each other in the same mip
+  // chain as the slope, so the two cannot crawl apart in a distant view.
+  const fissures=splits?new Float32Array(N*N):null
+  function fracture(x0,y0,tilt,long,wide,k,branch){
+    const side=hash01(salt,k,81)>.5?1:-1
+    let x=x0,way=tilt
+    for(let i=0;i<long;i++){
+      if(!(i%17))way=tilt+.45*(hash01(salt+k,i,75)-.5)
+      x+=way+.36*(hash01(salt+k,i,87)-.5)
+      const w=wide*Math.min(1,i/29,(long-i)/42),y=Math.floor(y0-i)
+      for(let j=-7;j<=7;j++){
+        const X=Math.floor(x)+j,d=(X-x)*side,o=mod(y,N)*N+mod(X,N)
+        const cut=sat((w+.52-Math.abs(d))/(.8+.28*w))*Math.min(1,w*3)
+        const lip=sat(1-Math.abs(d-w-1.42)/2.4)*sat(w)*(.48+.52*torn[o])
+        h[o]+=.005*lip-.027*cut
+        if(cut>0)fissures[o]=Math.min(fissures[o],-cut)
+        else if(fissures[o]>=0)fissures[o]=Math.max(fissures[o],lip)
+      }
+      if(branch&&i===Math.floor(long*.37))fracture(x,y,way+.62*side,long*.48,wide*.48,k+213,false)
     }
+  }
+  for(let k=0;k<splits*4;k++){
+    const scale=k<splits?1:.42
+    fracture(hash01(salt,k,71)*N,hash01(salt,k,72)*N,.83*(hash01(salt,k,74)-.5),
+      N*(.21+.53*hash01(salt,k,73))*scale,scale*(.88+1.55*hash01(salt,k,77)),k,k<splits)
   }
   const near=blur(h,7);yield
   const far=blur(h,30);yield
@@ -88,7 +106,7 @@ export function* reliefData(seed,splits=3){
     const dx=(h[y*N+(x+1&N-1)]-h[y*N+(x-1&N-1)])*N/2,dy=(h[(y+1&N-1)*N+x]-h[(y-1&N-1)*N+x])*N/2
     const l=Math.hypot(dx,dy),k=l>SLOPE*.98?SLOPE*.98/l:1
     data[4*o]=byte(.5+.5*dx*k/SLOPE);data[4*o+1]=byte(.5+.5*dy*k/SLOPE)
-    data[4*o+2]=byte(.3+h[o]*5)
+    data[4*o+2]=byte(splits?.5+.48*fissures[o]+(h[o]-near[o])*3:.3+h[o]*5)
     data[4*o+3]=byte(.72+(h[o]-near[o])*20+(h[o]-far[o])*7)
   }
   return data

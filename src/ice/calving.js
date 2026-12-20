@@ -125,7 +125,8 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
       const speed=Math.hypot(v.x,v.z),reach=(6+26*j(10)**1.5+9*high)*size*(1.25-.5*Math.min(1,r/(5*size)))
       pieces.push({geometry,c,r,release,entry,from,v,hit,turn,rate,held,rest,float:-(lo+hi)/2,vy:v.y-g*fall,
         x:hit.x+(speed>.1?v.x/speed:0)*reach+(j(11)-.5)*22*size,z:Math.max(hit.z,edge)+reach,phase:6.283*j(12),volume:m.volume,least})
-      sources.push({t:at+entry,x:hit.x,z:hit.z,m:Math.sqrt(m.volume)*Math.min(26,Math.abs(v.y-g*fall)),r})
+      const down=Math.min(26,Math.abs(v.y-g*fall))
+      sources.push({t:at+entry,x:hit.x,z:hit.z,m:Math.sqrt(m.volume)*down,r,down})
     }
     // One batch for all of them. The vertex capacity forces 32-bit indices:
     // three.js misplaces the parts of a 16-bit batch on WebGPU.
@@ -200,17 +201,21 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     const side=(x,z,k)=>Math.max(.04,Math.min(1,.40+.42*((x-cx)/wide*-.85+(z-edge)/wide*.35)+.5*(k-.5)))
     for(const [i,a] of sources.entries()){
       const j=(k,q)=>hash01(id+i*977+3,k,q),big=Math.min(1,a.r/(3.2*size)),n=budget*a.m/total
-      // Dense water: jets of drops on their own way through the air. Each is
-      // a thin bright streak along its speed, so ice shows between them.
+      // Jets spread as they climb. Most of the water rolls into a dense
+      // fan at the base, only a few small droplets outrun the spray.
       const jets=Math.max(1,Math.round(n/9))
       for(let f=0;f<jets;f++){
-        const angle=6.283*j(f,1),cos=Math.cos(angle),sin=Math.sin(angle),up=(10+20*j(f,2)**1.7)*strength*(.6+.55*big),o=3+13*j(f,3)
+        const angle=6.283*j(f,1),cos=Math.cos(angle),sin=Math.sin(angle),o=4+14*j(f,3)
+        const up=(8+23*j(f,2)**1.7)*strength*(.56+.56*big)*(.52+.48*a.down/26)
         const rim=a.r*(.8+.5*j(f,4)),x=a.x+cos*rim,z=a.z+sin*rim,at0=a.t+.35*j(f,5),shine=j(f,6)
         for(let k=0;k<11;k++){
-          const u=1-.62*(k/10)**.9,w=q=>hash01(id+i*977+f*31,k,40+q)
-          puff({at:at0+.04*w(1),life:(2.2+1.1*u)*(.8+.4*w(2)),x:x+(w(3)-.5)*.8*size,y:waterline,z:z+(w(4)-.5)*.8*size,vx:cos*o*u+.6*(w(5)-.5),vy:up*u,vz:sin*o*u+1.5*u+.6*(w(6)-.5),
-            drag:.12,fall:g,size:size*(.42+.62*(k/10))*(.7+.6*w(7))*(.7+.5*big),grow:.5+.5*(1-u),alpha:.8-.42*u*u,turn:6.283*w(8),cell:Math.floor(4*w(9)),
-            lit:.55+.5*side(x,z,.5*shine+.5*w(10)),long:1.5+2.1*u,floor:waterline-1,late:.62})
+          const w=q=>hash01(id+i*977+f*31,k,40+q),u=1-.7*(k/10)**.83
+          const tip=k<2,spread=.55+u*1.86,roll=w(11)
+          puff({at:at0+.12*w(1),life:(2.4+u)*(.8+.4*w(2)),x:x+(w(3)-.5)*size,y:waterline,z:z+(w(4)-.5)*size,
+            vx:cos*o*u+spread*(w(5)-.5),vy:up*u*(.88+.20*roll),vz:sin*o*u+1.5*u+spread*(w(6)-.5),
+            drag:tip?.19:.29,fall:g,size:size*(tip?.16:.34+.83*(k/10))*(.74+.54*w(7))*(.83+.47*big),
+            grow:tip?.28:.78+.64*(1-u),alpha:tip?.79:.36+.19*roll,turn:6.283*w(8),cell:Math.floor(4*w(9)),
+            lit:.19+.84*side(x,z,.5*shine+.5*w(10)),long:tip?2.45:.88+1.64*u,floor:waterline-1,late:.55})
         }
       }
       // A low skirt of white water where the block went in. It stays below
@@ -236,9 +241,25 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     }
     plume.puffs.push(...puffs)
     const mass=sources.slice(0,Math.ceil(sources.length*.6)),weight=mass.reduce((s,a)=>s+a.m,0)
-    const impact={t:mass.reduce((s,a)=>s+a.t*a.m,0)/weight,x:mass.reduce((s,a)=>s+a.x*a.m,0)/weight,z:mass.reduce((s,a)=>s+a.z*a.m,0)/weight}
-    const undo=sea?.burst?.({x:impact.x,z:impact.z+5*size,at:impact.t-.45,height:size*mix(.8,3.9,power),length:size*mix(22,52,power),speed:Math.sqrt(g*size*mix(22,52,power)/6.283)*1.05,
-      foam:size*mix(22,72,power)})
+    // Keep the centre of impulse for the ice sheet. Split the displaced
+    // water along the face using the actual entry times of the heavy pieces.
+    const centre=group=>{
+      const m=group.reduce((s,a)=>s+a.m,0)
+      const avg=k=>group.reduce((s,a)=>s+a[k]*a.m,0)/m
+      return {x:avg('x'),z:avg('z'),t:avg('t'),share:m/weight}
+    }
+    const impact=centre(mass),sides=[[],[]]
+    for(const a of mass)sides[Number((a.x-impact.x)*axis.x+(a.z-impact.z)*axis.z>0)].push(a)
+    const hits=sides.filter(side=>side.length).map(centre).sort((a,b)=>a.t-b.t)
+    const pulse=a=>{
+      const length=size*mix(22,52,power)*(.62+.38*a.share)
+      return {x:a.x+normal[0]*4*size,z:a.z+normal[1]*4*size,at:a.t-.45,
+        height:size*mix(.8,3.9,power)*a.share,length,speed:Math.sqrt(g*length/6.283)*1.05,
+        foam:size*mix(24,80,power)*(.78+.22*a.share)}
+    }
+    const wave=pulse(hits[0])
+    if(hits[1])wave.secondary=pulse(hits[1])
+    const undo=sea?.burst?.(wave)
     object.add(group)
     Object.assign(event,{style:lean>.6?'lean':'drop',impact,behind:[...behind],wound:{geometry:scarGeometry,ranges,full:scarGeometry.index.array.slice(),hidden:new Set()},group,batch,pieces,crumbs,rain,puffs,free,undo,carried,whole,pivot,axis})
   }

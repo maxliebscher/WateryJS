@@ -11,7 +11,7 @@ const shots={
   top:[.415,.77,.219, -.119,0,.001, 34],
   crystal:[-.667,.379,.429, -.682,.001,.053, 33],
   below:[.106,-.179,.215, -.059,.0,-.015, 47],
-  lake:[.78,3.51,2.77, .97,0,.03, 32]
+  lake:[-.45,2.45,3.30, 1.18,0,.06, 39]
 }
 export async function build({r,scene,camera,params,seed,inputs}) {
   const gpu=!!r.isWebGPURenderer

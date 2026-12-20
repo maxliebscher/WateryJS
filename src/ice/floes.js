@@ -190,7 +190,9 @@ function outline(f,count,noise,round){
     // Pieces broken out of the rim, rare and steep.
     const chip=noise(f.seed*71+cx*r/2.3,cz*r/2.3+f.seed*19)
     d-=Math.min(1,size/5)*ease(.42,.54,chip)*(round?.35:.75)
-    out[i]=Math.max(.3*r,r*(round?.97:1)+d*(round?.7:1))
+    // The top rings stop at 10 cm. Use that same minimum for the vertical
+    // wall, the coverage map and the contact query on tiny fragments.
+    out[i]=Math.max(.1,.3*r,r*(round?.97:1)+d*(round?.7:1))
   }
   return out
 }
@@ -223,8 +225,8 @@ export function floeSolid(f,{thickness,noise,wind,detail=1}){
       const a=i/M*TAU,x=Math.cos(a)*r+f.x,z=Math.sin(a)*r+f.z
       return clamp(.16+.75*noise(x/1.7+23,z/1.7)+.45*noise(x/.8,z/.8+37),.03,.95)*fit
     })
-    const cliff=(size>2.6?mix(.13,.26,f.seed):.08)*(1-.55*melt)
-    const set=(i,k)=>k===1?bench[i]:k===2?bench[i]+.05*fit:k===3?Math.max(reach[3],bench[i]+.3*fit):reach[k]
+    const cliff=(size>2.6?mix(.085,.18,f.seed):.064)*(1-.55*melt)
+    const set=(i,k)=>k===1?bench[i]:k===2?bench[i]+(.08+.17*(1-bench[i]))*fit:k===3?Math.max(reach[3],bench[i]+.3*fit):reach[k]
     const pondLevel=board*.62
     function top(x,z,d){
       const wx=x+f.x,wz=z+f.z,along=wx*wind[0]+wz*wind[1],across=wz*wind[0]-wx*wind[1]
@@ -236,7 +238,7 @@ export function floeSolid(f,{thickness,noise,wind,detail=1}){
       const snow=depth*(.15+.40*Math.max(-.4,drift)+.12*lee+swell)*(size>2.6?1:.4)
       const ragged=.55+.75*noise(wx/1.3+5,wz/1.3)+.35*noise(wx/4.1,wz/4.1+11)
       const ridge=rimHeight*Math.exp(-(((d-.38)/.42)**2))*Math.max(.08,ragged)*(size>2.6?1:1.25)
-      if(!melt)return {y:board+cliff+snow+ridge,snow:clamp(.7+.6*drift+.5*depth,.55,1),pond:0}
+      if(!melt)return {y:board+cliff+snow+ridge,snow:clamp(.54+.5*drift+.39*depth+.18*ragged,.21,1),pond:0}
       // Thaw: the snow settles, hollows between the old drifts hold water.
       const bowl=noise(wx/7.5+19,wz/7.5+3)+.45*noise(wx/3.2,wz/3.2+41)
       // Meltwater runs from hollow to hollow and out over the rim.
@@ -262,14 +264,20 @@ export function floeSolid(f,{thickness,noise,wind,detail=1}){
         const r=k<reach.length?Math.max(.1,R[i]-set(i,k)):inward(i,(k-reach.length+1)/K)
         const x=cx*r,z=cz*r,d=k<reach.length?R[i]-r:last+size*(k-reach.length+1)/K,t=top(x,z,d)
         // Bare ice in front of the snow.
-        if(k<2){t.y=board*((k?1.06:.70)+.12*noise(x/.9+f.x,z/.9+f.z))*(1-.6*t.pond);t.snow=0}
+        if(k<3){
+          const cut=noise(x/.77+f.x,z/.77+f.z),drift=noise((x+f.x)/2.3,(z+f.z)/2.3)
+          const bare=board*((k?.93:.69)+.33*cut+.18*drift)*(1-.6*t.pond)
+          const cap=ease(-.37,.55,cut+.45*drift)*(1-.72*melt)
+          t.y=k===2?mix(bare,t.y,.64+.36*cap):bare+cap*(k?.75:.27)*cliff
+          t.snow=k===2?t.snow*(.71+.29*cap):cap*(k?.79:.46)
+        }
         if(i%skip){
           const near=j=>{const [ux,uz]=dir(j),q=inward(j,(k-reach.length+1)/K);return top(ux*q,uz*q,last+size*(k-reach.length+1)/K)}
           const a=near(i-i%skip),b=near(i-i%skip+skip),u=i%skip/skip
           for(const n of ['y','snow','pond'])t[n]=mix(a[n],b[n],u)
         }
         const open=clearAt(x,z,0)
-        ring.push(add(x,t.y,z,k<2?mix(1.4,.36,open):thick,k<2?mix(.7,.3,open):mix(.15,.55,melt),t.snow,melt*(.35+.65*t.pond),0))
+        ring.push(add(x,t.y,z,k<2?mix(1.23,.42,open):thick,k<2?mix(.38,.09,open):mix(.12,.34,melt),t.snow,melt*(.35+.65*t.pond),0))
       }
       rings.push(ring)
     }
@@ -282,33 +290,59 @@ export function floeSolid(f,{thickness,noise,wind,detail=1}){
     for(let i=0;i<M;i++)faces.push(inner[i],centre,inner[(i+1)%M])
     // Sides: a fresh break above water, a notch worn by the swash, a ledge
     // below it and a foot that runs in. Facets stay sharp.
-    const ledge=(.12+.50*draught)*mix(.55,1.1,worn)*(size>2.6?1:.55)
-    const side=[[null,0],[board*.5,-.05],[.05,-.06-.34*worn-.10*melt],[-.16,-.10],[-.40,ledge*.85],[-.52*draught-.1,ledge*.7],[-draught,-.22*size]]
-    const levels=[]
-    for(let k=0;k<side.length;k++)levels.push([])
+    const ledge=(.085+.43*draught)*mix(.55,1.1,worn)*(size>2.6?1:.55)
+    // Separate the wet notch and its shelf in relative draught, even for
+    // young thin ice. Vary their depth together along each broken edge.
+    const levels=Array.from({length:7},()=>[])
     for(let i=0;i<M;i++)for(const e of [0,1]){
-      const [cx,cz]=dir(i+e),r0=R[(i+e)%M],edge={y:rings[0][(i+e)%M]}
-      side.forEach(([y,o],k)=>{
-        const bite=k===0||k===side.length-1?0:noise((cx*r0+f.x)/1.1+k*3.7,(cz*r0+f.z)/1.1)*(k<4?.19:.12)
-        const r=Math.max(.05,r0+o*(k===2?.5+.9*Math.abs(noise(cx*r0/1.6+f.x,cz*r0/1.6+k)):1)+bite)
-        const clear=clearAt(cx*r0,cz*r0,k*.2)
-        levels[k].push(add(cx*r,k===0?position[3*edge.y+1]:y+bite*.5,cz*r,k<3?mix(1.6,board*1.1+.1,clear):draught*(.35+.1*k),k<3?mix(.56,.24,clear):.2,k<2?.55*(1-clear):0,k<1?.1:k<3?.12+.4*clear:.8,k<4?2+i:3+M))
-      })
+      const j=(i+e)%M,[cx,cz]=dir(j),r0=R[j],rimY=position[3*rings[0][j]+1]
+      const x=cx*r0+f.x,z=cz*r0+f.z
+      const scour=noise(x/2.5+17,z/2.5),chip=noise(x/.67,z/.67+13)
+      const cut=(.065+.18*worn+.066*melt)*fit*Math.max(.09,1+.66*scour+.44*chip)
+      const base=draught*(1+.21*scour+.15*chip),foot=ledge*(1+.56*scour+.3*chip)
+      const offset=[0,-cut*.29,-cut,-.44*cut,foot*.84,foot*.7,-Math.min(r0*.33,.16*size)*(1+.45*chip)]
+      const heights=[rimY,rimY*(.54+.19*chip),clamp(.016+.054*chip,-.067*base,.29*rimY),-.11*base,-.32*base,-.65*base,-base]
+      for(let k=0;k<levels.length;k++){
+        const bite=k===0?0:noise(x/.74+k*3.7,z/.74)*(k<4?.095:.18)*fit
+        const r=Math.max(.05,r0+offset[k]+bite),clear=clearAt(cx*r0,cz*r0,k*.2)
+        const wet=k<2?.11+.27*clear:k===2?.62:.7+.11*chip
+        const rind=k<3?mix(1.34,.4+board*.58,clear):.48+base*(.4+.12*k)
+        const frost=k<3?mix(.36,.09,clear):.055
+        levels[k].push(add(cx*r,heights[k],cz*r,rind,frost,k<2?(.36+.35*chip)*(1-clear):0,wet,k<3?2+i:3+M))
+      }
     }
-    for(let k=1;k<side.length;k++)for(let i=0;i<M;i++){
+    for(let k=1;k<levels.length;k++)for(let i=0;i<M;i++){
       const a=levels[k-1][2*i],b=levels[k-1][2*i+1],d=levels[k][2*i],e=levels[k][2*i+1]
       faces.push(a,b,d,b,e,d)
     }
-    const keel=add(0,-draught*1.08,0,thick*1.4,.05,0,1,3+M),sole=levels[side.length-1]
-    for(let i=0;i<M;i++)faces.push(sole[2*i],sole[2*i+1],keel)
+    // Lobes of frazil and old pressure ridges extend under the sheet.
+    // Concentric rings give the relief room to turn across the floe.
+    const bottom=(x,z)=>{
+      const u=x+f.x,v=z+f.z
+      const rib=1-ease(.04,.31,Math.abs(noise(u/6+.19*noise(u/2,v/2),v/3+9)))
+      const deep=draught*(1.015+.31*noise(u/4+83,v/4)+.14*noise(u/1.3,v/1.3)+.31*age*rib)
+      return add(x,-deep,z,.59+deep*.74,.08+.14*rib,0,.62+.18*rib,3+M)
+    }
+    let previous=levels[6].filter((_,i)=>!(i%2))
+    const sole=previous
+    for(const scale of size>3.5?[.81,.55,.27]:[.5]){
+      const next=sole.map(id=>bottom(position[3*id]*scale,position[3*id+2]*scale))
+      for(let i=0;i<M;i++){
+        const k=(i+1)%M
+        faces.push(previous[i],previous[k],next[i],previous[k],next[k],next[i])
+      }
+      previous=next
+    }
+    const keel=bottom(0,0)
+    for(let i=0;i<M;i++)faces.push(previous[i],previous[(i+1)%M],keel)
     // Pond water lies level inside the floe and shows where the ice dips under
     // it, so its shore is a true contour.
     if(size>3.5){
       // Deeper water in the middle of a hollow, a pale shallow at its shore.
-      const at=(x,z,d)=>{const y=top(x,z,d).y,deep=melt?Math.max(0,pondLevel-y):0;return add(x,melt?pondLevel:board*.2,z,.34+.9*deep,.07,0,1,1)}
+      const at=(x,z,d)=>{const y=top(x,z,d).y,deep=melt?Math.max(0,pondLevel-y):0;return add(x,melt?pondLevel:0,z,.34+.9*deep,.07,0,1,1)}
       const water=[]
       for(const q of [0,.07,.16,.28,.42,.6,.8])water.push(Array.from({length:M},(_,i)=>{
-        const [cx,cz]=dir(i),r=Math.max(.1,R[i]-.3)*(1-q)
+        const [cx,cz]=dir(i),r=Math.max(.1,R[i]-Math.min(R[i]*.32,.72))*(1-q)
         return at(cx*r,cz*r,R[i]-r)
       }))
       const mid=at(0,0,size)
@@ -347,28 +381,32 @@ function smooth(position,faces,group){
 }
 
 /** Upper side of the solid at a local point, between the modelled rings. */
-export function floeTop(s,x,z,melt=0){
-  const r=Math.hypot(x,z),a=(Math.atan2(z,x)/TAU+1)%1*s.segments,i=Math.floor(a)%s.segments,j=(i+1)%s.segments
-  const pick=state=>{
-    const p=state.position,rings=s.reach.length+s.rings-1,M=s.segments,centre=3*rings*M
-    // The drawn triangles between two rays, from the rim inwards: at a snow
-    // step anything less exact is off by its whole height.
-    const inside=(a,b,c)=>{
-      const ux=p[b]-p[a],uz=p[b+2]-p[a+2],vx=p[c]-p[a],vz=p[c+2]-p[a+2],wx=x-p[a],wz=z-p[a+2],det=ux*vz-uz*vx
-      if(Math.abs(det)<1e-12)return null
-      const u=(wx*vz-wz*vx)/det,v=(ux*wz-uz*wx)/det
-      return u<-1e-5||v<-1e-5||u+v>1+1e-5?null:p[a+1]+u*(p[b+1]-p[a+1])+v*(p[c+1]-p[a+1])
+export function floeTop(s,x,z,melt=0,thawed=null){
+  const M=s.segments,i=Math.floor((Math.atan2(z,x)/TAU+1)%1*M)%M,j=(i+1)%M
+  const rings=s.reach.length+s.rings-1,centre=3*rings*M
+  const p=s.states[0].position,q=s.states[1].position
+  // The footprint itself shrinks. Interpolate the vertices first, as the
+  // mesh does, or the whole retreating strip disappears at the first thaw.
+  const at=k=>melt?mix(p[k],q[k],melt):p[k]
+  const inside=(a,b,c)=>{
+    const ax=at(a),az=at(a+2),ux=at(b)-ax,uz=at(b+2)-az,vx=at(c)-ax,vz=at(c+2)-az
+    const wx=x-ax,wz=z-az,det=ux*vz-uz*vx
+    if(Math.abs(det)<1e-12)return null
+    const u=(wx*vz-wz*vx)/det,v=(ux*wz-uz*wx)/det,w=1-u-v
+    if(u< -1e-5||v< -1e-5||w< -1e-5)return null
+    if(thawed){
+      thawed.x=w*q[a]+u*q[b]+v*q[c]
+      thawed.y=w*q[a+1]+u*q[b+1]+v*q[c+1]
+      thawed.z=w*q[a+2]+u*q[b+2]+v*q[c+2]
     }
-    for(let k=1;k<=rings;k++){
-      const a=3*((k-1)*M+i),b=3*((k-1)*M+j),d=3*(k*M+i),e=3*(k*M+j)
-      const y=k===rings?inside(a,centre,b):inside(a,d,b)??inside(b,d,e)
-      if(y!==null)return y
-    }
-    return null
+    return w*at(a+1)+u*at(b+1)+v*at(c+1)
   }
-  const a0=pick(s.states[0]),a1=melt>0?pick(s.states[1]):a0
-  if(a0===null||a1===null)return null
-  return mix(a0,a1,melt)
+  for(let k=1;k<=rings;k++){
+    const a=3*((k-1)*M+i),b=3*((k-1)*M+j),d=3*(k*M+i),e=3*(k*M+j)
+    const y=k===rings?inside(a,centre,b):inside(a,d,b)??inside(b,d,e)
+    if(y!==null)return y
+  }
+  return null
 }
 
 /** Loose pieces. Each one hangs between the two nearest floes and keeps its

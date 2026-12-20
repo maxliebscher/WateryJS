@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {MeshBasicMaterial,PerspectiveCamera,Raycaster,Vector3} from 'three'
+import {Matrix4,MeshBasicMaterial,PerspectiveCamera,Raycaster,Vector3} from 'three'
 import {createPackIce} from '../src/ice/pack.js'
 import {createPackField,packHeave} from '../src/ice/pack-field.js'
-import {partition} from '../src/ice/floes.js'
+import {floeTop,partition} from '../src/ice/floes.js'
 import {createOceanSpectrum,createOceanProbes} from '../src/offshore/index.js'
 import {seaShaders} from '../src/offshore/swell-shader.js'
 
@@ -19,6 +19,58 @@ test('cells leave no gap and their seams agree',()=>{
   assert.ok(cover>.985&&cover<1.0001,String(cover))
   const sizes=plan.floes.map(f=>f.area).sort((a,b)=>b-a)
   assert.ok(sizes[0]>12*sizes[sizes.length-1])
+})
+test('the tidal rim stays joined and the keel stays below it through the thaw',async()=>{
+  const pack=await make({edge:false})
+  try{
+    for(const f of pack.floes){
+      const m=f.segments,wall=(f.reach.length+f.rings-1)*m+1
+      for(const {position:p} of f.states){
+        for(let i=0;i<m;i++){
+          // Each edge emits both of its endpoints, seven heights apiece.
+          const at=3*(wall+14*i)
+          assert.deepEqual(p.subarray(at,at+3),p.subarray(3*i,3*i+3))
+          for(let k=1;k<7;k++){
+            const y=at+3*k+1
+            assert.ok(p[y]<p[y-3])
+          }
+        }
+      }
+    }
+  }finally{pack.dispose()}
+})
+test('a contact on the receding rim follows the triangle until it passes the probe',()=>{
+  const top=(r,h)=>({position:[r,h,0, 0,0,r, -r,0,0, 0,0,-r, 0,0,0]})
+  const f={segments:4,rings:1,reach:[1],states:[top(2,.6),top(1,.3)]},end={}
+  const hit=floeTop(f,.8,.4,.5,end)
+  assert.ok(Math.abs(hit-.24)<1e-6)
+  assert.ok(Math.abs(end.x-8/15)<1e-6&&Math.abs(end.z-4/15)<1e-6&&Math.abs(end.y-.16)<1e-6)
+  assert.equal(floeTop(f,.8,.4,1),null)
+  assert.ok(Math.abs(floeTop(f,end.x,end.z,1)-end.y)<1e-6)
+})
+test('new pressure ridges sit in the lead or touch their supporting floe',async()=>{
+  const pack=await make({edge:false}),m=new Matrix4(),p=new Vector3(),q={}
+  const ridges=pack.object.children.filter(o=>o.name==='Pressure ridges')
+  const old=new Set()
+  try{
+    pack.update(21.5,{freeze:0})
+    for(const o of ridges)for(let i=0;i<o.count;i++)old.add(o.geometry.attributes.iceVariant.getX(i))
+    pack.update(21.5,{freeze:1})
+    let tested=0
+    for(const o of ridges)for(let i=0;i<o.count;i++){
+      const {position,iceVariant}=o.geometry.attributes
+      if(old.has(iceVariant.getX(i)))continue
+      o.getMatrixAt(i,m)
+      let gap=Infinity
+      for(let j=0;j<position.count&&gap>0;j++){
+        p.fromBufferAttribute(position,j).applyMatrix4(m)
+        gap=Math.min(gap,p.y-pack.query(p.x,p.z,21.5,q).top)
+      }
+      assert.ok(gap<=.002,'unsupported by '+gap+' m')
+      tested++
+    }
+    assert.ok(tested>0)
+  }finally{pack.dispose()}
 })
 test('a jump to t gives the picture of a run to t, in both directions',async()=>{
   const a=await make(),b=await make()
@@ -111,6 +163,59 @@ test('a new lens redraws a paused sheet',async()=>{
   assert.equal(pack.update(2,{freeze:.3,melt:0,camera}),true)
   assert.ok(drawn()>narrow*1.5,drawn()+' '+narrow)
   pack.dispose()
+})
+test('culling moves pack pieces between draw slots without changing their ice pattern',async()=>{
+  const pack=await make(),camera=new PerspectiveCamera(38,1.4,.1,500)
+  camera.position.set(0,3,28)
+  const snapshot=yaw=>{
+    camera.rotation.y=yaw;camera.updateMatrixWorld()
+    pack.update(12,{freeze:.56,melt:0,camera})
+    const pieces=new Map()
+    for(const mesh of pack.object.children)if(mesh.isInstancedMesh){
+      const variant=mesh.geometry.getAttribute('iceVariant')
+      assert.ok(variant.isInstancedBufferAttribute)
+      const matrix=mesh.instanceMatrix.array
+      for(let i=0;i<mesh.count;i++){
+        const key=mesh.id+':'+matrix.subarray(16*i+12,16*i+15).join(',')
+        pieces.set(key,{slot:i,variant:variant.getX(i)})
+      }
+    }
+    return pieces
+  }
+  try{
+    const initial=snapshot(0),later=snapshot(.38)
+    let moved=0
+    for(const [key,piece] of initial){
+      const next=later.get(key)
+      if(!next)continue
+      if(next.slot!==piece.slot)moved++
+      assert.ok(piece.variant>0)
+      assert.equal(next.variant,piece.variant)
+    }
+    assert.ok(moved>0)
+    assert.deepEqual(snapshot(0),initial)
+  }finally{pack.dispose()}
+})
+test('loose ice forms closed pieces with consistent winding and thin rafted sheets',async()=>{
+  const pack=await make()
+  try{
+    const pieces=pack.object.children.filter(o=>o.isInstancedMesh)
+    assert.equal(new Set(pieces.map(o=>o.name)).size,4)
+    for(const {geometry:g,name} of pieces){
+      g.computeBoundingBox()
+      const {x,y,z}=g.boundingBox.getSize(new Vector3())
+      if(name==='Upturned slabs'||name==='Pancake ice')assert.ok(y<.18*Math.max(x,z))
+      const p=g.attributes.position.array,index=g.index?.array??Array.from({length:p.length/3},(_,i)=>i),edges=new Map()
+      const point=i=>p.subarray(3*i,3*i+3).join(',')
+      for(let i=0;i<index.length;i+=3)for(let k=0;k<3;k++){
+        const a=point(index[i+k]),b=point(index[i+(k+1)%3])
+        assert.notEqual(a,b)
+        const edge=a<b?a+'|'+b:b+'|'+a
+        edges.set(edge,(edges.get(edge)??0)+(a<b?1:-1))
+      }
+      assert.ok([...edges.values()].every(sum=>sum===0))
+    }
+  }finally{pack.dispose()}
 })
 test('a refused call claims neither material nor sea',async()=>{
   for(const bad of [{swell:{period:NaN,heading:[0,-1]}},{swell:{period:8,heading:[0,0]}},{swell:{period:8}},{edge:{heading:[0,-1],offset:1e5,waviness:0}}]){

@@ -91,12 +91,16 @@ export function fractureGraph(seed=6138) {
       const length=Math.hypot(X-x,Z-z)
       const steps=Math.max(2,Math.min(96,Math.ceil(length/.0039)))
       const path=[[x,z]]
-      const amp=Math.min(.01,.043*length)
+      const amp=Math.min(.011,.059*length)
       const phase=rand()*6.28,phi=rand()*6.28
+      // Short shear steps in the fracture, shared by both adjoining pieces.
+      // Keep the junctions straight enough that a thin wedge cannot invert.
+      const shoulder=.24+.48*(.5+.5*Math.cos(phi+phase))
       for(let j=1;j<steps;j++){
         const s=j/steps
-        const w=Math.sin(s*Math.PI)**.45*(amp*(.58*Math.sin(6.7*s+phase)+.35*Math.sin(16*s+phi))+
-          Math.min(.0024,length*.025)*(rand()-.5))
+        const chip=ramp(shoulder-.083,shoulder,s)*(1-ramp(shoulder+.035,shoulder+.24,s))
+        const w=Math.sin(s*Math.PI)**.68*(amp*(.57*Math.sin(6.7*s+phase)+.33*Math.sin(16*s+phi)+.62*chip*Math.sin(phase))+
+          Math.min(.0033,length*.031)*(rand()-.5))
         path.push([x+(X-x)*s+(z-Z)/length*w,z+(Z-z)*s+(X-x)/length*w])
       }
       path.push([X,Z])

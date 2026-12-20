@@ -1,6 +1,6 @@
 import {shaderPair} from './dialect.js'
-import {skyHelpers,paired,footprint} from './ocean-shader.js'
-import {burstHelpers,burstKeys} from './burst.js'
+import {skyHelpers,paired,footprint,seaTransport} from './ocean-shader.js'
+import {burstHelpers,burstDrift,burstKeys} from './burst.js'
 import {packSwell,packShade,packCut,packTint,packGlow,packSurfaceKeys,packShadeKeys} from '../ice/pack-shader.js'
 
 export const surfaceKeys=['gauge','eye','span','anchor','fine']
@@ -105,17 +105,13 @@ fn seaReflect(mu:f32)->f32{
   let k:f32=1.-clamp(mu,.0,1.);
   return .02037+.97963*k*k*k*k*k;
 }
+${when(burstDrift)}
 fn seaMicro(b:vec2f,st:f32,d:f32,TEX(grain))->vec4f{
   let a:vec2f=b+vec2f(-.032,.016)*st;
   let g:vec4f=SAMPLE(grain,a*.625,max(.0,log2(max(.001,d*160.))));
   return g;
 }
-fn seaTransport(ray:vec3f,leg:f32,rgb:vec3f,depth:f32,volume:vec4f,sun:vec4f)->vec3f{
-  let through:vec3f=exp(-vec3f(.42,.179,.125)*leg*volume.w);
-  let mu:f32=max(.0,dot(ray,sun.xyz));
-  let source:vec3f=volume.rgb*(.65+.65*max(.0,ray.y)+.79*mu*mu)*exp(-depth*.091);
-  return mix(source,rgb,through);
-}
+${seaTransport}
 `
 const shade=depthInput(paired(`
 fn oceanPixel(pos:vec3f,labelXZ:vec2f,side:f32,${args(keys.shade)},TEX(tiles),TEX(grain)${when(',TEX(mirrorMap),TEX(behind),$DEPTH')}${iced(',TEX(packMap)')})->vec4f{${iced(packCut)}
@@ -151,7 +147,23 @@ fn oceanPixel(pos:vec3f,labelXZ:vec2f,side:f32,${args(keys.shade)},TEX(tiles),TE
   let lost:f32=max(.0,m0.z+m1.z+m2.z-dot(grad0.xy,grad0.xy)-dot(grad1.xy,grad1.xy)-dot(grad2.xy,grad2.xy));
   let st:vec2f=labelXZ+fine.zw;
   let film:vec4f=seaMicro(st,time.x,pitch,TEXARG(grain));
-  let micro:vec2f=(film.xy-vec2f(.5))*.145*light.w*(1.-.75*calm)*(1.-smoothstep(.012,.14,pitch))${iced('*max(.55,damp.z)')};
+  ${when('var','let')} micro:vec2f=(film.xy-vec2f(.5))*.145*light.w*(1.-.75*calm)*(1.-smoothstep(.012,.14,pitch))${iced('*max(.55,damp.z)')};
+  ${when(`// Air is pulled into streaks on the front and left in patches in its
+  // wake. The open-sea foam is too fine to resolve at this distance.
+  var churn:f32=.0;
+  if(hit.w>.001){
+    let area:f32=sqrt(pitch*eye.w*dist);
+    let trace:vec2f=st-seaDrifts(labelXZ,${burstKeys})+1.57*hit.yz;
+    let trail:vec2f=trace-vec2f(.23,.35)*time.x;
+    let field:vec4f=SAMPLE(grain,trail*vec2f(.007,.009),max(.0,log2(max(.001,area*2.3))));
+    let roll:vec2f=vec2f(.853*trace.x+.522*trace.y,-.522*trace.x+.853*trace.y);
+    let braid:vec2f=(roll-vec2f(.42,.13)*time.x)*vec2f(.031,.042)+.089*(field.xy-vec2f(.5));
+    let swirls:vec4f=SAMPLE(grain,braid,max(.0,log2(max(.001,area*12.))));
+    let streak:f32=clamp(.62+1.78*(field.b-.5)+1.38*(swirls.b-.5)+.55*(swirls.a-.59),.02,1.5);
+    let density:f32=hit.w*(1.+.39*smoothstep(.15,1.25,hit.x));
+    churn=.92*smoothstep(.15,.83,streak*density)+.09*min(1.,hit.w);
+    micro=micro+min(1.,hit.w)*(.37*(swirls.xy-vec2f(.5))+.14*(field.xy-vec2f(.5)));
+  }`)}
   // Complete Lagrangian tangents include both derivatives of horizontal
   // displacement. Use filtered slope variance only for unresolved waves.
   let tx:vec3f=vec3f(1.+jac.z,jac.x+micro.x,xz);
@@ -173,10 +185,8 @@ fn oceanPixel(pos:vec3f,labelXZ:vec2f,side:f32,${args(keys.shade)},TEX(tiles),TE
   let lace:f32=clamp(.65+.88*(wisps.b-.5)+.74*(film.b-.5)+.54*(film.a-.5),.03,1.22);
   let recent:f32=max(peak*.91,coverage*(.96-.19*smoothstep(.12,2.4,age)));
   let patches:f32=smoothstep(.25,.98,recent*lace+.18*recent);
-  ${when('var','let')} white:f32=mix(patches,.64*recent,smoothstep(.13,1.54,pitch));
-  ${when(`let collar:f32=smoothstep(.16,.95,hit.w*(.12+1.25*lace));
-  white=max(white,.9*collar);
-  let air:f32=clamp(white+.16*coverage+.3*hit.w,0.,1.);`,'let air:f32=clamp(white+.16*coverage,.0,1.);')}
+  let white:f32=mix(patches,.64*recent,smoothstep(.13,1.54,pitch));
+  let air:f32=clamp(${when('max(white,churn)','white')}+.16*coverage,.0,1.);
   if(time.y>.5){
     if(time.y<1.5){return vec4f(vec3f(.5)+vec3f(h0.y*.38,h1.y*2.7,h2.y*13.),1.);}
     if(time.y<2.5){return vec4f(clamp(1.-det,.0,1.),clamp(.4*det,.0,1.),peak,1.);}

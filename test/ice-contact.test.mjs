@@ -22,6 +22,41 @@ function toWorld(edge, lx, lz) {
   return { x: x + lx * c + lz * s, z: z - lx * s + lz * c }
 }
 
+test('the breaking edge throws drops, entrains air and rewinds without a particle history',async()=>{
+  const edge=await createIceEdge(),camera=new Group()
+  const spray=edge.object.getObjectByName('Ice break · droplets and entrained air')
+  const points=spray.geometry.attributes.position
+  const snapshot=(t,h)=>{
+    camera.position.set(.1,h,.4)
+    edge.view(camera)
+    edge.update(t)
+    const n=spray.geometry.drawRange.count/6
+    assert.equal(spray.visible,n>0)
+    const data=points.array.slice(0,n*12)
+    assert.ok(data.every(Number.isFinite))
+    return data
+  }
+  try{
+    edge.load({at:0,force:.4})
+    assert.equal(snapshot(1,.2).length,0)
+    edge.reset()
+    edge.load({at:0})
+    const t=edge.state.release+.24
+    assert.equal(snapshot(t-.25,.2).length,0)
+    const above=snapshot(t,.2),v=points.version
+    assert.ok(above.some((x,i)=>i%3===1&&x>.006))
+    assert.deepEqual(snapshot(t,.2),above)
+    assert.equal(points.version,v)
+    const below=snapshot(t,-.2)
+    assert.ok(below.length>0&&below.every((x,i)=>i%3!==1||x<0))
+    assert.ok(snapshot(edge.state.detach+.3,.2).length>0)
+    assert.equal(snapshot(8,.2).length,0)
+    assert.deepEqual(snapshot(t,.2),above)
+    edge.reset()
+    assert.equal(spray.visible,false)
+  }finally{edge.dispose()}
+  assert.equal(spray.parent,null)
+})
 test('ignores stable plate, open water, contact from below, and level repeated frames', async () => {
   const {edge,water,events,contact} = await setup({},'actor-a')
 

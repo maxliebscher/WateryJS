@@ -3,6 +3,7 @@ import {createWaterGrain} from '../microstructure.js'
 import {fractureGraph,edgeResponse} from './fracture.js'
 import {icePlanes,inclusions,liveCuts} from './inclusions.js'
 import {createIceSheet} from './sheet.js'
+import {createFractureSpray} from './spray.js'
 import {makeIceMaterials} from './optics.js'
 
 export {iceColumn,thermalStep,winterGrid,winterWeather} from './thermal.js'
@@ -31,7 +32,8 @@ export async function createIceEdge({renderer,seed=6138,thickness=.016,x=0,z=0,l
     fault:{value:icePlanes(seed)},air:{value:inclusions(seed)},cuts:{value:liveCuts(graph,seed)}}
   const materials=await makeIceMaterials(gpu,u)
   const sheet=createIceSheet(graph,materials.frozen,thickness)
-  object.add(sheet.mesh)
+  const spray=createFractureSpray(seed)
+  object.add(sheet.mesh,spray.mesh)
   const local=new Vector3()
   let contact=null,now=0,state,disposed=false,version=0
   function alive(){if(disposed)throw Error('Ice disposed')}
@@ -42,6 +44,7 @@ export async function createIceEdge({renderer,seed=6138,thickness=.016,x=0,z=0,l
     else u.strike.value.set(-.056,.004,.009,.001)
     u.clock.value.set(response.t,Math.max(-2,response.age),response.wave,response.opened>0?Math.max(-2,response.t-response.detach-.11):-2)
     sheet.update(response)
+    spray.update(response,eye,u.strike.value)
     return state
   }
   function update(seconds){
@@ -86,6 +89,7 @@ export async function createIceEdge({renderer,seed=6138,thickness=.016,x=0,z=0,l
     alive()
     camera.getWorldPosition(eye)
     object.worldToLocal(eye)
+    spray.update(state,eye,u.strike.value)
   }
   sheet.mesh.onBeforeRender=(renderer,scene,camera)=>view(camera)
   function query(worldX,worldZ,out={},seconds=now){
@@ -110,7 +114,7 @@ export async function createIceEdge({renderer,seed=6138,thickness=.016,x=0,z=0,l
   }
   function dispose(){
     if(disposed)return
-    disposed=true;object.removeFromParent();sheet.dispose()
+    disposed=true;object.removeFromParent();sheet.dispose();spray.dispose()
     for(const m of Object.values(materials))m.dispose()
     for(const key of ['grain','fault','air','cuts'])u[key].value.dispose()
   }

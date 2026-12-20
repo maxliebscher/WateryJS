@@ -9,22 +9,22 @@ import {createLand} from './land.js'
 
 const shots={
   front:{eye:[84,2.8,84],to:[-40,25,-4],fov:60},
-  far:{eye:[250,64,560],to:[-40,58,-160],fov:46},
+  far:{eye:[232,95,488],to:[-40,56,-160],fov:44},
   calve:{eye:[58,7,148],to:[-16,21,0],fov:46},
   berg:{eye:null,fov:46}
 }
 // ?eye=x,y,z,x,y,z places the camera by hand.
 export async function build({r,scene,camera,params,seed,inputs}){
   const gpu=!!r.isWebGPURenderer
-  const sunlight=[1,.70,.43],sun=[-.80,.34,.42],optics={calm:1,fog:.00021,sun,sunlight,intensity:1.9,
-    horizon:[.95,.70,.62,5.2],zenith:[.085,.20,.49,.55],volume:[.003,.068,.112],density:.8}
+  const sunlight=[1,.81,.62],sun=[-.80,.29,.26],optics={calm:1,fog:.00021,sun,sunlight,intensity:1.9,
+    horizon:[.81,.84,.845,4.7],zenith:[.09,.205,.32,.54],volume:[.004,.058,.068],density:.9}
   const sea=await createOpenSea({renderer:r,seed,optics,scene:true,physicsGrid:64,windGain:.34,swellGain:.16,
     grid:{step:.3,growth:.034}})
   const glacier=await createGlacier({renderer:r,seed,sea,detail:Number(params.get('detail'))||.7,events:[{at:5,where:-18,size:.9},{at:42,where:-104,size:.6},{at:80,where:52,size:.7}]})
   const land=await createLand(glacier.front,{gpu,seed:seed%7})
   scene.add(sea.object,land.mesh,glacier.object)
   const direction=new T.Vector3(...sun).normalize()
-  const key=new T.DirectionalLight(new T.Color(...sunlight),3.9)
+  const key=new T.DirectionalLight(new T.Color(...sunlight),3.55)
   key.position.copy(direction).multiplyScalar(900).add(new T.Vector3(0,30,-40))
   key.target.position.set(0,30,-40)
   key.castShadow=true
@@ -32,10 +32,10 @@ export async function build({r,scene,camera,params,seed,inputs}){
   Object.assign(key.shadow.camera,{left:-430,right:430,top:210,bottom:-210,near:100,far:1700})
   key.shadow.bias=-.0004;key.shadow.normalBias=.5
   key.shadow.autoUpdate=false;key.shadow.needsUpdate=true
-  const fill=new T.HemisphereLight(new T.Color(.42,.62,1),new T.Color(.16,.32,.48),1.7)
+  const fill=new T.HemisphereLight(new T.Color(.45,.64,.78),new T.Color(.14,.305,.36),1.52)
   scene.add(key,key.target,fill)
   const fogAt=d=>skyRadiance([d.x,.02,d.z],{horizon:optics.horizon,zenith:optics.zenith,light:[...sunlight,1],sun:direction.toArray()})
-  scene.fog=new T.FogExp2(0xffffff,.00036)
+  scene.fog=new T.FogExp2(0xffffff,.00054)
   camera.near=.4;camera.far=7000
   const given=params.get('eye')?.split(',').map(Number),own=given?.length===6&&given.every(Number.isFinite)?{eye:given.slice(0,3),to:given.slice(3),fov:50}:null
   const eye=new T.Vector3(),to=new T.Vector3(),look=new T.Vector3(),offset=new T.Vector3(),ball=new T.Spherical()
@@ -46,7 +46,7 @@ export async function build({r,scene,camera,params,seed,inputs}){
     const s=own??shots[view]??shots.front
     if(!s.eye){
       const b=glacier.bergs[1]??glacier.bergs[0]
-      to.set(b.x,1.5,b.z);eye.set(b.x+b.length*.75,5.2,b.z+b.length*1.15)
+      to.set(b.x,1.45,b.z);eye.set(b.x+b.length*.94,4.45,b.z+b.length*.19)
     }else{eye.fromArray(s.eye);to.fromArray(s.to)}
     offset.subVectors(eye,to);ball.setFromVector3(offset)
     ball.theta+=inputs.yaw;ball.phi=Math.max(.15,Math.min(1.75,ball.phi-inputs.pitch));ball.radius*=inputs.zoom
@@ -65,13 +65,13 @@ export async function build({r,scene,camera,params,seed,inputs}){
     const haze=fogAt(look)
     // Air between here and the rock is in shade: cooler than the far horizon.
     haze.forEach((v,i)=>{haze[i]=v*.45+[.40,.52,.74][i]*.55})
-    scene.fog.color.setRGB(...haze);scene.fog.density=.00036
+    scene.fog.color.setRGB(...haze);scene.fog.density=.00047
     glacier.simple(true)
     sea.capture(scene,camera,{skip})
     glacier.simple(false)
     // WebGL 2 adds fog behind the tone mapping on the way to the screen.
     // Blended there, air lifts dark rock less, so it has to be denser.
-    if(!gpu)scene.fog.density=.00052
+    if(!gpu)scene.fog.density=.00067
     if(!gpu)scene.fog.color.setRGB(...displayed(haze,r.toneMappingExposure))
     r.render(scene,camera)
   }

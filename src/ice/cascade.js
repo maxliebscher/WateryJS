@@ -415,15 +415,17 @@ function* build(cascade,{seed=6138,columns=420,rows=160,pool=[220,170],splash=[3
   const plate={h:0,snow:0,white:0,depth:0}
   function lidAt(x,z,d){
     const wx=x+.05*noise(3.1*x,3.1*z)+.014*noise(13*x,13*z),wz=z+.05*noise(3.1*x+7,3.1*z)+.014*noise(13*x,13*z+5)
-    const {gap,id,u,v}=tiles(wx,wz,.46),other=(7.31*id)%1,sunk=id<.3
+    // Most of the pool stays a single clear sheet. A few pressured
+    // shoulders rise above it where the falling water has dragged ice up.
+    const {gap,id,u,v}=tiles(wx+.092*noise(1.8*x,1.8*z),wz+.16*noise(x,2*z),.59),other=(7.31*id)%1,sunk=id<.49
     // Seams open and close along their way.
-    const seam=.004+.036*ramp(-.25,.45,noise(1.6*x+3,1.6*z+8)),in0=ramp(seam-.008,seam+.032,gap)
+    const seam=.001+.024*ramp(-.15,.45,noise(1.6*x+3,1.6*z+8)),in0=ramp(seam-.012,seam+.048,gap)
     const edge=ramp(.11,.0,gap-seam)
-    const top=sunk?-.016+.012*other:.008+.022*other*other+.12*((other-.5)*u+(id-.65)*v)
-    const drift=noise(1.5*x+4,1.5*z)+.4*noise(4.6*x,4.6*z)+.16*noise(15*x,15*z),lie=sunk?0:ramp(.16,.34,drift+.5*(other-.5))*ramp(.02,.07,gap-seam)
-    plate.h=mix(-.038,top+.004*noise(6*x,6*z)+.007*edge*(1-lie),in0)+.022*lie*(1+.5*noise(5*x,5*z))
+    const top=sunk?-.016+.012*other:.002+.017*other*other+.074*((other-.5)*u+(id-.65)*v)
+    const drift=noise(1.5*x+4,1.5*z)+.4*noise(4.6*x,4.6*z)+.16*noise(15*x,15*z),lie=sunk?0:ramp(.20,.46,drift+.42*(other-.5))*ramp(.015,.083,gap-seam)
+    plate.h=mix(-.038,top+.004*noise(6*x,6*z)+.007*edge*(1-lie),in0)+.013*lie*(1+.72*noise(5*x,5*z))
     plate.snow=.85*lie;plate.white=in0*(sunk?.12:.05+.4*edge*edge+.18*ramp(.1,.5,noise(6*x+1,6*z)))
-    plate.depth=sunk?.3:mix(.16,.75,ramp(0,.1,gap-seam))
+    plate.depth=sunk?.64:mix(.23,1.02,ramp(0,.1,gap-seam))
     return plate
   }
   const reachZ=1.02,[sx,sz]=splash
@@ -508,7 +510,7 @@ function* build(cascade,{seed=6138,columns=420,rows=160,pool=[220,170],splash=[3
 export async function createCascadeIce({renderer,cascade,seed=6138,mesh,bulk,icicles=true,snow=.8,...look}={}){
   if(!(snow>=0&&snow<=1))throw RangeError('Invalid snow on the fall')
   const state=new Vector4(0,0,snow,0),plan=await runSliced(build(cascade,{seed,bulk,...mesh}))
-  const material=await createIceMaterial({renderer,seed,frost:.02,cracks:.24,bubbles:.1,depth:.2,scale:.8,stretch:1.4,clarity:.7,tint:[.2,.62,.84],snow:0,leak:1,...look,
+  const material=await createIceMaterial({renderer,seed,frost:.28,cracks:.28,bubbles:.35,depth:.3,scale:.82,stretch:1.68,clarity:.49,tint:[.145,.60,.71],snow:0,leak:.42,ribs:.62,ribSpacing:.022,crag:2.7,wind:[.47,.65],...look,
     deform:{code:growth,attributes:{frRise:'vec4f',frFall:'vec4f',frStuff:'vec4f'},types:{frState:'vec4f'},uniforms:{frState:{value:state}}}})
   const body=dressIce(new Mesh(plan.geometry,material)),object=new Group()
   body.name='Frozen fall';body.castShadow=body.receiveShadow=true;body.visible=false

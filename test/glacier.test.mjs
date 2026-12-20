@@ -8,7 +8,7 @@ import {berg} from '../src/ice/glacier.js'
 import {RELIEF,reliefData} from '../src/ice/relief.js'
 import {runThrough} from '../src/ice/slices.js'
 import {encodeHalf} from '../src/offshore/fields.js'
-import {burstAt,createBursts} from '../src/offshore/burst.js'
+import {burstAt,burstSlots,createBursts} from '../src/offshore/burst.js'
 import {Vector4} from 'three'
 
 const small={seed:9,width:160,height:40,depth:400,bergs:2,brash:40,detail:.5}
@@ -39,6 +39,16 @@ test('the front is seeded and made of closed slabs',()=>{
   assert.deepEqual(flat(a),flat(b));assert.notDeepEqual(flat(a),flat(c))
   for(const cell of a.cells)for(const s of cell.slabs)assert.ok(measure(s).volume>0)
   for(const bad of [{seed:NaN},{width:0},{height:-1},{waterline:Infinity},{rows:1.5}])assert.throws(()=>createFront(bad),RangeError)
+})
+test('the front erodes relative to the water line and carries its surface with it',()=>{
+  const a=createFront({...small,waterline:0}),b=createFront({...small,waterline:17})
+  for(const x of [-52.6,-7.2,0,29.3,36.3])for(const y of [-.7,.3,2,6,39]){
+    const p=a.shape([x,y,1],[]),q=b.shape([x,y+17,1],[])
+    assert.ok(p.every(Number.isFinite))
+    assert.ok(Math.abs(a.notch(x,y)-b.notch(x,y+17))<1e-8)
+    assert.ok(Math.abs(a.blue(x,y,1)-b.blue(x,y+17,1))<1e-8)
+    assert.ok(Math.hypot(p[0]-q[0],p[1]+17-q[1],p[2]-q[2])<1e-7)
+  }
 })
 test('a berg floats with about one ninth of its volume above the water',()=>{
   const g=berg({seed:3,length:12,step:.6}).geometry,p=g.attributes.position.array,x=g.index.array
@@ -74,11 +84,19 @@ test('calving is a function of time, whichever way time is reached',async()=>{
   a.dispose();a.dispose();b.dispose();assert.throws(()=>a.update(0),/disposed/)
 })
 test('events at one moment never take the same tower',async()=>{
-  const at=[6,6,6,9],g=await createGlacier({...small,bergs:0,brash:0,events:at.map((at,i)=>({at,where:i<3?0:4,size:i?.4:.9}))})
+  const falls=new Set(),sea={heightAt:()=>0,burst(w){falls.add(w);return ()=>falls.delete(w)}}
+  const at=[6,6,6,9],g=await createGlacier({...small,sea,bergs:0,brash:0,events:at.map((at,i)=>({at,where:i<3?0:4,size:i?.4:.9}))})
   const cells=g.events.flatMap(e=>e.cells)
   assert.equal(new Set(cells).size,cells.length)
   g.update(12);assert.ok(g.events.every(e=>e.pieces.length))
+  assert.equal(falls.size,at.length)
+  for(const w of falls){
+    const b=w.secondary
+    assert.ok(b&&b.at>=w.at&&b.height>0)
+    assert.ok(Math.hypot(w.x-b.x,w.z-b.z)>1)
+  }
   g.dispose()
+  assert.equal(falls.size,0)
 })
 test('cold closes the cove from the wall outwards and is reversible',async()=>{
   const g=await createGlacier(small),sheet=g.object.getObjectByName('Sheet ice'),falls=g.object.getObjectByName('Frozen falls'),melt=g.object.getObjectByName('Meltwater')
@@ -101,8 +119,34 @@ test('the sea upload packs the same half floats as three.js',()=>{
   v.set([0,-0,1,65504,-65504,2**-24,2**-14,2**-15])
   assert.deepEqual([...encodeHalf(v,new Uint16Array(v.length))],[...v].map(x=>DataUtils.toHalfFloat(x)))
 })
+const waveSlots=()=>Array.from({length:burstSlots},()=>[new Vector4(),new Vector4()])
+test('a calving front keeps both sources on seeks, rebases, overlap and cancellation',()=>{
+  const b=createBursts(waveSlots())
+  const fall=at=>b.add({at,x:-12,z:2,height:1.75,secondary:{at:at+.4,x:9,z:8,height:1.4,length:35}})
+  const cancel=fall(2)
+  b.update(2);assert.equal(b.sample(-12,2,{}).foam,0)
+  b.update(2.2);assert.equal(b.live,1)
+  b.update(10)
+  const initial=b.sample(27,4,{})
+  assert.equal(b.live,2)
+  assert.ok(b.sample(0,4,{}).foam>.25)
+  assert.equal(b.heightAt(27,4),initial.height)
+  const dx=(b.heightAt(27.001,4)-b.heightAt(26.999,4))/.002
+  assert.ok(Math.abs(dx-initial.dx)<1e-5)
+  b.update(10,32,8)
+  assert.deepEqual(b.sample(-5,-4,{}),initial)
+  const undo=[fall(12),fall(18),fall(21)]
+  b.update(24);assert.equal(b.live,6)
+  b.update(10);assert.deepEqual(b.sample(27,4,{}),initial)
+  b.update(102.5);assert.equal(b.live,6)
+  for(const stop of undo)stop()
+  b.update(102.2);assert.equal(b.live,1)
+  b.update(102.5);assert.equal(b.live,0)
+  cancel();b.update(10);assert.equal(b.live,0)
+  assert.throws(()=>b.add({at:5,secondary:{at:4}}),RangeError)
+})
 test('a sea burst runs outward, keeps true slopes and leaves calm water',()=>{
-  const slots=Array.from({length:3},()=>[new Vector4(),new Vector4()]),b=createBursts(slots),q={},front=t=>{
+  const slots=waveSlots(),b=createBursts(slots),q={},front=t=>{
     b.update(t);let far=0
     for(let r=0;r<600;r+=2)if(Math.abs(b.sample(r,0,q).height)>.1)far=r
     return far}

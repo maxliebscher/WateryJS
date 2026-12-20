@@ -55,6 +55,17 @@ fn seaLod(pitch:f32,frequency:f32,n:f32)->f32{
 }
 `
 
+// The same water path to the free surface and to submerged ice. Both must
+// converge to the horizon radiance for the actual ray, including at the
+// lateral edges of a wide lens.
+export const seaTransport=`
+fn seaTransport(ray:vec3f,leg:f32,rgb:vec3f,depth:f32,volume:vec4f,sun:vec4f)->vec3f{
+  let through:vec3f=exp(-vec3f(.42,.179,.125)*leg*volume.w);
+  let mu:f32=max(.0,dot(ray,sun.xyz));
+  let source:vec3f=volume.rgb*(.65+.65*max(.0,ray.y)+.79*mu*mu)*exp(-depth*.091);
+  return mix(source,rgb,through);
+}`
+
 // Sky radiance. Mirrored exactly by skyRadiance() below for host fog.
 export const skyHelpers = /* wgsl */`
 fn seaSky(d: vec3f, sun: vec4f, light: vec4f, horizon: vec4f, zenith: vec4f) -> vec3f {

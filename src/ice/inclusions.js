@@ -29,7 +29,7 @@ function stroke(ax,az,bx,bz,radius,point) {
 export function icePlanes(seed=6138,n=1024) {
   const rand=randomStream(seed+305)
   const px=new Uint8Array(n*n*4),range=.043*n
-  const near=new Float32Array(n*n).fill(range)
+  const near=new Float32Array(n*n).fill(Infinity)
   for(let i=0;i<px.length;i+=4)px[i]=255
   function branch(x,z,theta,length,brightness,depth){
     const steps=Math.ceil(90*length),stride=length*n/steps
@@ -40,10 +40,15 @@ export function icePlanes(seed=6138,n=1024) {
       const dir=theta+yaw+.105*Math.sin(base+i*.25)+.12*(rand()-.5)
       const a=x+Math.cos(dir)*stride,b=z+Math.sin(dir)*stride
       const value=brightness*(.84+.16*Math.cos(i*.38+base))*(.6+.4*Math.min(1,(steps-i)/9))
+      // A faint subsidiary cut must not punch a dark notch through a
+      // luminous parent. Compare attenuated intensity at each texel, while
+      // retaining the real distance and plane normal for refraction.
+      const inv=1/(.045+value*value)
       stroke(x,z,a,b,range,(u,v,d,nx,nz)=>{
         const id=(u&(n-1))+(v&(n-1))*n
-        if(near[id]<d)return
-        near[id]=d
+        const cost=(d+.0021*n)*inv
+        if(near[id]<=cost)return
+        near[id]=cost
         const k=id*4
         px[k]=Math.round(255*Math.sqrt(d/range))
         px[k+1]=Math.round(127.5+127.5*nx)

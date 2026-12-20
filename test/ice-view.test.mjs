@@ -4,10 +4,10 @@ import {PerspectiveCamera,Scene} from 'three'
 import {createIceMaterial,createIceView} from 'wateryjs/ice'
 import {flightTag} from '../src/plunge.js'
 
-const host=fail=>{
+const host=(fail,options={})=>{
   const log=[],r={autoClear:true,target:null,getDrawingBufferSize:v=>v.set(640,360),getRenderTarget:()=>r.target,setRenderTarget(t){r.target=t},
     render(){log.push({target:r.target,color:view.uniforms.seenColor.value,way:view.uniforms.seenWay.value.y});if(fail)throw Error('lost')}}
-  const view=createIceView({scale:.5})
+  const view=createIceView({scale:.5,...options})
   return {r,view,log}
 }
 test('an ice view never reads the picture it draws',()=>{
@@ -22,6 +22,17 @@ test('an ice view never reads the picture it draws',()=>{
   assert.equal(r.target,null)
   view.dispose();view.dispose()
   assert.throws(()=>view.capture(r,new Scene(),camera),/disposed/)
+})
+test('a finite view preserves its optical exit and sight across captures',()=>{
+  const {view,r}=host(false,{through:true,sight:.27}),camera=new PerspectiveCamera()
+  view.capture(r,new Scene(),camera)
+  const way=view.uniforms.seenWay.value
+  assert.equal(way.w,1)
+  view.sight=.4
+  view.capture(r,new Scene(),camera)
+  assert.deepEqual([way.x,way.y,way.w],[.4,1,1])
+  view.dispose()
+  assert.throws(()=>createIceView({through:'false'}),TypeError)
 })
 test('a failed capture leaves the ice opaque and the renderer as it was',()=>{
   const {r,view}=host(true)

@@ -56,8 +56,12 @@ export const packCut=`
 
 // Seen from below, daylight falls through the leads and little through new ice.
 export const packGlow=`
-    let skylight:vec3f=volume.rgb*vec3f(3.2,3.5,2.9)*(.75+.5*film.b)*(1.-.72*smoothstep(.2,.8,packState.x));
-    inside=inside+skylight*smoothstep(-30.,4.,packDeep);`
+    let skylight:vec3f=volume.rgb*vec3f(2.4,2.8,2.65)*(.75+.5*film.b)*(1.-.72*smoothstep(.2,.8,packState.x));
+    // At depth the lead is brightest through open water, then cools as the
+    // line of sight approaches a thick keel. Fine frazil diffuses daylight.
+    let rimShade:f32=smoothstep(-1.5,.27,floe.x)*smoothstep(.2,1.2,floe.y);
+    let scatter:f32=(.66+.48*film.b+.16*wisps.b)*(1.-.59*rimShade);
+    inside=inside*(1.-.42*rimShade)+skylight*scatter*smoothstep(-30.,4.,packDeep);`
 export const packTint=`
   var glaze:f32=.0;
   let plainSea:vec3f=foam;
@@ -101,7 +105,7 @@ export const packTint=`
       let path:f32=depth*(1.+length(lean));
       let through:vec3f=exp(-vec3f(1.5,.30,.17)*path);
       // Bright where the shelf is shallow, deep blue-green further down.
-      foot=foot+hit*through*mix(vec3f(.10,.66,.74),vec3f(.04,.50,.70),smoothstep(.2,1.1,depth))*(.82+.36*film.b)*mix(.62,1.08,q.z);
+      foot=foot+hit*through*mix(vec3f(.18,.48,.52),vec3f(.054,.29,.37),smoothstep(.2,1.1,depth))*(.82+.36*film.b)*mix(.62,1.08,q.z);
       seen=seen+hit;
       depth=depth*1.62;
     }
@@ -110,11 +114,11 @@ export const packTint=`
     let deepBlue:vec3f=volume.rgb*mix(vec3f(.24,.58,.96),vec3f(.62,1.35,1.75),chop)*(.55+.45*diffuse);
     let calmSea:f32=smoothstep(-8.,14.,packDeep);
     var body:vec3f=mix(underwater,deepBlue,calmSea);
-    body=mix(body,foot*vec3f(.40,1.08,1.36)*(.10+dot(flatLight,vec3f(.35,.4,.25))),seen)*(1.-.45*shade*(1.-.5*seen));
-    let iceWall:vec3f=vec3f(.24,.86,1.02)*(.08+dot(flatLight,vec3f(.35,.4,.25)));
+    body=mix(body,foot*vec3f(.48,.81,.88)*(.10+dot(flatLight,vec3f(.35,.4,.25))),seen)*(1.-.45*shade*(1.-.5*seen));
+    let iceWall:vec3f=vec3f(.38,.57,.67)*(.08+dot(flatLight,vec3f(.35,.4,.25)));
     // Only the water towards the sun carries the warm sky, the rest its blue.
     let sunward:f32=smoothstep(.80,.995,dot(normalize(toward+vec2f(.00001,.0)),normalize(sun.xz+vec2f(.00001,.0))))*(1.-smoothstep(.16,.5,mirror.y));
-    let cool:vec3f=dot(reflected,vec3f(.3,.45,.25))*vec3f(.16,.62,1.30);
+    let cool:vec3f=dot(reflected,vec3f(.3,.45,.25))*vec3f(.47,.76,.96);
     let sheen:vec3f=mix(cool,reflected,sunward);
     var top:vec3f=sheen+light.rgb*(specular*visibility*direct*mix(.12,1.,sunward))*(1.-image)*(1.-shade);
     top=mix(top,iceWall,image*.92);
@@ -141,6 +145,9 @@ export const packTint=`
     skin=mix(skin,grey,smoothstep(.42,.68,grown+.16*(fine.b-.5)));
     skin=mix(skin,snow,smoothstep(.70,.95,grown+.22*(blot.b-.5)));
     skin=mix(skin,skin*vec3f(.46,.60,.74),shade*.8);
+    // Thin wet seams under the rubble stay darker than consolidated snow.
+    let press:f32=smoothstep(-.16,.22,floe.x+.26*(fine.b-.5))*(1.-smoothstep(.21,.40,floe.y));
+    skin=skin*(1.-press*.31*smoothstep(.22,.65,grown));
     // The first thin skin is clear: the foot stays visible through it.
     foam=mix(foam,skin,glaze*(1.-.75*min(1.,seen)*(1.-smoothstep(.2,.5,grown))));
 
@@ -151,7 +158,8 @@ export const packTint=`
     let run:f32=smoothstep(.42,.64,strand.b*.7+strand.a*.3);
     let torn:f32=smoothstep(.30,.78,film.b*.6+wisps.b*.6+.10*film.a);
     // Small pieces duck under instead: hardly any foam.
-    let wash:f32=clamp(smoothstep(-.42,.05,floe.x)*torn*.95+smoothstep(.0,.2,floe.x)*(.30+.6*run)+.42*run*smoothstep(-.8,.0,floe.x),.0,1.)*lap*mix(.16,1.,smoothstep(.6,.9,floe.y));
+    let laceEdge:f32=smoothstep(-.39,.14,floe.x+.26*(strand.b-.5));
+    let wash:f32=clamp(laceEdge*torn*(.18+.85*run)+smoothstep(.05,.46,floe.x)*(.12+.46*run)+.27*run*smoothstep(-.71,.0,floe.x),.0,1.)*lap*mix(.16,1.,smoothstep(.6,.9,floe.y));
     let milk:vec3f=dot(bubbles,vec3f(.3,.5,.2))*vec3f(.97,1.01,1.07);
     foam=mix(foam,milk,wash*(1.-packFar));
     // Beyond the modelled floes the map alone carries the pattern.

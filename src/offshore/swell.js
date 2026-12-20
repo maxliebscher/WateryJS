@@ -135,7 +135,11 @@ export async function createOpenSea({renderer,seed=6138,n,backend='auto',spectru
     horizon:v(...o.horizon),zenith:v(...o.zenith),volume:v(...o.volume,o.density),
     time:v(0,displays.indexOf(debug),0,o.fog),lens:v(),cell:v(step,0,0,0),look:v(o.calm,0,0,0),grain}
   const pack=ice?createPackField(level):null
-  if(pack)Object.assign(u,pack.uniforms)
+  if(pack){
+    Object.assign(u,pack.uniforms)
+    // Keep the pack's lighting, reflected sky and underwater transport in sync.
+    pack.medium={sun:u.sun,light:u.light,horizon:u.horizon,zenith:u.zenith,volume:u.volume,time:u.time}
+  }
   if(scene)for(const k of [...burstKeys,...sceneKeys])u[k]=v()
   const bursts=scene?createBursts(Array.from({length:burstSlots},(_,i)=>[u['burstA'+i],u['burstB'+i]])):null
   try{
@@ -156,7 +160,7 @@ export async function createOpenSea({renderer,seed=6138,n,backend='auto',spectru
     object.add(mesh,sky)
     signal?.throwIfAborted()
   }catch(e){dispose();throw e}
-  const sample={},ring={},view=new Matrix4(),clear=new Color()
+  const sample={},view=new Matrix4(),clear=new Color()
   function budget(){
     u.cell.y=8*s.rmsError(0,windGain,swellGain)+.12
     return probes?probes.stats().omittedRms:s.rmsError(physicsModes,windGain,swellGain)
@@ -186,12 +190,7 @@ export async function createOpenSea({renderer,seed=6138,n,backend='auto',spectru
       probes.sample(x+ox,z+oz,seconds,out)
       out.x-=ox;out.z-=oz;out.x0-=ox;out.z0-=oz
     }else s.sample(x+ox,z+oz,seconds,out,physicsModes,windGain,swellGain)
-    if(bursts){
-      if(seconds!==time)bursts.update(seconds,ox,oz)
-      bursts.sample(x,z,ring)
-      if(seconds!==time)bursts.update(time,ox,oz)
-      out.height+=ring.height
-    }
+    if(bursts)out.height+=ringAt(x,z,seconds)
     out.body=0;out.bodyId='ocean';out.material='water';out.level=level;out.wet=out.valid=true
     out.surface=level+out.height;out.depth=s.depth+out.height;out.accuracy=probes?'grid':'spectral'
     out.labelX-=ox;out.labelZ-=oz
@@ -202,9 +201,9 @@ export async function createOpenSea({renderer,seed=6138,n,backend='auto',spectru
     alive()
     if(!bursts)return 0
     if(t!==time)bursts.update(t,ox,oz)
-    bursts.sample(x,z,ring)
+    const height=bursts.heightAt(x,z)
     if(t!==time)bursts.update(time,ox,oz)
-    return ring.height
+    return height
   }
   function heightAt(x,z,t=time){
     if(!probes)return query(x,z,sample,t).surface
