@@ -23,7 +23,7 @@ function solid(position,ice,index){
   return g
 }
 // Rounds of soft ice that rubbed against each other until their rims stood up.
-function pancake(seed){
+function pancake(seed,outline){
   const random=mulberry32(seed),M=32,p=[],ice=[],index=[]
   const lobes=[random()*TAU,random()*TAU,random()*TAU]
   // Only rubbed sections roll up. Between them the edge falls away, so a
@@ -36,6 +36,7 @@ function pancake(seed){
     const scrape=ease(.1,1,.46+.43*Math.sin(2*a+lobes[1])+.26*Math.cos(5*a+lobes[2])+.16*Math.sin(9*a+lobes[0]))
     const lip=k===3||k===4?.057:k===2||k===5?.016:0
     p.push(Math.cos(a)*r*w,y+lip*scrape,Math.sin(a)*r*w)
+    if(k===5&&i%2===0)outline.push(Math.cos(a)*r*w,Math.sin(a)*r*w)
     ice.push(.54,k>2&&k<6?.24:.16,snow*mix(1,.51+.6*scrape,r),k>5?.8:.31)
     const b=(i+1)%M,n=1+(k-1)*M,o=n-M
     if(k===1)index.push(0,n+b,n+i)
@@ -116,12 +117,13 @@ function raft(seed){
 const code=sd=>clamp((sd+5)/8,0,1)
 // Flat stand-ins for the map: height is the signed distance, so the depth test
 // keeps the nearest floe and its data.
-function stamp(points,halo,depth,seed,inset=3){
+function stamp(points,halo,depth,shelf,inset=3,profile=null){
   const n=points.length/2,p=[],c=[],index=[]
   let last=0
-  const put=(x,z,sd)=>{p.push(x,code(sd),z);c.push(code(sd),clamp(depth/4,0,1),seed)}
+  const put=(x,z,sd)=>{p.push(x,code(sd),z);c.push(code(sd),clamp(depth/4,0,1),clamp(shelf/2,0,1))}
   for(let i=0;i<n;i++){
     const x=points[2*i],z=points[2*i+1],h=(i+n-1)%n,j=(i+1)%n
+    if(profile){depth=profile[2*i];shelf=profile[2*i+1]}
     let nx=points[2*j+1]-points[2*h+1],nz=points[2*h]-points[2*j]
     const l=Math.hypot(nx,nz)||1,r=Math.hypot(x,z)||1;nx/=l;nz/=l
     if(nx*x+nz*z<0){nx=-nx;nz=-nz}
@@ -232,11 +234,12 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
   }),material,'Ice floes')
   plates.castShadow=plates.receiveShadow=true
   const chart=new MeshBasicMaterial({vertexColors:true,toneMapped:false,fog:false,side:DoubleSide})
-  const outlines=batch(floes.map(f=>{
-    const R=f.states[0].radius,p=[]
+  const contour=s=>floes.map(f=>{
+    const {radius:R,profile}=f.states[s],p=[]
     for(let i=0;i<f.segments;i++){const a=i/f.segments*TAU;p.push(Math.cos(a)*R[i],Math.sin(a)*R[i])}
-    return stamp(p,5,f.draught,f.seed)
-  }),chart,'Floe map')
+    return stamp(p,5,f.draught,0,3,profile)
+  })
+  const outlines=batch(contour(0),chart,'Floe map')
   flats.add(outlines)
 
   const area=width*depth
@@ -312,15 +315,24 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     })
     return {sets,kind}
   }
-  const pads=swarm([pancake(seed+1),pancake(seed+2),pancake(seed+3)],rounds,'Pancake ice')
+  const rims=[[],[],[]]
+  const pads=swarm(rims.map((rim,i)=>pancake(seed+1+i,rim)),rounds,'Pancake ice')
+  // Fit the waterline to the same lobes as the young ice. Retain the
+  // orientation when visible instances change slots during camera motion.
+  for(const [i,set] of pads.sets.entries()){
+    const rim=stamp(rims[i%rims.length],.40,.46,.046,.44)
+    const map=set.map=new InstancedMesh(rim,chart,Math.max(1,set.own.length))
+    map.frustumCulled=false;map.name='Pancake map';map.instanceMatrix.setUsage(DynamicDrawUsage)
+    flats.add(map)
+  }
   const brash=swarm([shard(seed%97+1,.34),shard(seed%97+2,.46),shard(seed%97+3,.26)],chips,'Brash ice')
   const rubble=swarm([shard(seed%89+4,.17,.95),shard(seed%89+5,.23,.8),shard(seed%89+6,.16,.9)],blocks,'Pressure ridges')
   const raised=swarm(Array.from({length:6},(_,i)=>raft(seed+157*i)),slabs,'Upturned slabs')
   object.add(plates)
   const circle=[]
   for(let i=0;i<12;i++)circle.push(Math.cos(i/12*TAU),Math.sin(i/12*TAU))
-  const capacity=rounds.length+chips.length+blocks.reduce((n,b)=>n+Number(b.inLead),0)
-  const dots=new InstancedMesh(stamp(circle,.5,.55,.5,.5),chart,Math.max(1,capacity))
+  const capacity=chips.length+blocks.reduce((n,b)=>n+Number(b.inLead),0)
+  const dots=new InstancedMesh(stamp(circle,.5,.55,.095,.5),chart,Math.max(1,capacity))
   const floater=new Color(1,1,1),thin=new Color(1,.32,1)
   dots.setColorAt(0,floater);dots.instanceColor.setUsage(DynamicDrawUsage)
   dots.frustumCulled=false
@@ -420,7 +432,7 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
       let y=0,dx=0,dz=0,sx=0,sz=0
       for(let k=0;k<n;k++){
         const a=k/n*TAU+floes[i].seed,cx=Math.cos(a),cz=Math.sin(a),x=p.x+cx*rho,z=p.z+cz*rho
-        sea.probes.ride(x+ahead[0],z+ahead[1],t,ride)
+        sea.probes.ride(x+ahead[0]*loose,z+ahead[1]*loose,t,ride)
         y+=ride.y*h;dx+=ride.dx*h;dz+=ride.dz*h;sx+=ride.y*h*cx;sz+=ride.y*h*cz
       }
       p.dx=dx/n;p.dy=y/n;p.dz=dz/n;p.sx=2*sx/(n*rho);p.sz=2*sz/(n*rho)
@@ -500,7 +512,7 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     let marks=0
     const mat={elements:null,offset:0}
     function float(set,scaleOf,height,foot=1){
-      for(const {mesh,own,variant} of set.sets){
+      for(const {mesh,own,variant,map} of set.sets){
         let n=0
         mat.elements=mesh.instanceMatrix.array
         for(const p of own){
@@ -515,13 +527,19 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
           mat.offset=16*n++
           const bob=(p.r<.4?1.6:.5)*(1-freeze)*.12
           place(mat,p.px+dx,y+sea.pack.level+height(p,s),p.pz+dz,sx+bob*Math.sin(p.seed*40+now*1.7),sz+bob*Math.cos(p.seed*70+now*1.4),p.seed*TAU+slow*Math.sin(p.kind*9+now*.1),r,clamp(r,.12,1))
-          if(r>.18){
+          if(map){
+            const a=mat.elements,e=map.instanceMatrix.array,o=mat.offset
+            e.fill(0,o,o+16);e[o+5]=e[o+15]=1
+            e[o]=a[o];e[o+2]=a[o+2];e[o+8]=a[o+8];e[o+10]=a[o+10]
+            e[o+12]=p.px;e[o+14]=p.pz
+          }else if(r>.18){
             dots.setColorAt(marks,floater)
             const e=dots.instanceMatrix.array,o=16*marks++
             e.fill(0,o,o+16);e[o]=e[o+10]=r*foot;e[o+5]=e[o+15]=1;e[o+12]=p.px;e[o+14]=p.pz
           }
         }
         mesh.count=n;mesh.visible=n>0;mesh.instanceMatrix.needsUpdate=true;variant.needsUpdate=true
+        if(map){map.count=n;map.visible=n>0;map.instanceMatrix.needsUpdate=true}
       }
     }
     const slow=.3*(1-ease(.4,.8,freeze)),f=freeze,m=melt
@@ -530,7 +548,7 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
       // a wide lead follows; thaw eats them again.
       const start=.20+.22*p.kind+.10*clamp(p.gap/9,0,1)
       return ease(start,start+.26,f)*(1-.9*m*(1-ease(.55,.95,f)))
-    },(p,s)=>clamp(p.r*s,.12,1)*(.044+.031*p.seed-.041*ease(.8,1,f)))
+    },(p,s)=>clamp(p.r*s,.12,1)*(.012+.016*p.seed-.009*ease(.8,1,f)))
     float(brash,p=>(p.deep<0?clamp(1.1+p.deep/26,0,1):1)*mix(1,.55,m*p.kind),(p,s)=>mix(-.05,.05,p.kind)*p.r,.58)
     for(const set of [rubble,raised])for(const {mesh,own,variant} of set.sets){
       let n=0
@@ -598,6 +616,19 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     for(const f of floes){out.set(f.states[s][name],o);o+=f.states[s][name].length}
     return out
   }))
+  // The refraction map follows exactly the same thaw as the solid, keeping
+  // an old footprint from showing through a newly opened lead.
+  const thawedRims=contour(1)
+  for(const name of ['position','color']){
+    const attr=outlines.geometry.attributes[name],hot=new Float32Array(attr.array.length)
+    let offset=0
+    for(const rim of thawedRims){
+      const a=rim.attributes[name].array
+      hot.set(a,offset);offset+=a.length
+    }
+    fresh.push(attr);pairs.push([attr.array.slice(0,offset),hot.subarray(0,offset)])
+  }
+  for(const g of thawedRims)g.dispose()
   function thaw(){
     const s=Math.round(melt*64)/64
     if(s===shape)return
@@ -630,7 +661,7 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     return true
   }
   let drawn=-1,seen=''
-  const inverse=new Matrix4(),ask={}
+  const ask={}
   /** What stands at a world position: the ice, or the water between it. */
   function query(x,z,seconds=now,out={}){
     alive()
@@ -682,6 +713,7 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     if(disposed)return
     disposed=true;object.removeFromParent()
     plates.dispose();outlines.dispose();dots.dispose();dots.geometry.dispose();chart.dispose()
+    for(const {map} of pads.sets){map.geometry.dispose();map.dispose()}
     for(const set of [pads,brash,rubble,raised])for(const {mesh} of set.sets){mesh.geometry.dispose();mesh.dispose()}
     if(own)material.dispose()
     packEdge.set(0,-1,1e6,0);packRect.set(0,0,0,0)

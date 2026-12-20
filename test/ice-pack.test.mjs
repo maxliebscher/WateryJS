@@ -39,6 +39,36 @@ test('the tidal rim stays joined and the keel stays below it through the thaw',a
     }
   }finally{pack.dispose()}
 })
+test('the optical map follows the local submerged shoulder through melt and rewind',async()=>{
+  let map
+  const pack=await make({edge:false,renderer:{...renderer,render(scene){
+    map=scene.getObjectByName('Floe map').geometry.attributes
+  }}})
+  try{
+    for(const melt of [0,.5,1,0]){
+      pack.update(12,{freeze:.9,melt})
+      let first=0
+      for(const f of pack.floes){
+        const wall=1+(f.reach.length+f.rings-1)*f.segments
+        for(let i=0;i<f.segments;i+=5){
+          const rim=first+3*i+1,at=3*(wall+14*i)
+          let radius=0,draft=0,shelf=0
+          for(const [k,{position:p}] of f.states.entries()){
+            const weight=k?melt:1-melt
+            const r=n=>Math.hypot(p[at+3*n],p[at+3*n+2])
+            radius+=weight*r(0)
+            draft+=weight*Math.min(4,-p[at+19])
+            shelf+=weight*Math.min(2,Math.max(0,Math.max(r(4),r(5))-r(0)))
+          }
+          assert.ok(Math.abs(Math.hypot(map.position.getX(rim),map.position.getZ(rim))-radius)<1e-5)
+          assert.ok(Math.abs(4*map.color.getY(rim)-draft)<1e-5)
+          assert.ok(Math.abs(2*map.color.getZ(rim)-shelf)<1e-5)
+        }
+        first+=3*f.segments+1
+      }
+    }
+  }finally{pack.dispose()}
+})
 test('a contact on the receding rim follows the triangle until it passes the probe',()=>{
   const top=(r,h)=>({position:[r,h,0, 0,0,r, -r,0,0, 0,0,-r, 0,0,0]})
   const f={segments:4,rings:1,reach:[1],states:[top(2,.6),top(1,.3)]},end={}
@@ -131,6 +161,8 @@ test('queries meet the drawn solid and keep the picture',async()=>{
 test('swell dies inside the ice and sooner in a closed sheet',()=>{
   const e={x:0,y:-1,z:0,w:0},loose={x:0,w:.36},solid={x:1,w:.36}
   assert.equal(packHeave(0,5,e,loose),1)
+  assert.equal(packHeave(0,21,e,solid),1)
+  assert.ok(packHeave(0,0,e,solid)<packHeave(0,7,e,solid))
   assert.ok(packHeave(0,-20,e,loose)>packHeave(0,-80,e,loose))
   assert.ok(packHeave(0,-200,e,solid)<.12)
 })

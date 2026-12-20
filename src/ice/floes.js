@@ -293,7 +293,7 @@ export function floeSolid(f,{thickness,noise,wind,detail=1}){
     const ledge=(.085+.43*draught)*mix(.55,1.1,worn)*(size>2.6?1:.55)
     // Separate the wet notch and its shelf in relative draught, even for
     // young thin ice. Vary their depth together along each broken edge.
-    const levels=Array.from({length:7},()=>[])
+    const levels=Array.from({length:7},()=>[]),profile=new Float32Array(2*M)
     for(let i=0;i<M;i++)for(const e of [0,1]){
       const j=(i+e)%M,[cx,cz]=dir(j),r0=R[j],rimY=position[3*rings[0][j]+1]
       const x=cx*r0+f.x,z=cz*r0+f.z
@@ -305,6 +305,10 @@ export function floeSolid(f,{thickness,noise,wind,detail=1}){
       for(let k=0;k<levels.length;k++){
         const bite=k===0?0:noise(x/.74+k*3.7,z/.74)*(k<4?.095:.18)*fit
         const r=Math.max(.05,r0+offset[k]+bite),clear=clearAt(cx*r0,cz*r0,k*.2)
+        // Keep the actual draught and outer shoulder of each spoke for
+        // refraction. A single thickness would draw the same rim everywhere.
+        if(k===6)profile[2*j]=base
+        if(k===4||k===5)profile[2*j+1]=Math.max(profile[2*j+1],r-r0)
         const wet=k<2?.11+.27*clear:k===2?.62:.7+.11*chip
         const rind=k<3?mix(1.34,.4+board*.58,clear):.48+base*(.4+.12*k)
         const frost=k<3?mix(.36,.09,clear):.055
@@ -352,7 +356,7 @@ export function floeSolid(f,{thickness,noise,wind,detail=1}){
       }
       for(let i=0;i<M;i++)faces.push(water.at(-1)[i],mid,water.at(-1)[(i+1)%M])
     }
-    states.push({position:new Float32Array(position),ice:new Float32Array(ice),normal:smooth(position,faces,group),radius:R})
+    states.push({position:new Float32Array(position),ice:new Float32Array(ice),normal:smooth(position,faces,group),radius:R,profile})
     index=faces
   }
   return {...f,size,thick,board,draught,segments:M,index:new Uint32Array(index),states,reach,rings:K}

@@ -3,6 +3,7 @@
 import * as T from 'three'
 import {createOpenSea,skyRadiance} from '../../src/offshore/index.js'
 import {createPackIce} from '../../src/ice/index.js'
+import {heaveAt} from '../../src/ice/pack-field.js'
 import {displayed} from '../grade.js'
 
 const ease=(a,b,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)}
@@ -92,8 +93,9 @@ export async function build({r,scene,camera,params,seed,inputs}){
     const yaw=h+inputs.yaw,pitch=T.MathUtils.clamp(p-inputs.pitch,-1.5,1.5),under=view==='below'
     camera.fov=fov*Math.max(1,Math.min(1.5,1.2/camera.aspect));camera.near=.12;camera.far=3200;camera.updateProjectionMatrix()
     water.advance(t)
-    // The low lens rides half of the swell, so a crest never drowns it.
-    const lift=view==='edge'?.75*water.probes.ride(x,z,t).y:0
+    // Let the lens settle with the swell as the lead freezes.
+    const lift=view==='edge'?.75*water.probes.ride(x,z,t).y*
+      heaveAt(pack.inside(x,z),{x:state.freeze,w:water.pack.uniforms.packState.w}):0
     camera.position.set(x,under?y*inputs.zoom:lift+y*inputs.zoom,z)
     look.set(-Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch),-Math.cos(yaw)*Math.cos(pitch))
     camera.lookAt(centre.copy(camera.position).add(look))

@@ -11,10 +11,13 @@ fn packIn(p:vec2f,edge:vec4f)->f32{
 }
 // Long swell runs far into the ice, wind sea a few metres, ripples not at all.
 fn packDamp(p:vec2f,edge:vec4f,state:vec4f)->vec3f{
-  let d:f32=max(.0,packIn(p,edge));
+  let inside:f32=packIn(p,edge);
+  let d:f32=max(.0,inside);
   let solid:f32=smoothstep(.35,.95,state.x);
   let low:f32=state.w*(1.-.72*solid);
-  return vec3f(low+(1.-low)*exp(-d/(70.-32.*solid)),.02+.98*exp(-d/9.),.02+.98*exp(-d/4.));
+  let bond:f32=solid*smoothstep(-20.,.0,inside);
+  let free:vec3f=vec3f(low+(1.-low)*exp(-d/(70.-32.*solid)),.02+.98*exp(-d/9.),.02+.98*exp(-d/4.));
+  return free*(vec3f(1.)-vec3f(.79,.94,.98)*bond);
 }`
 
 export const packShade=`
@@ -56,7 +59,8 @@ export const packCut=`
 
 // Seen from below, daylight falls through the leads and little through new ice.
 export const packGlow=`
-    let skylight:vec3f=volume.rgb*vec3f(2.4,2.8,2.65)*(.75+.5*film.b)*(1.-.72*smoothstep(.2,.8,packState.x));
+    let closed:f32=smoothstep(.78,1.,packState.x)*smoothstep(-12.,3.,packDeep);
+    let skylight:vec3f=volume.rgb*vec3f(2.4,2.8,2.65)*(.75+.5*film.b)*(1.-.72*closed);
     // At depth the lead is brightest through open water, then cools as the
     // line of sight approaches a thick keel. Fine frazil diffuses daylight.
     let rimShade:f32=smoothstep(-1.5,.27,floe.x)*smoothstep(.2,1.2,floe.y);
@@ -89,32 +93,47 @@ export const packTint=`
       shade=max(shade,(1.1-.67*away)*smoothstep(-.4,.4,q.x)*smoothstep(.6,.9,q.y));
       away=away+.3;
     }
-    // The submerged foot, found by walking down the refracted ray.
-    let into:vec3f=refract(ray,normalize(mix(vec3f(.0,1.,.0),normal,.3)),.75);
-    let lean:vec2f=into.xz/max(.25,-into.y);
-    var foot:vec3f=vec3f(.0);
+    // Trace in the floes' metre-scale rest chart, independent of screen
+    // borders. The outer shoulder starts below a small wet undercut.
+    let into:vec3f=refract(ray,normalize(mix(vec3f(.0,1.,.0),normal,.74)),.75);
+    let lean:vec2f=into.xz/max(.41,-into.y);
     var seen:f32=.0;
-    var depth:f32=.12;
-    for(var i:i32=0;i<6;i=i+1){
+    var meanDepth:f32=.0;
+    var depth:f32=.075;
+    for(var i:i32=0;i<8;i=i+1){
       let q:vec4f=packAt(labelXZ+lean*depth,packLod,packRect,TEXARG(packMap));
-      let ledge:f32=(.30+.42*q.y)*smoothstep(.0,.34,depth)*(1.-smoothstep(.30*q.y+.2,1.05*q.y+.21,depth));
-      // Deeper parts blur: the light that shows them has scattered on the way.
-      let blur:f32=.06+.5*pitch+.34*depth;
-      let hit:f32=smoothstep(-blur,blur,q.x+ledge)*(1.-seen)*
-        max(smoothstep(.6,.9,q.y),1.-smoothstep(.14,.34,depth));
-      let path:f32=depth*(1.+length(lean));
-      let through:vec3f=exp(-vec3f(1.5,.30,.17)*path);
-      // Bright where the shelf is shallow, deep blue-green further down.
-      foot=foot+hit*through*mix(vec3f(.18,.48,.52),vec3f(.054,.29,.37),smoothstep(.2,1.1,depth))*(.82+.36*film.b)*mix(.62,1.08,q.z);
+      let solid:f32=smoothstep(.55,.78,q.y);
+      let ratio:f32=depth/max(.08,q.y);
+      let ledge:f32=2.*q.z*smoothstep(.03,.34,ratio)*(1.-smoothstep(.51,.91,ratio));
+      let blur:f32=.065+.40*pitch+.124*depth;
+      // Small brash has no deep shoulder. Its contact ellipse only
+      // supplies a short, faint submerged lip, never a second bright disc.
+      let disk:f32=smoothstep(.35,.44,q.y)*(1.-smoothstep(.47,.55,q.y));
+      let reach:f32=mix((.043+.52*disk)*(1.-smoothstep(.11,.23,depth)),1.-smoothstep(.55,1.,ratio),solid);
+      let hit:f32=smoothstep(-blur,blur,q.x+ledge)*(1.-seen)*reach;
+      meanDepth=meanDepth+hit*depth;
       seen=seen+hit;
-      depth=depth*1.62;
+      depth=depth*1.45+.075;
     }
+    let h:f32=meanDepth/max(.0001,seen);
+    let shelf:vec2f=labelXZ+lean*h;
+    let ridge:vec4f=SAMPLE(grain,shelf*vec2f(.041,.062)+vec2f(.13,.21),max(.0,log2(max(.001,pitch*15.))));
+    let cut:vec2f=shelf+vec2f(.18,-.34)*h+.17*(ridge.xy-vec2f(.5));
+    let veins:vec4f=SAMPLE(grain,cut*vec2f(.21,.105),max(.0,log2(max(.001,pitch*48.))));
+    let path:f32=h*(.83+sqrt(1.+dot(lean,lean)));
+    let through:vec3f=exp(-vec3f(1.05,.37,.191)*path*volume.w);
+    let deep:f32=smoothstep(.06,1.42,h+.42*(ridge.b-.5)+.19*(veins.b-.5));
+    let core:vec3f=mix(vec3f(.145,.434,.636),vec3f(.012,.108,.26),deep);
+    let rimLight:f32=.76+.65*(ridge.b-.5)+.53*(veins.b-.5)+.31*(film.b-.5);
+    let notch:f32=smoothstep(-.44,.14,floe.x)*smoothstep(.56,.85,floe.y);
+    let contact:f32=smoothstep(-.24,.0,floe.x)*(1.-smoothstep(.0,.13,floe.x))*(1.-smoothstep(.55,.76,floe.y));
+    let foot:vec3f=core*rimLight*(1.-.49*notch)*(.21+dot(flatLight,vec3f(.35,.4,.25)));
     // Wavelets facing the light carry it into the water, the others stay dark.
     let chop:f32=clamp(.5+2.6*dot(normal.xz,sun.xz)+.9*(film.b-.5),.0,1.);
     let deepBlue:vec3f=volume.rgb*mix(vec3f(.24,.58,.96),vec3f(.62,1.35,1.75),chop)*(.55+.45*diffuse);
     let calmSea:f32=smoothstep(-8.,14.,packDeep);
     var body:vec3f=mix(underwater,deepBlue,calmSea);
-    body=mix(body,foot*vec3f(.48,.81,.88)*(.10+dot(flatLight,vec3f(.35,.4,.25))),seen)*(1.-.45*shade*(1.-.5*seen));
+    body=mix(body,foot,through*seen)*(1.-.45*shade*(1.-.5*seen))*(1.-.39*contact);
     let iceWall:vec3f=vec3f(.38,.57,.67)*(.08+dot(flatLight,vec3f(.35,.4,.25)));
     // Only the water towards the sun carries the warm sky, the rest its blue.
     let sunward:f32=smoothstep(.80,.995,dot(normalize(toward+vec2f(.00001,.0)),normalize(sun.xz+vec2f(.00001,.0))))*(1.-smoothstep(.16,.5,mirror.y));
@@ -131,25 +150,33 @@ export const packTint=`
     let late:f32=.16+.34*smoothstep(.30,.70,blot.b)+.26*smoothstep(.3,4.6,-floe.x);
     var grown:f32=clamp((packState.x-late)/(1.-late),.0,1.)*smoothstep(-3.-9.*packState.x,3.,packDeep+6.*(blot.r-.5));
     // Thawing ice breaks into plates along new cracks that keep widening.
-    let cells:vec3f=packCells(labelXZ*.21+(fine.xy-vec2f(.5))*.16);
-    let width:f32=packState.y*(1.-packState.x)*(.34+.9*cells.z);
-    let plates:f32=smoothstep(width,width+.03+.5*pitch,cells.y+.0001);
-    grown=grown*mix(1.,plates,step(.001,width));
-    glaze=smoothstep(.0,.05,grown);
-    let grease:vec3f=mix(foam,flatLight*vec3f(.115,.165,.215),.55+.35*fine.b);
-    let finger:f32=smoothstep(.46,.56,blot.g+.22*(fine.r-.5));
-    let nilas:vec3f=mix(flatLight*mix(vec3f(.085,.145,.21),vec3f(.17,.25,.33),finger),sheen,.42*clamp(fresnel,.0,1.));
-    let grey:vec3f=flatLight*mix(vec3f(.34,.47,.57),vec3f(.55,.67,.75),fine.b);
-    let snow:vec3f=flatLight*vec3f(.80,.87,.94)*(.90+.16*blot.b+.10*fine.b);
-    var skin:vec3f=mix(grease,nilas,smoothstep(.10,.30,grown));
-    skin=mix(skin,grey,smoothstep(.42,.68,grown+.16*(fine.b-.5)));
-    skin=mix(skin,snow,smoothstep(.70,.95,grown+.22*(blot.b-.5)));
-    skin=mix(skin,skin*vec3f(.46,.60,.74),shade*.8);
+    let retreat:f32=packState.y*(1.-packState.x);
+    if(retreat>.0){
+      let cells:vec3f=packCells(labelXZ*.21+(fine.xy-vec2f(.5))*.16);
+      let width:f32=retreat*(.34+.9*cells.z);
+      let plates:f32=smoothstep(width,width+.03+.5*pitch,cells.y+.0001);
+      grown=grown*mix(1.,plates,smoothstep(.0,.052,width));
+    }
+    // Grease ice damps the surface first. Young nilas still transmits
+    // the keel and water below. Only a consolidated, frosted sheet hides it.
+    glaze=smoothstep(.0,.18,grown);
+    let finger:f32=smoothstep(.31,.67,blot.g+.24*(fine.r-.5));
+    let cloud:f32=.62*blot.b+.27*fine.b+.11*finger;
+    let edgeCold:f32=smoothstep(-.46,.09,floe.x)*smoothstep(.57,.87,floe.y);
+    let solidIce:f32=smoothstep(.80,1.,grown+.13*(cloud-.5)-.067*edgeCold);
+    let snowCover:f32=smoothstep(.91,1.05,grown+.21*(cloud-.5)-.089*edgeCold);
+    let grease:f32=smoothstep(.0,.13,grown)*(1.-smoothstep(.16,.42,grown));
+    let frostPath:f32=(grown*(.04+.19*cloud)+.10*grease+1.21*solidIce*solidIce)/max(.6,-into.y);
+    let glass:vec3f=exp(-vec3f(1.46,1.03,.82)*frostPath);
+    let scattered:vec3f=flatLight*mix(vec3f(.081,.16,.28),vec3f(.43,.58,.75),solidIce)*(.49+.94*cloud);
+    let layer:vec3f=mix(scattered,body,glass);
+    let reflectance:f32=clamp(fresnel*(1.-.44*solidIce-.22*grease),.0,1.);
+    let skin:vec3f=mix(layer,top,reflectance);
+    let snow:vec3f=flatLight*vec3f(.74,.82,.95)*(.69+.40*blot.b+.21*fine.b);
+    let crust:vec3f=mix(skin,snow,snowCover)*(1.-shade*.33*solidIce);
     // Thin wet seams under the rubble stay darker than consolidated snow.
     let press:f32=smoothstep(-.16,.22,floe.x+.26*(fine.b-.5))*(1.-smoothstep(.21,.40,floe.y));
-    skin=skin*(1.-press*.31*smoothstep(.22,.65,grown));
-    // The first thin skin is clear: the foot stays visible through it.
-    foam=mix(foam,skin,glaze*(1.-.75*min(1.,seen)*(1.-smoothstep(.2,.5,grown))));
+    foam=mix(foam,crust*(1.-press*.31*smoothstep(.22,.65,grown)),glaze);
 
     // White water where the swell laps at a rim or runs over it.
     let lap:f32=smoothstep(.19,.75,damp.x*.55+damp.y)*(1.-glaze);

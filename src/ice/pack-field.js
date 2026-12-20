@@ -2,7 +2,8 @@ import {LinearFilter,LinearMipmapLinearFilter,MirroredRepeatWrapping,RenderTarge
 
 // What the sea has to know about the ice on it. The map is a top view in rest
 // coordinates of the water: red = signed distance to the nearest floe
-// (-5 m outside .. 3 m inside), green = draught / 4 m, blue = floe seed.
+// (-5 m outside .. 3 m inside), green = local draught / 4 m, blue =
+// submerged overhang / 2 m. All three follow the melting mesh.
 export const packRange=[-5,3]
 const ramp=(a,b,x)=>{const u=Math.max(0,Math.min(1,(x-a)/(b-a)));return u*u*(3-2*u)}
 
@@ -30,5 +31,6 @@ export function packInside(x,z,e){
 export const packHeave=(x,z,e,state)=>heaveAt(packInside(x,z,e),state)
 export function heaveAt(inside,state){
   const solid=ramp(.35,.95,state.x),low=state.w*(1-.72*solid)
-  return low+(1-low)*Math.exp(-Math.max(0,inside)/(70-32*solid))
+  const bond=solid*ramp(-20,0,inside)
+  return (low+(1-low)*Math.exp(-Math.max(0,inside)/(70-32*solid)))*(1-.79*bond)
 }
