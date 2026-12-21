@@ -3,6 +3,7 @@ import { interfaceBody, sunInputs, sunWaves } from './interface.js'
 import { immersion } from './immersion.js'
 import { airInputs } from './entrainment.js'
 import { boils } from './plunge.js'
+import { washLaceGLSL } from './swash/lace.js'
 import { shoreline, shorePonds } from './shore-light.js'
 import {detailedBands} from './spectrum.js'
 import {waterOpticsGLSL} from './optics.js'
@@ -606,6 +607,7 @@ vec4 waRefract(vec3 at,vec3 ray,float level,float path,float gap){
   return vec4(.0);
 }
 ${shoreline}
+${washLaceGLSL}
 // Foam grows into connected rafts first. Tiny caps break the film only
 // where it is thinning. Average the radiance of two advected films rather
 // than smearing cell coordinates across a chart reset or a steep roller.
@@ -656,9 +658,9 @@ vec4 waRollCover(vec4 s,vec4 pores,float air,float m){
   // Broad rafts and streaks decide where water shows. The lace and the
   // pores are a close-up matter and leave first with the distance.
   float close=1.-smoothstep(-1.2,1.1,m);
-  float cracks=(raft-.5)*2.1+(thread-.5)*.7+(lace-.5)*.36*close;
-  float stock=air*.84+cracks-.08;
-  float islands=smoothstep(.22,.82,stock);
+  float cracks=(raft-.5)*1.62+(thread-.5)*1.22+(lace-.5)*.69*close;
+  float stock=air*.91+cracks-.092;
+  float islands=smoothstep(.23,.72,stock);
   float ends=smoothstep(.15,.55,stock+.54*(lace-.5));
   float opacity=mix(.26*ends,.928,islands);
   float hole=pores.r*(1.-.43*smoothstep(.45,1.16,stock))*(.71+.67*thread)*(.2+.6*close);
@@ -684,7 +686,9 @@ vec4 waRollPair(vec2 q,vec2 r,float w,float air,float pixel){
   vec4 s=mean+((a-mean)*w+(b-mean)*v)*norm;
   vec4 centre=vec4(.28,.231,.231,.569);
   vec4 pores=centre+((waRollPores(q,a,m)-centre)*w+(waRollPores(r,b,m)-centre)*v)*norm;
-  return waRollCover(s,clamp(pores,vec4(.0),vec4(1.)),air,m);
+  vec4 film=waRollCover(s,clamp(pores,vec4(.0),vec4(1.)),air,m);
+  float thread=washLace(s.xyz,air,pixel);
+  return vec4(max(film.x,.8*thread),film.yzw);
 }
 // The HDR sheet stores a quarter-metre sector alongside the aeration.
 // The small remainder has enough precision even at a submerged lens.
@@ -862,6 +866,7 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
   float poolFilm=.0;
   float curl=.0;
   float beach=.0;
+  float washSpeed=.0;
   vec4 parcels=vec4(.0);
   float travel=.0;
   vec2 materialPoint=p;
@@ -890,7 +895,8 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
         vec2 tile=(p-waWashBox.xy)*waWashBox.zw;
         beach=waMargin(tile)*smoothstep(.0,.12,tile.y);
         vec2 st=waWashUV(tile);
-        flow=vec2(flow.x,mix(flow.y,read_waBank(st,.0).a*.23,beach));
+        washSpeed=read_waBank(st,.0).a;
+        flow=vec2(flow.x,mix(flow.y,washSpeed*.23,beach));
         parcels=read_waBank(st+vec2(.0,.5),.0);
       }
     }
@@ -1351,23 +1357,27 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
       if(crown>.0)film=mix(film,waRollFilm(materialPoint,white,width),crown);
     }
     if(beach>.0){
-      // The running edge gathers the bubbles of the film into a broken lace.
-      float grit=read_waNoise(p*1.7,lod).a;
-      white=max(white,(.18+.5*grit)*beach*waVolume.z*(1.-smoothstep(.002,.008,raw)));
+      // Only the moving tongue collects foam at its edge. Water flowing
+      // back down the sand leaves small, torn remnants in its own chart.
+      float tip=1.-smoothstep(.004,.029,raw);
+      float lead=tip*smoothstep(.035,.48,washSpeed)*beach;
+      white=mix(white,max(white,.54*waVolume.z),lead);
+      white*=1.-.52*tip*beach*(1.-smoothstep(.025,.25,abs(washSpeed)));
       // Where a bore overruns the film ahead, two patterns meet in one cell.
       // Widen the footprint by that compression, or it draws fine lines.
       vec2 spot=(p-waWashBox.xy)*waWashBox.zw;
       vec2 reach=vec2(.0,.5/waWashState.x);
       vec4 along=(read_waBank(waWashUV(spot+reach)+vec2(.0,.5),.0)-read_waBank(waWashUV(spot-reach)+vec2(.0,.5),.0))*(waWashBox.w*waWashState.x);
       float squeeze=min(24.,max(abs(1.+along.y),abs(1.+along.w)));
-      vec4 raft=waRollPair(p+parcels.xy,p+parcels.zw+vec2(.717,1.212),waWashState.y,white,width*mix(1.,squeeze,smoothstep(2.5,9.,squeeze)));
-      if(steep>.0){
-        vec2 lip=vec2(p.x,.27*p.y-(at.y-waEye.w));
-        raft=mix(raft,waRollFilm(lip,white,width),steep);
-      }
+      // The material folds over the face. Keep its travel on the
+      // steep part too, so no pattern is left in shore coordinates.
+      vec2 fold=vec2(.0,steep*(waEye.w-at.y));
+      float blur=min(.012,abs(washSpeed)*.005);
+      float pixel=sqrt(width*width+blur*blur)*mix(1.,squeeze,smoothstep(2.5,9.,squeeze));
+      vec4 raft=waRollPair(p+parcels.xy+fold,p+parcels.zw+fold+vec2(.717,1.212),waWashState.y,white,pixel);
       film=mix(film,raft,beach);
     }
-    foam=clamp(waChart.z*film.x*smoothstep(.0,mix(.013,.004,beach),raw),.0,1.);
+    foam=clamp(waChart.z*film.x*smoothstep(.0,mix(.013,.0023,beach),raw),.0,1.);
     float faceLight=clamp(.39+.61*dot(normal,waSun.xyz),.0,1.);
     vec3 milk=(waSky.rgb*(.25+.16*film.w)+waLight.xyz*(.13+.61*faceLight)*direct)*film.y;
     vec3 emulsion=waTone.rgb*1.14+vec3(.039,.1,.11)*(.46+film.z);
@@ -1452,7 +1462,7 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
   }
   lit=mix(lit,air,haze);
   float rim=1.-smoothstep(.0,.053,max(.0,raw));
-  float film=smoothstep(-.001,.008,raw);
+  float film=smoothstep(-.001,mix(.008,.003,beach),raw);
   film*=curtainCover;
   float skim=smoothstep(-.003,.003,raw)*(1.-smoothstep(.002,.009+.23*foamPixel,raw));
   // The bright meniscus follows the foam: no drawn outline on a stone.

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createBreaker, createSurfSplash, createSurfZone } from '../src/index.js'
+import { createBreaker, createSurfSplash, createSurfZone, surfBoundary } from '../src/index.js'
 
 const zone = createSurfZone({ seed: 6138 })
 
@@ -26,6 +26,47 @@ test('the impact peels along the crest and returns after a seek', () => {
   const first = read(1, a.time + .3)
   read(1, 40)
   assert.deepEqual(read(1, a.time + .3), first)
+})
+
+test('a peeling front moves alongshore, then a later crest opens both ways', () => {
+  const zone = createSurfZone({ seed: 6138, peel: 1, obliquity: -.11 })
+  const hit = (x, id) => zone.arrivalAt(zone.transect(x), id)
+  assert.ok(hit(4, 0) - hit(-4, 0) > 2)
+  assert.ok(hit(0, 1) + .55 < Math.min(hit(-4, 1), hit(4, 1)))
+  assert.throws(() => createSurfZone({ peel: 1.01 }), RangeError)
+  const sheet = createBreaker({ zone })
+  try {
+    const t = hit(0, 0) + .07
+    assert.ok(sheet.spray({ x: 0 }, t, {}))
+    assert.ok(!sheet.spray({ x: 4 }, t, {}))
+    assert.equal(zone.prepare(zone.transect(4), t).feather, 0)
+  } finally { sheet.dispose() }
+})
+
+test('the runout includes both halves of an early or late peeling pulse', () => {
+  const period = 4.8
+  const forcing = { period, incident: (x, t, id) => id === 0 ? 1 : 0, phaseOffset: x => Math.sign(x) * period * .1 }
+  const zone = createSurfZone({ seed: 6138, peel: 1, forcing, cacheLaunch: true })
+  const boundary = surfBoundary(zone)
+  for (const x of [-4, 5]) {
+    const line = zone.transect(x)
+    const time = zone.arrivalAt(line, 0)
+    assert.ok(Math.abs(time - line.arrival) > period * .24)
+    let sum = 0, peak = 0
+    for (let i = 0; i <= 1600; i++) {
+      const t = time - 1 + .005 * i
+      sum += boundary.elevation(x, t) * .005
+      peak = Math.max(peak, boundary.foam(x, t))
+    }
+    assert.ok(Math.abs(sum) < 1e-6 && peak > .1, `impulse ${sum}, foam ${peak}`)
+    const state = {}
+    for (const id of [3, -7, 0, -1, 1]) {
+      const contact = zone.arrivalAt(line, id)
+      assert.equal(zone.previousAt(line, contact - 1e-6), id - 1)
+      assert.equal(zone.prepare(line, contact, state).old.id, id)
+      assert.equal(state.hitAge, 0)
+    }
+  }
 })
 
 test('foam is dense at the impact and opens into holes behind the front', () => {

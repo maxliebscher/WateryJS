@@ -91,7 +91,9 @@ export function displayFraction(t, rate, origin, warmTicks, tick) {
 export function rollerSpeed(jump, flux, behind, ahead, own) {
   const ramp = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u) }
   const sign = jump < 0 ? -1 : 1
-  const share = ramp(.012, .04, jump * sign) * ramp(.12, .45, sign * (behind - ahead))
+  // This stencil can already see a front two cells away. A parcel still
+  // draining towards it must keep its own velocity until the streams meet.
+  const share = ramp(.012, .04, jump * sign) * ramp(.12, .45, sign * (behind - ahead)) * ramp(0, .16, sign * own)
   if (!(share > 0)) return own
   // Never slower than the water behind, which the incoming backwash may hold.
   const least = sign * behind, c = Math.max(least, Math.min(least + 1.4 * sign * (behind - ahead), flux / jump * sign))
@@ -398,7 +400,14 @@ export function swashFromDomain(domain) {
           source += stir * near[k] * Math.max(0, .5 * speed - .3)
           next += dt * source * (1.9 - next)
         }
-        next *= h[k] > wetDepth ? decayWet : decayDry
+        // A stationary puddle only millimetres deep sheds its foam like
+        // wet sand. Preserve the long lifetime of a moving return sheet.
+        let decay = decayDry
+        if (h[k] > wetDepth) {
+          const mobile = Math.min(1, h[k] / .028 + 2.5 * (Math.abs(l + r) + Math.abs(d + t)))
+          decay += (decayWet - decayDry) * mobile
+        }
+        next *= decay
         next -= dt * .06 * next * next
         foamN[k] = next < 0 ? 0 : next > 1.9 ? 1.9 : next
       }

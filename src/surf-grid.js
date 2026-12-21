@@ -25,14 +25,15 @@ fn sheetVertex(uv0:vec2f,clock:vec4f,control: texture_2d<f32>,rail: texture_2d<f
   let base:f32=a.y+${lit(length)}*(-.765+(v-.193)*1.24)-136.*outer*outer*outer;
   let span:vec4f=LOAD(control,i,6);
   let pivot:f32=(v-.58)/.19;
-  var follow:f32=a.w+span.z*pivot*(.75+.25*pivot*pivot);
+  var follow:f32=a.w+span.z*pivot*(.62+.38*pivot*pivot);
   if(v<.39){
     follow=mix(a.y-${lit(.765*length)},a.w-span.z,(v-.193)/.197)-136.*outer*outer*outer;
   }
   if(v>.77){
     follow=mix(a.w+span.z,a.y+${lit((.807*1.24-.765)*length)},(v-.77)/.23);
   }
-  let s:f32=mix(base,follow,span.y);
+  let tracked:f32=mix(base,follow,span.y);
+  let s:f32=tracked${runout?'+smoothstep(.69,.85,v)*max(.0,base-tracked)':''};
   let scale:f32=(s-a.w)/h;
   let u:f32=clamp(scale/7.2+.5,.0,1.)*${lit(resolution)};
   let index:i32=min(${resolution-1},i32(u));
@@ -92,7 +93,7 @@ fn sheetVertex(uv0:vec2f,clock:vec4f,control: texture_2d<f32>,rail: texture_2d<f
     let lump:f32=surfNoise(vec2f(2.43*x+hit.w,2.71*carried+1.83*e.x),TEXARG(grain));
     let strand:f32=surfNoise(vec2f(3.71*x+.46*xz-hit.w,1.07*z-.31*e.x),TEXARG(grain));
     let clot:f32=mix(1.,smoothstep(-.62,.34,lump+.4*strand),hit.y);
-    let raft:f32=mix(1.3,1.5*smoothstep(-.2,.5,strand+.36*lump),hit.y);
+    let raft:f32=mix(1.4,.08+1.52*smoothstep(-.23,.52,strand+.36*lump),hit.y);
     let trail:f32=surfBell((carried+.46+.23*e.x)/(1.11+.53*e.x))*l.x;
     let retreat:f32=surfBell((z-a.y+.78+1.63*l.z)/1.22)*e.w;
     let wash:f32=e.z*smoothstep(-2.39,-.21,z-a.y);
@@ -101,7 +102,7 @@ fn sheetVertex(uv0:vec2f,clock:vec4f,control: texture_2d<f32>,rail: texture_2d<f
     let spume:f32=smoothstep(-.31,-.016,carried)*(1.-smoothstep(.0,.63,carried));
     let strip:f32=smoothstep(-.072,.09,z-a.y+.75)*smoothstep(.041,.136,wash);
     y=y+wash*(1.+wrack*1.26)+roller*(.35+.115*lump+1.19*wrack+.086*spume)+retreat*(.056+.65*wrack)-hit.x*(1.-.2*film)*surfBell((carried+hit.z)/(.2+.21*a.z));
-    foam=foam+roller*(1.46+.47*xz+.28*d.z)*clot+trail*(.51+.51*xz+.21*d.z)*raft+retreat*(.24+.49*xz)+strip*(.17+.42*d.w+.29*xz);
+    foam=foam+roller*(1.64+.47*xz+.28*d.z)*clot+trail*(.73+.41*xz+.21*d.z)*raft+retreat*(.24+.49*xz)+strip*(.17+.42*d.w+.29*xz);
   }
   ${runout?`
   let area:vec4f=${area};

@@ -1,3 +1,4 @@
+import { washLaceGLSL } from './lace.js'
 import { columnGLSL } from '../index.js'
 
 // One fragment body for both backends. It reads the opaque scene (colour
@@ -20,6 +21,7 @@ const each = (fn) => stones.map(fn).join('\n')
 
 export const body = /* glsl */`
 ${columnGLSL}
+${washLaceGLSL}
 float swSat(float x){return clamp(x,0.,1.);}
 float swLinear(float d){return swClip.x/((1.-d)+d*(swClip.x/swClip.y));}
 vec3 swRayAt(vec2 uv){
@@ -68,20 +70,21 @@ vec4 swFoamScales(vec2 X,float fp){
 vec4 swFoamCaps(vec2 X,float fp){
   return read_swCaps(swFoamWarp(X,fp)*2.35,max(0.,log2(max(.00001,fp)*1105.)));
 }
-vec4 swFoamCover(vec4 s,vec4 caps,float dens){
+vec4 swFoamCover(vec4 s,vec4 caps,float dens,float fp){
   float patches=.49*s.x+.32*s.y+.19*s.z;
   float thick=clamp(dens,0.,1.4);
   float gaps=(patches-.5)*1.59+.12*(s.w-.43);
-  float rafts=smoothstep(.22,.62,thick+gaps);
+  float rafts=smoothstep(.24,.64,thick+gaps);
   float thin=smoothstep(.045,.275,thick);
-  float pore=caps.x*(1.-.42*smoothstep(.51,1.42,thick))*(.49+.66*s.x);
+  float pore=caps.x*(1.-.28*smoothstep(.51,1.42,thick))*(.55+.72*s.x);
   float ends=(1.-rafts)*smoothstep(.42,.88,s.w+gaps);
-  float cover=thin*(rafts*clamp(.65+.25*thick+.14*(s.w-.42)-.86*pore,0.,1.)+.38*ends);
+  float cover=thin*(rafts*clamp(.64+.235*thick+.26*(s.w-.42)-.84*pore,0.,1.)+.36*ends);
+  cover=max(cover,.81*washLace(s.xyz,thick,fp)*(1.-.6*pore));
   float relief=.728+.39*patches+.31*(caps.y-caps.z)-.22*caps.x;
   return vec4(swSat(cover),relief,caps.y*thin,patches);
 }
 vec4 swFoamPattern(vec2 X,float dens,float fp){
-  return swFoamCover(swFoamScales(X,fp),swFoamCaps(X,fp),dens);
+  return swFoamCover(swFoamScales(X,fp),swFoamCaps(X,fp),dens,fp);
 }
 // Hand over between the charts in the structure, before any threshold.
 // Rafts then close and open in place of a double exposure. Dividing by the
@@ -97,7 +100,7 @@ vec4 swBubbles(vec2 p,vec4 co,float density,float fp){
   vec4 s=mean+((swFoamScales(A,fp)-mean)*wa+(swFoamScales(B,fp)-mean)*wb)*norm;
   vec4 centre=vec4(.28,.231,.231,.569);
   vec4 caps=clamp(centre+((swFoamCaps(A,fp)-centre)*wa+(swFoamCaps(B,fp)-centre)*wb)*norm,vec4(0.),vec4(1.));
-  return swFoamCover(s,caps,density);
+  return swFoamCover(s,caps,density,fp);
 }
 
 // Sum of short capillary-gravity waves: slope (xy) and Laplacian (z).
@@ -364,9 +367,11 @@ vec3 swGround(vec3 base,vec3 G,vec3 V,vec3 Ng,float fp,float vis){
   float rough=mix(.32,.07,gloss);
   c+=swSunColor.rgb*swSun.w*swSpecular(Ng,V,rough)*fr*(.25*W*W+.74*gloss)*vis;
   float F=mem.x;
-  if(F>.045&&hydraulics.y<.009){
-    float stranded=1.-smoothstep(.001,.009,hydraulics.y);
-    vec4 fa=swFoamPattern(groundXZ,F*swWater.y*.56,fp);
+  if(F>.045&&hydraulics.y<.004){
+    // Leave only a thin beached fringe. The water pass carries the
+    // patterns in the draining film, including the last millimetres.
+    float stranded=(1.-smoothstep(.0005,.004,hydraulics.y))*(1.-smoothstep(.04,.31,length(hydraulics.zw)));
+    vec4 fa=swFoamPattern(groundXZ,min(.36,F*.39)*swWater.y,fp);
     vec3 fl=swFoamLight(Ng,vis);
     c=mix(c,fl*fa.y,fa.x*.81*stranded*(1.-lift)*smoothstep(.52,.9,Ng.y));
   }
@@ -522,15 +527,22 @@ vec3 swShade(vec2 uv){
     vec2 toe=q-vec2(0.,spill*swDomain.w);
     float rise=swSmoothFlow(toe).r-flow.r;
     ahead=max(ahead,swSmoothMem(toe).x*inside*smoothstep(.012,.045,rise));
-    F=max(F,ahead);
-    if(F>.045){
+    // A toe can overhang the front, but not paint over the returning
+    // film ahead of it. Match the sign used for material transport.
+    float returning=smoothstep(0.,.16,-vel.y);
+    F=max(F,ahead*smoothstep(0.,.16,vel.y));
+    if(F>.011){
       // At the foot of a bore the pattern of the water ahead meets that of
       // the roller within a cell. Widen the footprint by this compression,
       // or the squeezed pores alias into a dotted line.
       vec4 along=(read_swCoord(q+vec2(0.,.5*cell.y),0.)-read_swCoord(q-vec2(0.,.5*cell.y),0.))/swGrid.x;
       vec4 aside=(read_swCoord(q+vec2(.5*cell.x,0.),0.)-read_swCoord(q-vec2(.5*cell.x,0.),0.))/swGrid.x;
       float squeeze=min(24.,max(1.,max(max(length(vec2(aside.x,1.+along.y)),length(vec2(aside.z,1.+along.w))),max(length(vec2(1.+aside.x,along.x)),length(vec2(1.+aside.z,along.z))))));
+      float shallow=1.-smoothstep(.006,.045,flow.y);
+      float still=1.-smoothstep(.025,.19,speed);
       float froth=F*swWater.y*(1.-.79*smoothstep(.055,.218,flow.y));
+      froth*=1.-.27*shallow*returning;
+      froth=mix(froth,min(froth,.215),still*(1.-smoothstep(.009,.036,flow.y)));
       // Include the distance travelled during a short shutter interval
       // in the footprint. A fast sheet carries rafts, not strobing pores.
       float shutter=min(.018,speed*.006);
@@ -540,11 +552,13 @@ vec3 swShade(vec2 uv){
       froth*=mix(1.,.22+1.25*smoothstep(.34,.62,clump),smoothstep(.02,.07,flow.y)*smoothstep(.25,.7,speed));
       // Small openings and torn lace behind the toe, never at its very edge:
       // there the foam has to stay on the edge of the water.
-      float tear=.6*swDetail(vec2(xz.x*.9-.3*xz.y,xz.y*.5-swEye.w*.31),fp*.9).b+.4*swDetail(vec2(xz.x*2.1+.5*xz.y,xz.y*1.3-swEye.w*.8),fp*2.1).b;
-      froth*=1.-.7*smoothstep(.01,.06,rise)*(1.-smoothstep(.012,.04,heelRise))*smoothstep(.47,.62,tear+.2*(.5-lobe));
+      vec2 cut=vec2(1.34,.73);
+      float tear=mix(swDetail((xz+co.zw)*cut+vec2(.73,.2),fp*1.34).b,swDetail((xz+co.xy)*cut,fp*1.34).b,swGrid.y);
+      float openings=smoothstep(.01,.06,rise)*(1.-smoothstep(.012,.04,heelRise));
+      froth*=1.-.77*mix(openings,shallow,returning)*smoothstep(.46,.64,tear+.13*(.5-lobe));
       vec4 fa=swBubbles(xz,co,froth,sqrt(fp*fp+shutter*shutter)*mix(1.,squeeze,smoothstep(1.7,5.,squeeze)));
       vec3 fl=swFoamLight(N,vis);
-      float cover=fa.x*smoothstep(0.,.0018,waterDepth+.0005);
+      float cover=fa.x*smoothstep(0.,.0014,waterDepth+.0005);
       float volume=.58+.42*smoothstep(.001,.031,flow.y);
       fl*=fa.y*volume*(.78+.32*fa.w);
       water=mix(water,fl,cover*.95);
@@ -556,7 +570,7 @@ vec3 swShade(vec2 uv){
       thick=swSurface(vec2(G.x,G.z))-G.y;
       thick+=(fine.b-.5)*.0024*(1.-smoothstep(.003,.012,thick));
     }
-    float film=smoothstep(0.,.0028,thick)*mix(1.,smoothstep(.0006,.0024,swFilm(q)),inside);
+    float film=smoothstep(0.,.0022,thick)*mix(1.,smoothstep(.0004,.0018,swFilm(q)),inside);
     col=mix(col,water,film);
   }
   float haze=1.-exp(-dist*swSkyA.w);

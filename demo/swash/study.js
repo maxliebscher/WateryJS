@@ -25,8 +25,8 @@ const shots = {
 
 export async function build({ r, scene, camera, params, seed, fixed, inputs, invalidate, quality = {level:1} }) {
   const beach = createBeach({ seed })
-  const train = createWaveTrain({ seed, anchor: 6.0, depth: .4 })
-  const swash = await createSwashSimulation({ renderer: r, backend: params.get('solver') ?? 'auto', beach, waves: train })
+  const train = createWaveTrain({ seed, anchor: 6.0, depth: .4, angle: .21, spread: .31 })
+  const swash = await createSwashSimulation({ renderer: r, backend: params.get('solver') ?? 'auto', beach, waves: train, strandLife: 1.65 })
   const offshore = createOffshore({ train, profile: z => beach.profileAt(0, z) - beach.level, edge: swash.minZ })
   const world = scenery(scene, beach, { seed, ...light })
   const water = await createSwashWater({ renderer: r, swash, offshore, stones: beach.stones, ...light })

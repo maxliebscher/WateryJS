@@ -2,11 +2,39 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createBeach } from '../src/swash/beach.js'
 import { createWaveTrain } from '../src/swash/waves.js'
-import { createSwash } from '../src/swash/solver.js'
+import { createSwash, rollerSpeed } from '../src/swash/solver.js'
 
 const swash = () => createSwash({ beach: createBeach({ seed: 6138 }), waves: createWaveTrain({ seed: 6138, anchor: 6, depth: .4 }) })
 
 // The edge the shader draws: a quadratic spline over the root of the depth.
+test('backwash keeps its own direction until the bore reaches it', () => {
+  for (const sign of [-1, 1]) {
+    const carry = local => sign * rollerSpeed(.12 * sign, .18, sign, -.65 * sign, local * sign)
+    assert.equal(carry(-.65), -.65)
+    assert.equal(carry(-.12), -.12)
+    assert.equal(Math.abs(carry(0)), 0)
+    assert.ok(carry(.08) > .08 && carry(.08) < carry(.16))
+    assert.equal(carry(.16), 1.5)
+  }
+})
+
+test('a foamy return film meets the next bore and travels back up the beach', () => {
+  const seed = 6138
+  const waves = createWaveTrain({ seed, anchor: 6, depth: .4, angle: .21, spread: .31 })
+  const s = createSwash({ beach: createBeach({ seed }), waves, minX: -.7, maxX: .7, cell: .1, strandLife: 1.65 })
+  const sample = z => {
+    const k = Math.floor((z - s.minZ) / s.cell) * s.nx + Math.floor(s.nx / 2)
+    return { speed: (s.w[k] + s.w[k + s.nx]) * .5, depth: s.depth[k], foam: s.foam[k] }
+  }
+  s.advance(5.8)
+  const front = sample(-1.55), film = sample(-.75)
+  assert.ok(front.speed > .2 && front.foam > .28)
+  assert.ok(film.depth > .0006 && film.depth < .03 && film.speed < -.2 && film.foam > .035)
+  s.advance(6.6)
+  const caught = sample(-.75)
+  assert.ok(caught.speed > .2 && caught.depth > film.depth && caught.foam > film.foam)
+})
+
 test('a run-up front moves evenly between the cells', () => {
   const s = swash(), { nx, nz, cell, minX } = s, speeds = []
   const weights = f => [.5 * (1 - f) ** 2, .5 + f - f * f, .5 * f * f]

@@ -43,7 +43,13 @@ export function shore(scene,seed) {
   const light=new DirectionalLight(0xffe3b8,2.9)
   light.position.fromArray(sun).multiplyScalar(15)
   scene.add(light,new HemisphereLight(0x9fd4ff,0xe0b184,1.05))
-  const bed=(x,z)=>.16*z-.013+.022*Math.sin(x*1.83+z*.83)+.013*Math.sin(4.3*z-x)+dunes(seed,x,z)
+  // A low shelf below the berm keeps the previous uprush draining
+  // across the sand while the next bore approaches from deeper water.
+  const bed=(x,z)=>{
+    const shelf=smooth(-.98,.42,z)*(1-smooth(1.05,2.52,z))
+    const grain=.022*Math.sin(x*1.83+z*.83)+.013*Math.sin(4.3*z-x)
+    return (.16-.063*shelf)*z-.013+grain*(1-.39*shelf)+dunes(seed,x,z)
+  }
   const ground=new PlaneGeometry(190,122,288,256).rotateX(-Math.PI/2)
   const {position,uv}=ground.attributes,tint=new Float32Array(3*position.count)
   for(let i=0;i<position.count;i++){
@@ -66,8 +72,11 @@ export function shore(scene,seed) {
     swell:{heading:[-.37,1],height:1.04,period:5.5,spread:18},
     wind:{heading:[.73,1],height:.52,period:3.74}})
   const forcing=createCoastalForcing({spectrum,boundaryZ:-24,period:4.8,referenceHeight:1.68})
-  const backend=new URLSearchParams(location.search).get('solver')??'auto'
-  const sheet=createBreaker({seed,bed,columns:210,rows:232,runout:{backend,rate:120},forcing,impactTime:3.33,cacheLaunch:true})
+  const params=new URLSearchParams(location.search)
+  const backend=params.get('solver')??'auto'
+  // The tracking shot follows the pocket of the original head-on swell.
+  const front=params.get('study')==='barrel'&&params.get('view')==='ride'?{}:{peel:1,obliquity:-.11}
+  const sheet=createBreaker({seed,bed,...front,columns:210,rows:232,runout:{backend,rate:120},forcing,impactTime:3.33,cacheLaunch:true})
   const field=currentMap({minX:-9,maxX:9,minZ:-10,maxZ:2,width:192,height:128,
     sample(x,z,v){
       v.z=-.49*Math.exp(-.6*z*z)
@@ -87,6 +96,7 @@ export function surfStudy(scene,water,{site,spray}){
   const study=params.get('study')
   if(params.get('foam')==='0')sheet.foam=0
   const views={
+    peel:[1.6,.89,2.32,.55,.105,-2.73], flank:[2.72,.86,1.71,.25,.1,-2.36],
     front:[-.69,.85,.85,.19,.31,-3.19], tube:[-2.84,.39,-2.36,.62,.31,-2.74],
     curl:[-2.14,.42,-1.22,.21,.34,-2.92], low:[-.25,.25,-.28,.6,.22,-3.14],
     foam:[-1.11,1.08,1.98,.11,.075,-.13], aerial:[.13,3.54,.06,.02,.074,-1.28],

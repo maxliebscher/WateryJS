@@ -300,7 +300,7 @@ fn rollerSpeed(i: u32, j: u32, own: f32) -> f32 {
   let side = select(1.0, -1.0, jump < 0.0);
   let behind = select(wN, wS, jump > 0.0);
   let ahead = select(wS, wN, jump > 0.0);
-  let share = smoothstep(0.012, 0.04, jump * side) * smoothstep(0.12, 0.45, side * (behind - ahead));
+  let share = smoothstep(0.012, 0.04, jump * side) * smoothstep(0.12, 0.45, side * (behind - ahead)) * smoothstep(0.0, 0.16, side * own);
   if (share <= 0.0) { return own; }
   let least = side * behind;
   let c = max(least, min(least + 1.4 * side * (behind - ahead), (hS * wS - hN * wN) / jump * side));
@@ -383,7 +383,8 @@ fn evolve(@builtin(global_invocation_id) id: vec3u) {
     next += DT * source * (1.9 - next);
   }
   // Decay: slower in moving water than for stranded foam; bursting of dense foam.
-  if (h > WET) { next *= DECAY_WET; } else { next *= DECAY_DRY; }
+  let mobile = min(1.0, h / 0.028 + 2.5 * (abs(l + r) + abs(d + t)));
+  next *= mix(DECAY_DRY, DECAY_WET, select(0.0, mobile, h > WET));
   next -= DT * 0.06 * next * next;
   let tick = stepInfo.x;
   var chart = old.chart;

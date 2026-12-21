@@ -32,8 +32,9 @@ export function surfBoundary(zone,{edge=zone.shore-1.42,warm=0}={}){
     // trough on a new impact adds water when the travel time is nonzero.
     const largest=Math.max(0,edge-l.breakAt)/l.speedAtEdge
     const earliest=Math.max(0,edge-l.breakAt-.21*zone.length)/l.speedAtEdge
-    const first=Math.ceil((now-largest-l.arrival)/dt-.90)
-    const last=Math.floor((now-earliest-l.arrival)/dt+.1)
+    const shift=zone.phaseBound??.1*dt
+    const first=Math.ceil((now-largest-shift-l.arrival)/dt-3.8/4.8)
+    const last=Math.floor((now-earliest+shift-l.arrival)/dt)
     if(!Number.isSafeInteger(first)||!Number.isSafeInteger(last)||!Number.isSafeInteger(last+1)||
         last-first+1>maxPulses)
       throw RangeError('Outside surf clock')
@@ -67,7 +68,7 @@ export function createRunout(zone,{minX=-7.2,maxX=7.2,minZ=zone.shore-1.42,maxZ=
   const waves=surfBoundary(zone,{edge:minZ,warm:warm-2*glide})
   const beach={level:zone.level,coarse:zone.bottom,seed,stones}
   const options={beach,waves,minX,maxX,minZ,maxZ,cell,rate,warm,glide,
-    friction:.0046,breaking:.89,foamLife:3.72,strandLife:3.1,drying:12}
+    friction:.0046,infiltration:.0012,breaking:.89,foamLife:3.72,strandLife:1.55,drying:12}
   const domain=swashDomain(options),{nx,nz}=domain
   // The flow and two material charts share a binding. The last row of
   // each tile is padded so bilinear filtering cannot bleed between them.

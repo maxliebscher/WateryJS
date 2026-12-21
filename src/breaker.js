@@ -45,7 +45,7 @@ export function createBreaker(options={}) {
       for(let j=0,k=i*8;j<rows;j++,k+=8*columns) {
         const base=grid[j]+line.edge
         const v=j/(rows-1),pivot=(v-.58)/.19
-        let follow=a.front+a.extent*pivot*(.75+.25*pivot*pivot)
+        let follow=a.front+a.extent*pivot*(.62+.38*pivot*pivot)
         if(v<.39){
           const first=line.edge-.765*length
           follow=first+(a.front-a.extent-first)*((v-.193)/.197)-136*Math.max(0,(.193-v)/.193)**3
@@ -54,7 +54,11 @@ export function createBreaker(options={}) {
           const last=line.edge+(.807*1.24-.765)*length
           follow=(a.front+a.extent)+(last-a.front-a.extent)*((v-.77)/.23)
         }
-        const s=base+(follow-base)*a.focus
+        // Past the folded pocket, hand the last rows back to the fixed
+        // swash grid. Both maps increase here and the correction can
+        // only advance landward, so this cannot fold a second time.
+        const tracked=base+(follow-base)*a.focus
+        const s=runout?tracked+ramp(.69,.85,v)*Math.max(0,base-tracked):tracked
         zone.point(a,s,out)
         if(runout&&out.z>runout.box[1]){
           runout.sample(out.x,out.z,wet)

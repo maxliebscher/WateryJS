@@ -78,13 +78,13 @@ const rail=makeRail()
 // independent of frame rate. A host may supply the shoreline as a function
 // of x, a bottom sampler and a directional incident wave per front ID.
 export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forcing,period=forcing?.period??4.8,
-    slope=.16,bed,coast,incident,obliquity,impactTime=period*.625,exposure,cacheLaunch=!(forcing||incident||bed||coast||exposure)}={}) {
+    slope=.16,bed,coast,incident,obliquity,peel=0,impactTime=period*.625,exposure,cacheLaunch=!(forcing||incident||bed||coast||exposure)}={}) {
   // Alongshore wave slowness is conserved over parallel depth contours.
   const carrier=forcing?.stats
   obliquity??=carrier?.meanFrequency>0?Math.max(-.76,Math.min(.76,
     -length*carrier.meanWavenumber[0]/(period*carrier.meanFrequency))):.18
-  if(![seed,level,shore,height,length,period,slope,obliquity,impactTime].every(Number.isFinite)||
-     height<=0||period<=0||length<=0||slope<=0)throw RangeError('Invalid breaker')
+  if(![seed,level,shore,height,length,period,slope,obliquity,peel,impactTime].every(Number.isFinite)||
+     Math.abs(peel)>1||height<=0||period<=0||length<=0||slope<=0)throw RangeError('Invalid breaker')
   const noise=streamNoise(seed^0x15df123),speed=length/period
   const shoreAt=coast??(()=>shore)
   const bottom=bed??((x,z)=>level+(z-shoreAt(x))*slope)
@@ -93,22 +93,30 @@ export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forc
       !Number.isFinite(forcing.period)||Math.abs(forcing.period-period)>1e-8))
     throw RangeError('Use one forcing with a matching carrier period')
   const swell=forcing?.incident??incident??(()=>1)
+  // A rounded first contact travels out along the crest. When the shoal
+  // is off to one side the visible section peels in just one direction.
+  // Limit both the time offset and its slope, even for wide coasts.
+  const spread=.24*period*Math.abs(peel),phaseBound=spread+(forcing ? .1*period : 0)
+  function delay(x,id){
+    const focus=Math.max(-.12,Math.min(.62,.34+.87*noise(4.17+3.419*id,18.67)))
+    const distance=Math.hypot(focus+Math.sign(peel)*x/length,.073)
+    return spread*Math.tanh(3.42*(distance-Math.max(.21,Math.hypot(focus,.073))))
+  }
   // Phase shifts are tied to the nominal front, never recursively to
   // the previous impact. Replay and asynchronous body queries agree.
   function arrivalAt(line,id){
     if(!Number.isSafeInteger(id))throw RangeError('Outside surf clock')
     const t=line.arrival+id*period
     if(!Number.isFinite(t))throw RangeError('Outside surf clock')
-    if(!forcing)return t
-    const phase=forcing.phaseOffset(line.x,t,id)
+    const phase=forcing?forcing.phaseOffset(line.x,t,id):0
     if(!Number.isFinite(phase)||Math.abs(phase)>.1*period)throw RangeError('Invalid incident phase')
-    const arrival=t+phase
+    const arrival=t+phase+(peel?delay(line.x,id):0)
     if(!Number.isFinite(arrival))throw RangeError('Outside surf clock')
     return arrival
   }
   function previousAt(line,t){
     if(!Number.isFinite(t))throw RangeError('Outside surf clock')
-    // The phase stays within a tenth of a period. Check neighbours too:
+    // Total shift stays below half a period. Check neighbours too:
     // subtraction can round an exact negative arrival into the prior cycle.
     let id=Math.floor((t-line.arrival)/period)
     let at=arrivalAt(line,id)
@@ -227,9 +235,10 @@ export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forc
     // to the outside of its neighbour while the lip is overturning.
     const start=line.edge-.765*length,end=start+.807*1.24*length
     const margin=Math.min(a.front-start,end-a.front)
-    a.focus=gain*ramp(.04,.19,margin/length)
-    // After touchdown the fine rows also have to resolve the splash-up.
-    a.extent=Math.max(0,Math.min((2.16+.74*ramp(0,.15,age))*Math.max(.026,h),.88*margin))
+    a.focus=gain*ramp(.04,.19,margin/length)*ramp(-1.69,-.74,age)
+    // Expand gradually through touchdown. A sudden change of span skews
+    // adjacent rows when the impact sweeps rapidly across the coast.
+    a.extent=Math.max(0,Math.min((2.55+.33*ramp(-.52,.38,age))*Math.max(.026,h),.88*margin))
     a.flight=flight;a.gain=gain
     a.flowTime=Math.max(0,Math.min(1.5,age+.94))
     a.travel=.76*a.flowTime+.51*a.flowTime*a.flowTime
@@ -237,10 +246,12 @@ export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forc
     a.roll=ramp(.0,.44,age)
     a.spill=lift*(1-line.plunge)
     a.texture=noise(.77*x,.72*t)+.43*noise(2.61*x,1.94*t)
-    a.feather=ramp(-.98,-.21,age)*(1-ramp(.12,.79,age))
+    // Entrained air grows on the falling edge. Leave the unbroken
+    // shoulder translucent while adjacent stations are already white.
+    a.feather=ramp(-.54-launch,-.024,age)*(1-ramp(.12,.79,age))
     a.wavePhase=line.breakAt+length*fraction
     a.carrier=forcing||incident?mix(old.height,next.height,ramp(.1,.9,fraction)):line.height
-    a.crestPatch=sat(.71+.34*noise(x*1.19,.47*t)+.23*noise(3.54*x,2.1*t))
+    a.crestPatch=sat(.51+.47*noise(x*1.19,.47*t)+.29*noise(3.54*x,2.1*t)+.17*flight)
     a.hitAge=shoreAge
     // The falling lip presses the trough down and pushes a second, lower
     // swell up just shoreward of itself. Both start at the touchdown and
@@ -264,8 +275,8 @@ export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forc
       Math.max(0,Math.sin(Math.max(arch,Math.PI*.001**.72)))**.39*Math.cos(arch)/(washTime*line.slope):0
     a.run=run
     a.back=energy*ramp(.45,.87,run)*(1-ramp(.88,1,run))
-    a.residual=ramp(0,.12,shoreAge)*Math.exp(-.59*shoreAge)*old.height*(1-ramp(.84,1,fraction))
-    a.rollerStrength=ramp(.0,.17,shoreAge)*Math.exp(-1.28*shoreAge)*old.height*(1-ramp(.84,1,fraction))*(1+.62*lobes)
+    a.residual=ramp(0,.12,shoreAge)*Math.exp(-.44*shoreAge)*old.height*(1-ramp(.84,1,fraction))
+    a.rollerStrength=ramp(.0,.17,shoreAge)*Math.exp(-.97*shoreAge)*old.height*(1-ramp(.84,1,fraction))*(1+.62*lobes)
     a.pore=noise(x*4.77-.43*t,t*2.83)
     a.airStrip=sat(.64+.25*noise(x*2.45,.68*t)+.15*noise(x*4.69,.95*t))
     // Narrow streams stretch the unsupported lip at different rates.
@@ -358,7 +369,7 @@ export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forc
       const lump=noise(2.43*x+a.salt,2.71*carried+1.83*a.hitAge)
       const strand=noise(3.71*x+.46*xz-a.salt,1.07*worldZ-.31*a.hitAge)
       const clot=mix(1,ramp(-.62,.34,lump+.4*strand),a.tear)
-      const raft=mix(1.3,1.5*ramp(-.2,.5,strand+.36*lump),a.tear)
+      const raft=mix(1.4,.08+1.52*ramp(-.23,.52,strand+.36*lump),a.tear)
       const trail=bell((carried+.46+.23*a.hitAge)/(1.11+.53*a.hitAge))*a.residual
       const retreat=bell((s+.78+1.63*a.run)/1.22)*a.back
       const wash=a.uprush*ramp(-2.39,-.21,s)
@@ -372,7 +383,7 @@ export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forc
         // The lip rides just above the bowl, clear of its coarser chords.
         a.dent*(1-.2*film)*bell((carried+a.ahead)/(.2+.21*a.height))
       velocity+=roller*2.4+a.wash*ramp(-2.39,-.21,s)-.76*retreat
-      density+=roller*(1.46+.47*xz+.28*a.pore)*clot+trail*(.51+.51*xz+.21*a.pore)*raft+
+      density+=roller*(1.64+.47*xz+.28*a.pore)*clot+trail*(.73+.41*xz+.21*a.pore)*raft+
         retreat*(.24+.49*xz)+edgeFilm*(.17+.42*a.airStrip+.29*xz)
     }
     out.chart=mix(mt,worldZ-a.front-a.travel,a.drain)
@@ -465,6 +476,6 @@ export function createSurfZone({seed=0,level=0,shore=0,height=.66,length=10,forc
       if(event.energy>0)emit(event)
     }
   }
-  return {cacheLaunch,transect,prepare,point,impact,clump,plume,froth,arrivalAt,previousAt,intersections,columnAt,events,level,shore,period,length,height,speed,bottom,
+  return {cacheLaunch,transect,prepare,point,impact,clump,plume,froth,arrivalAt,previousAt,intersections,columnAt,events,level,shore,period,phaseBound,length,height,speed,bottom,
     grid:{resolution,section,rail,contactDrop,contactZ,noise:noise.lattice}}
 }
