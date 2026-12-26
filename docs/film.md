@@ -15,13 +15,13 @@ node tools/film/bake.mjs --res 2048 --seed 6138 --out test-results/ice2048
 
 | Light grid | Time estimate | Peak process RSS | Light data |
 | --- | ---: | ---: | ---: |
-| 128² | 0.7 s | 121 MiB | 48 KiB |
-| 512² | 1.4 s | 130 MiB | 768 KiB |
-| 2048² | 1.2 s | 178 MiB | 12 MiB |
+| 128² | 0.4 s | 137 MiB | 48 KiB |
+| 512² | 0.4 s | 136 MiB | 768 KiB |
+| 2048² | 0.8 s | 186 MiB | 12 MiB |
 
 Measured with three Node workers on a shared AMD EPYC 9V74, four CPU
 quota, Node 24.22.3, during other CPU work. Allow 512 MiB for a bake.
-Each cache adds about 1.4 MB of JSON plus intermediate checkpoints.
+Each cache adds about 1.81 MB of JSON plus intermediate checkpoints.
 The checked-in example contains only the two final 128² files.
 Add `--resume` to reuse completed light planes and individual highlight
 frames. Use a fresh directory after changing scene code. Checkpoints use
@@ -38,6 +38,7 @@ against the moving eye. There is no moving free surface or fluid solver.
 ## Render
 
 ```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 shore 0 0 test-results/shore 128
 blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 trunks 0 0 test-results/trunks 128
 blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 glide 0 143 test-results/glide 128
 ```
@@ -56,13 +57,33 @@ used Blender 4.3.2 without denoising and Blender 5.2.0 (bpy) with
 denoising and the 2048² cache. A low-resolution image is useful for
 framing. Denoising can remove small inclusions at low sample counts.
 
+Each render reports wall time and sampled process memory in MiB. GPU
+usage comes from nvidia-smi when it exposes per-process memory. Polling
+can miss short peaks. These numbers exclude initial scene construction.
+For comparisons use separate output directories. Set WATERY_MARCH=0 to
+disable the bounded volume march on versions with the null scattering
+option. WATERY_NOISE controls the adaptive threshold (default 0.021).
+The sample argument caps the adaptive sampler.
+
+For shore diagnostics use WATERY_PASS=clay for neutral surfaces or
+WATERY_PASS=depth for submerged hit depth after refraction (0 to 12 m,
+increasing brightness, water volume disabled). The shared lake.json
+bounds are half widths in metres. The invisible medium starts 3 mm
+above the lower interface to keep the events distinct after ray offsets.
+The bed extends 18 m beyond the slab on each side and the medium extends
+another 4 m. The ray test bounds ideal smooth primary transmission.
+It does not bound stochastic glossy paths or secondary reflections.
+
 The top face uses air to ice IOR 1.31. On exit the lower face uses the
 relative ice to water ratio 1.31/1.333. The slab is invisible to shadow
 rays. Trunks still occlude direct light. The volume combines selective
 absorption, forward scattering with two volume bounces and a fitted
 source for distant water. A world-space density field modulates both the
 scattering and the distant source. Transmission roughness adds a small
-angular spread on the lower face. The caustic map modulates the bark.
+angular spread on the lower face. The caustic map and a warped
+highlight pattern modulate the bark. The upper water has less suspended
+silt. Gouges use recessed bevels and raised debris over a continuous
+glass surface. They do not subtract a solid from the slab.
 Nine mesh variants share geometry across 1,202 stems. Forked branches,
 root fans and hanging strands are batched separately. The film renderer
 adds fine geometry from the seed. The browser uses the cached centre lines.

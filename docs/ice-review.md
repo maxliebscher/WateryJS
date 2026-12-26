@@ -31,3 +31,52 @@ yaw and pitch. The plate joins the roots into a visible mass. At the
 normal trunks camera it was outside the frame. The 2048² cache was also
 checked across glide frames 94–96 at 24 fps. Small previews cannot certify
 the final resolution, GPU runtime or peak VRAM.
+
+## Third pass
+
+Blender 5.2 CPU at fixed poses and 512² light resolution. The root
+detail uses the translated down camera described above. Observations
+are from small denoised previews. No scene images are stored here.
+
+| Pass | Shot | First issue | Second issue | Third issue | Decision |
+|---|---|---|---|---|---|
+| 1 | down | Gaps too uniformly lit | Thin white marks | Even upper logs | Reduce scatter and the source term in the upper water |
+| 2 | trunks | Wax-like surface | Bright chips in a dotted row | Low contrast on the lit side | Test projected caustic folds |
+| 3 | trunks | Large repetitive folds | Smooth patches | Sparse fine texture | Shrink and warp the cores, expose bark |
+| 4 | trunks | Faint filaments | Little ochre in shade | Roots outside frame | Keep the mottling, inspect the base separately |
+| 5 | root detail | Even radial spokes | Too many thin tips | Almost round plate | Split the plate into fewer thick tapering axes |
+| 6 | root detail | Pale exposed base | Fine forks lost | Thin crossing score | Keep asymmetry, increase size contrast in scores |
+| 7 | down | Wedge shapes read as teeth | Empty area between turns | Gas difficult to see | Break up the raised lip and add hairlines |
+| 8 | down | Transparent edges too faint | Specks disappear | Weak braking piles | Keep the recessed bevel, test brighter rims |
+| 9 | down | Stacks still faint | Isolated large chips | Uniform fracture seams | Add interrupted white rims, finite facets and spray fans |
+| 10 | down | Uniform bright cut on right | Clumps merge at a crossing | Isolated long twig | Check the cut from closer range |
+| 11 | trunks | Bubble group masks the bole | White wedge teeth | Unbroken bright lip | Move the stack, cap the largest pieces and scatter smaller fragments |
+| 12 | trunks | A second gas stack still covers the trunk | Braking debris merges | Fine scratches fade | Shift the remaining large group outside this sight line |
+| 13 | shore | Alternating tree colours | Paper boughs | No hill | Try clustered olive shoots and fewer dead stems |
+| 14 | trunks | Pale coat | Left gouge too continuous | Fine dust missing | Keep the unobstructed view and add local fine debris |
+| 15 | shore | Rear gaps | No visible hillside depth | Flat skyline | Keep finer shoots and add two receding rows on a ridge |
+| 16 | shore | Grey sky | Right bank washed out | Flat distant silhouettes | Reject dense air and lower the ridge |
+| 17 | shore | Sky still muted | Even foreground glints | Weak reflected gold | Thin the air again and test a bluer sky |
+| 18 | down | Long bright strokes | Small discs look grey | Fine debris disappears in dark gaps | Keep the denser dust and check at larger scale |
+| 19 | shore | Repeated crown shapes | Flat snow strip | Thin foreground reflection | Keep the bluer sky and lighter air, no sharp arc seen |
+| 20 | trunks | Some smooth patches | Chips merge at the braking point | Branch tips disappear behind the cut | Keep the multi-scale cuts, check fine nap at full resolution |
+
+Glide 69–71 at 24 fps with the 2048² cache showed continuous relative
+motion of the gas, cut and stems. The short check cannot establish
+shimmer over the entire shot.
+
+The clay and refracted depth passes at shore 0 showed no matching edge
+in the bed or bank. Disabling the medium gave the sharp, unattenuated
+wood but did not reproduce the exact arc on CPU. The old 178 m volume
+was narrower than the 180 m slab and its top coincided with the lower
+dielectric face. The central rays are well inside the old footprint.
+A missed volume crossing after ray offset is the leading hypothesis.
+The revised bounds and event separation need an OptiX repeat.
+
+At 288 × 162 and eight samples the CPU shore check took 4.57 s with
+water and 2.22 s without. One volume bounce still took 4.14 s. In a
+separate warm 320 × 180 comparison at 24 samples, bounded marching took
+4.96 s versus 7.79 s with null scattering. Both retained two volume
+bounces. No obvious loss appeared at this scale. This comparison
+isolates the integrator before the final foliage changes and cannot
+predict the full-resolution GPU time.
