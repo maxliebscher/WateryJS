@@ -9,8 +9,8 @@ const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:true}
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.02,30)
-camera.position.set(.13,.59,1.98)
-camera.lookAt(0,0,.32)
+camera.position.set(.07,.67,1.89)
+camera.lookAt(0,.115,.29)
 if(view==='raft-close'){
   camera.position.set(.18,.26,1.08)
   camera.lookAt(.16,0,.43)
@@ -26,8 +26,8 @@ function resize(){
 resize()
 addEventListener('resize',resize)
 const sun=new T.DirectionalLight(0xfff5e1,2.4)
-sun.position.set(-.59,.78,.28)
-scene.add(sun,new T.HemisphereLight(0xcce8ff,0x697077,1.1))
+sun.position.set(-.83,.37,.1)
+scene.add(sun,new T.HemisphereLight(0xcce8ff,0x697077,.75))
 const rock=new T.PlaneGeometry(3,2,210,120),rp=rock.attributes.position
 for(let i=0;i<rp.count;i++)rp.setZ(i,face(rp.getX(i),rp.getY(i)))
 rock.computeVertexNormals()
@@ -37,7 +37,7 @@ const net=surfaceNet(meta.res),g=new T.BufferGeometry()
 g.setAttribute('position',new T.BufferAttribute(net.position,3))
 g.setAttribute('normal',new T.BufferAttribute(net.normal,3))
 g.setIndex(new T.BufferAttribute(net.indices,1))
-const ocean=new T.Mesh(g,new T.MeshStandardMaterial({color:0xdddddd,roughness:.5,side:T.DoubleSide}))
+const ocean=new T.Mesh(g,new T.MeshStandardMaterial({color:0xababab,roughness:.26,side:T.DoubleSide}))
 ocean.frustumCulled=false
 scene.add(ocean)
 async function load(i){

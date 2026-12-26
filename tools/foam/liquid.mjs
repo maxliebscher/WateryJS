@@ -11,7 +11,8 @@ export function liquid(res,seed){
   const delta=[grid(),grid(),grid()],pressure=grid(),rhs=grid(),density=grid()
   const offsets=[1,n,slab],active=new Int32Array(size)
   const rand=random(seed)
-  let count=0,cells=0,peak=0,lip=0
+  let count=0,cells=0
+  const crest=new Float64Array(6)
   const bottom=-.4
   for(let k=0;k<n;k++)for(let j=0;j<m;j++)for(let i=0;i<n;i++){
     const x=(i-.5)*h-1,y=(j-.5)*h+bottom,z=(k-.5)*h-.5
@@ -31,12 +32,12 @@ export function liquid(res,seed){
         const y=(j-.75+(b>>1&1)*.5)*h+bottom
         const z=(k-.75+(b>>2)*.5)*h-.5
         const surge=Math.exp(-9*(z-1.08+.14*x)**2)
-        if(y>.185*surge||z<face(x,y)||y<floor(x,z))continue
+        if(y>.165*surge||z<face(x,y)||y<floor(x,z))continue
         if(write){
           positions[0][a]=x+(rand()-.5)*h*.18
           positions[1][a]=y+(rand()-.5)*h*.18
           positions[2][a]=z+(rand()-.5)*h*.18
-          speeds[2][a]=-1.32*surge*Math.min(1,(y+.35)*4)
+          speeds[2][a]=-1.86*surge*Math.min(1,(y+.35)*4)
         }
         a++
       }
@@ -110,9 +111,10 @@ export function liquid(res,seed){
       const i=active[t]
       rhs[i]=-divergence(i)
       before+=rhs[i]**2
+      rhs[i]+=Math.max(0,density[i]-1.05)*.14*h/dt
     }
     // Free air pressure is zero. Solid faces have zero flux.
-    for(let s=0;s<Math.ceil(1.3*res);s++)for(let t=0;t<cells;t++){
+    for(let s=0;s<Math.ceil(2.1*res);s++)for(let t=0;t<cells;t++){
       const i=active[t]
       let sum=0,degree=6
       for(let j=0;j<3;j++){
@@ -147,16 +149,20 @@ export function liquid(res,seed){
         const impulse=Math.max(0,-(u[p]*nx+v[p]*ny+w[p]))/(1+nx*nx+ny*ny)
         u[p]+=nx*impulse;v[p]+=ny*impulse;w[p]+=impulse
       }
-      if(y[p]>peak){peak=y[p];lip=p}
+      if(y[p]>crest[0]){
+        crest[0]=y[p];crest[1]=p;crest[2]=time+dt;crest[3]=0;crest[4]=v[p];crest[5]=0
+      }
+      if(p===crest[1]&&!crest[3]&&y[p]<=crest[0]-.1)crest[3]=time+dt-crest[2]
     }
   }
   function metrics(){
     let energy=0,volume=0
     for(let p=0;p<count;p++)energy+=.5*(u[p]**2+v[p]**2+w[p]**2)+9.81*(y[p]-bottom)
     for(let i=0;i<size;i++)volume+=density[i]
-    return {count,volume:volume*h**3,energy:energy*h**3*125,peak,lip,lipY:y[lip],
+    return {count,volume:volume*h**3,energy:energy*h**3*125,peak:crest[0],lip:crest[1],lipY:y[crest[1]],
+      fall:crest[3],ballistic:(crest[4]+Math.sqrt(crest[4]**2+1.962))/9.81,
       before:Math.sqrt(before/cells)*res,after:Math.sqrt(after/cells)*res}
   }
   occupancy()
-  return {step,occupancy,metrics,positions,speeds,density,velocity,solid,n,m,slab,count}
+  return {crest,step,occupancy,metrics,positions,speeds,density,velocity,solid,n,m,slab,count}
 }

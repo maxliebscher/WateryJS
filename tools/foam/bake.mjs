@@ -25,7 +25,7 @@ if(isMainThread){
     renameSync(file+'.part',file)
   }
   const sim=liquid(res,seed),steps=Math.ceil(res/5),dt=1/(24*steps)
-  const arrays=[...sim.positions,...sim.speeds]
+  const arrays=[...sim.positions,...sim.speeds,sim.crest]
   const version=1
   let start=0
   if(resume){
@@ -34,7 +34,7 @@ if(isMainThread){
     start=state.next
     for(let i=0;i<arrays.length;i++)arrays[i].set(state.arrays[i])
   }else if(existsSync(checkpoint))throw Error('Choose a new directory or pass --resume')
-  const labels=[]
+
   for(let frame=start;frame<frames;frame++){
     for(let s=0;s<steps;s++)sim.step(dt,(frame*steps+s)*dt)
     sim.occupancy()
@@ -53,7 +53,7 @@ if(isMainThread){
     atomic(join(out,file),gzipSync(bytes,{level:5}))
     const metrics={frame,...sim.metrics(),filled:filled/res**3,seconds:performance.now()/1000,rss:process.memoryUsage().rss}
     console.log(JSON.stringify(metrics))
-    labels.push(metrics)
+
     if((frame+1)%12===0||frame===frames-1||frame===0){
       atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
       atomic(join(out,'index.json'),JSON.stringify({version,res,seed,frames:frame+1,fps:24}))
