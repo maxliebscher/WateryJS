@@ -16,7 +16,7 @@ export function reconstruction(r,seed,width=16){
   const cloud=new Float32Array(capacity*8)
   const bytes=new Uint8Array(4*n)
   const drops=new Uint8Array(6*Math.min(65535,Math.ceil(capacity/100)))
-  let rest
+  let rest,initial=true
   let active=0,origin=0,lateral=0
   function random(){
     seed=(Math.imul(seed,1664525)+1013904223)|0
@@ -42,19 +42,19 @@ export function reconstruction(r,seed,width=16){
     const i=Math.floor(x-origin),j=Math.floor(y-3*r),k=Math.floor(z-lateral)
     return i>0&&i<nx-1&&j>0&&j<ny-2&&k>0&&k<nz-1?i+j*nx+k*plane:-1
   }
-  function deposit(p){
+  function splat(p,offset,total){
     if(!rest){
-      rest=new Float32Array(p.length/6)
-      for(let a=0;a<p.length;a+=6)rest[a/6]=p[a]
+      rest=new Float32Array(total)
     }
-    for(const a of [mass,u,v,w,grain,white])a.fill(0)
+    if(rest.length!==total)throw Error("Marker count changed")
+    if(initial)for(let a=0;a<p.length;a+=6)rest[offset+a/6]=p[a]
     for(let a=0;a<p.length;a+=6){
       const x=p[a]-origin-.5,y=p[a+1]-3*r-.5,z=p[a+2]-lateral-.5
       if(x<0||x>=nx-1||y<0||y>=ny-1||z<0||z>=nz-1)continue
       const i=x|0,j=y|0,k=z|0,id=i+j*nx+k*plane
       const dx=x-i,dy=y-j,dz=z-k
       // Immutable particle labels carry the detail across folds.
-      const label=(p[a]-rest[a/6])/r
+      const label=(p[a]-rest[offset+a/6])/r
       for(let q=0;q<8;q++){
         const b=id+offsets[q],weight=(q&1?dx:1-dx)*(q&2?dy:1-dy)*(q&4?dz:1-dz)/8
         mass[b]+=weight
@@ -64,6 +64,12 @@ export function reconstruction(r,seed,width=16){
         grain[b]+=label*weight
       }
     }
+  }
+  function deposit(source){
+    for(const a of [mass,u,v,w,grain,white])a.fill(0)
+    if(typeof source==='function')source(splat)
+    else splat(source,0,source.length/6)
+    initial=false
     for(let i=0;i<n;i++)if(mass[i]>0){
       const a=1/mass[i]
       u[i]*=a;v[i]*=a;w[i]*=a;grain[i]*=a
@@ -190,7 +196,7 @@ export function reconstruction(r,seed,width=16){
         tmp[i]=tau+fog*3.1/r
       }
     }
-    return {bytes,spray,origin,lateral,active,mass}
+    return {bytes,spray,origin,lateral,active,mass,u,v,w,grain,cloud}
   }
   return frame
 }

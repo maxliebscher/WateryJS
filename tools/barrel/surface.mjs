@@ -7,7 +7,6 @@ export function fineSurface(r,width){
   const density=new Float32Array(stride*sz)
   const bytes=new Uint8Array(4*density.length)
   function deposit(p,mass,origin,lateral){
-    density.fill(0)
     for(let a=0;a<p.length;a+=6){
       const x=p[a]-origin,y=p[a+1]-3*r,z=p[a+2]-lateral
       if(x<1||x>=nx-1||y<1||y>=ny-1||z<1||z>=nz-1)continue
@@ -34,7 +33,9 @@ export function fineSurface(r,width){
     }
   }
   function frame(p,coarse,mass,origin,lateral){
-    deposit(p,mass,origin,lateral)
+    density.fill(0)
+    if(typeof p==='function')p(chunk=>deposit(chunk,mass,origin,lateral))
+    else deposit(p,mass,origin,lateral)
     const margin=Math.max(2,Math.ceil((12-width)*r)+4)
     for(let k=0;k<sz;k++){
       // Continue the last interior transect into the lateral guard band.
