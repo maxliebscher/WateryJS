@@ -82,6 +82,17 @@ for(let i=0;i<rp.count;i++){
   }
   exposure.array[i]=visibility
 }
+// Reuse the rock depth and its sun visibility along reflected rays.
+const atlas=map(512)
+for(let j=0;j<512;j++)for(let i=0;i<512;i++){
+  const x=i/511*4-2,y=j/511*2-.5
+  const k=Math.round((2-y)*40)*421+Math.round((x+4.5)*420/9)
+  const normal=rock.geometry.attributes.normal
+  const value=Math.max(0,-.59*normal.getX(k)+.78*normal.getY(k)+.28*normal.getZ(k))
+  const offset=(j*512+i)*4
+  atlas.image.data[offset]=Math.min(255,Math.max(0,(face(x,y)+1)*127.5))
+  atlas.image.data[offset+1]=Math.min(255,255*value*exposure.array[k])
+}
 const stone=p.xy.add(p.z.mul(.37))
 const grit=texture(grain,stone.mul(.53)).xyz.sub(.5)
 const chips=texture(grain,stone.mul(.162)).xyz.sub(.5)
@@ -110,8 +121,18 @@ const n=normalize(normalWorld.add(ripples.mul(.37)))
 const ray=reflect(eye.negate(),n)
 const fresnel=pow(float(1).sub(max(0,dot(n,eye))),4).mul(.87).add(.023)
 const sky=smoothstep(.13,.25,ray.y.sub(ray.x.mul(.37)))
-const reflection=mix(vec3(.005,.009,.014),vec3(.32,.54,.67),sky)
-  .add(vec3(.47,.41,.36).mul(smoothstep(.02,.23,ray.y)).mul(smoothstep(.11,.29,p.x.add(ray.x))))
+const towards=max(.18,ray.z.negate())
+let distance=max(0,p.z).div(towards)
+for(let i=0;i<3;i++){
+  const point=p.add(ray.mul(distance))
+  const depth=texture(atlas,point.xy.mul(vec2(.25,.5)).add(vec2(.5,.25))).r.mul(2).sub(1)
+  distance=mix(distance,max(0,p.z.sub(depth)).div(towards),.68)
+}
+const hit=p.add(ray.mul(distance))
+const exposureAtHit=texture(atlas,hit.xy.mul(vec2(.25,.5)).add(vec2(.5,.25))).g
+const mirror=vec3(.75,.68,.59).mul(exposureAtHit).mul(smoothstep(-.06,.22,hit.y)).mul(smoothstep(-.29,.21,hit.x))
+const reflection=mix(vec3(.006,.011,.015).add(mirror),vec3(.38,.57,.72),
+  sky.mul(smoothstep(.35,.8,hit.y).add(float(1).sub(smoothstep(-.63,-.23,hit.x))).min(1)))
 const bottom=texture(bed,uv.add(n.xz.mul(.062))).xyz
 const refracted=uv.add(n.xz.mul(.048)).add(bottom.xy.mul(.024))
 const pebble=texture(stones,refracted.add(ripples.xy.mul(.012))).r
@@ -135,9 +156,9 @@ scene.add(spheres)
 const rim=pow(float(1).sub(max(0,dot(normalWorld,eye))),2)
 const spec=pow(max(0,dot(normalWorld,normalize(eye.add(sun)))),32)
 bubble.transparent=true
-bubble.opacityNode=clay||mask?float(1):rim.mul(.51).add(.48)
+bubble.opacityNode=clay||mask?float(1):rim.mul(film?.35:.51).add(film?.31:.48)
 bubble.colorNode=mask?vec3(rim.mul(.44).add(.48)):clay?vec3(dot(normalWorld,sun).mul(.28).add(.52)):
-  vec3(.019,.065,.09).mul(dot(normalWorld,sun).mul(.39).add(.62)).add(rim.mul(.63)).add(spec.mul(.79))
+  vec3(.019,.065,.09).mul(dot(normalWorld,sun).mul(.39).add(.62)).add(rim.mul(film?.38:.63)).add(spec.mul(film?.48:.79))
 const matrix=new T.Matrix4()
 // Match the diagonal of PlaneGeometry, even on a steep face.
 function surface(x,z){

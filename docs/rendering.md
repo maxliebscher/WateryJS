@@ -531,3 +531,60 @@ The surface test measures fixed water patches at 896 by 630 from 2.1 to 10.1 s (
 The creek patch includes moving wakes and foam, so local motion increases. The lake result is unchanged. At 60 Hz the lake and creek views changed by 16.05 and 11.43 codes on average over the first quarter second. The surface test checks this longer interval and contrast to catch frozen or overly blurred water. Results apply to these views, times and render settings. Use `npm run test:surface` for 60 Hz or `npm run test:surface -- http://127.0.0.1:4173/ current 241 gpu "{}" final 30` for 30 Hz.
 
 The light test keeps the camera stationary and samples the lower half of a 768 × 432 frame at 60 Hz. In the 121-frame sequence the mean absolute difference of successive 8-bit display luma values was 0.99 for the creek and 1.14 for the lake. The respective 99th percentiles were 5 and 6. Over the two seconds the first-to-last mean difference was 14.28 and 17.95. This tests temporal smoothness alongside visible movement. It does not measure reflections, the entire view or dropped presentation frames.
+
+## Wet foam
+
+Run `npm run dev` and open [the inlet](../examples/foam.html) with `?view=rock`.
+Other views are `raft-close`, `foam-only`, `clay`, `eye` and `far`. Append
+`&gl` to force WebGL 2 or let Three.js select WebGPU when available.
+For deterministic capture use `&quality=film&frame=0&seed=6138`, wait for
+`window.ready` and call `window.renderAt(seconds)` in increasing time order.
+The example starts after three seconds of settling. Rewinding replays from
+the beginning. Film uses 18 integration steps per 25 Hz frame, a 1024²
+density field and 15 bubble meshes per parcel. The default uses two steps,
+512² and five bubbles. Both simulate the same parcel budget on the CPU.
+
+```js
+import {createWetFoam} from 'wateryjs/wet-foam'
+
+const foam = createWetFoam({
+  seed: 6138, quality: 'realtime',
+  source(s, t, p) {
+    p.x = 2 * s - 1
+    p.z = .01
+  },
+  sample(x, z, t, f) {
+    f.u = .1
+    f.v = .25
+    f.air = 7 * Math.max(0, Math.sin(t * 4))
+    f.distance = z
+    f.nx = 0
+    f.nz = 1
+  }
+})
+foam.advance(1.5)
+```
+
+Supply one release front parameterised from zero to one. Write every
+output on each call. The sampler returns horizontal velocity in m/s,
+impact intensity (0.025 to 10), signed distance in metres (positive in
+water) and a unit normal into the water. The release rate saturates at
+the configured air fraction, default 0.5. This is a source model, not a
+volume constraint. The example uses a travelling and reflected swell
+with an analytic return current. For a different flow sample its velocity
+and restrict emission to breaking fronts and impacts.
+
+Read stable typed arrays from slot zero to `count - 1`, skipping zero
+`life` entries. Slots are reused. `age` and `life` are seconds since birth
+and total lifetime, `radius` is the interaction radius in metres and
+`key` is a random per-birth value. `links` holds pairs of slot indices up
+to `linkCount` entries. Their tensile forces go to zero at 4 cm. The
+example draws a thinning film across these pairs. Occupied slots repel
+at short distances and exchange momentum through viscosity. The gains
+`stiffness`, `viscosity`, `cohesion` and `drag` default to 0.5, 0.5, 80 and
+0.5. Large gains may destabilise explicit integration. The fixed pool
+drops surplus emissions at capacity (6000 by default).
+
+The visible shells grow with parcel age up to 10 mm radius. They share
+the parcel trajectory and do not resolve individual gas transfer or
+three-dimensional collisions. The bed is a procedurally shaded plane.
