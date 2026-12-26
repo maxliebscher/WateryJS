@@ -4,11 +4,19 @@ import {inletLight} from './inlet-light.js'
 import * as T from 'three/webgpu'
 import {readFoamFrame} from '../src/foam-cache.js'
 import {fbm} from '../src/swash/beach.js'
+import {coveGeometry,coveCamera} from './foam-cove.js'
 import {face} from './inlet.js'
 
-const params=new URLSearchParams(location.search),view=params.get('view')||'rock'
-const base=params.get('cache')||new URL('../wet-foam',location.href).href
-const meta=await (await fetch(base+'/index.json')).json()
+const cove=document.body.hasAttribute('data-cove')
+const params=new URLSearchParams(location.search),view=params.get('view')||(cove?'gap':'rock')
+const base=params.get('cache')||(cove?'/test-results/cove/r40':new URL('../wet-foam',location.href).href)
+const indexResponse=await fetch(base+'/index.json')
+if(cove&&!indexResponse.headers.get('content-type')?.includes('json')){
+  document.body.style.color='white'
+  document.body.textContent='Bake the cove first. See docs/film.md for commands.'
+  throw Error('Missing cove cache')
+}
+const meta=await indexResponse.json()
 const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:true})
 await renderer.init()
 document.body.append(renderer.domElement)
@@ -32,8 +40,8 @@ addEventListener('resize',resize)
 const sun=new T.DirectionalLight(0xfff5e1,2.4)
 sun.position.set(-.83,.37,.1)
 scene.add(sun,new T.HemisphereLight(0xcce8ff,0x697077,.75))
-const rock=new T.PlaneGeometry(3,2,420,240),rp=rock.attributes.position
-for(let i=0;i<rp.count;i++){
+const rock=meta.mesh?await coveGeometry(base):new T.PlaneGeometry(3,2,420,240),rp=rock.attributes.position
+if(!meta.mesh)for(let i=0;i<rp.count;i++){
   const x=rp.getX(i),y=rp.getY(i),z=face(x,y)
   const chip=fbm(44,x*19+z*13,y*21-z*8,3)
   const seam=Math.abs(y-.46*x+.075+.017*Math.sin(x*23)+chip*.015)
@@ -49,7 +57,7 @@ const capture=film&&params.has('frame')&&params.get('samples')!=='1'
 const output=capture?new T.RenderTarget(1,1,{type:T.HalfFloatType}):null
 const resolve=capture?new T.QuadMesh(new T.MeshBasicNodeMaterial()):null
 if(capture)resolve.material.colorNode=texture(output.texture,screenUV)
-const net=reconstruct(meta.res,film),g=new T.BufferGeometry()
+const net=reconstruct(meta.res,film,!!meta.mesh),g=new T.BufferGeometry()
 g.setAttribute('position',new T.BufferAttribute(net.position,3))
 g.setAttribute('normal',new T.BufferAttribute(net.normal,3))
 g.setIndex(new T.BufferAttribute(net.indices,1))
@@ -70,9 +78,15 @@ async function load(i){
   const data=await new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
   const frame=readFoamFrame(data)
   if(frame.res!==meta.res||frame.frame!==i)throw Error('Cache mismatch')
+  if(meta.mesh)frame.wet=new Uint8Array(await (await fetch(base+'/'+String(i).padStart(5,'0')+'.wet')).arrayBuffer())
   return frame
 }
 function draw(frame){
+  if(meta.mesh){
+    coveCamera(camera,view,frame.frame)
+    for(let i=0;i<frame.wet.length;i++)rock.attributes.moisture.array[i]=frame.wet[i]/255
+    rock.attributes.moisture.needsUpdate=true
+  }
   g.setDrawRange(0,net.build(frame,meta.volume))
   shade?.(frame,renderer,camera)
   spray.count=net.dropCount

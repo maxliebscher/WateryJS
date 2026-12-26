@@ -21,7 +21,7 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   sand.position.set(0,-.38,.4)
   bed.add(sand)
   const p=positionWorld,eye=normalize(cameraPosition.sub(p))
-  const sun=normalize(vec3(-.84,.49,.21))
+  const sun=normalize(meta.mesh?vec3(-1,.415,-.13):vec3(-.84,.49,.21))
   const pixels=new Uint8Array(256*256*4)
   const noise=new T.DataTexture(pixels,256,256)
   for(let i=0;i<pixels.length;i++)pixels[i]=rand()*255
@@ -85,7 +85,7 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   g.setAttribute('exposure',exposure)
   for(let i=0;i<rp.count;i++){
     let light=1
-    for(let d=.012;d<1;d*=1.33){
+    for(let d=.012;!meta.mesh&&d<1;d*=1.33){
       const cover=face(rp.getX(i)-.84*d,rp.getY(i)+.49*d)-rp.getZ(i)-.21*d
       light=Math.min(light,Math.max(0,.96-5*cover/d))
     }
@@ -99,13 +99,13 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   }
   const grit=granite(1.38).add(granite(.42).mul(.64)).add(granite(.088).mul(.52))
   const coord=vec2(p.x.mul(.5).add(.5),float(1).sub(p.y.div(.6)))
-  const depth=texture(wetMap,coord).r
+  const depth=meta.mesh?attribute('moisture','float').mul(.14):texture(wetMap,coord).r
   const wet=smoothstep(.003,.14,depth).mul(float(1).sub(smoothstep(.57,.61,p.y)))
   const rockNormal=normalize(normalWorld.add(grit.mul(mix(.93,.38,wet))))
   const facet=max(0,dot(rockNormal,normalize(eye.add(sun))))
   const glint=pow(facet,110).mul(wet).mul(.88)
   const light=attribute('exposure','float').mul(.82).add(.18)
-  const stone=vec3(.41,.37,.31).mul(max(0,dot(rockNormal,sun)).add(.08))
+  const stone=(meta.mesh?vec3(.15,.16,.17):vec3(.41,.37,.31)).mul(max(0,dot(rockNormal,sun)).add(.08))
     .mul(float(1).sub(wet.mul(.88))).add(glint).mul(light)
   cliff.material=new T.MeshBasicNodeMaterial()
   cliff.material.colorNode=stone.add(vec3(.004,.008,.012))
@@ -131,8 +131,11 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   const profile=new T.DataTexture(new Uint8Array(421*241*4),421,241)
   for(let i=0;i<rp.count;i++){
     const data=profile.image.data,n=g.attributes.normal
-    data[4*i]=Math.max(0,Math.min(255,(rp.getZ(i)+1)*127.5))
-    data[4*i+1]=Math.min(255,255*exposure.array[i]*Math.max(0,-.84*n.getX(i)+.49*n.getY(i)+.21*n.getZ(i)))
+    const j=meta.mesh?Math.round((rp.getX(i)+1.5)*140)+421*Math.round((1-rp.getY(i))*120):i
+    const z=Math.max(0,Math.min(255,(rp.getZ(i)+1)*127.5))
+    if(meta.mesh&&data[4*j]>z)continue
+    data[4*j]=z
+    data[4*j+1]=Math.min(255,255*exposure.array[i]*Math.max(0,-.84*n.getX(i)+.49*n.getY(i)+.21*n.getZ(i)))
   }
   profile.magFilter=profile.minFilter=T.LinearFilter
   profile.needsUpdate=true
