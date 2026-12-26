@@ -1,3 +1,4 @@
+import {rockFilm} from '../../examples/rock-film.js'
 import {markerWriter} from './markers.mjs'
 import {Worker,isMainThread,workerData} from 'node:worker_threads'
 import {writeSync,mkdirSync,existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
@@ -31,8 +32,9 @@ if(isMainThread){
   const air=entrain(sim,res,seed)
   const packed=new Uint16Array(air.capacity*4)
   const high=new Float32Array(211)
-  const arrays=[high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
-  const version=4,markers=markerWriter(sim,res)
+  const film=rockFilm()
+  const arrays=[film.height,high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
+  const version=5,markers=markerWriter(sim,res)
   let start=0
   if(resume){
     const state=deserialize(readFileSync(checkpoint))
@@ -48,7 +50,7 @@ if(isMainThread){
     }
     sim.occupancy()
     const bubbles=air.encode(packed)
-    const bytes=Buffer.alloc(228+sim.density.length+8*bubbles+markers()*8)
+    const bytes=Buffer.alloc(228+film.height.length+sim.density.length+8*bubbles+markers()*8)
     bytes.writeUInt32LE(bubbles,12)
     Buffer.from(packed.buffer,0,bubbles*8).copy(bytes,16+sim.density.length)
     // Retain a decaying high-water mark with each frame for random seeks.
@@ -64,7 +66,7 @@ if(isMainThread){
       high[i]=y
       bytes[offset+i]=Math.round(y*400)
     }
-    markers(bytes,offset+212)
+    markers(bytes,offset+212+film.height.length)
     bytes.write('WFC3')
     bytes.writeUInt16LE(res,4)
     bytes.writeUInt16LE(24,6)
@@ -75,6 +77,8 @@ if(isMainThread){
       bytes[i+16]=Math.min(255,Math.round(d*192))
       if(d>.45)filled++
     }
+    film.step(bytes.subarray(16,16+sim.density.length),res)
+    film.write(bytes,offset+212)
     const file=String(frame).padStart(5,'0')+'.wfc'
     atomic(join(out,file),gzipSync(bytes,{level:5}))
     const metrics={frame,bubbles,...sim.metrics(),filled:filled/res**3,seconds:performance.now()/1000,rss:process.memoryUsage().rss}

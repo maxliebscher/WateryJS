@@ -1,12 +1,15 @@
+import {surfaceFlow} from './surface-flow.js'
+import {rockFilm} from './rock-film.js'
 import {cellFilm} from './cell-film.js'
 import * as T from 'three/webgpu'
 import {positionWorld,positionView,normalWorld,cameraPosition,vec2,vec3,texture,screenUV,float,
-  dot,normalize,reflect,smoothstep,pow,max,mix,sin,uniform,abs,attribute,uv} from 'three/tsl'
+  dot,normalize,reflect,refract,exp,fract,smoothstep,pow,max,mix,sin,uniform,abs,attribute,uv} from 'three/tsl'
 import {random} from '../src/swash/beach.js'
 import {face} from './inlet.js'
 
 export function inletLight({cliff,ocean,meta,film,mask,net}){
   const rand=random(meta.seed),clock=uniform(0)
+  const flow=surfaceFlow(meta.res)
   const bed=new T.Scene(),target=new T.RenderTarget(1,1)
   bed.background=new T.Color(.002,.021,.022)
   const p=positionWorld,eye=normalize(cameraPosition.sub(p))
@@ -58,9 +61,10 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
 
   // Three world-space projections keep the grain scale on sloping faces.
   const g=cliff.geometry,rp=g.attributes.position
-  const stain=new T.BufferAttribute(new Float32Array(rp.count),1)
+  const fallback=rockFilm(),wetMap=new T.DataTexture(new Uint8Array(256*80),256,80,T.RedFormat)
+  wetMap.magFilter=wetMap.minFilter=T.LinearFilter
   const exposure=new T.BufferAttribute(new Float32Array(rp.count),1)
-  g.setAttribute('wet',stain)
+
   g.setAttribute('exposure',exposure)
   for(let i=0;i<rp.count;i++){
     let light=1
@@ -70,22 +74,38 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
     }
     exposure.array[i]=light
   }
-  const grit=texture(noise,p.xy.mul(1.34)).xyz.add(texture(noise,p.yz.mul(.78)).xyz)
-    .add(texture(noise,p.zx.mul(.39)).xyz).sub(1.5)
-  const run=texture(noise,vec2(p.x.mul(.36),p.y.mul(.032).add(clock.mul(.006)))).r
-  const wet=smoothstep(-.09,.06,attribute('wet','float').sub(p.y).add(run.mul(run).mul(.073)))
-  const rockNormal=normalize(normalWorld.add(grit.mul(.49)))
-  const glint=pow(max(0,dot(rockNormal,normalize(eye.add(sun)))),74).mul(wet).mul(.43)
+  const axis=normalWorld.mul(normalWorld)
+  function granite(scale){
+    const q=p.mul(scale)
+    return texture(noise,q.xy).xyz.mul(axis.z).add(texture(noise,q.yz).xyz.mul(axis.x))
+      .add(texture(noise,q.zx).xyz.mul(axis.y)).sub(.5)
+  }
+  const grit=granite(1.38).add(granite(.42).mul(.64)).add(granite(.088).mul(.52))
+  const coord=vec2(p.x.mul(.5).add(.5),float(1).sub(p.y.div(.6)))
+  const depth=texture(wetMap,coord).r
+  const wet=smoothstep(.003,.14,depth).mul(float(1).sub(smoothstep(.57,.61,p.y)))
+  const rockNormal=normalize(normalWorld.add(grit.mul(mix(.93,.38,wet))))
+  const facet=max(0,dot(rockNormal,normalize(eye.add(sun))))
+  const glint=pow(facet,110).mul(wet).mul(1.65)
   const light=attribute('exposure','float').mul(.82).add(.18)
-  const stone=vec3(.53,.48,.42).mul(max(0,dot(rockNormal,sun)).add(.08))
-    .mul(float(1).sub(wet.mul(.93))).add(glint).mul(light)
+  const stone=vec3(.56,.47,.39).mul(max(0,dot(rockNormal,sun)).add(.08))
+    .mul(float(1).sub(wet.mul(.88))).add(glint).mul(light)
   cliff.material=new T.MeshBasicNodeMaterial()
   cliff.material.colorNode=stone.add(vec3(.004,.008,.012))
 
   const water=new T.MeshBasicNodeMaterial({side:T.DoubleSide})
-  const ripple=texture(noise,p.xz.mul(vec2(.063,.19)).add(vec2(.004,.038).mul(clock))).xyz.sub(.5)
-  const capillary=texture(noise,p.xz.mul(vec2(.31,.53)).sub(vec2(.037,.013).mul(clock))).xyz.sub(.5)
-  const n=normalize(normalWorld.add(ripple.mul(.25)).add(capillary.mul(.091)))
+  const speed=texture(flow.map,p.xz.add(vec2(1,.5)).mul(.5)).rg.mul(255).sub(128).div(32)
+  function waves(q){
+    const long=texture(noise,q.mul(vec2(.037,.129)).add(vec2(.003,.051).mul(clock))).xyz.sub(.5)
+    const short=texture(noise,q.mul(vec2(.19,.292)).add(vec2(.018,-.042).mul(clock))).xyz.sub(.5)
+    const fine=texture(noise,q.mul(vec2(.58,.93)).sub(vec2(.045,.013).mul(clock))).xyz.sub(.5)
+    return long.mul(.21).add(short.mul(.125)).add(fine.mul(.058))
+  }
+  const phase=fract(clock.mul(3)),other=fract(phase.add(.5))
+  const coordWave=p.xz.add(p.y.mul(vec2(.32,.68)))
+  const slope=mix(waves(coordWave.sub(speed.mul(phase.sub(.5).div(3)))),
+    waves(coordWave.sub(speed.mul(other.sub(.5).div(3)))),abs(phase.mul(2).sub(1)))
+  const n=normalize(normalWorld.add(slope))
   const ray=reflect(eye.negate(),n)
   const sky=smoothstep(.048,.23,ray.y.sub(ray.x.mul(.35)))
   // Trace short reflected rays against a depth atlas of the chipped face.
@@ -107,10 +127,12 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   const hit=p.add(ray.mul(t))
   const reflected=texture(profile,hit.xy.mul(vec2(1/3,-.5)).add(.5)).g
   const mirror=mix(vec3(.006,.013,.017).add(vec3(.71,.61,.53).mul(reflected)
-    .mul(smoothstep(.02,.24,hit.y))),vec3(.45,.63,.77),sky.mul(smoothstep(.14,.49,hit.y)))
-  const bottom=texture(target.texture,screenUV.add(n.xz.mul(vec2(.075,.115)))).rgb
-  const transmission=mix(vec3(.002,.026,.031),bottom,float(1).sub(smoothstep(.22,1.31,p.z).mul(.69)))
-  const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.84).add(.047)
+    .mul(smoothstep(.02,.24,hit.y))),vec3(.45,.63,.77),sky.mul(smoothstep(.085,.35,hit.y)))
+  const bent=refract(eye.negate(),n,1/1.333)
+  const path=p.y.add(.345).max(.01).div(bent.y.negate().max(.18))
+  const bottom=texture(target.texture,screenUV.add(bent.xz.add(eye.xz).mul(vec2(.104,.168)))).rgb
+  const transmission=mix(vec3(.002,.026,.031),bottom,exp(vec3(-4.3,-1.47,-1.26).mul(path)))
+  const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.88).add(.024)
   const spec=pow(max(0,dot(ray,sun)),180).mul(3)
   const cells=cellFilm(film?1536:768)
   const raft=texture(cells.map,screenUV)
@@ -123,13 +145,19 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   ocean.material=water
   function render(frame,renderer,camera){
     clock.value=frame.frame/24
+    flow.write(frame.markers)
     const buf=shadow.image.data
     buf.fill(0)
     cells.write(frame,camera,net,mask?null:buf)
     if(mask)return
     shadow.needsUpdate=true
-    for(let i=0;i<rp.count;i++)stain.array[i]=frame.high[Math.round((i%421)*.5)]/400
-    stain.needsUpdate=true
+    if(frame.film)wetMap.image.data.set(frame.film)
+    else{
+      fallback.height.fill(0)
+      fallback.step(frame.density,meta.res,frame.high)
+      fallback.write(wetMap.image.data)
+    }
+    wetMap.needsUpdate=true
     target.setSize(renderer.domElement.width,renderer.domElement.height)
     renderer.setRenderTarget(target)
     renderer.render(bed,camera)

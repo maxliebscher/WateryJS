@@ -52,7 +52,9 @@ export function cellFilm(size){
       const u=(1+(m[0]*x+m[4]*y+m[8]*z+m[12])/d)*size*.5-.5
       const v=(1-(m[1]*x+m[5]*y+m[9]*z+m[13])/d)*size*.5-.5
       const fresh=1-(data[i+3]>>10)/63
-      const radius=(data[i+3]&1023)*.00001
+      const stored=(data[i+3]&1023)*.00001
+      // Convert the older radius distribution by matching its quantiles.
+      const radius=frame.film?stored:.0005+.0095*((stored-.0005)/.0095)**2.8
       const reach=(radius+.0037*fresh)*focal/d
       const basis=camera.matrixWorld.elements
       const sx=nx*basis[0]+ny*basis[1]+nz*basis[2]
