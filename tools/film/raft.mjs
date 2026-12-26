@@ -1,8 +1,8 @@
 // Transport two sets of material coordinates backwards through a rolling
 // history of MAC marker velocities. Restart each chart only at zero weight.
-const r=28,n=2*r+2,slab=n*(r+2),period=24
+const r=28,n=2*r+2,slab=n*(r+2)
 const clamp=(x,a,b)=>Math.max(a,Math.min(x,b))
-export function charts(){
+export function charts(period=24){
   const history=Array.from({length:period},()=>new Float32Array(4*n*slab))
   const speed=new Float32Array(3)
   function record(frame){

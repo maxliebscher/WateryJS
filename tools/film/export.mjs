@@ -7,11 +7,13 @@ import {distanceGrid,readMesh} from '../foam/mesh.mjs'
 import {face} from '../../examples/inlet.js'
 import {areaHistory} from './area.mjs'
 import {charts} from './raft.mjs'
-const transport=charts()
+import {filmRadius} from './particles.mjs'
 
 const [input,out,from='0',to]=process.argv.slice(2)
 if(!input||!out)throw Error('Usage: node tools/film/export.mjs CACHE OUTPUT [FIRST LAST]')
 const meta=JSON.parse(readFileSync(join(input,'index.json')))
+const chartFrames=meta.mesh?12:24,transport=charts(chartFrames)
+const scale=meta.metresPerUnit??1
 const first=Number(from),last=Number(to??meta.frames-1)
 if(!Number.isInteger(first)||!Number.isInteger(last)||first<0||last>=meta.frames||first>last)
   throw RangeError('Invalid inclusive frame range')
@@ -27,7 +29,7 @@ if(mesh){
   for(let j=0;j<161;j++)for(let i=0;i<421;i++)profile[j*421+i]=face(i/140-1.5,j/100-.6)
   writeFileSync(join(out,'profile.f32'),profile)
 }
-writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,first,last,format:'WFP1',fields:'WFS2'}))
+writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2'}))
 
 // Transfer marker velocities to a cell-centred grid, then interpolate
 // at the reconstructed vertices. The old density-only format has no motion.
@@ -84,7 +86,7 @@ function place(x,y,z,radius,age){
   }
   if((mesh?mesh.at(x,y,z)<radius*.5:z<face(x,y)+radius*.5)||y<-.11)return
   const p=count++*9
-  points[p]=x;points[p+1]=-z;points[p+2]=y;points[p+3]=radius
+  points[p]=x;points[p+1]=-z;points[p+2]=y;points[p+3]=filmRadius(radius,scale)
   velocity(x,y,z,points,p+4)
   points[p+7]=age;points[p+8]=0
 }
@@ -104,7 +106,7 @@ function pack(frame){
   const air=count
   for(let i=0;i<net.dropCount;i++){
     const d=i*4,p=9*count++,v=net.drops
-    points[p]=v[d];points[p+1]=-v[d+2];points[p+2]=v[d+1];points[p+3]=v[d+3]
+    points[p]=v[d];points[p+1]=-v[d+2];points[p+2]=v[d+1];points[p+3]=filmRadius(v[d+3],scale)
     velocity(v[d],v[d+1],v[d+2],points,p+4)
     points[p+7]=0;points[p+8]=2
   }
@@ -123,40 +125,9 @@ for(let i=0;i<=last;i++){
   flow(frame)
   const air=pack(frame)
   const field=transport.fields(frame,net,points,air)
-  // More exposed perimeter in a boulder field feeds many overlapping
-  // impact packets into the same lee. Drain the older layers first.
-  if(mesh)for(let p=0;p<field.length;p+=9)field[p]*=1-.66*field[p+1]
   constrain(net.position,net.indices.subarray(0,indices),field,velocity)
   if(i<first)continue
   if(mesh)writeFileSync(join(out,name+'.wet'),readFileSync(join(input,name+'.wet')))
-  // Resolve sparse air separately from the connected sheet. Keep physical
-  // radii and projected centres, rejecting the submerged side of folds.
-  const bins=new Map()
-  const key=(x,y,z)=>Math.floor(x*25)+128*(Math.floor(y*25)+128*Math.floor(z*25))
-  for(let j=0;j<vertices;j++){
-    const p=j*3,k=key(net.position[p],net.position[p+1],net.position[p+2])
-    if(!bins.has(k))bins.set(k,[])
-    bins.get(k).push(j)
-  }
-  for(let j=0;j<air*9;j+=9){
-    const x=points[j],y=points[j+2],z=-points[j+1],radius=points[j+3]
-    if(radius<.0015||radius>.006)continue
-    let best=.04**2,id=-1
-    const base=key(x,y,z)
-    for(let c=-1;c<=1;c++)for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){
-      const list=bins.get(base+a+128*(b+128*c))
-      if(list)for(const l of list){
-        const d=(x-net.position[3*l])**2+(y-net.position[3*l+1])**2+(z-net.position[3*l+2])**2
-        if(d<best){best=d;id=l}
-      }
-    }
-    if(id>=0&&net.normal[id*3+1]>.6&&field[id*9+2]<.18&&field[id*9+2]>-1.6){
-      const p=3*id,n=net.normal
-      const lift=(net.position[p]-x)*n[p]+(net.position[p+1]-y)*n[p+1]+(net.position[p+2]-z)*n[p+2]-.26*radius
-      points[j]+=lift*n[p];points[j+1]-=lift*n[p+2];points[j+2]+=lift*n[p+1]
-      points[j+8]=1
-    }
-  }
   writeFileSync(join(out,name+".wfs"),field)
   const bytes=Buffer.alloc(32+24*vertices+4*indices+36*count+20480)
   bytes.write('WFP1')
