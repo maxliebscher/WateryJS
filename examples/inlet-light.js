@@ -19,7 +19,13 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
     transparent:true,blending:T.NoBlending,opacity:.14}))
   sand.rotation.x=-Math.PI/2
   sand.position.set(0,-.38,.4)
-  bed.add(sand)
+  const {floor,bedHeight}=cliff.geometry.userData
+  if(floor){
+    const material=new T.MeshBasicNodeMaterial({side:T.DoubleSide,transparent:true,blending:T.NoBlending})
+    material.colorNode=vec3(.055,.105,.09)
+    material.opacityNode=positionWorld.y.add(.45).mul(2)
+    bed.add(new T.Mesh(floor,material))
+  }else bed.add(sand)
   const p=positionWorld,eye=normalize(cameraPosition.sub(p))
   const sun=normalize(meta.mesh?vec3(-1,.415,-.13):vec3(-.84,.49,.21))
   const pixels=new Uint8Array(256*256*4)
@@ -38,7 +44,10 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   for(let i=0;i<pebbles.count;i++){
     const r=.008+rand()**6*.09
     scale.set(r,.45*r,.67*r)
-    pos.set(rand()*2.6-1.3,-.36+.5*r,rand()*2.2-.5)
+    if(bedHeight){
+      const x=rand()*2-1,z=rand()*2-.5
+      pos.set(x,bedHeight(x,z)+.2*r,z)
+    }else pos.set(rand()*2.6-1.3,-.36+.5*r,rand()*2.2-.5)
     q.setFromEuler(euler.set(.6*rand(),rand()*6,.47*rand()))
     pebbles.setMatrixAt(i,m.compose(pos,q,scale))
   }
@@ -60,7 +69,7 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
       for(let k=0;k<4;k++){
         const a=k/4,b=a+.25
         const point=(s,side)=>[x+Math.cos(t)*s*length*.4-.04*s*s+side*.008*(1-s),
-          -.33+length*s,z+Math.sin(t)*s*length*.5]
+          (bedHeight?bedHeight(x,z):-.33)+length*s,z+Math.sin(t)*s*length*.5]
         kelp.push(...point(a,-1),...point(a,1),...point(b,1),...point(b,1),...point(b,-1),...point(a,-1))
       }
     }
