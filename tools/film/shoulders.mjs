@@ -51,12 +51,16 @@ export function shoulders(r,width){
       if(Math.abs(-points[j+1]-6)>half)continue
       for(let k=0;k<8;k++)all[n++]=points[j+k]
     }
+    // Keep an unbiased deterministic reservoir if both wings overflow.
+    // Truncating iteration would cut off the last shoulder first.
+    const start=n,capacity=(all.length-start)/8
+    let seen=0,state=34571
     // Invert the mirrored sweep. Blend adjacent ages by projected area.
     for(let sign=-1;sign<=1;sign+=2){
       for(let tile=0;tile*2*half<(sign<0?6.8:12);tile++){
         for(let age=0;age<frames.length;age++){
           const frame=frames[age],p=frame.points
-          for(let j=0;j<p.length&&n<all.length;j+=8){
+          for(let j=0;j<p.length;j+=8){
             const offset=sign*(-p[j+1]-6)
             if(Math.abs(offset)>half)continue
             const d=(2*tile+1)*half+(tile%2?offset:-offset)
@@ -64,16 +68,23 @@ export function shoulders(r,width){
             const z=6+sign*(half+d),s=section(z)
             const weight=1-Math.abs(age-s.delay)
             if(weight<=0||s.height<.08)continue
-            all[n++]=p[j]+s.shift+s.phase-frame.phase
-            all[n++]=-z
-            all[n++]=2+(p[j+2]-2)*s.height
-            all[n++]=p[j+3]*Math.sqrt(weight*s.height)
-            all[n++]=p[j+4];all[n++]=s.mirror*p[j+5];all[n++]=p[j+6]*s.height;all[n++]=p[j+7]
+            let slot=seen++
+            if(slot>=capacity){
+              state=(Math.imul(state,1664525)+1013904223)>>>0
+              slot=Math.floor(seen*state/4294967296)
+              if(slot>=capacity)continue
+            }
+            let dest=start+8*slot
+            all[dest++]=p[j]+s.shift+s.phase-frame.phase
+            all[dest++]=-z
+            all[dest++]=2+(p[j+2]-2)*s.height
+            all[dest++]=p[j+3]*Math.sqrt(weight*s.height)
+            all[dest++]=p[j+4];all[dest++]=s.mirror*p[j+5];all[dest++]=p[j+6]*s.height;all[dest++]=p[j+7]
           }
         }
       }
     }
-    return all.subarray(0,n)
+    return all.subarray(0,start+8*Math.min(capacity,seen))
   }
   return {save,section,sample,extend,half}
 }

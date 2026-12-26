@@ -150,3 +150,29 @@ test('tube lens clears interpolated water through the late preview frames',async
   }
   wave.dispose()
 })
+
+test('film shoulders reflect interior samples and interpolate earlier foam and spray',async()=>{
+  const {shoulders}=await import('../tools/film/shoulders.mjs')
+  const r=3,wings=shoulders(r,6)
+  const bytes=new Uint8Array(4*20*8*12*r**3)
+  for(let f=0;f<=16;f++){
+    for(let i=0;i<bytes.length;i+=4){
+      bytes[i]=Math.floor(i/(4*20*8*r*r))
+      bytes[i+2]=f*10
+    }
+    wings.save({bytes,origin:0},f,new Float32Array([1,-6,3,.01,2,1,-1,0]))
+  }
+  for(const sign of [-1,1]){
+    const edge=6+sign*wings.half
+    const a=wings.section(edge+sign*1.1),b=wings.section(edge-sign*1.1)
+    assert.ok(Math.abs(a.source-b.source)<1e-6)
+    assert.ok(a.delay>0&&a.delay<16)
+    assert.ok(Math.abs(wings.sample(a,1,3,2)-(16-a.delay)*10)<1e-5)
+    assert.ok(Math.abs(wings.sample(a,0,3,0)-wings.sample(b,0,3,0))<1e-5)
+    assert.ok(wings.section(edge+sign*14).height===0)
+  }
+  const points=wings.extend(new Float32Array(0),[])
+  assert.ok(points.length>=16)
+  assert.ok(points.every(Number.isFinite))
+  assert.ok(points.some((x,i)=>i%8===5&&x===-1))
+})
