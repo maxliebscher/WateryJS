@@ -393,7 +393,7 @@ if view!="foam-only":
     for x,y,z,radius in ((-.386,.184,.128,.097),(-.397,.182,.264,.082),(-.459,.172,.39,.115)):
         chipped("Wedge",(x,y,z),(radius,radius*1.35,radius*1.12),clay if view=="clay" else dark)
 if view=="rock":
-    chipped("Near rock",(-.515,-.806,-.073),(.215,.15,.158),dark,6)
+    chipped("Near rock",(-.515,-.76,-.028),(.224,.155,.171),dark,6)
 
 
 def wall_gap(xyz):
