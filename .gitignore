@@ -7,3 +7,7 @@ test-results/
 .env
 .env.*
 *.tgz
+.barrel-cache/
+*.wbc
+*.wbc.part
+!examples/barrel.wbc
