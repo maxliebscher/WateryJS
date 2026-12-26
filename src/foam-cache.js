@@ -16,6 +16,7 @@ export function surfaceNet(res){
   const capacity=Math.min(ids.length,60*res*res)
   const position=new Float32Array(capacity*3),normal=new Float32Array(capacity*3)
   const indices=new Uint32Array(capacity*18)
+  const sums=new Float32Array(capacity*3)
   let vertices=0,count=0
   function build(field,iso=84){
     vertices=count=0
@@ -59,6 +60,21 @@ export function surfaceNet(res){
         indices[count++]=ids[q];indices[count++]=field[q]>=iso?b:d;indices[count++]=c
         indices[count++]=ids[q];indices[count++]=c;indices[count++]=field[q]>=iso?d:b
       }
+    }
+    // Smooth only across actual edges. Opposite sides of an overturning
+    // sheet may be closer in space than adjacent samples on the same side.
+    sums.fill(0,0,vertices*3)
+    for(let i=0;i<count;i++){
+      const p=indices[i]*3,q=indices[i%3===2?i-2:i+1]*3
+      const w=Math.max(0,normal[p]*normal[q]+normal[p+1]*normal[q+1]+normal[p+2]*normal[q+2])
+      sums[p]+=normal[q]*w
+      sums[p+1]+=normal[q+1]*w
+      sums[p+2]+=normal[q+2]*w
+    }
+    for(let p=0;p<vertices*3;p+=3){
+      const x=normal[p]*2+sums[p],y=normal[p+1]*2+sums[p+1],z=normal[p+2]*2+sums[p+2]
+      const inv=1/(Math.sqrt(x*x+y*y+z*z)||1)
+      normal[p]=x*inv;normal[p+1]=y*inv;normal[p+2]=z*inv
     }
     return count
   }

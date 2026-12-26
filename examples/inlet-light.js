@@ -77,7 +77,7 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
   const rockNormal=normalize(normalWorld.add(grit.mul(.49)))
   const glint=pow(max(0,dot(rockNormal,normalize(eye.add(sun)))),74).mul(wet).mul(.43)
   const light=attribute('exposure','float').mul(.82).add(.18)
-  const stone=vec3(.42,.39,.35).mul(max(0,dot(rockNormal,sun)).add(.08))
+  const stone=vec3(.53,.48,.42).mul(max(0,dot(rockNormal,sun)).add(.08))
     .mul(float(1).sub(wet.mul(.93))).add(glint).mul(light)
   cliff.material=new T.MeshBasicNodeMaterial()
   cliff.material.colorNode=stone.add(vec3(.004,.008,.012))
@@ -87,7 +87,7 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
   const capillary=texture(noise,p.xz.mul(vec2(.31,.53)).sub(vec2(.037,.013).mul(clock))).xyz.sub(.5)
   const n=normalize(normalWorld.add(ripple.mul(.25)).add(capillary.mul(.091)))
   const ray=reflect(eye.negate(),n)
-  const sky=smoothstep(.075,.27,ray.y.sub(ray.x.mul(.35)))
+  const sky=smoothstep(.048,.23,ray.y.sub(ray.x.mul(.35)))
   // Trace short reflected rays against a depth atlas of the chipped face.
   const profile=new T.DataTexture(new Uint8Array(421*241*4),421,241)
   for(let i=0;i<rp.count;i++){
@@ -107,9 +107,10 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
   const hit=p.add(ray.mul(t))
   const reflected=texture(profile,hit.xy.mul(vec2(1/3,-.5)).add(.5)).g
   const mirror=mix(vec3(.006,.013,.017).add(vec3(.71,.61,.53).mul(reflected)
-    .mul(smoothstep(.02,.24,hit.y))),vec3(.45,.63,.77),sky.mul(smoothstep(.24,.57,hit.y)))
-  const transmission=texture(target.texture,screenUV.add(n.xz.mul(vec2(.075,.115)))).rgb
-  const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.92).add(.025)
+    .mul(smoothstep(.02,.24,hit.y))),vec3(.45,.63,.77),sky.mul(smoothstep(.14,.49,hit.y)))
+  const bottom=texture(target.texture,screenUV.add(n.xz.mul(vec2(.075,.115)))).rgb
+  const transmission=mix(vec3(.002,.026,.031),bottom,float(1).sub(smoothstep(.22,1.31,p.z).mul(.69)))
+  const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.84).add(.047)
   const spec=pow(max(0,dot(ray,sun)),180).mul(3)
   const cells=cellFilm(film?1024:512)
   const raft=texture(cells.map,p.xz.add(vec2(1,.5)).mul(.5))

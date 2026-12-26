@@ -49,6 +49,7 @@ const ocean=new T.Mesh(g,new T.MeshStandardMaterial({color:0xababab,roughness:.2
 ocean.frustumCulled=false
 scene.add(ocean)
 const mask=view==='foam-only'
+scene.background=new T.Color(mask?0:0x06161a)
 if(mask){
   cliff.material=new T.MeshBasicMaterial({color:0})
   ocean.material=new T.MeshBasicMaterial({color:0,side:T.DoubleSide})

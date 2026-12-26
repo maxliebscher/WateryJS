@@ -534,15 +534,106 @@ The light test keeps the camera stationary and samples the lower half of a 768 �
 
 ## Wet foam
 
-Run `npm run dev` and open [the inlet](../examples/foam.html) with `?view=rock`.
-Other views are `raft-close`, `foam-only`, `clay`, `eye` and `far`. Append
-`&gl` to force WebGL 2 or let Three.js select WebGPU when available.
-For deterministic capture use `&quality=film&frame=0&seed=6138`, wait for
-`window.ready` and call `window.renderAt(seconds)` in increasing time order.
-The example starts after three seconds of settling. Rewinding replays from
-the beginning. Film uses 18 integration steps per 25 Hz frame, a 1024²
-density field and 15 bubble meshes per parcel. The default uses two steps,
-512² and five bubbles. Both simulate the same parcel budget on the CPU.
+Run `npm run dev` and open [the inlet](../examples/foam.html) with
+`?view=rock&quality=film`. The 40-frame sample in `public/wet-foam` plays
+once at 24 Hz, then holds. Use `view=clay` for the volume, `foam-only`
+for coverage, `raft-close` for cells or `eye` and `far` to see the tank
+boundaries. Append `&gl` to force WebGL 2. Both modes use the same volume
+and air cache. Film doubles the cell map width to 1024 and increases
+gravel count and mesh detail. Playback may skip frames on slow devices.
+
+For frame capture append `&frame=0`, wait for `window.ready`, then
+`await window.renderAt(i / 24)` for each zero-based frame. The first
+stored state follows one frame of simulation. The camera, contact history
+and materials support independent seeks.
+
+### Bake locally
+
+Use Node 24 on a little-endian host. Run from the repository root.
+Each command creates a new directory under ignored test results.
+
+```sh
+node tools/foam/bake.mjs --res 20 --seed 6138 --frames 40 --out test-results/bakes/coarse
+node tools/foam/bake.mjs --res 40 --seed 6138 --frames 40 --out test-results/bakes/medium
+node tools/foam/bake.mjs --res 80 --seed 6138 --frames 40 --out test-results/bakes/fine
+```
+
+Open `/examples/foam.html?view=rock&quality=film&cache=/test-results/bakes/fine`
+on the dev server, substituting the selected directory. Restart a stopped
+command with `--resume` and the same options. Increase `--frames` to extend
+the shot. Keep the checkpoint local. It contains Node V8 serialized typed
+arrays, including the RNG, air lifetimes, retained film and liquid state.
+Use the same tool version and Node runtime. Only use trusted checkpoints.
+The tool replaces the checkpoint atomically after frame zero, every 12
+frames and at the end. Frames since the last checkpoint are recomputed.
+
+The CPU solver runs in a Node worker. A GPU accelerates viewing only.
+Estimates use one AMD EPYC 9V74 core in Linux with Node 24.22.3. Peak
+memory varies with checkpoint serialization. The RSS column samples
+the worker process before checkpoint writes. Reserve additional RAM
+for a resume and for playback in a separate process.
+
+| Cells/m | Liquid particles | Sampled RSS | Suggested bake RAM | 40 frames |
+| --- | ---: | ---: | ---: | ---: |
+| 20 | 77,196 | 79 MiB | 256 MiB | 10 s measured |
+| 40 | 624,294 | 99 MiB | 512 MiB | about 3 min from 3 frames |
+| 80 | 5,020,882 | 283 MiB | 1.5 GiB | about 53 min from 2 frames |
+
+### Volume and air
+
+Eight markers per initially full voxel transfer velocity to staggered
+faces. A pressure solve enforces zero normal flux through solid faces
+and zero pressure in air. The solver targets a small positive divergence
+where particle density is excessive. The return transfer combines 95.5%
+FLIP increments with 4.5% PIC velocity. Each frame has ceil(res / 5)
+steps. The bed and chipped rock profile constrain the particles. A raised
+bank carries the initial shoreward impulse. Later forcing acts at the
+seaward end. This is a finite tank, with a lid at 0.6 m.
+
+Air enters near fast upward wall impacts and partially filled plunging
+cells. Individual 0.5–10 mm bubbles follow grid drag, buoyancy and a
+density gradient near the interface. A spatial hash supplies neighbours
+for cohesion, viscosity and three separation passes. A finite pool drops
+excess emissions. Some overlap remains in crowded areas. Lifetimes and
+optical thinning approximate drainage. The renderer compares normalized
+distances to the closest two cells for shared walls and accumulates
+optical thickness. The top projection loses detail at vertical folds.
+Only isolated close bubbles use sphere geometry. Runoff ribbons follow
+the retained water mark and the rock face. They do not feed liquid back
+to the solver. Gravel and seaweed are rendered through a refracted
+offscreen pass, with approximate projected foam shadows.
+
+The CLI prints one JSON record per frame. Volume in cubic metres is the
+sum of marker splats and measures conservation of particle mass. Compare
+it with `filled`, the volume above a 0.45 density threshold. Energy in
+joules includes kinetic energy and gravity relative to the tank bottom
+at 1000 kg/m³. `before` and `after` report RMS divergence in inverse
+seconds on occupied cells for the last substep. `fall` tracks the highest
+marker until it drops 10 cm and `ballistic` gives the time from the same
+initial vertical velocity under gravity alone. A new height record resets
+the measurement. The marker may still interact with the liquid or rock.
+
+### WFC2 format
+
+The JSON index contains version 3, resolution, seed, completed frame count
+and fps. Each five-digit `.wfc` file is a separate gzip stream. Serve it
+as raw bytes without HTTP content encoding. All integers are little endian.
+
+| Payload | Layout |
+| --- | --- |
+| Header | ASCII WFC2, uint16 cells/m, uint16 fps, uint32 frame, uint32 bubble count |
+| Density | uint8 values scaled by 192 and saturated, X fastest, then Y, then Z |
+| Air | Four uint16 values per cell. XYZ span the tank over 0–65535. Low ten bits of the fourth store radius in 10 µm units, upper six store normalized age |
+| Wetness | 211 uint8 heights at 2.5 mm per unit across X from −1.5 to 1.5 m, then one padding byte |
+
+The 2 × 1 × 2 m tank starts at (−1, −0.4, −0.5). The grid includes one
+ghost cell on every side, with dimensions (2r+2, r+2, 2r+2). Density
+samples are cell centred. The player reconstructs the iso-surface
+at byte value 84. Each frame is independent of the checkpoint.
+
+### Standalone surface parcels
+
+The separate typed parcel API works with a caller-provided 2D flow.
 
 ```js
 import {createWetFoam} from 'wateryjs/wet-foam'
@@ -570,21 +661,15 @@ output on each call. The sampler returns horizontal velocity in m/s,
 impact intensity (0.025 to 10), signed distance in metres (positive in
 water) and a unit normal into the water. The release rate saturates at
 the configured air fraction, default 0.5. This is a source model, not a
-volume constraint. The example uses a travelling and reflected swell
-with an analytic return current. For a different flow sample its velocity
+volume constraint. Sample the velocity of the supplied flow
 and restrict emission to breaking fronts and impacts.
 
 Read stable typed arrays from slot zero to `count - 1`, skipping zero
 `life` entries. Slots are reused. `age` and `life` are seconds since birth
 and total lifetime, `radius` is the interaction radius in metres and
 `key` is a random per-birth value. `links` holds pairs of slot indices up
-to `linkCount` entries. Their tensile forces go to zero at 4 cm. The
-example draws a thinning film across these pairs. Occupied slots repel
+to `linkCount` entries. Their tensile forces go to zero at 4 cm. Occupied slots repel
 at short distances and exchange momentum through viscosity. The gains
 `stiffness`, `viscosity`, `cohesion` and `drag` default to 0.5, 0.5, 80 and
 0.5. Large gains may destabilise explicit integration. The fixed pool
 drops surplus emissions at capacity (6000 by default).
-
-The visible shells grow with parcel age up to 10 mm radius. They share
-the parcel trajectory and do not resolve individual gas transfer or
-three-dimensional collisions. The bed is a procedurally shaded plane.
