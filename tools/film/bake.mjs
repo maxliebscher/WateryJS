@@ -17,7 +17,7 @@ function focus(n,seed,depth){
   }
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const u0=i*size/n,v0=j*size/n
-    const offset=depth*n*.000009
+    const offset=n*(depth*.000009+.000023/depth)
     const x=i+(slope(u0,v0,0)-128)*offset,y=j+(slope(u0,v0,1)-128)*offset
     const a=Math.floor(x),b=Math.floor(y),u=x-a,v=y-b
     field[(b&mask)*n+(a&mask)]+=(1-u)*(1-v)
@@ -62,7 +62,7 @@ if(!isMainThread){
   const n=Number(values.res??256),seed=Number(values.seed??6138),out=values.out??'test-results/ice'
   if(!Number.isInteger(seed)||![128,256,512,1024,2048].includes(n))throw RangeError('Invalid bake')
   mkdirSync(out,{recursive:true})
-  const start=performance.now(),key='WIC2b-'+seed+'-'+n
+  const start=performance.now(),key='WIC2e-'+seed+'-'+n
   function save(path,data){
     writeFileSync(path+'.tmp',data)
     renameSync(path+'.tmp',path)

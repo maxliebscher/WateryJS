@@ -3,9 +3,9 @@ import type {Group, MeshStandardNodeMaterial} from 'three/webgpu'
 type Segment = [number, number, number, number]
 export interface IceMarks {
   thickness: number
-  cuts: Segment[]
+  cuts: [number, number, number, number, number?][]
   faults: Segment[]
-  chips: [number, number, number][]
+  chips: [number, number, number, number?][]
   air: [number, number, number, number, number][]
 }
 export interface ClearIceOptions {

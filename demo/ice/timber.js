@@ -1,5 +1,5 @@
 import {randomStream,ramp} from '../../src/ice/fracture.js'
-import {iceMarks} from '../../src/ice/marks.js'
+import {iceMarks,scoreIce} from '../../src/ice/marks.js'
 
 export function timber(seed){
   const r=randomStream(seed),wood=[],trees=[]
@@ -39,9 +39,9 @@ export function timber(seed){
       }
     }
   }
-  for(let i=0;i<580;i++){
+  for(let i=0;i<820;i++){
     const x=r()*120-60,d=r()**1.5*25
-    trees.push([x,d*.14,-32-d,4+r()*8])
+    trees.push([x,d*.14,-32-d,3.5+r()*9.2])
   }
   const marks=iceMarks({seed})
   // Two overlapping turns. Shavings collect on the loaded edge.
@@ -51,12 +51,8 @@ export function timber(seed){
       const a=i*.021-1.22+(cx>0?Math.PI:0),c=Math.cos(a),s=Math.sin(a)
       const u=cx+c*radius,v=cz+s*radius
       if(i){
-        marks.cuts.push([x,z,u,v])
-        const pressure=Math.max(0,.52+.48*Math.sin(a*9)+.22*Math.cos(a*17))
-        for(let j=0;j<pressure*7;j++){
-          const t=r(),burr=.001+r()**4*.027
-          marks.chips.push([x+(u-x)*t+c*burr,z+(v-z)*t+s*burr,.0006+r()**3*.004])
-        }
+        const load=.48+.38*Math.sin(a*9)+.25*Math.cos(a*17)+.79*Math.exp(-((i-73)**2)/14)
+        scoreIce(marks,r,x,z,u,v,i/120,load,cx>0)
       }
       x=u;z=v
     }

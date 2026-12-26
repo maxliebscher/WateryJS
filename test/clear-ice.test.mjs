@@ -15,8 +15,8 @@ test('optical bake matches the small cache after a partial restart',t=>{
   t.after(()=>rmSync(out,{force:true,recursive:true}))
   const run=(...options)=>execFileSync(process.execPath,['tools/film/bake.mjs','--res','128','--out',out,...options])
   run()
-  unlinkSync(join(out,'WIC2b-6138-128-glide-32.json'))
-  unlinkSync(join(out,'WIC2b-6138-128-7.raw'))
+  unlinkSync(join(out,'WIC2e-6138-128-glide-32.json'))
+  unlinkSync(join(out,'WIC2e-6138-128-7.raw'))
   run('--resume')
   for(const name of ['light.bin','scene.json'])assert.deepEqual(readFileSync(join(out,name)),sample(name))
   assert.ok(light.length+sample('scene.json').length<2000000)
@@ -50,11 +50,41 @@ test('inclusions stay inside both slab boundaries and host materials remain owne
   const buffer=flakes.instanceMatrix.array
   const radius=buffer[0]
   ice.update([0,240])
-  assert.ok(buffer[0]>radius)
+  assert.ok(Math.abs(buffer[0])>Math.abs(radius))
   ice.update([])
   assert.equal(buffer[0],radius)
   assert.equal(buffer,flakes.instanceMatrix.array)
   host.addEventListener('dispose',()=>assert.fail('host disposed'))
   ice.dispose()
   ice.dispose()
+})
+
+test('transport fans contain six populated strata and remain below the ice',()=>{
+  const boles=meta.wood.filter(row=>row[6]>=.028)
+  assert.equal(boles.length,1202)
+  const layers=new Uint16Array(6)
+  let standing=0
+  for(const [x,y,z,u,v,w,r] of boles){
+    const verticalRadius=r*Math.hypot(u-x,w-z)/Math.hypot(u-x,v-y,w-z)
+    assert.ok(Math.max(y,v)+verticalRadius< -meta.marks.thickness)
+    if(y===-10.7){standing++;continue}
+    const k=Math.floor((-y-1.24)/1.35)
+    if(k>=0)layers[k]++
+    assert.ok(Math.hypot(u-x,w-z)<10)
+  }
+  assert.ok(standing>20)
+  assert.ok(layers.every(n=>n>80))
+})
+
+test('groove widths, adjacent tracks and directional crumbs survive the cache',()=>{
+  const {cuts,chips}=meta.marks
+  assert.ok(cuts.every(row=>row[4]>=.002&&row[4]<=.015))
+  assert.ok(cuts.some(row=>row[4]>.012))
+  assert.ok(cuts.some(row=>row[4]===.002))
+  assert.ok(chips.every(row=>Number.isFinite(row[3])&&row[2]>0))
+  assert.ok(chips.filter(row=>row[2]<.0015).length>chips.length/2)
+  const a=iceMarks({seed:77}),b=iceMarks({seed:77})
+  assert.deepEqual(a.cuts,b.cuts)
+  assert.deepEqual(a.chips,b.chips)
+  assert.notDeepEqual(a.cuts,iceMarks({seed:78}).cuts)
 })

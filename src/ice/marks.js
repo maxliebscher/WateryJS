@@ -1,9 +1,30 @@
-import {randomStream} from './fracture.js'
+import {randomStream,ramp} from './fracture.js'
+
+// A pressure envelope controls both blade contact and the one-sided burr.
+// Inverse CDF of a bounded r^-2 distribution keeps most crumbs fine.
+export function scoreIce(marks,r,x,z,u,v,phase,load,double=false){
+  const pressure=load*ramp(0,.09,phase)*ramp(1,.86,phase)
+  if(pressure<.075||r()>.64+pressure)return
+  const dx=u-x,dz=v-z,angle=Math.atan2(dz,dx),nx=-Math.sin(angle),nz=Math.cos(angle)
+  const width=Math.min(.015,.002+.011*pressure*(.6+.6*r()))
+  marks.cuts.push([x,z,u,v,width])
+  if(double){
+    const shift=width*.6+.003
+    marks.cuts.push([x+nx*shift,z+nz*shift,u+nx*shift,v+nz*shift,.002])
+  }
+  const brake=pressure>1
+  for(let k=0;k<Math.floor(pressure*7)+(brake?16:0);k++){
+    const t=r(),side=width*.4+r()**3*(brake?.095:.028)
+    const radius=.00048/(1-.936*r())
+    marks.chips.push([x+t*dx+side*nx,z+t*dz+side*nz,radius,angle+.36+.9*r()])
+  }
+}
 
 /** Metres, surface at y=0. Each sheet segment retains the signed path direction. */
 export function iceMarks({seed=6138,thickness=.15}={}){
   if(!Number.isFinite(seed)||!(thickness>.02&&thickness<2))throw RangeError('Invalid ice column')
   const r=randomStream(seed),chips=[],air=[],faults=[],cuts=[]
+  const marks={thickness,chips,air,faults,cuts}
   for(let i=0;i<240;i++){
     const x=r()*14-7,z=r()*20-15,size=.001+.019*r()**5
     const n=r()<.13?6:1
@@ -25,14 +46,14 @@ export function iceMarks({seed=6138,thickness=.15}={}){
         faults.push([u,v,x,z])
         continue
       }
-      cuts.push([u,v,x,z])
-      if(Math.sin(j*.21+i)+r()<.35)continue
-      for(let k=0;k<4;k++){
-        const w=.001+r()**4*.016,t=.07*r()
-        chips.push([u+t*dx-w*dz,v+t*dz+w*dx,.0005+.002*r()**3])
-      }
+      const load=.36+.33*Math.sin(j*.21+i)+.18*Math.cos(j*.57)
+      scoreIce(marks,r,u,v,x,z,j/109,load,i%5===0)
     }
   }
-  for(let i=0;i<1500;i++)chips.push([r()*12-6,r()*20-15,.0004+.004*r()**8])
-  return {thickness,chips,air,faults,cuts}
+  for(let i=0;i<1100;i++)chips.push([r()*12-6,r()*20-15,.0004+.004*r()**8,r()*6.28])
+  for(let i=0;i<720;i++){
+    const radius=.00035+.00165*r()**3
+    air.push([r()*7-3.5,-thickness*(.12+.76*r()),r()*14-11,radius,radius*.7])
+  }
+  return marks
 }

@@ -65,7 +65,8 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
   function submerged(material){
     const p=refract(material),d=p.y.negate().max(0)
     const uv=p.xz.mul(.125)
-    const transmission=d.mul(vec3(...loss)).negate().exp()
+    const silt=texture(grain,p.xz.mul(.024)).b.mul(.72).add(.64)
+    const transmission=d.mul(silt).mul(vec3(...loss)).negate().exp()
     const base=material.colorNode??vec3(...material.color.toArray())
     let lit=base
     if(atlas){
@@ -74,14 +75,15 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     }
     material.colorNode=lit.mul(transmission)
     const fill=lit.mul(transmission).mul(.34)
-    material.emissiveNode=vec3(...fog).mul(transmission.oneMinus()).add(fill)
+    material.emissiveNode=vec3(...fog).mul(silt).mul(transmission.oneMinus()).add(fill)
     return material
   }
 
   for(const kind of ['faults','cuts']){
     const vertices=[],ids=[],fault=kind==='faults'
-    for(const [x,z,u,v] of marks[kind]){
-      const i=vertices.length/3,dx=(v-z)*.009,dz=(x-u)*.009
+    for(const [x,z,u,v,width=.002] of marks[kind]){
+      const k=width*.5/Math.max(.00001,Math.hypot(u-x,v-z))
+      const i=vertices.length/3,dx=(v-z)*k,dz=(x-u)*k
       if(fault)vertices.push(x,-.001,z,u,-.001,v,x,-h,z,u,-h,v)
       else vertices.push(x-dx,.0001,z-dz,u-dx,.0001,v-dz,x+dx,.0001,z+dz,u+dx,.0001,v+dz)
       ids.push(i,i+1,i+2,i+1,i+3,i+2)
@@ -90,27 +92,33 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
     geo.setIndex(ids)
     if(fault)refract(mat)
-    mat.opacityNode=fault?select(frontFacing,.13,.009):float(.42)
+    const open=texture(grain,positionWorld.xz.mul(.42).add(positionWorld.y)).b
+    mat.opacityNode=fault?select(frontFacing,.17,.014).mul(open.mul(open)):float(.42)
     const mesh=new T.Mesh(geo,mat)
     mesh.renderOrder=fault?1:4
     object.add(mesh)
     owned.push(geo,mat)
   }
-  let flakes
+  let flakes,rest
   for(const kind of ['chips','air']){
     const air=kind==='air',data=marks[kind],pose=new T.Object3D()
     const mat=new T.MeshBasicNodeMaterial({transparent:air,opacity:air?.64:1})
     if(air)refract(mat)
-    const geo=new T.IcosahedronGeometry(1,air?1:0)
+    const geo=air?new T.IcosahedronGeometry(1,1):new T.BufferGeometry()
+    if(!air){
+      geo.setAttribute('position',new T.Float32BufferAttribute([
+        -1,0,-.28,.45,0,-.46,1,0,.18,-.49,0,.47,.08,.62,.04],3))
+      geo.setIndex([0,1,2,0,2,3,1,0,4,2,1,4,3,2,4,0,3,4])
+    }
     const mesh=new T.InstancedMesh(geo,mat,data.length)
     for(let i=0;i<data.length;i++){
       const [x,y,z,r,b]=data[i]
       if(air){pose.position.set(x,y,z);pose.scale.set(r,b,r)}
-      else{pose.position.set(x,.0003,y);pose.scale.set(z,z*.47,z)}
+      else{pose.position.set(x,.00004,y);pose.scale.set(z*1.8,z,z);pose.rotation.y=-(r??i*2.4)}
       pose.updateMatrix()
       mesh.setMatrixAt(i,pose.matrix)
     }
-    if(!air)flakes=mesh
+    if(!air){flakes=mesh;rest=mesh.instanceMatrix.array.slice()}
     object.add(mesh)
     owned.push(mesh,geo,mat)
   }
@@ -119,12 +127,12 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     if(hits===previous)return
     const matrices=flakes.instanceMatrix.array
     if(previous)for(let i=0;i<previous.length;i+=2){
-      const k=previous[i]
-      matrices[k*16]=matrices[k*16+10]=marks.chips[k][2]
+      const offset=previous[i]*16
+      for(let j=0;j<12;j++)matrices[offset+j]=rest[offset+j]
     }
     for(let i=0;i<hits.length;i+=2){
-      const k=hits[i],scale=1+hits[i+1]/65
-      matrices[k*16]=matrices[k*16+10]=marks.chips[k][2]*scale
+      const offset=hits[i]*16,scale=1+hits[i+1]/65
+      for(let j=0;j<12;j++)matrices[offset+j]=rest[offset+j]*scale
     }
     previous=hits
     flakes.instanceMatrix.needsUpdate=true
