@@ -1,0 +1,122 @@
+// Reconstruct in a translating 20 x 8 x 12 m band around the crest.
+// Each frame also advances the separate population of entrained particles.
+export function reconstruction(r,seed){
+  const nx=20*r,ny=8*r,nz=12*r,plane=nx*ny,n=plane*nz
+  const grid=()=>new Float32Array(n)
+  const mass=grid(),u=grid(),v=grid(),w=grid(),grain=grid(),white=grid(),tmp=grid()
+  const offsets=[0,1,nx,nx+1,plane,plane+1,plane+nx,plane+nx+1]
+  const capacity=Math.min(1200000,2000*r*r*r)
+  const cloud=new Float32Array(capacity*8)
+  const bytes=new Uint8Array(4*n)
+  const drops=new Uint8Array(6*Math.min(65535,Math.ceil(capacity/100)))
+  let active=0,origin=0
+  function random(){
+    seed=(Math.imul(seed,1664525)+1013904223)|0
+    return (seed>>>0)/4294967296
+  }
+  function blur(a){
+    for(const s of [1,nx,plane]){
+      for(let i=s;i<n-s;i++)tmp[i]=.21*(a[i-s]+a[i+s])+.58*a[i]
+      a.set(tmp)
+    }
+  }
+  function cell(x,y,z){
+    const i=Math.floor(x-origin),j=Math.floor(y-3*r),k=Math.floor(z)
+    return i>0&&i<nx-1&&j>0&&j<ny-2&&k>0&&k<nz-1?i+j*nx+k*plane:-1
+  }
+  function deposit(p){
+    for(const a of [mass,u,v,w,grain,white])a.fill(0)
+    for(let a=0;a<p.length;a+=6){
+      const x=p[a]-origin-.5,y=p[a+1]-3*r-.5,z=p[a+2]-.5
+      if(x<0||x>=nx-1||y<0||y>=ny-1||z<0||z>=nz-1)continue
+      const i=x|0,j=y|0,k=z|0,id=i+j*nx+k*plane
+      const dx=x-i,dy=y-j,dz=z-k
+      // Immutable particle labels carry the detail across folds.
+      const label=((Math.imul(a/6,0x9e3779b1)>>>8)&255)/255
+      for(let q=0;q<8;q++){
+        const b=id+offsets[q],weight=(q&1?dx:1-dx)*(q&2?dy:1-dy)*(q&4?dz:1-dz)/8
+        mass[b]+=weight
+        u[b]+=p[a+3]*weight
+        v[b]+=p[a+4]*weight
+        w[b]+=p[a+5]*weight
+        grain[b]+=label*weight
+      }
+    }
+    for(let i=0;i<n;i++)if(mass[i]>0){
+      const a=1/mass[i]
+      u[i]*=a;v[i]*=a;w[i]*=a;grain[i]*=a
+    }
+    blur(mass)
+  }
+  function emit(){
+    for(let i=plane+nx;i<n-plane-nx&&active<capacity;i++){
+      const m=mass[i]
+      if(m<.13||m>.83)continue
+      const bend=6*m-mass[i-1]-mass[i+1]-mass[i-nx]-mass[i+nx]-mass[i-plane]-mass[i+plane]
+      const energy=u[i]**2+v[i]**2+w[i]**2
+      const air=mass[i-nx]<.34&&mass[i+nx]>.56
+      const impact=Math.max(0,v[i-nx]-v[i+nx]-1.5)
+      const rate=Math.max(0,energy-18)*(.009*Math.max(0,bend-.14)+.055*air+.025*impact)
+      const amount=Math.min(60,Math.floor(rate*4+random()))
+      for(let j=0;j<amount&&active<capacity;j++){
+        const a=8*active++,kick=1+Math.min(5,impact)
+        cloud[a]=origin+i%nx+random()
+        cloud[a+1]=3*r+Math.floor(i/nx)%ny+random()
+        cloud[a+2]=Math.floor(i/plane)+random()
+        cloud[a+3]=u[i]+kick*(random()-.5)
+        cloud[a+4]=v[i]+kick*random()
+        cloud[a+5]=w[i]+kick*(random()-.5)
+        cloud[a+6]=.3+1.6*random()
+        cloud[a+7]=0
+      }
+    }
+  }
+  function advect(){
+    let count=0,length=0
+    for(let a=0;a<active*8;a+=8){
+      const i=cell(cloud[a],cloud[a+1],cloud[a+2])
+      if(i<0||cloud[a+6]<=0)continue
+      const age=Math.min(1,cloud[a+6]*5)
+      const type=mass[i]<.23?0:mass[i]<.69?1:2
+      const drag=type===0?.025:type===1?.36:.68
+      cloud[a+3]+=drag*(u[i]-cloud[a+3])
+      cloud[a+4]+=drag*(v[i]+(type===2?.75:0)-cloud[a+4])-(type===0?9.81/24:0)
+      cloud[a+5]+=drag*(w[i]-cloud[a+5])
+      cloud[a+6]-=(type===0?1.5:1)/24
+      cloud[a+7]=type
+      white[i]+=age*(type===0?.32:type===1?1:.48)
+      if(type===0&&length<drops.length){
+        drops[length++]=255*(cloud[a]-origin)/nx
+        drops[length++]=255*(cloud[a+1]-3*r)/ny
+        drops[length++]=255*cloud[a+2]/nz
+        for(let d=3;d<6;d++)drops[length++]=Math.min(255,Math.max(0,128+cloud[a+d]*6))
+      }
+      for(let d=0;d<3;d++)cloud[a+d]+=cloud[a+3+d]*r/24
+      for(let d=0;d<8;d++)cloud[count*8+d]=cloud[a+d]
+      count++
+    }
+    active=count
+    blur(white)
+    return drops.subarray(0,length)
+  }
+  function frame(p,f){
+    origin=Math.round((.355*f-3)*r)
+    deposit(p)
+    emit()
+    const spray=advect()
+    for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
+      let tau=0
+      for(let y=ny-1;y>=0;y--){
+        const i=x+nx*y+plane*z,b=i*4
+        const fog=1-Math.exp(-white[i]*.11)
+        bytes[b]=Math.min(255,mass[i]*200)
+        bytes[b+1]=mass[i]>.06&&mass[i]<.92?Math.max(0,Math.min(255,128+(grain[i]-.5)*650)):128
+        bytes[b+2]=Math.round(255*fog)
+        bytes[b+3]=Math.round(255*Math.exp(-tau))
+        tau+=fog*2/r
+      }
+    }
+    return {bytes,spray,origin,active}
+  }
+  return frame
+}
