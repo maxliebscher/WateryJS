@@ -1,0 +1,62 @@
+import {Worker,isMainThread,workerData} from 'node:worker_threads'
+import {mkdirSync,existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
+import {join} from 'node:path'
+import {serialize,deserialize} from 'node:v8'
+import {gzipSync} from 'node:zlib'
+import {parseArgs} from 'node:util'
+import {liquid} from './liquid.mjs'
+
+if(isMainThread){
+  const {values}=parseArgs({options:{
+    res:{type:'string',default:'20'},seed:{type:'string',default:'6138'},
+    frames:{type:'string',default:'48'},out:{type:'string',default:'public/bakes/inlet'},
+    resume:{type:'boolean'}
+  }})
+  const res=Number(values.res),seed=Number(values.seed),frames=Number(values.frames)
+  if(![res,seed,frames].every(Number.isSafeInteger)||res<12||res>128||frames<1||frames>99999)
+    throw new RangeError('Expected integer resolution 12–128, seed and 1–99999 frames')
+  new Worker(new URL(import.meta.url),{workerData:{res,seed,frames,out:values.out,resume:values.resume}})
+}else{
+  const {res,seed,frames,out,resume}=workerData
+  const checkpoint=join(out,'checkpoint.bin')
+  mkdirSync(out,{recursive:true})
+  const atomic=(file,data)=>{
+    writeFileSync(file+'.part',data)
+    renameSync(file+'.part',file)
+  }
+  const sim=liquid(res,seed),steps=Math.ceil(res/5),dt=1/(24*steps)
+  const arrays=[...sim.positions,...sim.speeds]
+  const version=1
+  let start=0
+  if(resume){
+    const state=deserialize(readFileSync(checkpoint))
+    if(state.res!==res||state.seed!==seed||state.version!==version)throw Error('Checkpoint mismatch')
+    start=state.next
+    for(let i=0;i<arrays.length;i++)arrays[i].set(state.arrays[i])
+  }else if(existsSync(checkpoint))throw Error('Choose a new directory or pass --resume')
+  const labels=[]
+  for(let frame=start;frame<frames;frame++){
+    for(let s=0;s<steps;s++)sim.step(dt,(frame*steps+s)*dt)
+    sim.occupancy()
+    const bytes=Buffer.alloc(16+sim.density.length)
+    bytes.write('WFC1')
+    bytes.writeUInt16LE(res,4)
+    bytes.writeUInt16LE(24,6)
+    bytes.writeUInt32LE(frame,8)
+    let filled=0
+    for(let i=0;i<sim.density.length;i++){
+      const d=sim.density[i]
+      bytes[i+16]=Math.min(255,Math.round(d*192))
+      if(d>.45)filled++
+    }
+    const file=String(frame).padStart(5,'0')+'.wfc'
+    atomic(join(out,file),gzipSync(bytes,{level:5}))
+    const metrics={frame,...sim.metrics(),filled:filled/res**3,seconds:performance.now()/1000,rss:process.memoryUsage().rss}
+    console.log(JSON.stringify(metrics))
+    labels.push(metrics)
+    if((frame+1)%12===0||frame===frames-1||frame===0){
+      atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
+      atomic(join(out,'index.json'),JSON.stringify({version,res,seed,frames:frame+1,fps:24}))
+    }
+  }
+}
