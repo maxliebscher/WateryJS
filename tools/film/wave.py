@@ -281,7 +281,10 @@ def droplets():
     volume.inputs["Color"].default_value = (.86,.95,1,1)
     plug(nodes, volume.outputs[0], output_node.inputs["Volume"])
     raster = group.nodes.new("GeometryNodePointsToVolume")
-    raster.resolution_mode = "VOXEL_SIZE"
+    if hasattr(raster, "resolution_mode"):
+        raster.resolution_mode = "VOXEL_SIZE"
+    else:
+        raster.inputs["Resolution Mode"].default_value = "Size"
     raster.inputs["Voxel Size"].default_value = .056
     raster.inputs["Radius"].default_value = .102
     raster.inputs["Density"].default_value = .055 if view == "tube" else .18
