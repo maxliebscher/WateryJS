@@ -65,7 +65,7 @@ scene.view_settings.exposure = .56
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
-background.inputs[0].default_value = (.032, .24, .62, 1)
+background.inputs[0].default_value = (.022, .208, .78, 1)
 background.inputs[1].default_value = .85
 
 def obj(name, data):
@@ -83,9 +83,29 @@ camera.data.clip_start = .008
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3.5, -1.6, 1.65)
 aim(sun, (0, 0, 0))
-sun.data.energy = 7
+sun.data.energy = 8.2
 sun.data.color = (1, .84, .66)
-sun.data.angle = .055
+sun.data.angle = .014
+
+# Limit the halo to overexposed ice chips. Blender 5 uses a compositor
+# node group and exposes glare controls as sockets.
+if bpy.app.version >= (5, 0, 0):
+    scene.render.compositor_device = "CPU"
+    comp = bpy.data.node_groups.new("Lens", "CompositorNodeTree")
+    scene.compositing_node_group = comp
+    comp.interface.new_socket(name="Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    result = comp.nodes.new("NodeGroupOutput")
+    layer = comp.nodes.new("CompositorNodeRLayers")
+    halo = comp.nodes.new("CompositorNodeGlare")
+    if "Type" in halo.inputs:
+        halo.inputs["Type"].default_value = "Fog Glow"
+    else:
+        halo.glare_type = "FOG_GLOW"
+    halo.inputs["Size"].default_value = .18
+    halo.inputs["Strength"].default_value = .38
+    halo.inputs["Threshold"].default_value = 1.65
+    comp.links.new(layer.outputs["Image"], halo.inputs[0])
+    comp.links.new(halo.outputs["Image"], result.inputs[0])
 
 def shader(name, kind, color, rough):
     mat = bpy.data.materials.new(name)
@@ -166,10 +186,18 @@ def veil(mat, out, surface, opacity):
 h = meta["marks"]["thickness"]
 ice, glass, out = shader("Black ice", "Glass", (1, 1, 1), .004)
 glass.inputs["IOR"].default_value = 1.31
-grain(ice, glass, .68, .00048)
+# Use world metres rather than normalized box coordinates.
+waves = node(ice, "TexNoise")
+waves.inputs["Scale"].default_value = .78
+waves.inputs["Detail"].default_value = 2
+connect(ice, node(ice, "NewGeometry").outputs["Position"], waves.inputs[0])
+ripple = node(ice, "Bump")
+ripple.inputs["Distance"].default_value = .0026
+connect(ice, waves.outputs["Fac"], ripple.inputs["Height"])
+connect(ice, ripple.outputs[0], glass.inputs["Normal"])
 # The lower boundary is ice to water, not ice to air. On exit Cycles
 # inverts this ratio. Keep refraction out of direct-light visibility.
-base, lower, _ = shader("Submerged face", "Glass", (1, 1, 1), .17)
+base, lower, _ = shader("Submerged face", "Glass", (1, 1, 1), .21)
 lower.inputs["IOR"].default_value = 1.31/1.333
 slab = box("Sheet", (0, 0, -h/2), (180, 180, h), ice)
 slab.data.materials.append(base)
@@ -216,7 +244,7 @@ scatter.inputs["Anisotropy"].default_value = .82
 for i, part in enumerate((absorb, scatter)):
     connect(mist, part.outputs[0], add.inputs[i])
 glow = node(mist, "Emission")
-glow.inputs[0].default_value = (.0006, .024, .031, 1)
+glow.inputs[0].default_value = (.0006, .026, .03, 1)
 connect(mist, remap(mist, bank, .31, .68, .28, 1.43), glow.inputs["Strength"])
 sum_shader = node(mist, "AddShader")
 connect(mist, add.outputs[0], sum_shader.inputs[0])
@@ -241,7 +269,7 @@ dye = node(wood, "ValToRGB")
 dye.color_ramp.elements[0].position = .36
 dye.color_ramp.elements[0].color = (.058, .12, .028, 1)
 dye.color_ramp.elements[1].position = .72
-dye.color_ramp.elements[1].color = (.91, .79, .138, 1)
+dye.color_ramp.elements[1].color = (.95, .82, .13, 1)
 connect(wood, patch, dye.inputs[0])
 n = meta["n"]
 light = np.fromfile(directory/"light.bin", dtype=np.uint8).reshape(3, n, n)
@@ -279,10 +307,15 @@ for k, (near, far) in enumerate(((1, 3), (3, 7))):
     f.inputs[2].default_value = -far
     connect(wood, pos.outputs[2], f.inputs[0])
     flux = blend(flux, channels.outputs[k+1], f.outputs[0])
-tint = blend(dye.outputs[0], flux, .55, "MULTIPLY")
+tint = blend(dye.outputs[0], flux, .88, "MULTIPLY")
+# Deeper silt receives blue-green skylight and loses the warm direct term.
+ambient = node(wood, "RGB")
+ambient.outputs[0].default_value = (.085, .52, .47, 1)
+cool = remap(wood, pos.outputs[2], -.65, -4.8, 0, .84)
+tint = blend(tint, ambient.outputs[0], cool)
 connect(wood, tint, bark.inputs[0])
 connect(wood, tint, bark.inputs["Emission Color"])
-bark.inputs["Emission Strength"].default_value = .25
+connect(wood, remap(wood, pos.outputs[2], -1, -6, .18, .042), bark.inputs["Emission Strength"])
 
 def rod(name, rows, sides, material, taper=.68):
     rows = np.array(rows)
@@ -377,6 +410,24 @@ def snag(kind):
 variants = [snag(k) for k in range(9)]
 twigs = []
 fibres = []
+plates, plate_faces = [], []
+def root_plate(a, rotation, radius, phase):
+    # Crust of compacted silt around the junction of the roots.
+    start = len(plates)
+    for side in (-1, 1):
+        for j in range(18):
+            angle = j*math.tau/18
+            spread = 2.45+.73*math.sin(5*angle+phase)+.44*math.cos(7*angle)
+            point = Vector((spread*math.cos(angle), spread*math.sin(angle),
+                            .51*side+.39*math.sin(angle*3)))
+            plates.append(tuple(a+rotation @ point*radius))
+    plates.extend((tuple(a-rotation @ Vector((0,0,radius))),
+                   tuple(a+rotation @ Vector((0,0,radius)))))
+    for j in range(18):
+        x, y = start+j, start+(j+1)%18
+        plate_faces.extend(((x,y,y+18),(x,y+18,x+18),
+                            (start+36,y,x),(start+37,x+18,y+18)))
+
 detail = np.random.default_rng(meta["seed"] & 0xffffffff)
 def branch(origin, direction, radius, length, curl, fork=False):
     a = origin
@@ -397,7 +448,8 @@ for i, row in enumerate(meta["wood"]):
     if r < .028:
         twigs.append((*a, *b, r))
         continue
-    ob = obj("Bole", variants[(i//9)%len(variants)].data)
+    kind = (i//9)%len(variants)
+    ob = obj("Bole", variants[kind].data)
     ob.location = a
     ob.rotation_euler = (b-a).to_track_quat("Z", "Y").to_euler()
     ob.scale = (r, r, (b-a).length)
@@ -406,6 +458,7 @@ for i, row in enumerate(meta["wood"]):
     axis = b-a
     rotation = ob.rotation_euler.to_matrix()
     if i%7 == 0:
+        root_plate(a, rotation, r, i)
         # A packed fan at the base, thinning to individual root tips.
         for j in range(22):
             angle = j*2.4
@@ -415,7 +468,11 @@ for i, row in enumerate(meta["wood"]):
         for j in range(18):
             angle = j*2.4
             lateral = rotation @ Vector((math.cos(angle), math.sin(angle), .3))
-            branch(a+axis*detail.uniform(.28,.99), lateral, r*.083,
+            # Follow the bent centreline of the actual instance.
+            t = detail.uniform(.28,.99)
+            bend = math.sin(math.pi*t)
+            offset = rotation @ Vector((.42*math.cos(kind), .56*math.sin(kind), 0))
+            branch(a+axis*t+offset*bend*r, lateral, r*.083,
                    detail.uniform(.12,1.08), Vector(detail.normal(0,.65,3)), True)
     if max(a.z,b.z) > -3.2:
         for k in detail.integers(0, 192*32, 90):
@@ -429,48 +486,92 @@ for i, row in enumerate(meta["wood"]):
 for v in variants:
     bpy.data.objects.remove(v, do_unlink=True)
 rod("Roots", twigs, 5, wood)
+if plates:
+    geometry("Root plates", plates, plate_faces, wood)
 if fibres:
     rod("Filaments", fibres, 3, wood)
 
 white, white_bs, _ = shader("Rime", "Principled", (.96, .99, 1), .31)
-white_bs.inputs["Emission Color"].default_value = (.61, .8, 1, 1)
+white_bs.inputs["Emission Color"].default_value = (1, .95, .82, 1)
 spark = node(white, "Attribute")
 spark.attribute_name = "glint"
 connect(white, spark.outputs["Fac"], white_bs.inputs["Emission Strength"])
 bubble, air, out = shader("Air", "Glass", (1, 1, 1), .04)
 air.inputs["IOR"].default_value = 1/1.31
-for mat, data in ((white, [(x, .00015, z, r, r*.52) for x,z,r in meta["marks"]["chips"]]),
-                  (bubble, meta["marks"]["air"])):
-    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2 if mat == bubble else 1)
-    source = bpy.context.object
-    xyz = np.array([v.co[:] for v in source.data.vertices])
-    faces = np.array([f.vertices[:] for f in source.data.polygons])
-    bpy.data.objects.remove(source, do_unlink=True)
-    cloud = np.array(data)
-    points = xyz[None]*cloud[:, None, [3,3,4]]+cloud[:, None, [0,2,1]]*[1,-1,1]
+for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"])):
+    if mat == white:
+        # A low fractured wedge with a biased tip, oriented along the spray.
+        xyz = np.array([[-1,-.28,0],[.45,-.46,0],[1,.18,0],[-.49,.47,0],[.08,.04,.62]])
+        faces = np.array([[0,2,1],[0,3,2],[0,1,4],[1,2,4],[2,3,4],[3,0,4]])
+        cloud = np.array([row if len(row)==4 else [*row, i*2.4] for i,row in enumerate(data)])
+        size, angle = cloud[:,2:3], cloud[:,3:4]
+        along = xyz[None,:,0]*size*detail.uniform(1,2.7,size.shape)
+        across = xyz[None,:,1]*size
+        points = np.stack((cloud[:,0:1]+along*np.cos(angle)-across*np.sin(angle),
+                           -cloud[:,1:2]-along*np.sin(angle)-across*np.cos(angle),
+                           size*xyz[None,:,2]+.00004), axis=2)
+    else:
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+        source = bpy.context.object
+        xyz = np.array([v.co[:] for v in source.data.vertices])
+        faces = np.array([f.vertices[:] for f in source.data.polygons])
+        bpy.data.objects.remove(source, do_unlink=True)
+        cloud = np.array(data)
+        points = xyz[None]*cloud[:, None, [3,3,4]]+cloud[:, None, [0,2,1]]*[1,-1,1]
     ids = faces[None]+np.arange(len(data))[:, None, None]*len(xyz)
-    ob = geometry(mat.name, points.reshape(-1, 3), ids.reshape(-1, 3), mat)
+    ob = geometry(mat.name, points.reshape(-1, 3), ids.reshape(-1, 3), mat, mat == bubble)
     ob.visible_shadow = False
     if mat == white:
         highlights = ob.data.attributes.new("glint", "FLOAT", "POINT")
         emission = np.empty((len(data), len(xyz)), dtype=np.float32)
 
 cut, bs, out = shader("Score", "Principled", (.92, 1, 1), .26)
-veil(cut, out, bs, .29)
-rod("Scratches", [(x,-z,.0002,u,-v,.0002,.00052) for x,z,u,v in meta["marks"]["cuts"]], 3, cut, 1)
-fault, bs, out = shader("Cleavage", "Principled", (.72, .94, 1), .11)
-back = node(fault, "NewGeometry").outputs["Backfacing"]
-weight = node(fault, "MapRange")
-weight.inputs[3].default_value = .012
-weight.inputs[4].default_value = .21
-connect(fault, back, weight.inputs[0])
-veil(fault, out, bs, weight.outputs[0])
-verts, faces = [], []
+cut_noise = field(cut, node(cut, "NewGeometry").outputs["Position"], 112)
+bs.inputs["Emission Color"].default_value = (1, .95, .82, 1)
+connect(cut, remap(cut, cut_noise, .56, .8, 0, 6), bs.inputs["Emission Strength"])
+veil(cut, out, bs, remap(cut, cut_noise, .33, .71, .005, .78))
+scores = [(x,-z,.0002,u,-v,.0002,(w[0] if w else .002)*.45)
+          for x,z,u,v,*w in meta["marks"]["cuts"]]
+rod("Scores", scores, 4, cut, .66)
+scratches = []
+for k in range(650):
+    x, y = detail.uniform((-6,-3), (6,14))
+    a = detail.uniform(0, math.tau)
+    length = detail.uniform(.03, .76)
+    scratches.append((x,y,.00008,x+length*math.cos(a),y+length*math.sin(a),
+                      .00008,detail.uniform(.00007,.00024)))
+rod("Hairlines", scratches, 3, cut, .22).visible_shadow = False
+# Partly sealed fractures carry thin facets of air. Only open pockets
+# approach total internal reflection at a grazing angle.
+fault, facet, out = shader("Cleavage", "Glossy", (.83, .96, 1), .045)
+geom = node(fault, "NewGeometry")
+islands = field(fault, geom.outputs["Position"], 19, 3)
+open_area = remap(fault, islands, .46, .74, .004, .63)
+face = remap(fault, geom.outputs["Backfacing"], 0, 1, .14, 1)
+def product(mat, a, b):
+    mul = node(mat, "Math")
+    mul.operation = "MULTIPLY"
+    connect(mat, a, mul.inputs[0])
+    connect(mat, b, mul.inputs[1])
+    return mul.outputs[0]
+
+fresnel = node(fault, "Fresnel")
+fresnel.inputs["IOR"].default_value = 1/1.31
+strength = remap(fault, fresnel.outputs[0], 0, 1, .24, 1)
+veil(fault, out, facet, product(fault, product(fault, face, open_area), strength))
+verts, faces, seams = [], [], []
+def lip(x, z):
+    return .006+.018*(1+math.sin(11*x+20*z))+.006*math.cos(58*x-21*z)
+
 for x,z,u,v in meta["marks"]["faults"]:
     i = len(verts)
-    verts.extend(((x,-z,-.001),(u,-v,-.001),(x,-z,.001-h),(u,-v,.001-h)))
+    a, b = lip(x,z), lip(u,v)
+    verts.extend(((x,-z,-a),(u,-v,-b),(x+.008,-z,.001-h),(u+.008,-v,.001-h)))
     faces.extend(((i,i+1,i+2),(i+1,i+3,i+2)))
+    if detail.random() < .72:
+        seams.append((x,-z,-a,u,-v,-b,detail.uniform(.00025,.0013)))
 geometry("Faults", verts, faces, fault, False).visible_shadow = False
+rod("Trapped air", seams, 3, cut, .5).visible_shadow = False
 
 # Wind-packed apron, rising inland. Keep tree bases inside the snow.
 xs, ys = np.meshgrid(np.linspace(-90, 90, 721), np.linspace(-1, 1, 90))
@@ -484,24 +585,63 @@ w = xs.shape[1]
 tri = np.stack((grid, grid+1, grid+w, grid+w, grid+1, grid+w+1), axis=1)
 snow, _, _ = shader("Snow", "Principled", (.93, .97, 1), .88)
 geometry("Snow", np.stack((xs, shore, height), axis=2).reshape(-1,3), tri.reshape(-1,3), snow)
-fir, _, _ = shader("Needles", "Principled", (.089, .081, .025), .94)
+# Sample the actual snow grid so rushes root in the irregular apron.
+shore_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
+stone, rock, _ = shader("Stone", "Principled", (.106,.077,.068), .83)
+grass, _, _ = shader("Rush", "Principled", (.4,.19,.04), .88)
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+pebble = bpy.context.object
+pebble.data.materials.append(stone)
+rushes = []
+for k in range(430):
+    i = shore_rng.integers(20,700)
+    j = np.argmax(height[:,i] > .025)+shore_rng.integers(0,8)
+    x,y,z = xs[j,i], shore[j,i], height[j,i]
+    if k%3 == 0:
+        ob = obj("Shingle", pebble.data)
+        ob.location = (x,y,z-.035)
+        size = shore_rng.uniform(.06,.32)
+        ob.scale = (size*1.35,size,size*.78)
+        ob.rotation_euler.z = x
+        ob.rotation_euler.y = .043*math.sin(3*x)
+    else:
+        for _ in range(20):
+            dx,dy = shore_rng.normal(0,.085,2)
+            rushes.append((x+dx,y+dy,z-.09,x+2*dx,y+2*dy,z+shore_rng.uniform(.1,.49),.009))
+bpy.data.objects.remove(pebble, do_unlink=True)
+rod("Winter rushes", rushes, 3, grass, .08)
+
+palette = ((.044,.074,.022),(.097,.065,.018),(.16,.091,.028),
+           (.048,.051,.016),(.064,.094,.035),(.13,.069,.018),
+           (.072,.047,.021),(.19,.168,.141))
 for group in range(8):
+    fir, _, _ = shader("Needles", "Principled", palette[group], .94)
     rows = [(0,0,0,0,0,1,.009)]
-    for j in range(340):
+    for j in range(74 if group == 7 else 380):
         a = j*2.4
         z = rng.uniform(.11, .99)
-        r = rng.uniform(.045,.127)*(1-z)**.63
+        r = rng.uniform(.035,.106)*(1-z)**.63
         x,y = math.cos(a)*r, math.sin(a)*r
         rows.append((0,0,z,x,y,z-r*.38,.009))
+        if group == 7:
+            continue
         for t in (.42,.65,.82,1):
             rows.append((x*t,y*t,z-r*t*.38,x*t+rng.normal()*.009,y*t+rng.normal()*.009,z-r*t*.38-.035,.007))
     source = rod("Fir", rows, 4, fir, .13)
     for x,y,z,height in meta["trees"][group::8]:
         ob = obj("Pine", source.data)
         ob.location = (x,-z,max(0, (-z-32)*.093)-.44)
-        ob.scale = (height,)*3
+        girth = height * (.91+.24*math.sin(13*x))
+        ob.scale = (girth, girth, height)
         ob.rotation_euler.z = x
+        ob.rotation_euler.y = .043*math.sin(3*x)
     bpy.data.objects.remove(source, do_unlink=True)
+
+# The fitted fill and glints are visible on the hit surface. Sampling
+# millions of instanced faces as direct lamps wastes the light tree.
+for material in (wood, white, cut):
+    material.cycles.emission_sampling = "NONE"
+
 
 def complete_png(path):
     # Reject interrupted outputs from earlier runs before skipping a frame.
@@ -518,7 +658,7 @@ for index in range(int(first), int(last)+1):
     path = output.resolve()/f"{index:05}.png"
     if os.getenv("WATERY_RESUME") == "1" and complete_png(path):
         continue
-    emission.fill(2.4)
+    emission.fill(4.5)
     hits = meta["sparkles"][view][index]
     for chip, intensity in zip(hits[::2], hits[1::2]):
         emission[chip] += intensity*.42

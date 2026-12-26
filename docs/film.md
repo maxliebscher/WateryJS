@@ -5,7 +5,7 @@ and Cycles read the same two files. No export step or external assets.
 
 ## Bake locally
 
-Choose one command. Each writes all four views and the diagnostic far view.
+Rebake into a fresh directory for the six-layer scene. Choose one command. Each writes all four views and the diagnostic far view.
 
 ```sh
 node tools/film/bake.mjs --res 128 --seed 6138 --out test-results/ice128
@@ -15,13 +15,13 @@ node tools/film/bake.mjs --res 2048 --seed 6138 --out test-results/ice2048
 
 | Light grid | Time estimate | Peak process RSS | Light data |
 | --- | ---: | ---: | ---: |
-| 128² | 1.0 s | 138 MiB | 48 KiB |
-| 512² | 1.4 s | 134 MiB | 768 KiB |
-| 2048² | 1.8 s | 169 MiB | 12 MiB |
+| 128² | 0.7 s | 121 MiB | 48 KiB |
+| 512² | 1.4 s | 130 MiB | 768 KiB |
+| 2048² | 1.2 s | 178 MiB | 12 MiB |
 
 Measured with three Node workers on a shared AMD EPYC 9V74, four CPU
 quota, Node 24.22.3, during other CPU work. Allow 512 MiB for a bake.
-Each cache adds about 1.8 MB of JSON plus intermediate checkpoints.
+Each cache adds about 1.4 MB of JSON plus intermediate checkpoints.
 The checked-in example contains only the two final 128² files.
 Add `--resume` to reuse completed light planes and individual highlight
 frames. Use a fresh directory after changing scene code. Checkpoints use
@@ -59,9 +59,14 @@ framing. Denoising can remove small inclusions at low sample counts.
 The top face uses air to ice IOR 1.31. On exit the lower face uses the
 relative ice to water ratio 1.31/1.333. The slab is invisible to shadow
 rays. Trunks still occlude direct light. The volume combines selective
-absorption, weak single scattering and a fitted continuous source for
-distant water. The caustic map modulates the bark. Six mesh variants share
-geometry across stems. Branches are batched separately.
+absorption, forward scattering with two volume bounces and a fitted
+source for distant water. A world-space density field modulates both the
+scattering and the distant source. Transmission roughness adds a small
+angular spread on the lower face. The caustic map modulates the bark.
+Nine mesh variants share geometry across 1,202 stems. Forked branches,
+root fans and hanging strands are batched separately. The film renderer
+adds fine geometry from the seed. The browser uses the cached centre lines.
+See the [visual checks](ice-review.md) for the comparison log.
 
 ## WIC2
 
@@ -72,7 +77,10 @@ contains format WIC2, seed and n. Positions use metres, Y up. Blender maps
 * `wood` rows contain two XYZ endpoints and base radius. `trees` rows
   contain X, bank elevation, Z and height.
 * `marks` contains thickness, directed XZ endpoint pairs in cuts and
-  faults, chips as X,Z,radius and air as X,Y,Z,radius,vertical radius.
+  faults, chips as X,Z,radius,angle and air as X,Y,Z,radius,vertical radius.
+  Cuts append width in metres to each endpoint pair. Chip angles are
+  radians from +X toward +Z. Legacy cuts and chips without these fields
+  still load with default widths and orientations.
 * `fog` and `loss` contain the asymptotic color and extinction per metre.
 * `views[name][frame]` stores X,Y,Z,yaw,pitch in metres and radians.
   Positive yaw turns from −Z toward +X. `sparkles[name][frame]` stores
