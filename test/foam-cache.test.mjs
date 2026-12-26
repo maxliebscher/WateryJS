@@ -43,6 +43,8 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
   const net=reconstruct(12,true)
   let large=0,total=0
   run('a',12)
+  const {volume}=JSON.parse(readFileSync(join(dir,'a','index.json')))
+  assert.ok(volume>1&&volume<1.3)
   const exportFrame=folder=>execFileSync(process.execPath,['tools/film/export.mjs',
     join(dir,'a'),join(dir,folder),'2','2'])
   exportFrame('movie')
@@ -80,7 +82,7 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
     assert.ok(frame.markers.length>0)
     assert.equal(frame.vertical.length,frame.markers.length/4)
     assert.equal(frame.airMotion.length,frame.bubbles.length)
-    assertClosed(net,frame)
+    assertClosed(net,frame,volume)
     for(let j=3;j<frame.bubbles.length;j+=4){
       if((frame.bubbles[j]&1023)>300)large++
       total++
@@ -89,8 +91,19 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
   assert.ok(total>0&&large/total<.3)
 })
 
-function assertClosed(net,frame){
-  const count=net.build(frame),edges=new Map()
+function assertClosed(net,frame,volume){
+  const count=net.build(frame,volume),edges=new Map()
+  if(volume){
+    // Integral of x over the oriented YZ projection of each face.
+    const p=net.position
+    let enclosed=0
+    for(let i=0;i<count;i+=3){
+      const a=3*net.indices[i],b=3*net.indices[i+1],c=3*net.indices[i+2]
+      enclosed+=(p[a]+p[b]+p[c])*((p[b+1]-p[a+1])*(p[c+2]-p[a+2])-
+        (p[c+1]-p[a+1])*(p[b+2]-p[a+2]))/6
+    }
+    assert.ok(Math.abs(enclosed/volume-1)<.001)
+  }
   assert.ok(count>0)
   for(let i=0;i<count;i++){
     const a=net.indices[i],b=net.indices[i%3===2?i-2:i+1]
@@ -106,7 +119,7 @@ test('legacy volume reconstructs as a closed film surface',()=>{
     const data=gunzipSync(readFileSync('public/wet-foam/'+name+'.wfc'))
     const frame=readFoamFrame(Uint8Array.from(data).buffer)
     assert.equal(frame.film,null)
-    assertClosed(net,frame)
+    assertClosed(net,frame,volume)
   }
 })
 

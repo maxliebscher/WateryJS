@@ -35,7 +35,7 @@ if(isMainThread){
   const high=new Float32Array(211)
   const film=rockFilm()
   const arrays=[film.height,high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
-  const version=8,markers=markerWriter(sim,res)
+  const version=9,markers=markerWriter(sim,res)
   const warmup=128
   let start=-warmup
   if(resume){
@@ -101,7 +101,7 @@ if(isMainThread){
 
     if((frame+1)%12===0||frame===frames-1||frame===0){
       atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
-      atomic(join(out,'index.json'),JSON.stringify({version,res,seed,frames:frame+1,fps:24,warmup}))
+      atomic(join(out,'index.json'),JSON.stringify({version,res,seed,frames:frame+1,fps:24,warmup,volume:sim.count/(8*res**3)}))
     }
   }
 }

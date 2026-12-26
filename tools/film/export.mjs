@@ -107,7 +107,7 @@ for(let i=Math.max(0,first-23);i<=last;i++){
   if(frame.frame!==i||frame.res!==r)throw Error('Cache mismatch')
   transport.record(frame)
   if(i<first)continue
-  const indices=net.build(frame),vertices=net.vertices
+  const indices=net.build(frame,meta.volume),vertices=net.vertices
   flow(frame)
   const air=pack(frame)
   const field=transport.fields(frame,net,points,air)

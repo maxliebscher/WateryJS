@@ -3,14 +3,14 @@ import {face} from '../../examples/inlet.js'
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 export function entrain(sim,res,seed){
   const {density,n,slab,velocity,positions,speeds}=sim
-  const capacity=Math.floor(12*res*res),field=()=>new Float32Array(capacity)
+  const capacity=Math.floor(27*res*res),field=()=>new Float32Array(capacity)
   const x=field(),y=field(),z=field(),u=field(),v=field(),w=field(),age=field(),life=field(),radius=field()
   const state=new Uint32Array([seed,0]),next=new Int32Array(capacity)
   const head=new Int32Array(84*44*84)
   const rand=()=>((state[0]=Math.imul(state[0],1664525)+1013904223)>>>0)/4294967296
   function spawn(dt){
     // Stratified sampling of impacts and plunging water in partially filled cells.
-    const trials=Math.ceil(res*res*460*dt)
+    const trials=Math.ceil(res*res*645*dt)
     for(let s=0;s<trials;s++){
       const p=Math.floor(rand()*sim.count)
       const a=positions[0][p],b=positions[1][p],c=positions[2][p]
@@ -18,14 +18,17 @@ export function entrain(sim,res,seed){
       const id=1+Math.floor((a+1)*res)+n*(1+Math.floor((b+.4)*res))+slab*(1+Math.floor((c+.5)*res))
       const slam=c-face(a,b)<.11&&speeds[1][p]>.22
       const plunge=speeds[1][p]<-.4&&density[id]<.89&&density[id-n]>.48
-      if(!slam&&!plunge)continue
+      // Converging near-surface flow entrains a ribbon as the lip curls.
+      const fold=b>.045&&density[id]<1.05&&density[id+n]<.42&&
+        (velocity[2][id]-velocity[2][id+slab])*res>1.3&&Math.abs(speeds[2][p])>.14
+      if(!slam&&!plunge&&!fold)continue
       const rate=clamp((Math.abs(speeds[1][p])-.025)*7,0,10)
-      if(rand()>.5*rate/10)continue
+      if(rand()>(fold?.48:.5*rate/10))continue
       // Short entrainment segments follow the tangent of an impact.
       // Smaller packets let the advancing fold feed a continuous band.
-      const amount=6+Math.floor(22*rand())
+      const amount=fold?26+Math.floor(19*rand()):9+Math.floor(24*rand())
       const slope=slam?(face(a+.015,b)-face(a-.015,b))/.03:0
-      const length=(slam?.093:.054)/Math.sqrt(1+slope*slope)
+      const length=(fold?.16:slam?.104:.065)/Math.sqrt(1+slope*slope)
       for(let j=0;j<amount;j++){
         let i=state[1],tries=0
         while(life[i]&&tries++<capacity)i=(i+1)%capacity
@@ -34,11 +37,22 @@ export function entrain(sim,res,seed){
         const offset=(rand()-.5)*length
         x[i]=a+offset
         y[i]=b-rand()*.042
-        z[i]=c+offset*slope+(rand()-.5)*.023
+        z[i]=c+offset*slope+(rand()-.5)*(fold?.062:.026)
         u[i]=speeds[0][p];v[i]=speeds[1][p];w[i]=speeds[2][p]
-        age[i]=0;life[i]=1.25+rand()*3.5
+        age[i]=0;life[i]=1.7+rand()*4.6
         radius[i]=.0005+.0095*rand()**7
       }
+    }
+  }
+  // Initial remnants of earlier crests, at the resting surface. Most
+  // drain during pre-roll. Later replenishment comes only from impacts.
+  for(let k=0;k<12;k++){
+    const a=rand()*1.55-.78,c=.49+rand()*.63,tilt=rand()-.5
+    for(let j=0;j<Math.floor(res*res*.18);j++){
+      const i=state[1]++,d=(rand()-.5)*.19
+      x[i]=a+d;y[i]=-.018;z[i]=c+tilt*d+(rand()-.5)*.05
+      age[i]=.6+rand();life[i]=6.4+rand()*2.2
+      radius[i]=.0005+.0095*rand()**7
     }
   }
   function sample(f,a,b,c){

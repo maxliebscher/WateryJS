@@ -114,7 +114,50 @@ export function reconstruct(res,film){
       }
     }
   }
-  function build(frame){
+  // Filter the actual dual vertices as well as density. Crossing centroids
+  // otherwise leave axis-aligned changes of slope on a smooth free surface.
+  const work=new Float32Array(net.position.length),degree=new Uint16Array(work.length/3)
+  const original=new Float32Array(field.length)
+  function relax(count){
+    const p=net.position,id=net.indices
+    degree.fill(0,0,net.vertices)
+    for(let i=0;i<count;i++)degree[id[i]]++
+    for(let pass=0;pass<(film?4:2);pass++){
+      work.fill(0,0,net.vertices*3)
+      for(let i=0;i<count;i++){
+        const a=id[i]*3,b=id[i%3===2?i-2:i+1]*3
+        work[a]+=p[b];work[a+1]+=p[b+1];work[a+2]+=p[b+2]
+      }
+      for(let i=0;i<net.vertices*3;i++)p[i]+=.45*(work[i]/degree[Math.floor(i/3)]-p[i])
+    }
+    let sum=0
+    for(let i=0;i<count;i+=3){
+      const a=id[i]*3,b=id[i+1]*3,c=id[i+2]*3
+      sum+=p[a]*(p[b+1]*p[c+2]-p[b+2]*p[c+1])+
+        p[a+1]*(p[b+2]*p[c]-p[b]*p[c+2])+p[a+2]*(p[b]*p[c+1]-p[b+1]*p[c])
+    }
+    return sum/6
+  }
+  function fit(target){
+    original.set(field)
+    let iso=90,lo=32,hi=144,prev=0,error=0,count=0
+    for(let step=0;step<9;step++){
+      // Normalize each trial so projection and meshing share one contour.
+      for(let i=0;i<field.length;i++)field[i]=original[i]*(74/iso)
+      close()
+      resolveSaddles()
+      count=net.build(field,74)
+      const delta=relax(count)-target
+      if(Math.abs(delta)<.00015*target)break
+      if(delta>0)lo=iso
+      else hi=iso
+      const next=step?iso-delta*(iso-prev)/(delta-error):iso+delta*res*12
+      prev=iso;error=delta
+      iso=next>lo&&next<hi?next:(lo+hi)*.5
+    }
+    return count
+  }
+  function build(frame,volume=0){
     filter(frame.density)
     if(film)refine()
     else field.set(coarse)
@@ -130,6 +173,7 @@ export function reconstruct(res,film){
         }
       }
     }
+    if(volume>0)return fit(volume)
     close()
     resolveSaddles()
     return net.build(field,74)

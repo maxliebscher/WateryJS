@@ -73,7 +73,7 @@ async function load(i){
   return frame
 }
 function draw(frame){
-  g.setDrawRange(0,net.build(frame))
+  g.setDrawRange(0,net.build(frame,meta.volume))
   shade?.(frame,renderer,camera)
   spray.count=net.dropCount
   for(let i=0;i<spray.count;i++){
