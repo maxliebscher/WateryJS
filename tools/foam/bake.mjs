@@ -1,3 +1,4 @@
+import {readMesh,distanceGrid,surfaceFilm} from './mesh.mjs'
 import {rockFilm} from '../../examples/rock-film.js'
 import {markerWriter} from './markers.mjs'
 import {Worker,isMainThread,workerData} from 'node:worker_threads'
@@ -14,12 +15,12 @@ if(isMainThread){
   const {values}=parseArgs({options:{
     res:{type:'string',default:'20'},seed:{type:'string',default:'6138'},
     frames:{type:'string',default:'48'},out:{type:'string',default:'test-results/bakes/inlet'},
-    resume:{type:'boolean'}
+    mesh:{type:'string'},resume:{type:'boolean'}
   }})
   const res=Number(values.res),seed=Number(values.seed),frames=Number(values.frames)
   if(![res,seed,frames].every(Number.isSafeInteger)||res<12||res>128||frames<1||frames>99999)
     throw new RangeError('Expected integer resolution 12–128, seed and 1–99999 frames')
-  new Worker(new URL(import.meta.url),{workerData:{res,seed,frames,out:values.out,resume:values.resume}})
+  new Worker(new URL(import.meta.url),{workerData:{res,seed,frames,mesh:values.mesh,out:values.out,resume:values.resume}})
 }else{
   const {res,seed,frames,out,resume}=workerData
   const checkpoint=join(out,'checkpoint.bin')
@@ -28,23 +29,29 @@ if(isMainThread){
     writeFileSync(file+'.part',data)
     renameSync(file+'.part',file)
   }
-  const sim=liquid(res,seed),steps=Math.ceil(res/5),dt=1/(24*steps)
+  const scene=workerData.mesh?readMesh(workerData.mesh):null
+  const mesh=scene?distanceGrid(scene.bodies,Math.max(48,res)):null
+  const wet=scene?surfaceFilm(scene.bodies,res):null
+  const sim=liquid(res,seed,mesh),steps=Math.ceil(res/5),dt=1/(24*steps)
   const air=entrain(sim,res,seed)
   const packed=new Uint16Array(air.capacity*4)
   const motion=Buffer.alloc(air.capacity*4),airMotion=new Int8Array(motion.buffer,motion.byteOffset,motion.length)
   const high=new Float32Array(211)
   const film=rockFilm()
   const arrays=[film.height,high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
-  const version=9,markers=markerWriter(sim,res)
+  if(wet)arrays.push(wet.height)
+  const version=mesh?10:9,markers=markerWriter(sim,res)
   const warmup=128
   let start=-warmup
   if(resume){
     const state=deserialize(readFileSync(checkpoint))
     if(state.res!==res||state.seed!==seed||state.version!==version)throw Error('Checkpoint mismatch')
+    if(scene&&!scene.bytes.equals(readFileSync(join(out,'scene.wgm'))))throw Error('Geometry mismatch')
     start=state.next
     for(let i=0;i<arrays.length;i++)arrays[i].set(state.arrays[i])
   }else if(existsSync(checkpoint))throw Error('Choose a new directory or pass --resume')
 
+  if(scene&&!resume)atomic(join(out,'scene.wgm'),scene.bytes)
   for(let frame=start;frame<frames;frame++){
     if(frame===0)sim.crest.fill(0)
     for(let s=0;s<steps;s++){
@@ -55,7 +62,8 @@ if(isMainThread){
     if(frame<0){
       const density=Buffer.alloc(sim.density.length)
       for(let i=0;i<density.length;i++)density[i]=Math.min(255,Math.round(sim.density[i]*192))
-      film.step(density,res)
+      if(wet)wet.step(density)
+      else film.step(density,res)
       if((frame+1)%12===0||frame===-1){
         atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
         writeSync(1,JSON.stringify({frame,...sim.metrics(),seconds:performance.now()/1000})+"\n")
@@ -68,7 +76,7 @@ if(isMainThread){
     Buffer.from(packed.buffer,0,bubbles*8).copy(bytes,16+sim.density.length)
     // Retain a decaying high-water mark with each frame for random seeks.
     const offset=16+sim.density.length+8*bubbles
-    for(let i=0;i<high.length;i++){
+    if(!mesh)for(let i=0;i<high.length;i++){
       const x=i/70-1.5,a=1+Math.floor((x+1)*res)
       let y=Math.max(0,high[i]-.004)
       if(a>0&&a<sim.n-1)for(let j=res;j>=1;j--){
@@ -92,16 +100,18 @@ if(isMainThread){
       bytes[i+16]=Math.min(255,Math.round(d*192))
       if(d>.45)filled++
     }
-    film.step(bytes.subarray(16,16+sim.density.length),res)
+    if(wet)wet.step(bytes.subarray(16,16+sim.density.length))
+    else film.step(bytes.subarray(16,16+sim.density.length),res)
     film.write(bytes,offset+212)
     const file=String(frame).padStart(5,'0')+'.wfc'
+    if(wet)atomic(join(out,file.slice(0,5)+".wet"),wet.bytes)
     atomic(join(out,file),gzipSync(bytes,{level:5}))
     const metrics={frame,bubbles,...sim.metrics(),filled:filled/res**3,seconds:performance.now()/1000,rss:process.memoryUsage().rss}
     writeSync(1,JSON.stringify(metrics)+"\n")
 
     if((frame+1)%12===0||frame===frames-1||frame===0){
       atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
-      atomic(join(out,'index.json'),JSON.stringify({version,res,seed,frames:frame+1,fps:24,warmup,volume:sim.count/(8*res**3)}))
+      atomic(join(out,'index.json'),JSON.stringify({mesh:mesh?.r,version,res,seed,frames:frame+1,fps:24,warmup,volume:sim.count/(8*res**3)}))
     }
   }
 }

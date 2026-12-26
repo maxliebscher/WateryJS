@@ -3,7 +3,7 @@ import {random} from '../../src/swash/beach.js'
 
 // Staggered MAC velocities. Cell i owns its three negative faces.
 // Space is measured in metres and the coordinate origin is at the still level.
-export function liquid(res,seed){
+export function liquid(res,seed,mesh=null){
   const h=1/res,n=2*res+2,m=res+2,slab=n*m,size=slab*n
   const grid=()=>new Float32Array(size)
   const kind=new Uint8Array(size),solid=new Uint8Array(size)
@@ -17,7 +17,7 @@ export function liquid(res,seed){
   for(let k=0;k<n;k++)for(let j=0;j<m;j++)for(let i=0;i<n;i++){
     const x=(i-.5)*h-1,y=(j-.5)*h+bottom,z=(k-.5)*h-.5
     const id=i+n*j+slab*k
-    if(!i||!j||!k||i===n-1||k===n-1||j===m-1||z<face(x,y)||y<floor(x,z))solid[id]=2
+    if(!i||!j||!k||i===n-1||k===n-1||j===m-1||(mesh?mesh.at(x,y,z)<0:z<face(x,y)||y<floor(x,z)))solid[id]=2
   }
   function floor(x,z){
     return bottom+.043+.019*Math.sin(x*11+z)*Math.cos(14*z)+.045*Math.exp(-8*(z-.1)**2)
@@ -32,7 +32,7 @@ export function liquid(res,seed){
         const y=(j-.75+(b>>1&1)*.5)*h+bottom
         const z=(k-.75+(b>>2)*.5)*h-.5
         const surge=Math.exp(-9*(z-1.08+.14*x)**2)
-        if(y>.087*surge||z<face(x,y)||y<floor(x,z))continue
+        if(y>.087*surge||(mesh?mesh.at(x,y,z)<0:z<face(x,y)||y<floor(x,z)))continue
         if(write){
           positions[0][a]=x+(rand()-.5)*h*.18
           positions[1][a]=y+(rand()-.5)*h*.18
@@ -148,16 +148,23 @@ export function liquid(res,seed){
       x[p]+=dt*u[p];y[p]+=dt*v[p];z[p]+=dt*w[p]
       if(Math.abs(x[p])>1-skin){x[p]=Math.sign(x[p])*(1-skin);u[p]=0}
       if(z[p]>1.5-skin){z[p]=1.5-skin;w[p]=0}
-      const bed=floor(x[p],z[p])+skin
-      if(y[p]<bed){y[p]=bed;v[p]=Math.max(0,v[p])}
-      if(y[p]>.6-skin){y[p]=.6-skin;v[p]=0}
-      const wall=Math.max(-.5,face(x[p],y[p]))+skin
-      if(z[p]<wall){
-        z[p]=wall
-        const nx=(face(x[p]-.005,y[p])-face(x[p]+.005,y[p]))*100
-        const ny=(face(x[p],y[p]-.005)-face(x[p],y[p]+.005))*100
-        const impulse=Math.max(0,-(u[p]*nx+v[p]*ny+w[p]))/(1+nx*nx+ny*ny)
-        u[p]+=nx*impulse;v[p]+=ny*impulse;w[p]+=impulse
+      if(mesh){
+        mesh.collide(x,y,z,u,v,w,p,skin)
+        if(z[p]<-.5+skin){z[p]=-.5+skin;w[p]=Math.max(0,w[p])}
+        if(y[p]<bottom+skin){y[p]=bottom+skin;v[p]=Math.max(0,v[p])}
+        if(y[p]>.6-skin){y[p]=.6-skin;v[p]=0}
+      }else{
+        const bed=floor(x[p],z[p])+skin
+        if(y[p]<bed){y[p]=bed;v[p]=Math.max(0,v[p])}
+        if(y[p]>.6-skin){y[p]=.6-skin;v[p]=0}
+        const wall=Math.max(-.5,face(x[p],y[p]))+skin
+        if(z[p]<wall){
+          z[p]=wall
+          const nx=(face(x[p]-.005,y[p])-face(x[p]+.005,y[p]))*100
+          const ny=(face(x[p],y[p]-.005)-face(x[p],y[p]+.005))*100
+          const impulse=Math.max(0,-(u[p]*nx+v[p]*ny+w[p]))/(1+nx*nx+ny*ny)
+          u[p]+=nx*impulse;v[p]+=ny*impulse;w[p]+=impulse
+        }
       }
       if(y[p]>crest[0]){
         crest[0]=y[p];crest[1]=p;crest[2]=time+dt;crest[3]=0;crest[4]=v[p];crest[5]=0
@@ -176,5 +183,5 @@ export function liquid(res,seed){
       before:Math.sqrt(before/cells)*res,after:Math.sqrt(after/cells)*res}
   }
   occupancy()
-  return {crest,step,occupancy,metrics,positions,speeds,density,velocity,solid,n,m,slab,count}
+  return {mesh,crest,step,occupancy,metrics,positions,speeds,density,velocity,solid,n,m,slab,count}
 }

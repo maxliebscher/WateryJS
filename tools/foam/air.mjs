@@ -2,7 +2,7 @@ import {face} from '../../examples/inlet.js'
 
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 export function entrain(sim,res,seed){
-  const {density,n,slab,velocity,positions,speeds}=sim
+  const {mesh,density,n,slab,velocity,positions,speeds}=sim
   const capacity=Math.floor(27*res*res),field=()=>new Float32Array(capacity)
   const x=field(),y=field(),z=field(),u=field(),v=field(),w=field(),age=field(),life=field(),radius=field()
   const state=new Uint32Array([seed,0]),next=new Int32Array(capacity)
@@ -16,7 +16,7 @@ export function entrain(sim,res,seed){
       const a=positions[0][p],b=positions[1][p],c=positions[2][p]
       if(b<-.12||c>.79||Math.abs(a)>.94)continue
       const id=1+Math.floor((a+1)*res)+n*(1+Math.floor((b+.4)*res))+slab*(1+Math.floor((c+.5)*res))
-      const slam=c-face(a,b)<.11&&speeds[1][p]>.22
+      const slam=(mesh?mesh.at(a,b,c):c-face(a,b))<.11&&speeds[1][p]>.22
       const plunge=speeds[1][p]<-.4&&density[id]<.89&&density[id-n]>.48
       // Converging near-surface flow entrains a ribbon as the lip curls.
       const fold=b>.045&&density[id]<1.05&&density[id+n]<.42&&
@@ -27,7 +27,8 @@ export function entrain(sim,res,seed){
       // Short entrainment segments follow the tangent of an impact.
       // Smaller packets let the advancing fold feed a continuous band.
       const amount=fold?26+Math.floor(19*rand()):9+Math.floor(24*rand())
-      const slope=slam?(face(a+.015,b)-face(a-.015,b))/.03:0
+      const slope=slam&&mesh?clamp((mesh.at(a-.01,b,c)-mesh.at(a+.01,b,c))/
+        (mesh.at(a,b,c+.01)-mesh.at(a,b,c-.01)||.0001),-10,10):slam?(face(a+.015,b)-face(a-.015,b))/.03:0
       const length=(fold?.16:slam?.104:.065)/Math.sqrt(1+slope*slope)
       for(let j=0;j<amount;j++){
         let i=state[1],tries=0
@@ -89,7 +90,8 @@ export function entrain(sim,res,seed){
         x[i]+=correction*gx;y[i]+=correction*gy;z[i]+=correction*gz
       }
       x[i]+=dt*u[i];y[i]+=dt*v[i];z[i]+=dt*w[i]
-      z[i]=Math.max(z[i],face(x[i],y[i])+radius[i])
+      if(mesh)mesh.collide(x,y,z,u,v,w,i,radius[i])
+      else z[i]=Math.max(z[i],face(x[i],y[i])+radius[i])
     }
     for(let pass=0;pass<3;pass++)pack(dt,pass===0)
   }
