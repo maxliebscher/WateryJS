@@ -108,12 +108,12 @@ function pack(frame){
       continue
     }
     const rand=random(meta.seed^Math.imul(frame.frame-(frame.airMotion?.[i+3]??0),0x535f)^Math.imul(cells[i+3]&1023,0x7331))
-    const trials=Math.max(6,Math.round(52*(20/r)**2))*(1-age)**1.3
+    const trials=Math.max(8,Math.round(250*(20/r)**2))*(1-age)**1.3
     for(let j=0;j<trials;j++){
       const rad=.00053+.00176*rand()**1.65
-      const spread=.021+.032*(1-age)
-      place(x+(rand()-.5)*spread,y+(rand()-.5)*spread,z+(rand()-.5)*spread,
-        rad,age,rad<.00165?1:0,i,frame,rad*.64+rand()**3*.0036*(1-age))
+      const spread=.025+.046*(1-age)
+      place(x+(rand()-.5)*spread*1.35,y+(rand()-.5)*spread*.52,z+(rand()-.5)*spread,
+        rad,age,rad<.0018?1:0,i,frame,rad*.79+rand()**2*.0041*(1-age))
     }
   }
   const air=count

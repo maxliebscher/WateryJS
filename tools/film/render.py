@@ -15,7 +15,7 @@ directory, view, first, last, output, samples = sys.argv[sys.argv.index("--") + 
 directory, output = Path(directory), Path(output)
 meta = json.loads((directory / "scene.json").read_text())
 output.mkdir(exist_ok=True, parents=True)
-rng = np.random.default_rng(meta["seed"])
+rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 preview = int(os.getenv("WATERY_WIDTH", "1280"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -55,7 +55,7 @@ scene.view_settings.exposure = .35
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
-background.inputs[0].default_value = (.45, .68, 1, 1)
+background.inputs[0].default_value = (.32, .54, .82, 1)
 background.inputs[1].default_value = .64
 
 def obj(name, data):
@@ -70,11 +70,11 @@ camera = obj("Camera", bpy.data.cameras.new("Camera"))
 scene.camera = camera
 camera.data.lens = 39
 camera.data.clip_start = .008
-camera.location = (-.2, -1.53, .58)
+camera.location = (-.23, -1.46, .52)
 aim(camera, (-.22, -.26, .068))
 if view == "raft-close":
     camera.location = (.18, -.86, .32)
-    aim(camera, (.19, -.2, .113))
+    aim(camera, (.19, -.28, .09))
 elif view in ("eye", "far"):
     camera.location = (.4, -3 if view == "eye" else -5.7, 1.7)
     aim(camera, (0, -.5, 0))
@@ -83,7 +83,7 @@ elif view not in ("rock", "clay", "foam-only"):
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3, -2.2, 1.8)
 aim(sun, (0, 0, 0))
-sun.data.energy = 4.2
+sun.data.energy = 3.6
 sun.data.color = (1, .84, .66)
 sun.data.angle = .055
 
@@ -134,7 +134,8 @@ link(nodes.new("ShaderNodeLightPath").outputs["Is Shadow Ray"], mix.inputs[0])
 link(interface.outputs[0], mix.inputs[1])
 link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[2])
 link(mix.outputs[0], surface.inputs[0])
-grain(water, interface, 24, .00052, (.58, 1.8, 1))
+grain(water, interface, 13, .00078, (.51, 2.4, 1))
+grain(water, interface, 32, .00027, (.86, 1.65, 1))
 grain(water, interface, 102, .000053)
 clay = shader("Clay", "Principled", (.49, .49, .49), .46)[0]
 black = shader("Isolation", "Diffuse", (0, 0, 0), 1)[0]
@@ -150,7 +151,7 @@ def ramp(attr, low, high, socket):
     node.color_ramp.elements[1].color = (*high, 1)
     tree.links.new(attr.outputs["Fac"], node.inputs[0])
     tree.links.new(node.outputs[0], rock_bsdf.inputs[socket])
-ramp(wet, (.47, .415, .36), (.047, .044, .043), "Base Color")
+ramp(wet, (.35, .313, .28), (.025, .026, .028), "Base Color")
 ramp(wet, (.74,)*3, (.095,)*3, "Roughness")
 foam, milky, _ = shader("Fine air", "Principled", (.92, .95, .96), .31)
 milky.inputs["Subsurface Weight"].default_value = .21
@@ -209,9 +210,15 @@ def spheres(name, points, material, level, hollow=False):
     blur(ob, positions, np.repeat(points[:, 4:7], len(base), axis=0))
     return ob
 
+def bed(x, y):
+    # Cover the voxelised bottom boundary from inside the water.
+    return -.337 + .019*np.sin(11*x-y)*np.cos(14*y) + .045*np.exp(-8*(y+.1)**2)
+
+
 def stones(name, count, scale, color):
     base, tris = templates[2 if scale > .03 else 1]
     center = rng.uniform((-1.4, -1.6, -.36), (1.4, .55, -.34), (count, 1, 3))
+    center[:,:,2] = bed(center[:,:,0], center[:,:,1])
     radius = scale*rng.uniform(.28, 1, (count, 1, 1))**1.5
     xyz = center + (base[None]*radius*rng.uniform(.81, 1.19, (count,len(base),1)))*[1,.76,.62]
     mat, s, _ = shader(name, "Principled", color, .67)
@@ -221,8 +228,11 @@ def stones(name, count, scale, color):
 if view not in ("foam-only", "clay"):
     stones("Gravel", 8000, .027, (.18,.16,.13))
     stones("Cobble", 740, .083, (.095,.091,.083))
-    geometry("Floor", np.array([[-2,-2,-.37],[2,-2,-.37],[2,2,-.37],[-2,2,-.37]]),
-             [[0,1,2],[0,2,3]], shader("Sand", "Diffuse", (.18,.16,.13), .7)[0])
+    y, x = np.mgrid[-1.6:.6:111j, -1.3:1.3:131j]
+    sand = np.stack((x,y,bed(x,y)),axis=-1).reshape(-1,3)
+    a = np.arange(len(sand)).reshape(x.shape)[:-1,:-1].ravel()
+    faces = np.concatenate((np.stack((a,a+1,a+131),1),np.stack((a+1,a+132,a+131),1)))
+    geometry("Floor", sand, faces, shader("Sand", "Diffuse", (.12,.11,.08), .7)[0])
     blades, faces = [], []
     for _ in range(50):
         x,y = rng.uniform([-1,-1.3],[1,.35])
@@ -233,11 +243,12 @@ if view not in ("foam-only", "clay"):
                 t = k/5
                 for side in (-1,1):
                     blades.append((x+.05*math.cos(heading)*t-.046*t*t+side*.004*(1-.94*t),
-                                   y+.065*math.sin(heading)*t,-.35+height*t))
+                                   y+.065*math.sin(heading)*t,bed(x,y)+height*t))
                 if k:
                     faces.extend([(a-2,a-1,a),(a,a-1,a+1)])
     geometry("Wrack", blades, faces, shader("Kelp", "Principled", (.045,.086,.016),.4)[0])
 
+rng = np.random.default_rng((meta["seed"] ^ 0x71B9) & 0xffffffff)
 profile = np.fromfile(directory/"profile.f32", "<f4").reshape(161,421)
 rock_objects = []
 for left, right in ((0,148),(151,336),(340,420)):
@@ -250,8 +261,20 @@ for left, right in ((0,148),(151,336),(340,420)):
     y = -profile[:,left:right+1].astype(float)
     notch = abs(z-.43*x+.043+.018*np.sin(17*x))
     y += .032*np.exp(-notch*122)
-    y += .016*np.maximum(np.sin(41*x+z*28), np.sin(33*z-x*19))
-    y += rng.normal(0,.0028,x.shape)
+    # Fracture planes from the two closest mineral blocks. Recess
+    # their seams and break the top shoulder at a different angle per rock.
+    first_d = np.full_like(x, 100.)
+    second_d = first_d.copy()
+    for _ in range(20):
+        u, v = rng.uniform([x.min(), -.4], [x.max(), .95])
+        dist = ((x-u)+.56*(z-v))**2 + (1.25*(z-v)+.013*np.sin(23*x+13*z))**2
+        second_d = np.minimum(second_d, np.maximum(first_d, dist))
+        first_d = np.minimum(first_d, dist)
+    seam = np.sqrt(second_d) - np.sqrt(first_d)
+    y += .035*np.exp(-seam*116) - .19*np.minimum(.27, seam)
+    y += np.maximum(0, z-.29+.38*(x-x.mean()))*.52
+    y += np.maximum(0, z-.52-.57*(x-x.mean()))*.36
+    y += rng.normal(0,.0019,x.shape)
     edge = np.abs(np.linspace(-1,1,width))[None,:]
     y += .16*edge**10 + .5*np.maximum(0,(z-.36)/.64)**3
     x += rng.normal(0,.001,x.shape)
@@ -302,9 +325,19 @@ for index in range(int(first),int(last)+1):
     scene.frame_set(1)
     assert abs(liquid.data.shape_keys.key_blocks[1].value - .5) < .0001
     scene.render.filepath = str((output/f"{index:05}.png").resolve())
-    bpy.ops.render.render(write_still=True)
+    try:
+        bpy.ops.render.render(write_still=True)
+    except RuntimeError as error:
+        if not scene.cycles.use_denoising or "denois" not in str(error).lower():
+            raise
+        print("Denoising unavailable in this build", error)
+        scene.cycles.use_denoising = False
+        bpy.ops.render.render(write_still=True)
     for ob in objects:
         mesh = ob.data
         bpy.data.objects.remove(ob,do_unlink=True)
         bpy.data.meshes.remove(mesh)
+    for action in list(bpy.data.actions):
+        if not action.users:
+            bpy.data.actions.remove(action)
     print("Rendered", index, flush=True)
