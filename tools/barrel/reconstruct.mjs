@@ -1,3 +1,4 @@
+import {streamNoise} from '../../src/plunge.js'
 import {airPockets} from './pockets.mjs'
 // Reconstruct in a translating 20 x 8 x 12 m band around the crest.
 // Each frame also advances the separate population of entrained particles.
@@ -6,6 +7,7 @@ export function reconstruction(r,seed,width=16){
   const grid=()=>new Float32Array(n)
   const mass=grid(),u=grid(),v=grid(),w=grid(),grain=grid(),white=grid(),tmp=grid()
   const offsets=[0,1,nx,nx+1,plane,plane+1,plane+nx,plane+nx+1]
+  const eddies=streamNoise(seed^0x348e)
   const pockets=airPockets(r,width)
   const samples=Math.min(1.4,90/(r*r))
   const capacityScale=Math.min(1,6/r)
@@ -77,7 +79,7 @@ export function reconstruction(r,seed,width=16){
     tmp.fill(0)
     blur(mass,true)
   }
-  function emit(){
+  function emit(f){
     for(let i=plane+nx;i<n-plane-nx&&active<capacity;i++){
       const m=mass[i]
       if(m<.13||m>.83)continue
@@ -94,14 +96,19 @@ export function reconstruction(r,seed,width=16){
       const jet=Math.min(1.45,contact*(drop*.45+impact*.42+compression*Math.min(1,energy/50))*Math.min(1,energy/18))
       const rate=Math.max(0,energy-14)*(.012*Math.max(0,bend-.1)+.032*falling+
         .023*impact+.003*wind)+jet*8
-      const amount=Math.floor(Math.min(140,rate*3)*samples*capacityScale+random())
+      // Structures of order one metre leave with the falling front.
+      // Correlate volume and launch speed instead of independent kicks.
+      const along=(k+lateral)/r,across=(i%nx+origin)/r-f*.32
+      const billow=eddies(along*1.25,across*.9+y/r*.4)
+      const breakup=Math.max(.06,1+1.35*billow)
+      const amount=Math.floor(Math.min(140,rate*2.7*breakup)*samples*capacityScale+random())
       if(!amount)continue
       // Neighbours leave as correlated parcels. A closing pocket adds
       // upward momentum and a component along the pressure gradient.
       const kick=1+Math.min(6,impact+jet*4)
-      const launch=jet*(4+random()*2.2)+compression*1.25
+      const launch=jet*(3.4+random()*2.2+billow*2.45)+compression*1.15
       const side=3*((pockets.vent[k-1]||0)-(pockets.vent[k+1]||0))
-      const roll=(random()-.5)*kick
+      const roll=(random()-.5)*kick*.73+billow*.8
       const fan=(random()-.5)*kick
       for(let j=0;j<amount&&active<capacity;j++){
         const a=8*active++
@@ -127,10 +134,24 @@ export function reconstruction(r,seed,width=16){
       cloud[a+3]+=drag*(u[i]-cloud[a+3])
       cloud[a+4]+=drag*(v[i]+(type===2?.75:0)-cloud[a+4])-(type===0?9.81/24:0)
       cloud[a+5]+=drag*(w[i]-cloud[a+5])
-      if(type===0)cloud[a+3]-=.045
+      if(type===0){
+        const x=cloud[a]/r,y=cloud[a+1]/r,z=cloud[a+2]/r
+        const spin=eddies(z*1.4,x*1.5+y*.73)
+        cloud[a+3]-=.045+.18*spin
+        cloud[a+4]+=.2*eddies(y*1.34,z*1.18-x*.4)
+        cloud[a+5]+=.16*spin
+      }
       cloud[a+6]-=(type===0?1.5:1)/24
       cloud[a+7]=type
-      white[i]+=age*(type===0?.27:type===1?1:.54)
+      // Splat continuously through cell boundaries. Weight the denser
+      // part of the rising jet more strongly than dispersed spray.
+      const strength=age*(type===0?.27:type===1?1:.54)
+      const x=cloud[a]-.5,y=cloud[a+1]-.5,z=cloud[a+2]-.5
+      const dx=x-Math.floor(x),dy=y-Math.floor(y),dz=z-Math.floor(z)
+      const base=Math.floor(x)-origin+nx*(Math.floor(y)-3*r)+plane*(Math.floor(z)-lateral)
+      for(let j=0;j<8;j++){
+        white[base+offsets[j]]+=strength*(j&1?dx:1-dx)*(j&2?dy:1-dy)*(j&4?dz:1-dz)
+      }
       if(type===0&&length<drops.length){
         drops[length++]=255*(cloud[a]-origin)/nx
         drops[length++]=255*(cloud[a+1]-3*r)/ny
@@ -142,6 +163,7 @@ export function reconstruction(r,seed,width=16){
       count++
     }
     active=count
+    tmp.fill(0)
     for(let b=0;b<Math.max(1,Math.round((r*.17)**2));b++)blur(white)
     return drops.subarray(0,length)
   }
@@ -150,18 +172,22 @@ export function reconstruction(r,seed,width=16){
     lateral=width<12?Math.round((width-12)*r/2):Math.round(Math.min(4,Math.max(0,2+(52-f)*.12))*r)
     deposit(p)
     pockets.measure(mass,lateral)
-    emit()
+    emit(f)
     const spray=advect()
-    for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
-      let tau=0
-      for(let y=ny-1;y>=0;y--){
+    // Propagate optical depth from the up-sun neighbours of the
+    // preceding layer. Interpolation also gives soft penumbrae.
+    for(let y=ny-1;y>=0;y--){
+      for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
         const i=x+nx*y+plane*z,b=i*4
         const fog=1-Math.exp(-white[i]*.017*Math.max(1,r/5)/(samples*capacityScale))
+        const above=i+nx
+        const tau=y===ny-1||x===0||z===nz-1?0:
+          .14*tmp[above]+.58*tmp[above-1]+.28*tmp[above+plane-1]
         bytes[b]=Math.min(255,mass[i]*200)
         bytes[b+1]=Math.max(0,Math.min(255,24+grain[i]*10))
         bytes[b+2]=Math.round(255*fog)
         bytes[b+3]=Math.round(255*Math.exp(-tau))
-        tau+=fog*2/r
+        tmp[i]=tau+fog*3.1/r
       }
     }
     return {bytes,spray,origin,lateral,active,mass}

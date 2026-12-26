@@ -64,3 +64,19 @@ export function fineSurface(r,width){
   }
   return frame
 }
+
+// Box-filter the fine reconstruction for the bundled preview only.
+// Quantize the filtered channels before compression.
+export function previewVolume(fine,r,out){
+  const nx=20*r,ny=8*r,plane=nx*ny
+  const offsets=[0,4,8*nx,8*nx+4,16*plane,16*plane+4,16*plane+8*nx,16*plane+8*nx+4]
+  for(let k=0;k<12*r;k++)for(let y=0;y<ny;y++)for(let x=0;x<nx;x++){
+    const i=x+y*nx+k*plane,b=8*x+16*y*nx+32*k*plane
+    for(let d=0;d<4;d++){
+      let total=0
+      for(const delta of offsets)total+=fine[b+delta+d]
+      out[4*i+d]=Math.min(255,Math.round(total/32)*4)
+    }
+  }
+  return out
+}

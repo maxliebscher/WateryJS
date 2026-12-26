@@ -20,9 +20,9 @@ export function createDrops(map,film){
   const vel=attribute('dropSpeed','vec3').mul(255).sub(128).div(6)
   const along=modelViewMatrix.mul(vec4(vel,0)).xyz
   const across=vec3(along.y.negate(),along.x,.0001).normalize()
-  const offset=across.mul(positionLocal.x.mul(.0035)).add(along.mul(positionLocal.y.div(96)))
+  const offset=across.mul(positionLocal.x.mul(.0025)).add(along.mul(positionLocal.y.div(96)))
   mat.vertexNode=cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(center,1)).add(vec4(offset,0)))
-  let visibility=uv().y.mul(uv().y.oneMinus()).mul(1.82)
+  let visibility=uv().y.mul(uv().y.oneMinus()).mul(1.22)
   for(let i=1;i<=5;i++){
     const p=mix(cameraPosition,center,i/6).add(vec3(10,0,0)).div(vec3(20,8,12))
     visibility=visibility.mul(texture3D(map,p).level(0).r.smoothstep(.08,.26).oneMinus())
