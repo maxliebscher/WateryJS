@@ -28,16 +28,16 @@ export function timber(seed){
   }
   for(let i=0;i<580;i++){
     const x=r()*120-60,d=r()**1.5*25
-    trees.push([x,d*.14,-32-d,5+r()*13])
+    trees.push([x,d*.14,-32-d,4+r()*8])
   }
-  return {wood,trees,marks:iceMarks({seed}),fog:[.009,.19,.245],loss:[.71,.19,.135]}
+  return {wood,trees,marks:iceMarks({seed}),fog:[.002,.103,.155],loss:[.71,.19,.135]}
 }
 
 export function shot(view,t){
   if(view==='trunks')return [0,.83,.14,.12,-.97]
-  if(view==='shore')return [-1,1.7,-7,.14,-.095]
+  if(view==='shore')return [-1,1.7,-7,.14,-.024]
   if(view==='far')return [0,6,9,0,-.32]
-  if(view==='down')return [.5,1.7,2,-.09,-1.32]
+  if(view==='down')return [.5,1.7,.81,-.09,-1.32]
   if(view!=='glide')throw RangeError(view)
   return [.3*Math.sin(t),1.7,2-2*t,.08*Math.sin(t*.6),-1.34+1.26*ramp(.6,6,t)]
 }

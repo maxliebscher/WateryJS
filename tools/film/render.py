@@ -136,9 +136,9 @@ for i, (x, y, z, yaw, pitch) in enumerate(meta["views"][view]):
     for prop in ("location", "rotation_euler"):
         camera.keyframe_insert(data_path=prop, frame=i)
 
-scene.view_settings.exposure = 0
+scene.view_settings.exposure = .56
 sun.data.energy = 5
-background.inputs[0].default_value = (.085, .34, .86, 1)
+background.inputs[0].default_value = (.035, .23, .95, 1)
 background.inputs[1].default_value = .85
 
 def box(name, at, size, material):
@@ -188,14 +188,19 @@ out = node(mist, "OutputMaterial")
 add = node(mist, "AddShader")
 absorb = node(mist, "VolumeAbsorption")
 absorb.inputs["Color"].default_value = (*[1-c for c in meta["loss"]], 1)
-absorb.inputs["Density"].default_value = .72
+absorb.inputs["Density"].default_value = .88
 scatter = node(mist, "VolumeScatter")
 scatter.inputs["Color"].default_value = (.06, .78, .93, 1)
-scatter.inputs["Density"].default_value = .035
+scatter.inputs["Density"].default_value = .006
 scatter.inputs["Anisotropy"].default_value = .24
 for i, part in enumerate((absorb, scatter)):
     connect(mist, part.outputs[0], add.inputs[i])
-connect(mist, add.outputs[0], out.inputs["Volume"])
+glow = node(mist, "Emission")
+glow.inputs[0].default_value = (*[a*b*.88 for a,b in zip(meta["fog"], meta["loss"])], 1)
+sum_shader = node(mist, "AddShader")
+connect(mist, add.outputs[0], sum_shader.inputs[0])
+connect(mist, glow.outputs[0], sum_shader.inputs[1])
+connect(mist, sum_shader.outputs[0], out.inputs["Volume"])
 box("Lake", (0, 0, -9-h), (178, 178, 18), mist)
 scene.cycles.volume_bounces = 1
 
@@ -243,7 +248,10 @@ for k, (near, far) in enumerate(((1, 3), (3, 7))):
     f.inputs[2].default_value = -far
     connect(wood, pos.outputs[2], f.inputs[0])
     flux = blend(flux, channels.outputs[k+1], f.outputs[0])
-connect(wood, blend(dye.outputs[0], flux, .55, "MULTIPLY"), bark.inputs[0])
+tint = blend(dye.outputs[0], flux, .55, "MULTIPLY")
+connect(wood, tint, bark.inputs[0])
+connect(wood, tint, bark.inputs["Emission Color"])
+bark.inputs["Emission Strength"].default_value = .25
 
 def rod(name, rows, sides, material, taper=.68):
     rows = np.array(rows)
@@ -287,7 +295,7 @@ def snag():
         l = rng.uniform(1.02, 1.19)
         faces.append((i, i+m, len(verts)))
         verts.append((x*l+.016, y*l, z+.0006))
-    return geometry("Snag", verts, faces, wood).data
+    return geometry("Snag", verts, faces, wood)
 
 variants = [snag() for _ in range(6)]
 twigs = []
@@ -296,12 +304,12 @@ for i, row in enumerate(meta["wood"]):
     if r < .028:
         twigs.append((*a, *b, r))
         continue
-    ob = obj("Bole", variants[i%6])
+    ob = obj("Bole", variants[i%6].data)
     ob.location = a
     ob.rotation_euler = (b-a).to_track_quat("Z", "Y").to_euler()
     ob.scale = (r, r, (b-a).length)
 for v in variants:
-    bpy.data.objects.remove(next(o for o in scene.objects if o.data == v and o.name.startswith("Snag")), do_unlink=True)
+    bpy.data.objects.remove(v, do_unlink=True)
 rod("Roots", twigs, 6, wood)
 
 white, _, _ = shader("Rime", "Principled", (.96, .99, 1), .31)
@@ -338,6 +346,14 @@ geometry("Faults", verts, faces, fault, False).visible_shadow = False
 
 snow = box("Bank", (0, 56, -2.6), (160, 52, 6), white)
 snow.rotation_euler.x = .012
+bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+drift = bpy.context.object
+drift.data.materials.append(white)
+for i in range(260):
+    ob = obj("Drift", drift.data)
+    ob.location = (rng.uniform(-60,60), rng.uniform(29,35), -.13)
+    ob.scale = (rng.uniform(.4,3), rng.uniform(.7,3), rng.uniform(.24,1.1))
+bpy.data.objects.remove(drift, do_unlink=True)
 fir, _, _ = shader("Needles", "Principled", (.089, .081, .025), .94)
 for group in range(8):
     rows = [(0,0,0,0,0,1,.009)]
