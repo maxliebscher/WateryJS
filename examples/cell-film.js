@@ -55,11 +55,11 @@ export function cellFilm(size){
       const stored=(data[i+3]&1023)*.00001
       // Convert the older radius distribution by matching its quantiles.
       const radius=frame.film?stored:.0005+.0095*((stored-.0005)/.0095)**2.8
-      const reach=(radius+.0037*fresh)*focal/d
+      const reach=(radius+.0054*fresh)*focal/d
       const basis=camera.matrixWorld.elements
       const sx=nx*basis[0]+ny*basis[1]+nz*basis[2]
       const sy=-nx*basis[4]-ny*basis[5]-nz*basis[6]
-      const tilt=1/Math.max(.26,1-sx*sx-sy*sy)
+      const tilt=1/Math.max(.39,1-sx*sx-sy*sy)
       const width=Math.max(.65,reach/camera.aspect),height=Math.max(.65,reach)
       if(shadow){
         const sx=data[i]>>8,sz=data[i+2]>>8
@@ -80,7 +80,7 @@ export function cellFilm(size){
             nearest[index]=second[index]=2
           }
           depth[index]=Math.min(depth[index],d)
-          layers[index]+=(1-q)*fresh*1.46
+          layers[index]+=(1-q)*fresh*1.09
           if(q<nearest[index]){second[index]=nearest[index];nearest[index]=q}
           else if(q<second[index])second[index]=q
         }

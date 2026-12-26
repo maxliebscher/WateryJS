@@ -24,21 +24,25 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   shadow.magFilter=shadow.minFilter=T.LinearFilter
   const shade=texture(shadow,p.xz.add(vec2(.73,.55)).mul(.5)).r
   const pebbles=new T.InstancedMesh(new T.IcosahedronGeometry(1,film?1:0),
-    new T.MeshBasicNodeMaterial(),film?3700:1600)
+    new T.MeshBasicNodeMaterial(),film?6200:2800)
   const m=new T.Matrix4(),q=new T.Quaternion(),pos=new T.Vector3(),scale=new T.Vector3()
   const euler=new T.Euler()
   for(let i=0;i<pebbles.count;i++){
-    const r=.011+rand()**5*.071
+    const r=.008+rand()**6*.069
     scale.set(r,.45*r,.67*r)
     pos.set(rand()*2.6-1.3,-.36+.5*r,rand()*2.2-.5)
     q.setFromEuler(euler.set(.6*rand(),rand()*6,.47*rand()))
     pebbles.setMatrixAt(i,m.compose(pos,q,scale))
   }
-  const caustic=pow(abs(sin(p.x.mul(41).add(p.z.mul(25)).add(clock.mul(2))
-    .add(texture(noise,p.xz.mul(.051)).r.mul(4)))),16)
-  const lit=max(0,dot(normalWorld,sun)).mul(caustic.mul(.53).add(.49))
-    .mul(float(1).sub(smoothstep(-.28,.45,p.x))).mul(float(1).sub(shade.mul(.91)))
-  pebbles.material.colorNode=vec3(.001,.021,.024).add(vec3(.009,.26,.17).mul(lit))
+  const causticUV=p.xz.mul(vec2(31,43)).add(clock.mul(vec2(1.7,-2.4)))
+  const lens=sin(causticUV.x.add(sin(causticUV.y.mul(.71)).mul(1.62)))
+    .add(sin(causticUV.y.add(sin(causticUV.x.mul(.62)).mul(1.7))))
+  const caustic=exp(abs(lens).mul(-8))
+  const pool=texture(noise,p.xz.mul(.009)).r.mul(.7).add(.36)
+    .mul(float(1).sub(smoothstep(-.26,.45,p.x)))
+  const lit=max(0,dot(normalWorld,sun)).mul(caustic.mul(.87).add(.67)).mul(pool)
+    .mul(float(1).sub(shade.mul(.91)))
+  pebbles.material.colorNode=vec3(.001,.014,.017).add(vec3(.021,.34,.23).mul(lit))
   bed.add(pebbles)
   const kelp=[]
   for(let i=0;i<105;i++){
@@ -99,7 +103,7 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
     const long=texture(noise,q.mul(vec2(.037,.129)).add(vec2(.003,.051).mul(clock))).xyz.sub(.5)
     const short=texture(noise,q.mul(vec2(.19,.292)).add(vec2(.018,-.042).mul(clock))).xyz.sub(.5)
     const fine=texture(noise,q.mul(vec2(.58,.93)).sub(vec2(.045,.013).mul(clock))).xyz.sub(.5)
-    return long.mul(.21).add(short.mul(.125)).add(fine.mul(.058))
+    return long.mul(.32).add(short.mul(.19)).add(fine.mul(.058))
   }
   const phase=fract(clock.mul(3)),other=fract(phase.add(.5))
   const coordWave=p.xz.add(p.y.mul(vec2(.32,.68)))
@@ -131,16 +135,19 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   const bent=refract(eye.negate(),n,1/1.333)
   const path=p.y.add(.345).max(.01).div(bent.y.negate().max(.18))
   const bottom=texture(target.texture,screenUV.add(bent.xz.add(eye.xz).mul(vec2(.104,.168)))).rgb
-  const transmission=mix(vec3(.002,.026,.031),bottom,exp(vec3(-4.3,-1.47,-1.26).mul(path)))
+  const transmission=mix(vec3(.001,.021,.022),bottom,exp(vec3(-4.3,-1.47,-1.26).mul(path)))
   const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.88).add(.024)
-  const spec=pow(max(0,dot(ray,sun)),180).mul(3)
+  const spec=pow(max(0,dot(ray,sun)),225).mul(.81)
+  const skyLight=pow(max(0,dot(ray,normalize(vec3(-.4,.74,-.45)))),12)
+  const sheet=mix(transmission,mirror,fresnel).add(spec)
+    .add(vec3(.033,.14,.16).mul(skyLight).mul(float(1).sub(n.y.mul(.68))))
   const cells=cellFilm(film?1536:768)
   const raft=texture(cells.map,screenUV)
   const gap=abs(positionView.z.add(raft.a.mul(255/32).div(max(.02,raft.r))))
   const coverage=raft.r.mul(float(1).sub(smoothstep(.026,.068,gap)))
   const scatter=raft.b.mul(.87).add(raft.g.mul(.55)).min(1)
   const white=mix(vec3(.065,.17,.19),vec3(.72,.88,.92),scatter)
-  water.colorNode=mask?vec3(coverage.mul(scatter)):mix(mix(transmission,mirror,fresnel).add(spec),white,coverage.mul(scatter.mul(.75).add(.21)))
+  water.colorNode=mask?vec3(coverage.mul(scatter)):mix(sheet,white,coverage.mul(scatter.mul(.75).add(.21)))
   if(mask)cliff.material=new T.MeshBasicMaterial({color:0})
   ocean.material=water
   function render(frame,renderer,camera){

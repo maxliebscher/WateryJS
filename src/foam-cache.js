@@ -52,8 +52,9 @@ export function surfaceNet(res){
       position[p+2]=(k+z/w-.5)/res-.5
       normal[p]=dx*l;normal[p+1]=dy*l;normal[p+2]=dz*l
       ids[q]=vertices++
-      if(!i||!j||!k)continue
+
       for(let a=0;a<3;a++){
+        if((!i&&a!==0)||(!j&&a!==1)||(!k&&a!==2))continue
         if((field[q]>=iso)===(field[q+offsets[a]]>=iso))continue
         const u=offsets[(a+1)%3],v=offsets[(a+2)%3]
         const b=ids[q-u],c=ids[q-u-v],d=ids[q-v]

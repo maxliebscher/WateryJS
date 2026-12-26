@@ -90,6 +90,29 @@ export function reconstruct(res,film){
     }
     for(let i=0;i<field.length;i++)field[i]=field[i]<0?-field[i]:field[i]>=74?0:field[i]
   }
+  // An alternating sign quad would connect four triangles to one dual
+  // edge. Fill its nearer negative corner. Each change can only add
+  // liquid, so the queue is bounded by the number of grid samples.
+  function resolveSaddles(){
+    let start=0,end=0
+    for(let i=0;i<field.length;i++)if(field[i]>=74)queue[end++]=i
+    while(start<end){
+      const p=queue[start++]
+      for(let j=0;j<3;j++)for(let u=-1;u<=1;u+=2){
+        const a=p+offsets[j]*u
+        if(field[a]>=74)continue
+        for(let v=-1;v<=1;v+=2){
+          const d=offsets[(j+1)%3]*v,b=p+d
+          if(field[b]<74&&field[a+d]>=74){
+            const q=field[a]>field[b]?a:b
+            field[q]=75
+            queue[end++]=q
+            if(q===a)break
+          }
+        }
+      }
+    }
+  }
   function build(frame){
     filter(frame.density)
     if(film)refine()
@@ -107,6 +130,7 @@ export function reconstruct(res,film){
       }
     }
     close()
+    resolveSaddles()
     return net.build(field,74)
   }
   return {...net,field,r,build,drops,get dropCount(){return dropCount},get vertices(){return net.vertices}}
