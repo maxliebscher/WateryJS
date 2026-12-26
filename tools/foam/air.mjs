@@ -7,7 +7,12 @@ export function entrain(sim,res,seed){
   const capacity=Math.floor(27*res*res),field=()=>new Float32Array(capacity)
   const x=field(),y=field(),z=field(),u=field(),v=field(),w=field(),age=field(),life=field(),radius=field()
   const state=new Uint32Array([seed,0]),next=new Int32Array(capacity)
-  const head=new Int32Array(84*44*84)
+  // A bin must cover two radii and the 5 mm cohesion range. Fine
+  // meshes pack many more parcels in the same footprint.
+  const bins=small?clamp(res,40,140):40,width=2*bins+4,height=bins+4
+  const head=new Int32Array(width*height*width).fill(-1)
+  const touched=new Int32Array(capacity)
+  let used=0
   const rand=()=>((state[0]=Math.imul(state[0],1664525)+1013904223)>>>0)/4294967296
   function spawn(dt){
     // Stratified sampling of impacts and plunging water in partially filled cells.
@@ -97,14 +102,14 @@ export function entrain(sim,res,seed){
     for(let pass=0;pass<3;pass++)pack(dt,pass===0)
   }
   function pack(dt,forces){
-    head.fill(-1)
+    while(used)head[touched[--used]]=-1
     for(let i=0;i<capacity;i++)if(life[i]){
-      const a=clamp(Math.floor((x[i]+1)*40)+2,1,82)
-      const b=clamp(Math.floor((y[i]+.4)*40)+2,1,42)
-      const c=clamp(Math.floor((z[i]+.5)*40)+2,1,82)
-      const id=a+84*(b+44*c)
+      const a=clamp(Math.floor((x[i]+1)*bins)+2,1,width-2)
+      const b=clamp(Math.floor((y[i]+.4)*bins)+2,1,height-2)
+      const c=clamp(Math.floor((z[i]+.5)*bins)+2,1,width-2)
+      const id=a+width*(b+height*c)
       for(let k=-1;k<=1;k++)for(let h=-1;h<=1;h++)for(let g=-1;g<=1;g++)
-        for(let j=head[id+g+84*(h+44*k)];j!==-1;j=next[j]){
+        for(let j=head[id+g+width*(h+height*k)];j!==-1;j=next[j]){
           const dx=x[j]-x[i],dy=y[j]-y[i],dz=z[j]-z[i],d2=dx*dx+dy*dy+dz*dz
           const touch=radius[i]+radius[j]
           if(d2<1e-14||d2>(touch+.005)**2)continue
@@ -122,6 +127,7 @@ export function entrain(sim,res,seed){
             u[j]-=ax;v[j]-=ay;w[j]-=az
           }
         }
+      if(head[id]===-1)touched[used++]=id
       next[i]=head[id];head[id]=i
     }
   }
