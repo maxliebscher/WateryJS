@@ -63,7 +63,7 @@ function exportFrame(f,field){
     if(x<0||x>=20||y<0||y>=10||z<0||z>=12)continue
     const type=p[i+8]
     counts[type]++
-    const fade=Math.min(1,6*p[i+7],z*1.6,(12-z)*1.6,p[i+2]*2,(width-p[i+2])*2)
+    const fade=Math.min(1,6*p[i+7],z*.72,(12-z)*.72,p[i+2]*2,(width-p[i+2])*2)
     const radius=p[i+6]
     const id=(x*16|0)+320*((y*16|0)+160*(z*16|0))
     const optical=Math.min(4,radius*1000)

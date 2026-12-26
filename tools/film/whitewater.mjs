@@ -90,9 +90,9 @@ export function whitewater({r,width=16,seed,bed},capacity){
       const crest=!impact&&y>6.85
       const d=n++*10
       data[d]=x;data[d+1]=y;data[d+2]=z
-      data[d+3]=jet?.78*u[i]+side*(2.3+curl+random()*3.4):u[i]+(random()-.5)*2-(crest?5:0)
-      data[d+4]=jet?lip*(.6+.4*random()):v[i]+(crest?random()*3.6:random()*1.25)
-      data[d+5]=w[i]+(jet?curl*2+3.4*(random()-.5)+2*((vent[k-1]||0)-(vent[k+1]||0)):random()-.5)
+      data[d+3]=jet?.96*u[i]+side*(2.6+1.9*curl+random()*1.45):u[i]+(random()-.5)*2-(crest?5:0)
+      data[d+4]=jet?lip*(.8+.14*curl+.12*(random()-.5)):v[i]+(crest?random()*3.6:random()*1.25)
+      data[d+5]=w[i]+(jet?curl*2+1.7*(random()-.5)+2*((vent[k-1]||0)-(vent[k+1]||0)):random()-.5)
       data[d+6]=radius
       data[d+7]=impact?.95+random()*.92:.18+random()*.43
       data[d+8]=jet||mass[i]<.26?0:mass[i]<.7?1:2
