@@ -2,7 +2,7 @@ import {streamNoise} from '../../src/plunge.js'
 import {airPockets} from './pockets.mjs'
 // Reconstruct in a translating 20 x 8 x 12 m band around the crest.
 // Each frame also advances the separate population of entrained particles.
-export function reconstruction(r,seed,width=16){
+export function reconstruction(r,seed,width=16,film=false){
   const nx=20*r,ny=8*r,nz=12*r,plane=nx*ny,n=plane*nz
   const grid=()=>new Float32Array(n)
   const mass=grid(),u=grid(),v=grid(),w=grid(),grain=grid(),white=grid(),tmp=grid()
@@ -94,14 +94,20 @@ export function reconstruction(r,seed,width=16){
       const k=Math.floor(i/plane),y=Math.floor(i/nx)%ny
       const exposed=mass[i+nx]<.23
       const falling=mass[i-nx]<.34&&mass[i+nx]>.44
-      const impact=Math.max(0,v[i-nx]-v[i+nx]-1.2)
+      // Do not infer compression by differencing liquid against empty air.
+      const impact=film&&(mass[i-nx]<.16||mass[i+nx]<.16)?0:Math.max(0,v[i-nx]-v[i+nx]-1.2)
       const wind=exposed&&y>3.7*r&&u[i]>4
       const drop=falling?Math.max(0,-v[i]):0
       const compression=pockets.vent[k]
       const contact=Math.min(1,Math.max(0,(3.4*r-y)/r))
       const jet=Math.min(1.45,contact*(drop*.45+impact*.42+compression*Math.min(1,energy/50))*Math.min(1,energy/18))
-      const rate=Math.max(0,energy-14)*(.012*Math.max(0,bend-.1)+.032*falling+
+      let rate=Math.max(0,energy-14)*(.012*Math.max(0,bend-.1)+.032*falling+
         .023*impact+.003*wind)+jet*8
+      if(film){
+        const edge=Math.min(1,drop*.35+impact*.32+jet)
+        rate*=.08+.92*edge
+        if(wind)rate+=.11*Math.max(0,u[i]-5)*Math.max(0,bend)
+      }
       // Structures of order one metre leave with the falling front.
       // Correlate volume and launch speed instead of independent kicks.
       const along=(k+lateral)/r,across=(i%nx+origin)/r-f*.32
@@ -121,10 +127,10 @@ export function reconstruction(r,seed,width=16){
         cloud[a]=origin+i%nx+random()
         cloud[a+1]=3*r+y+random()
         cloud[a+2]=lateral+k+random()
-        cloud[a+3]=u[i]+roll+kick*(random()-.5)-(wind?3:0)
-        cloud[a+4]=v[i]+launch+kick*random()*.66+(wind?random()*3:0)
+        cloud[a+3]=u[i]+roll+kick*(random()-.5)-(wind?(film?7:3):0)
+        cloud[a+4]=v[i]+launch+kick*random()*.66+(wind?random()*(film?4.6:3):0)
         cloud[a+5]=w[i]+side+fan+kick*(random()-.5)
-        cloud[a+6]=.3+1.6*random()
+        cloud[a+6]=film?.22+random()*(.38+.82*Math.min(1,jet+impact)):.3+1.6*random()
         cloud[a+7]=0
       }
     }
@@ -151,7 +157,7 @@ export function reconstruction(r,seed,width=16){
       cloud[a+7]=type
       // Splat continuously through cell boundaries. Weight the denser
       // part of the rising jet more strongly than dispersed spray.
-      const strength=age*(type===0?.27:type===1?1:.54)
+      const strength=film?age*(type===0?.025:type===1?.7:.85):age*(type===0?.27:type===1?1:.54)
       const x=cloud[a]-.5,y=cloud[a+1]-.5,z=cloud[a+2]-.5
       const dx=x-Math.floor(x),dy=y-Math.floor(y),dz=z-Math.floor(z)
       const base=Math.floor(x)-origin+nx*(Math.floor(y)-3*r)+plane*(Math.floor(z)-lateral)
@@ -170,7 +176,7 @@ export function reconstruction(r,seed,width=16){
     }
     active=count
     tmp.fill(0)
-    for(let b=0;b<Math.max(1,Math.round((r*.17)**2));b++)blur(white)
+    for(let b=0;b<Math.max(1,Math.round((r*(film?.092:.17))**2));b++)blur(white)
     return drops.subarray(0,length)
   }
   function frame(p,f){

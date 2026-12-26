@@ -15,7 +15,7 @@ const meta=JSON.parse(readFileSync(join(input,'config.json')))
 const {r,width=16,seed}=meta
 if(meta.version!==2||!Number.isInteger(r)||r<2||r>24)throw Error('Unsupported wave bake')
 mkdirSync(out,{recursive:true})
-const reconstruct=reconstruction(r,seed,width),refine=fineSurface(r,width,true)
+const reconstruct=reconstruction(r,seed,width,true),refine=fineSurface(r,width,true)
 const wings=shoulders(r,width)
 const manifest={...meta,first,last,width,format:'WWF1',fps:24}
 writeFileSync(join(out,'scene.json'),JSON.stringify(manifest,null,2))
@@ -25,7 +25,7 @@ writeFileSync(join(out,'scene.json'),JSON.stringify(manifest,null,2))
 function eye(volume,field,f){
   const R=r*2
   const x0=2.34+.355*f-3-field.origin/r,y0=2.85
-  const z0=Math.min(8.9,6+width*.5-.8)
+  const z0=Math.min(6.15,6+width*.5-.8)
   const [x,y,z,d]=tubeEye(volume,R,x0,z0,f)
   return [x,-z,y,d]
 }
@@ -43,7 +43,7 @@ function spray(field){
     if(Math.abs(z-6)>Math.min(width*.5,6)-.2||y<1.6||y>8)continue
     const h=(Math.imul(i+seed,0x9e3779b1)>>>0)/4294967296
     points[n++]=x;points[n++]=-z;points[n++]=y
-    points[n++]=(type===1?.003+.011*h:.00065+.0048*h*h)*Math.min(1,cloud[j+6]*6)
+    points[n++]=(type===1?.0012+.004*h:.00042+.0027*h*h)*Math.min(1,cloud[j+6]*6)
     points[n++]=cloud[j+3];points[n++]=-cloud[j+5];points[n++]=cloud[j+4];points[n++]=type
   }
   return points.subarray(0,n)
