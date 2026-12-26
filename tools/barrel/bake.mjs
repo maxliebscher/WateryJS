@@ -9,10 +9,10 @@ function atomic(path,data){
 }
 if(isMainThread){
   const r=Number(resolution)
-  if(!directory||!Number.isInteger(r)||r<2||r>20||!Number.isInteger(+seed)||!Number.isInteger(+end)||+end<0)
+  if(!directory||!Number.isInteger(r)||r<2||r>12||!Number.isInteger(+seed)||!Number.isInteger(+end)||+end<0)
     throw Error('Usage: node tools/barrel/bake.mjs directory cellsPerMetre seed lastFrame')
   mkdirSync(directory,{recursive:true})
-  const config={r,seed:+seed,version:1}
+  const config={r,seed:+seed,version:2}
   const manifest=directory+'/config.json'
   if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==JSON.stringify(config))throw Error('Use a new directory for changed parameters')
   atomic(manifest,JSON.stringify(config))
@@ -25,6 +25,7 @@ if(isMainThread){
   let start=0
   if(existsSync(checkpoint)){
     const b=readFileSync(checkpoint)
+    if(b.length!==12+particles.byteLength+pressure.byteLength)throw Error("Invalid checkpoint size")
     start=b.readUInt32LE(0)+1
     stats.peak=b.readDoubleLE(4)
     Buffer.from(particles.buffer).set(b.subarray(12,12+particles.byteLength))

@@ -9,7 +9,7 @@ export function reconstruction(r,seed){
   const cloud=new Float32Array(capacity*8)
   const bytes=new Uint8Array(4*n)
   const drops=new Uint8Array(6*Math.min(65535,Math.ceil(capacity/100)))
-  let active=0,origin=0
+  let active=0,origin=0,lateral=0
   function random(){
     seed=(Math.imul(seed,1664525)+1013904223)|0
     return (seed>>>0)/4294967296
@@ -21,13 +21,13 @@ export function reconstruction(r,seed){
     }
   }
   function cell(x,y,z){
-    const i=Math.floor(x-origin),j=Math.floor(y-3*r),k=Math.floor(z)
+    const i=Math.floor(x-origin),j=Math.floor(y-3*r),k=Math.floor(z-lateral)
     return i>0&&i<nx-1&&j>0&&j<ny-2&&k>0&&k<nz-1?i+j*nx+k*plane:-1
   }
   function deposit(p){
     for(const a of [mass,u,v,w,grain,white])a.fill(0)
     for(let a=0;a<p.length;a+=6){
-      const x=p[a]-origin-.5,y=p[a+1]-3*r-.5,z=p[a+2]-.5
+      const x=p[a]-origin-.5,y=p[a+1]-3*r-.5,z=p[a+2]-lateral-.5
       if(x<0||x>=nx-1||y<0||y>=ny-1||z<0||z>=nz-1)continue
       const i=x|0,j=y|0,k=z|0,id=i+j*nx+k*plane
       const dx=x-i,dy=y-j,dz=z-k
@@ -62,7 +62,7 @@ export function reconstruction(r,seed){
         const a=8*active++,kick=1+Math.min(5,impact)
         cloud[a]=origin+i%nx+random()
         cloud[a+1]=3*r+Math.floor(i/nx)%ny+random()
-        cloud[a+2]=Math.floor(i/plane)+random()
+        cloud[a+2]=lateral+Math.floor(i/plane)+random()
         cloud[a+3]=u[i]+kick*(random()-.5)
         cloud[a+4]=v[i]+kick*random()
         cloud[a+5]=w[i]+kick*(random()-.5)
@@ -88,7 +88,7 @@ export function reconstruction(r,seed){
       if(type===0&&length<drops.length){
         drops[length++]=255*(cloud[a]-origin)/nx
         drops[length++]=255*(cloud[a+1]-3*r)/ny
-        drops[length++]=255*cloud[a+2]/nz
+        drops[length++]=255*(cloud[a+2]-lateral)/nz
         for(let d=3;d<6;d++)drops[length++]=Math.min(255,Math.max(0,128+cloud[a+d]*6))
       }
       for(let d=0;d<3;d++)cloud[a+d]+=cloud[a+3+d]*r/24
@@ -101,6 +101,7 @@ export function reconstruction(r,seed){
   }
   function frame(p,f){
     origin=Math.round((.355*f-3)*r)
+    lateral=Math.round(Math.min(4,Math.max(0,2+(52-f)*.12))*r)
     deposit(p)
     emit()
     const spray=advect()
@@ -116,7 +117,7 @@ export function reconstruction(r,seed){
         tau+=fog*2/r
       }
     }
-    return {bytes,spray,origin,active}
+    return {bytes,spray,origin,lateral,active}
   }
   return frame
 }
