@@ -87,7 +87,8 @@ camera.data.lens = 39
 camera.data.clip_start = .008
 camera.location = (-.168, -1.33, .408)
 aim(camera, (-.279, -.265, .082))
-if view in ("gap","lee","cove","bay"):
+bay_pass = bay and view in ("clay","foam-only")
+if bay_pass or view in ("gap","lee","cove","bay"):
     if not mesh_res:
         raise ValueError("These cameras need a mesh bake")
     camera.data.lens = 50 if bay else 35 if view!="lee" else 40
@@ -857,7 +858,7 @@ for index in range(int(first),int(last)+1):
                 moisture = np.concatenate((moisture,.5*(moisture[a]+moisture[b])))
             rock.data.attributes["film"].data.foreach_set("value",moisture)
             rock.data.update()
-        if view in ("cove","gap","lee","bay"):
+        if bay_pass or view in ("cove","gap","lee","bay"):
             push = min(1,index/143)
             if bay and view!="lee":
                 camera.location = (-.43,-1.79+.14*push,1.5)
