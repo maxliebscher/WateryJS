@@ -1,5 +1,7 @@
 # Cycles film workflow
 
+See [the mesh cove](cove.md) for arbitrary solids, the gap and lee cameras and the six-second bake.
+
 Use the repository checkout, Node 24 and a Blender 5.2 installation with
 Cycles. The tools run separately from the browser and the npm package.
 No assets or additional Python packages are needed. Paths below are
@@ -55,7 +57,7 @@ seconds. Each `00000.wfp` style file has the following consecutive fields.
 | Header | ASCII WFP1 then seven uint32 values for frame, vertex count, triangle count, point count, fps, cells/m and seed modulo 2³² |
 | Vertices | Six float32 per vertex for XYZ and velocity XYZ |
 | Triangles | Three zero-based uint32 vertex indices per face |
-| Points | Nine float32 per point for XYZ, radius, velocity XYZ, age in seconds clamped to one and kind (0 air source, 2 drop) |
+| Points | Nine float32 per point for XYZ, radius, velocity XYZ, age in seconds clamped to one and kind (0 air source, 1 isolated cap, 2 drop) |
 | Film | 20480 bytes of rock film as in WFC4 |
 
 The closed mesh is reconstructed at twice the solver resolution.
