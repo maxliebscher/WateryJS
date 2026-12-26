@@ -9,7 +9,7 @@ const r=+resolution,width=+crest,end=+last
 const software=process.argv.includes('--software')
 if(!directory||![r,width,end,+seed].every(Number.isInteger)||r<2||r>24||width<3||width>16||end<0||end>80)
   throw Error('Usage: node tools/barrel/gpu.mjs directory cellsPerMetre seed lastFrame width [--software]')
-const config=JSON.stringify({r,seed:+seed,width,version:2,solver:'gpu1'})
+const config=JSON.stringify({r,seed:+seed,width,version:2,solver:'gpu2'})
 mkdirSync(directory,{recursive:true})
 const manifest=directory+'/config.json'
 if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==config)throw Error('Different bake in directory')

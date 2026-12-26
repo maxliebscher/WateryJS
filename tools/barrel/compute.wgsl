@@ -92,7 +92,8 @@ fn compact(@builtin(global_invocation_id) g:vec3u){
     if(tag!=0u){
       offset++;
       atomicStore(&slots[i],offset);
-      cells[offset]=Cell(i,tag>>1u,0,0,0,0,0);
+      let hydro=max(0.,5.*r-f32(i/nx%ny))*dt*9.81;
+      cells[offset]=Cell(i,tag>>1u,0,select(0.,hydro,tag==3u),0,0,0);
       for(var d=0u;d<3u;d++){
         atomicStore(&flux[offset].weight[d],0);
         atomicStore(&flux[offset].momentum[d],0);
@@ -184,12 +185,13 @@ fn initPressure(@builtin(global_invocation_id) g:vec3u){
   let j=id(g)+1u;var v=0.;
   if(j<=ctrl.count && cells[j].wet!=0u){
     let i=cells[j].key;
-    var diagonal=0.;
+    var diagonal=0.;var adjacent=0.;
     for(var d=0u;d<3u;d++){
       let s=strides[d];
+      adjacent+=cells[slot(i-s)].pressure+cells[slot(i+s)].pressure;
       diagonal+=select(1.,0.,walls(i-s))+select(1.,0.,walls(i+s));
     }
-    let b=-div(j);
+    let b=-div(j)+adjacent-diagonal*cells[j].pressure;
     cells[j].diag=max(1.,diagonal);
     cells[j].residual=b;
     cells[j].direction=b/cells[j].diag;

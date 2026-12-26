@@ -99,7 +99,7 @@ export async function prepare({nx,ny,nz,r,np,capacity,source,software}){
       run('normalizeFaces')
       run('initPressure')
       run('startCG',1)
-      for(let k=0;k<12+5*r;k++){
+      for(let k=0;k<24+5*r;k++){
         run('matvec');run('alpha',1);run('advanceCG');run('beta',1);run('updateCG')
       }
       run('project')
