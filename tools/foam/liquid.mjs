@@ -45,6 +45,7 @@ export function liquid(res,seed,mesh=null){
     return a
   }
   count=seedWater(false)
+  if(!count)throw Error("No space for liquid in this tank")
   const particles=()=>new Float32Array(count)
   const positions=[particles(),particles(),particles()],speeds=[particles(),particles(),particles()]
   seedWater(true)
@@ -150,6 +151,10 @@ export function liquid(res,seed,mesh=null){
       if(z[p]>1.5-skin){z[p]=1.5-skin;w[p]=0}
       if(mesh){
         mesh.collide(x,y,z,u,v,w,p,skin)
+        // Slanted solids intersecting the tank can push a marker back
+        // across a domain plane during projection.
+        if(Math.abs(x[p])>1-skin){x[p]=Math.sign(x[p])*(1-skin);u[p]=0}
+        if(z[p]>1.5-skin){z[p]=1.5-skin;w[p]=0}
         if(z[p]<-.5+skin){z[p]=-.5+skin;w[p]=Math.max(0,w[p])}
         if(y[p]<bottom+skin){y[p]=bottom+skin;v[p]=Math.max(0,v[p])}
         if(y[p]>.6-skin){y[p]=.6-skin;v[p]=0}

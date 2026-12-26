@@ -61,7 +61,7 @@ export function distanceGrid(bodies,r){
         if(!winding[id])inside++
         winding[id]+=sign
         if(!winding[id])inside--
-        if(!before!==!inside&&end>0&&end<dims[axis])
+        if((before===0)!==(inside===0)&&end>0&&end<dims[axis])
           crossings.push(base+(end-1)*stride,stride,z-end+1)
         last=end
       }
