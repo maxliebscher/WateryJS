@@ -2,7 +2,7 @@ import {surfaceNet} from './foam-cache.js'
 
 // The cache holds cell averages. Filter along the interface more than
 // across it to keep the opposite sides of a folding sheet separate.
-export function reconstruct(res,film){
+export function reconstruct(res,film,multiplePools=false){
   const n=2*res+2,m=res+2,slab=n*m
   const coarse=new Float32Array(n*slab)
   const scale=film?2:1,r=res*scale,N=2*r+2,M=r+2,S=N*M
@@ -74,13 +74,22 @@ export function reconstruct(res,film){
   const queue=new Int32Array(field.length)
   const offsets=[1,N,S]
   function close(){
+    // A mesh can partition the tank. Seed all dense interior samples
+    // so a disconnected pool is not discarded as detached spray.
     // Six-connected flood from the bulk liquid. Remove orphan density
     // islands before meshing so stray voxels cannot look like boulders.
     let start=0,end=0
     const base=Math.floor(N/2)+Math.floor(.2*r)*N+Math.floor(1.25*r)*S
-    if(field[base]<74)return
-    queue[end++]=base
-    field[base]*=-1
+    if(multiplePools){
+      for(let i=0;i<field.length;i++)if(field[i]>=130){
+        queue[end++]=i
+        field[i]*=-1
+      }
+    }else{
+      if(field[base]<74)return
+      queue[end++]=base
+      field[base]*=-1
+    }
     while(start<end){
       const p=queue[start++]
       for(let j=0;j<3;j++){
