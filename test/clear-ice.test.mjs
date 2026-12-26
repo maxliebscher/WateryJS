@@ -15,8 +15,8 @@ test('optical bake matches the small cache after a partial restart',t=>{
   t.after(()=>rmSync(out,{force:true,recursive:true}))
   const run=(...options)=>execFileSync(process.execPath,['tools/film/bake.mjs','--res','128','--out',out,...options])
   run()
-  unlinkSync(join(out,'WIC2e-6138-128-glide-32.json'))
-  unlinkSync(join(out,'WIC2e-6138-128-7.raw'))
+  unlinkSync(join(out,'WIC2i-6138-128-glide-32.json'))
+  unlinkSync(join(out,'WIC2i-6138-128-7.raw'))
   run('--resume')
   for(const name of ['light.bin','scene.json'])assert.deepEqual(readFileSync(join(out,name)),sample(name))
   assert.ok(light.length+sample('scene.json').length<2000000)
@@ -78,18 +78,19 @@ test('transport fans contain six populated strata and remain below the ice',()=>
 
 test('groove widths, adjacent tracks and directional crumbs survive the cache',()=>{
   const {cuts,chips}=meta.marks
-  assert.ok(cuts.every(row=>row[4]>=.002&&row[4]<=.015))
+  assert.ok(cuts.every(row=>row[4]>=.002&&row[4]<=.025))
   assert.ok(cuts.some(row=>row[4]>.012))
   assert.ok(cuts.some(row=>row[4]===.002))
   assert.ok(chips.every(row=>Number.isFinite(row[3])&&row[2]>0))
   assert.ok(chips.filter(row=>row[2]<.0015).length>chips.length/2)
   const a=iceMarks({seed:77}),b=iceMarks({seed:77})
+  assert.ok(a.cuts.every(row=>row[4]<=.015))
   assert.deepEqual(a.cuts,b.cuts)
   assert.deepEqual(a.chips,b.chips)
   assert.notDeepEqual(a.cuts,iceMarks({seed:78}).cuts)
 })
 
-test('all views enter water on the lower interface and reach the bed before a side wall',()=>{
+test('all views enter water before leaving the lower interface and reach the bed before a side wall',()=>{
   const {lens,sheet,water,depth,bed,iceIOR,waterIOR,overlap}=JSON.parse(
     readFileSync(new URL('../tools/film/lake.json',import.meta.url)))
   // sin(theta_air) <= 1 bounds the lateral path even at the horizon.
@@ -126,4 +127,15 @@ test('all views enter water on the lower interface and reach the bed before a si
     }
   }
   assert.equal(projected.size,5)
+})
+
+test('deep cuts coexist with lighter tracks, fine dust and flat gas lenses',()=>{
+  const {cuts,chips,air,thickness}=meta.marks
+  assert.ok(cuts.filter(c=>c[4]>.015).length>100)
+  assert.ok(cuts.filter(c=>c[4]<.01).length>1000)
+  assert.ok(chips.filter(c=>c[2]<.001).length>1000)
+  const discs=air.filter(a=>a[3]>=.01&&a[4]<a[3]*.15)
+  assert.ok(discs.length>40)
+  assert.equal(Math.max(...discs.map(a=>2*a[3])),.3)
+  for(const [,y,,,height] of air)assert.ok(y+height<0&&y-height> -thickness)
 })

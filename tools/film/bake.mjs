@@ -62,7 +62,7 @@ if(!isMainThread){
   const n=Number(values.res??256),seed=Number(values.seed??6138),out=values.out??'test-results/ice'
   if(!Number.isInteger(seed)||![128,256,512,1024,2048].includes(n))throw RangeError('Invalid bake')
   mkdirSync(out,{recursive:true})
-  const start=performance.now(),key='WIC2e-'+seed+'-'+n
+  const start=performance.now(),key='WIC2i-'+seed+'-'+n
   function save(path,data){
     writeFileSync(path+'.tmp',data)
     renameSync(path+'.tmp',path)

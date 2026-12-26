@@ -63,8 +63,8 @@ scene.add(floor)
 const bank=new T.Mesh(new T.BoxGeometry(160,.64,50),new T.MeshStandardMaterial())
 bank.position.z=-55
 scene.add(bank)
-const fir=new T.MeshBasicMaterial({map:conifers(),alphaTest:.4,color:0x968456})
-const needles=[0x8eab84,0xc1ac80,0xffcb97,0x829681,0x90ad87,0xe89c63,0x958978,0xb7bdca]
+const fir=new T.MeshBasicMaterial({map:conifers(),alphaTest:.4,color:0x877b4f})
+const needles=[0xb6c489,0xaeb780,0xbec592,0x95ac72,0xabb981,0xc0bf91,0x98a677,0x9ca775]
 for(let i=0;i<8;i++){
   const shade=new T.Color(needles[i])
   const rows=meta.trees.filter((_,j)=>j%8===i)

@@ -72,7 +72,7 @@ scene.view_settings.exposure = .56
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
-background.inputs[0].default_value = (.022, .208, .78, 1)
+background.inputs[0].default_value = (.018, .22, .93, 1)
 background.inputs[1].default_value = .85
 
 def obj(name, data):
@@ -91,7 +91,7 @@ sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3.5, -1.6, 1.65)
 aim(sun, (0, 0, 0))
 sun.data.energy = 8.2
-sun.data.color = (1, .84, .66)
+sun.data.color = (1, .79, .53)
 sun.data.angle = .014
 
 # Limit the halo to overexposed ice chips. Blender 5 uses a compositor
@@ -109,7 +109,7 @@ if bpy.app.version >= (5, 0, 0):
     else:
         halo.glare_type = "FOG_GLOW"
     halo.inputs["Size"].default_value = .18
-    halo.inputs["Strength"].default_value = .38
+    halo.inputs["Strength"].default_value = .55
     halo.inputs["Threshold"].default_value = 1.65
     comp.links.new(layer.outputs["Image"], halo.inputs[0])
     comp.links.new(halo.outputs["Image"], result.inputs[0])
@@ -599,6 +599,15 @@ spark.attribute_name = "glint"
 connect(white, spark.outputs["Fac"], white_bs.inputs["Emission Strength"])
 bubble, air, out = shader("Air", "Glass", (1, 1, 1), .04)
 air.inputs["IOR"].default_value = 1/1.31
+rim = node(bubble, "Fresnel")
+rim.inputs["IOR"].default_value = 1/1.31
+frost = node(bubble, "BsdfDiffuse")
+frost.inputs["Color"].default_value = (.78, .96, 1, 1)
+edge = node(bubble, "MixShader")
+connect(bubble, remap(bubble, rim.outputs[0], .02, 1, .018, .49), edge.inputs[0])
+connect(bubble, air.outputs[0], edge.inputs[1])
+connect(bubble, frost.outputs[0], edge.inputs[2])
+connect(bubble, edge.outputs[0], out.inputs[0])
 for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"])):
     if mat == white:
         # A low fractured wedge with a biased tip, oriented along the spray.
@@ -606,17 +615,35 @@ for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"]
         faces = np.array([[0,2,1],[0,3,2],[0,1,4],[1,2,4],[2,3,4],[3,0,4]])
         cloud = np.array([row if len(row)==4 else [*row, i*2.4] for i,row in enumerate(data)])
         size, angle = cloud[:,2:3], cloud[:,3:4]
+        # Form a friable lip around large fragments. All pieces rest on
+        # the sheet, with heights tapering away from the contact point.
+        large = np.flatnonzero(size[:,0] > .0032)
+        shard_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
+        splinters = []
+        for j in large:
+            x,z,r,a = cloud[j]
+            for _ in range(6):
+                d = shard_rng.uniform(.45,2.4)*r
+                t = a+shard_rng.normal(0,.64)
+                splinters.append((x+d*math.cos(t), -z-d*math.sin(t), .00008,
+                                  x+(d+r*.22)*math.cos(t),-z-(d+r*.22)*math.sin(t),
+                                  r*shard_rng.uniform(.14,.46),r*shard_rng.uniform(.08,.31)))
+        if splinters:
+            rod("Angular spray", splinters, 3, white, .21)
+        size = np.minimum(size,.0055)
         along = xyz[None,:,0]*size*detail.uniform(.85,1.75,size.shape)
         across = xyz[None,:,1]*size*detail.uniform(1,1.7,size.shape)
         points = np.stack((cloud[:,0:1]+along*np.cos(angle)-across*np.sin(angle),
                            -cloud[:,1:2]-along*np.sin(angle)-across*np.cos(angle),
                            size*xyz[None,:,2]+.00004), axis=2)
     else:
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3)
         source = bpy.context.object
         xyz = np.array([v.co[:] for v in source.data.vertices])
         faces = np.array([f.vertices[:] for f in source.data.polygons])
         bpy.data.objects.remove(source, do_unlink=True)
+        # Compute normals after flattening. A scaled sphere with smooth
+        # pre-flattened normals would lens the entire disk.
         cloud = np.array(data)
         points = xyz[None]*cloud[:, None, [3,3,4]]+cloud[:, None, [0,2,1]]*[1,-1,1]
     ids = faces[None]+np.arange(len(data))[:, None, None]*len(xyz)
@@ -651,6 +678,19 @@ for x,z,u,v,*w in meta["marks"]["cuts"]:
             p = i+4*j+k
             faces.extend(((p,p+4,p+1),(p+1,p+4,p+5)))
 geometry("Scores", verts, faces, cut, False)
+# Frost at the rim of a few large lenticular bubbles. Keep the centre clear.
+collars = []
+for x,y,z,r,b in meta["marks"]["air"]:
+    if r < .031:
+        continue
+    for j in range(48):
+        if bevel.random() < .19:
+            continue
+        a, t = j*math.tau/48, (j+1)*math.tau/48
+        collars.append((x+r*math.cos(a),-z+r*math.sin(a),y,
+                        x+r*math.cos(t),-z+r*math.sin(t),y,min(b*.36,.0011)))
+if collars:
+    rod("Bubble rims", collars, 3, cut, .86).visible_shadow = False
 scratches = []
 for k in range(4100):
     x, y = detail.uniform((-6,-3), (6,14))
@@ -664,7 +704,7 @@ rod("Hairlines", scratches, 3, cut, .22).visible_shadow = False
 fault, facet, out = shader("Cleavage", "Glossy", (.83, .96, 1), .045)
 geom = node(fault, "NewGeometry")
 islands = field(fault, geom.outputs["Position"], 19, 3)
-open_area = remap(fault, islands, .46, .74, .004, .63)
+open_area = remap(fault, islands, .51, .76, .001, .58)
 face = remap(fault, geom.outputs["Backfacing"], 0, 1, .14, 1)
 fresnel = node(fault, "Fresnel")
 fresnel.inputs["IOR"].default_value = 1/1.31
@@ -677,10 +717,20 @@ def lip(x, z):
 for x,z,u,v in meta["marks"]["faults"]:
     i = len(verts)
     a, b = lip(x,z), lip(u,v)
-    verts.extend(((x,-z,-a),(u,-v,-b),(x+.008,-z,.001-h),(u+.008,-v,.001-h)))
-    faces.extend(((i,i+1,i+2),(i+1,i+3,i+2)))
+    # A finite, tapered air lens per segment. Adjacent walls meet at
+    # their end sections. Feather the lower lip inside the glass.
+    length = math.hypot(u-x,v-z)
+    nx, ny = (v-z)/length, (u-x)/length
+    for px, pz, drop in ((x,z,a),(u,v,b)):
+        radius = .00022+.00055*(.5+.5*math.sin(48*px+18*pz))
+        for side, depth, taper in ((-1,-drop,1),(1,-drop,1),(1,.006-h,.22),(-1,.006-h,.22)):
+            shift = side*radius*taper + (.006 if taper < 1 else 0)
+            verts.append((px+nx*shift,-pz+ny*shift,depth))
+    for j in range(4):
+        k, l = i+j, i+(j+1)%4
+        faces.extend(((k,l,k+4),(k+4,l,l+4)))
     if detail.random() < .72:
-        seams.append((x,-z,-a,u,-v,-b,detail.uniform(.00025,.0013)))
+        seams.append((x,-z,-a,u,-v,-b,detail.uniform(.0003,.0018)))
 geometry("Faults", verts, faces, fault, False).visible_shadow = False
 rod("Trapped air", seams, 3, cut, .5).visible_shadow = False
 
@@ -722,30 +772,87 @@ for k in range(430):
 bpy.data.objects.remove(pebble, do_unlink=True)
 rod("Winter rushes", rushes, 3, grass, .08)
 
-palette = ((.044,.074,.022),(.097,.065,.018),(.16,.091,.028),
-           (.048,.051,.016),(.064,.094,.035),(.13,.069,.018),
-           (.072,.047,.021),(.19,.168,.141))
-for group in range(8):
-    fir, _, _ = shader("Needles", "Principled", palette[group], .94)
+# Clustered, descending boughs carry finer upturned sprays. Templates
+# are shared across the bank, with a separate stream for the treeline.
+spruce_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
+def spruce(kind):
+    dead = kind == 12
+    tint = spruce_rng.uniform(.77,1.14)
+    color = (.19,.17,.15) if dead else (.083*tint,.081*tint,.026*tint)
+    fir, needles, _ = shader("Needles", "Principled", color, .86)
+    mottling = field(fir, node(fir, "NewGeometry").outputs["Position"], 16, 2)
+    variation = node(fir, "ValToRGB")
+    variation.color_ramp.elements[0].color = (*[v*.35 for v in color],1)
+    variation.color_ramp.elements[1].color = (*[v*1.72 for v in color],1)
+    connect(fir, mottling, variation.inputs[0])
+    connect(fir, variation.outputs[0], needles.inputs[0])
     rows = [(0,0,0,0,0,1,.009)]
-    for j in range(74 if group == 7 else 380):
-        a = j*2.4
-        z = rng.uniform(.11, .99)
-        r = rng.uniform(.035,.106)*(1-z)**.63
-        x,y = math.cos(a)*r, math.sin(a)*r
-        rows.append((0,0,z,x,y,z-r*.38,.009))
-        if group == 7:
+    skirt = spruce_rng.uniform(.055,.25)
+    for j in range(32 if dead else 196):
+        a = j*2.4+spruce_rng.normal(0,.27)
+        z = spruce_rng.uniform(skirt,.992)
+        length = spruce_rng.uniform(.037,.116)*(1-z)**.68
+        if dead:
+            length *= spruce_rng.uniform(.17,.77)
+        x,y = math.cos(a)*length, math.sin(a)*length
+        fall = length*spruce_rng.uniform(.19,.85)
+        rows.append((0,0,z,x,y,z-fall,.0036))
+        if dead:
             continue
-        for t in (.42,.65,.82,1):
-            rows.append((x*t,y*t,z-r*t*.38,x*t+rng.normal()*.009,y*t+rng.normal()*.009,z-r*t*.38-.035,.007))
-    source = rod("Fir", rows, 4, fir, .13)
-    for x,y,z,height in meta["trees"][group::8]:
-        ob = obj("Pine", source.data)
-        ob.location = (x,-z,max(0, (-z-32)*.093)-.44)
-        girth = height * (.91+.24*math.sin(13*x))
-        ob.scale = (girth, girth, height)
-        ob.rotation_euler.z = x
-        ob.rotation_euler.y = .043*math.sin(3*x)
+        for t in (.23,.41,.59,.79,.96):
+            p = (t*x,t*y,z-fall*t)
+            spread = (.041-.023*t)*(1-z)**.4
+            angle = a+spruce_rng.uniform(-1.65,1.65)
+            dx,dy = math.cos(angle)*spread,math.sin(angle)*spread
+            dz = -spruce_rng.uniform(.38,1.85)*spread
+            rows.append((*p,p[0]+dx,p[1]+dy,p[2]+dz,.0047))
+            for m in (.24,.47,.74,1):
+                u,v,w = p[0]+dx*m,p[1]+dy*m,p[2]+dz*m
+                ex,ey = spruce_rng.normal(0,.007,2)
+                rows.append((u,v,w,u+ex,v+ey,w+spruce_rng.uniform(-.016,.009),.0032))
+    return rod("Spruce", rows, 3, fir, .12)
+
+sources = [spruce(i) for i in range(13)]
+def plant(x, y, z, height, kind):
+    ob = obj("Pine", sources[kind].data)
+    ob.location = (x,y,z)
+    girth = height * (.91+.24*math.sin(13*x))
+    ob.scale = (girth, girth, height)
+    ob.rotation_euler.z = x
+    ob.rotation_euler.y = .043*math.sin(3*x)
+
+for i,(x,y,z,height) in enumerate(meta["trees"]):
+    kind = 12 if i%31 == 0 else i%12
+    plant(x,-z,max(0, (-z-32)*.093)-.44,height,kind)
+# Extend the snowy bank into a rolling wooded ridge. Place rear trees
+# from the same height function as the mesh and bury their bases.
+def ridge(x, y):
+    rise = np.maximum(0, y-56)
+    slope = .24+.095*np.sin(.07*x+.056*y)+.06*np.cos(.14*x-.028*y)
+    return 2.24+rise*slope+.7*np.sin(.11*x+.1*y)
+
+rx, ry = np.meshgrid(np.linspace(-122,122,245), np.linspace(55,128,74))
+rz = ridge(rx,ry)
+idx = np.arange(rx.size).reshape(rx.shape)[:-1,:-1].ravel()
+hill_faces = np.stack((idx,idx+1,idx+245,idx+245,idx+1,idx+246), axis=1)
+geometry("Ridge", np.stack((rx,ry,rz),axis=2).reshape(-1,3), hill_faces.reshape(-1,3), snow)
+for start, count in ((56,460),(73,630)):
+    for i in range(count):
+        x,y = spruce_rng.uniform((-98,start),(98,start+25))
+        height = spruce_rng.uniform(5,14)
+        plant(x,y,ridge(x,y)-.38,height,i%12)
+
+haze = bpy.data.materials.new("Winter air")
+haze.use_nodes = True
+haze.node_tree.nodes.clear()
+haze_out = node(haze, "OutputMaterial")
+aerosol = node(haze, "VolumeScatter")
+aerosol.inputs["Color"].default_value = (.61,.76,1,1)
+aerosol.inputs["Density"].default_value = .0017
+aerosol.inputs["Anisotropy"].default_value = .32
+connect(haze, aerosol.outputs[0], haze_out.inputs["Volume"])
+box("Hillside air", (0,87,25.5), (250,92,50), haze)
+for source in sources:
     bpy.data.objects.remove(source, do_unlink=True)
 
 # The fitted fill and glints are visible on the hit surface. Sampling
@@ -836,7 +943,7 @@ for index in range(int(first), int(last)+1):
     path = output.resolve()/f"{index:05}.png"
     if os.getenv("WATERY_RESUME") == "1" and complete_png(path):
         continue
-    emission.fill(4.5)
+    emission.fill(3.2)
     hits = meta["sparkles"][view][index]
     for chip, intensity in zip(hits[::2], hits[1::2]):
         emission[chip] += intensity*.42

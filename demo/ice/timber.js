@@ -44,17 +44,39 @@ export function timber(seed){
     trees.push([x,d*.14,-32-d,3.5+r()*9.2])
   }
   const marks=iceMarks({seed})
-  // Two overlapping turns. Shavings collect on the loaded edge.
-  for(const [cx,cz,radius] of [[1.14,.36,1.42],[-.84,-1.23,1.62]]){
+  // Leave the near bole readable through the largest bubble lenses.
+  for(const bubble of marks.air){
+    if(bubble[3]>.04&&Math.abs(bubble[0])<.9&&Math.abs(bubble[2])<1.6)bubble[0]-=1.6
+  }
+  // Overlapping turns. Shavings collect on the loaded edge.
+  for(const [cx,cz,radius] of [[1.14,.36,1.42],[-.84,-1.23,1.62],[1.9,-4.75,2.38],[-1.78,-8.05,2.17]]){
     let x,z
     for(let i=0;i<=120;i++){
       const a=i*.021-1.22+(cx>0?Math.PI:0),c=Math.cos(a),s=Math.sin(a)
       const u=cx+c*radius,v=cz+s*radius
       if(i){
         const load=.48+.38*Math.sin(a*9)+.25*Math.cos(a*17)+.79*Math.exp(-((i-73)**2)/14)
-        scoreIce(marks,r,x,z,u,v,i/120,load,cx>0)
+        scoreIce(marks,r,x,z,u,v,i/120,load,cx<0,cx>0||cz< -5)
       }
       x=u;z=v
+    }
+  }
+  const dust=randomStream(seed^427)
+  for(let i=0;i<2300;i++){
+    const x=(dust()+dust()-1)*2.1,z=dust()*2.5-1.3
+    marks.chips.push([x,z,.00022+.0012*dust()**3,dust()*6.28])
+  }
+  for(const [x,z,radius] of [[.54,.21,.036],[1.4,-3.3,.15],[-1.3,-7,.082]]){
+    for(let j=0;j<4;j++)marks.air.push([x+.007*j,-.024-j*.032,z,radius*(1-.17*j),.003])
+  }
+  // Braking throws a short fan to the outside of each loaded edge.
+  const spray=randomStream(seed^714)
+  for(const [x,z,angle] of [[-.25,.23,-1.34],[.51,-.47,.84],[-.47,-4.68,-1.64],[-.31,-8.4,.91]]){
+    const c=Math.cos(angle),s=Math.sin(angle)
+    for(let i=0;i<310;i++){
+      const along=(spray()+spray()-1)*.142,side=spray()**2*.145
+      const size=(.0011+.012*spray()**3)*Math.exp(-side*13-Math.abs(along)*9)
+      marks.chips.push([x+c*along-s*side,z+s*along+c*side,size,angle+spray()*.85])
     }
   }
   for(let i=0;i<32;i++){
