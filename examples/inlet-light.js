@@ -74,11 +74,11 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
     .add(texture(noise,p.zx.mul(.39)).xyz).sub(1.5)
   const run=texture(noise,vec2(p.x.mul(.36),p.y.mul(.032).add(clock.mul(.006)))).r
   const wet=smoothstep(-.09,.06,attribute('wet','float').sub(p.y).add(run.mul(run).mul(.073)))
-  const rockNormal=normalize(normalWorld.add(grit.mul(.32)))
-  const glint=pow(max(0,dot(rockNormal,normalize(eye.add(sun)))),74).mul(wet).mul(1.9)
+  const rockNormal=normalize(normalWorld.add(grit.mul(.49)))
+  const glint=pow(max(0,dot(rockNormal,normalize(eye.add(sun)))),74).mul(wet).mul(.43)
   const light=attribute('exposure','float').mul(.82).add(.18)
   const stone=vec3(.42,.39,.35).mul(max(0,dot(rockNormal,sun)).add(.08))
-    .mul(float(1).sub(wet.mul(.86))).add(glint).mul(light)
+    .mul(float(1).sub(wet.mul(.93))).add(glint).mul(light)
   cliff.material=new T.MeshBasicNodeMaterial()
   cliff.material.colorNode=stone.add(vec3(.004,.008,.012))
 
@@ -88,14 +88,32 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
   const n=normalize(normalWorld.add(ripple.mul(.25)).add(capillary.mul(.091)))
   const ray=reflect(eye.negate(),n)
   const sky=smoothstep(.075,.27,ray.y.sub(ray.x.mul(.35)))
-  const mirror=mix(vec3(.003,.008,.013),vec3(.38,.57,.64),sky)
-    .add(vec3(.36,.31,.26).mul(smoothstep(.29,.48,ray.x.add(p.x))).mul(smoothstep(.12,.29,ray.y)))
-  const transmission=texture(target.texture,screenUV.add(n.xz.mul(vec2(.049,.073)))).rgb
+  // Trace short reflected rays against a depth atlas of the chipped face.
+  const profile=new T.DataTexture(new Uint8Array(421*241*4),421,241)
+  for(let i=0;i<rp.count;i++){
+    const data=profile.image.data,n=g.attributes.normal
+    data[4*i]=Math.max(0,Math.min(255,(rp.getZ(i)+1)*127.5))
+    data[4*i+1]=Math.min(255,255*exposure.array[i]*Math.max(0,-.84*n.getX(i)+.49*n.getY(i)+.21*n.getZ(i)))
+  }
+  profile.magFilter=profile.minFilter=T.LinearFilter
+  profile.needsUpdate=true
+  const forward=max(.15,ray.z.negate())
+  let t=max(0,p.z).div(forward)
+  for(let j=0;j<3;j++){
+    const hit=p.add(ray.mul(t))
+    const depth=texture(profile,hit.xy.mul(vec2(1/3,-.5)).add(.5)).r.mul(2).sub(1)
+    t=mix(t,max(0,p.z.sub(depth)).div(forward),.68)
+  }
+  const hit=p.add(ray.mul(t))
+  const reflected=texture(profile,hit.xy.mul(vec2(1/3,-.5)).add(.5)).g
+  const mirror=mix(vec3(.006,.013,.017).add(vec3(.71,.61,.53).mul(reflected)
+    .mul(smoothstep(.02,.24,hit.y))),vec3(.45,.63,.77),sky.mul(smoothstep(.24,.57,hit.y)))
+  const transmission=texture(target.texture,screenUV.add(n.xz.mul(vec2(.075,.115)))).rgb
   const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.92).add(.025)
   const spec=pow(max(0,dot(ray,sun)),180).mul(3)
   const cells=cellFilm(film?1024:512)
   const raft=texture(cells.map,p.xz.add(vec2(1,.5)).mul(.5))
-  const coverage=raft.r.mul(float(1).sub(smoothstep(.04,.1,abs(p.y.add(.4).sub(raft.a)))))
+  const coverage=raft.r.mul(smoothstep(.03,.46,abs(normalWorld.y))).mul(float(1).sub(smoothstep(.015,.062,abs(p.y.add(.4).sub(raft.a)))))
   const scatter=raft.b.mul(.8).add(raft.g.mul(.57)).min(1)
   const white=mix(vec3(.065,.17,.19),vec3(.72,.88,.92),scatter)
   water.colorNode=mix(mix(transmission,mirror,fresnel).add(spec),white,coverage.mul(scatter.mul(.67).add(.32)))
@@ -107,7 +125,7 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
   const fresh=float(1).sub(attribute('age','float'))
   const wall=smoothstep(.71,.95,uv().sub(.5).length().mul(2))
   shell.colorNode=mix(vec3(.041,.1,.125),vec3(.68,.81,.86),wall.mul(.56).add(fresh.mul(.44)))
-  shell.opacityNode=wall.mul(.14).add(fresh.mul(fresh).mul(.23))
+  shell.opacityNode=wall.mul(.14).add(fresh.mul(fresh).mul(.19))
   bubbles.material=shell
   function render(frame,renderer,camera){
     clock.value=frame.frame/24
@@ -124,7 +142,7 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
       }
     }
     shadow.needsUpdate=true
-    for(let i=0;i<rp.count;i++)stain.array[i]=frame.high[i%211]/400
+    for(let i=0;i<rp.count;i++)stain.array[i]=frame.high[Math.round((i%421)*.5)]/400
     stain.needsUpdate=true
     target.setSize(renderer.domElement.width,renderer.domElement.height)
     renderer.setRenderTarget(target)

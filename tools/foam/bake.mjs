@@ -11,7 +11,7 @@ import {liquid} from './liquid.mjs'
 if(isMainThread){
   const {values}=parseArgs({options:{
     res:{type:'string',default:'20'},seed:{type:'string',default:'6138'},
-    frames:{type:'string',default:'48'},out:{type:'string',default:'public/bakes/inlet'},
+    frames:{type:'string',default:'48'},out:{type:'string',default:'test-results/bakes/inlet'},
     resume:{type:'boolean'}
   }})
   const res=Number(values.res),seed=Number(values.seed),frames=Number(values.frames)
