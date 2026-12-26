@@ -119,7 +119,7 @@ test('legacy volume reconstructs as a closed film surface',()=>{
     const data=gunzipSync(readFileSync('public/wet-foam/'+name+'.wfc'))
     const frame=readFoamFrame(Uint8Array.from(data).buffer)
     assert.equal(frame.film,null)
-    assertClosed(net,frame,volume)
+    assertClosed(net,frame)
   }
 })
 
