@@ -73,7 +73,8 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
         z+=lip*.078*noise(X*4,b*2)
         const flat=(.45-v)*10+80*Math.max(0,1-v*4)**5-87*Math.max(0,v*4-3)**7
         position.setXYZ(k,x,y*fade,z*fade+(1-fade)*flat)
-        flow.setXYZW(k,X,b,depth,lip)
+        const shear=lip*(2.5*Math.sin(.124*b)+.16*noise(X*1.1,b*1.7))
+        flow.setXYZW(k,X+shear,b,depth,lip)
       }
     }
     position.needsUpdate=flow.needsUpdate=true
