@@ -13,7 +13,7 @@ export function waterMaterial(noise,film){
   mat.userData.grain=map
   const f=attribute('flow','vec4'),p=f.xy
   const n=(x,y)=>texture(map,p.mul(vec2(x,y)).div(256)).r
-  const swell=n(1,2),lines=n(28,1.3),fine=n(72,7)
+  const swell=n(1.7,3.8),lines=n(28,1.3),fine=n(72,7)
   const grain=film?fine.add(n(134,11)).mul(.5):fine
   const sea=positionWorld.y.smoothstep(.04,.65).oneMinus()
   const wind=n(4,21).mul(.55).add(n(11,70).mul(.29)).add(n(29,120).mul(.16))
@@ -22,7 +22,7 @@ export function waterMaterial(noise,film){
   const reflection=view.y.abs().mul(-3).exp().mul(wind.sub(.31)).mul(sea)
   const streak=lines.mul(.24).add(grain.mul(.15)).add(swell.mul(.61))
   const lace=n(6,2).add(n(16,3).mul(.31)).sub(.62).abs().smoothstep(.015,.065).oneMinus()
-  const foam=streak.add(f.w.mul(.39)).smoothstep(.82,1.09).max(lace.mul(swell.smoothstep(.6,.9)).mul(.28).mul(sea.oneMinus()))
+  const foam=streak.add(f.w.mul(.36)).smoothstep(.82,1.09).max(lace.mul(swell.smoothstep(.6,.9)).mul(.28).mul(sea.oneMinus()))
   const old=n(1,8).add(n(3,18).mul(.33)).add(n(12,40).mul(.2)).smoothstep(1.09,1.31).mul(sea)
   const base=mix(vec3(.002,.067,.082),vec3(.008,.20,.25),sea)
   const roof=positionWorld.y.smoothstep(1.7,3.45)
@@ -31,7 +31,8 @@ export function waterMaterial(noise,film){
   const hitX=positionWorld.x.sub(distance.mul(view.x)).add(wind.sub(.5).mul(6))
   const hitY=distance.mul(view.y.add(wind.sub(.5).mul(.4)))
   const white=hitX.negate().smoothstep(-1,4).mul(hitY.smoothstep(1.4,3.8).oneMinus())
-  const color=light.mul(streak.mul(.57).add(.69)).add(reflection.mul(.68)).add(sea.mul(white).mul(wind).mul(.49))
+  const flash=wind.smoothstep(.72,.93).mul(sea).mul(.64)
+  const color=light.mul(streak.mul(.57).add(.69)).add(reflection.mul(.68)).add(flash).add(sea.mul(white).mul(wind).mul(.49))
   mat.colorNode=mix(color,vec3(.91,.97,1),foam.max(old))
   return mat
 }

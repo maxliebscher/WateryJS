@@ -19,10 +19,12 @@ export function createPlume(noise,map,film){
   const c=attribute('centerSize','vec4'),d=attribute('density','vec4')
   mat.vertexNode=cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(c.xyz,1)).add(vec4(positionLocal.mul(c.w),0)))
   const r=uv().sub(.5).length().mul(2)
-  const grain=texture(map,uv().mul(.07).add(d.zw)).r
+  const coarse=texture(map,uv().mul(.04).add(d.zw)).r
+  const detail=texture(map,uv().mul(.29).add(d.zw)).r
+  const grain=coarse.mul(.62).add(detail.mul(.38))
   const value=uv().y.mul(.34).add(.6).mul(d.y).add(grain.mul(.12))
   mat.colorNode=vec3(.88,.96,1).mul(value)
-  mat.opacityNode=r.add(grain.mul(.24)).smoothstep(.42,1.1).oneMinus().mul(d.x)
+  mat.opacityNode=r.add(grain.mul(.46)).smoothstep(.51,1.19).oneMinus().mul(d.x)
   const mesh=new Mesh(grid,mat)
   mesh.frustumCulled=false
   const random=new Float32Array(4*count)
@@ -34,7 +36,7 @@ export function createPlume(noise,map,film){
     for(let i=0;i<count;i++){
       const a=random[4*i]
       const cloud=i<clouds,wind=i>count*.76,jet=i%4===0
-      const life=wind?.78:cloud?1.55:1.04
+      const life=wind?.83:cloud?1.55:1.04
       const cycle=Math.floor(t/life+a)
       const age=t/life+a-cycle
       const j=i>=clouds&&i%5===1?i:((i+cycle*173)%count+count)%count
@@ -43,7 +45,7 @@ export function createPlume(noise,map,film){
       const fade=Math.min(1,age*9,(1-age)*4)
       let x=-9+10*b-3.1*dt
       let y=.14+(cloud?8:6.1)*h*dt-4.905*dt*dt,z=3.35+dt*(w*4-.6)
-      let alpha=cloud?.41:.8,size=cloud?.31+h*.63:.007+.036*w*w
+      let alpha=cloud?.52:.8,size=cloud?.31+h*.63:.009+.039*w*w
       if(!cloud&&i%5===1){
         const flight=t-2.45-.42*h
         const speed=4+3.85*b+.76*noise(b*8,2)+.32*noise(b*38,1)
@@ -55,7 +57,7 @@ export function createPlume(noise,map,film){
         x=b*16-7-5.4*dt
         z=.45-dt*3
         y=3.93+dt*(h*4.6-4.905*dt)
-        alpha=.65
+        alpha=.83
       }else if(jet){
         x=-5+blow*(4+6*b)+dt*1.7
         y=.12+dt*(h*8-4.905*dt)+blow*w

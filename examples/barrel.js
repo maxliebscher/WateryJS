@@ -30,8 +30,8 @@ function render(t){
     camera.position.set(-6,1.28,1.28)
     camera.lookAt(6,1.75,1.92)
   }else if(view==='sheet'){
-    camera.position.set(1,1.7,8)
-    camera.lookAt(0,1.55,2)
+    camera.position.set(1,1.45,7.5)
+    camera.lookAt(0,1.3,2)
   }else{
     camera.position.set(5,1.7,13)
     camera.lookAt(0,2.1,1)

@@ -10,10 +10,10 @@ export function createFan(noise,map,film){
   const p=uv().mul(vec2(.12,.06))
   const folds=texture(map,p).r
   const fine=texture(map,p.mul(4.7)).r
-  const depth=folds.mul(.66).add(fine.mul(.34)).sub(uv().y.mul(age).mul(.78))
-  const offset=vec2(folds,fine).sub(.5).mul(.09)
+  const depth=folds.mul(.66).add(fine.mul(.34)).sub(uv().y.mul(age).mul(.64))
+  const offset=vec2(folds,fine).sub(.5).mul(.135)
   const behind=viewportSharedTexture(viewportUV.add(offset).clamp(.001,.999))
-  const rim=depth.smoothstep(.04,.15).oneMinus()
+  const rim=depth.smoothstep(.035,.11).oneMinus()
   mat.colorNode=mix(behind.rgb.mul(vec3(.39,.91,.94)),vec3(.86,1,1),rim)
   mat.opacityNode=depth.smoothstep(0,.045).mul(life).mul(uv().x.smoothstep(0,.15)).mul(uv().x.smoothstep(.86,1).oneMinus()).mul(uv().y.smoothstep(0,.17))
   const mesh=new Mesh(grid,mat)
@@ -28,7 +28,7 @@ export function createFan(noise,map,film){
     for(let i=0;i<position.count;i++){
       const u=coords.getX(i),v=coords.getY(i)
       const dt=Math.max(0,t-(1-v)*1.15)
-      const speed=4+3.85*u+.76*noise(u*8,v*2)+.32*noise(u*38,v)
+      const speed=3.5+.5*v+3.85*u+.76*noise(u*8,v*2)+.32*noise(u*38,v)
       position.setXYZ(i,1+u*2+dt*(u*8-5.8),dt*(speed-4.905*dt),
         3.5+dt*(3.95+noise(u*6,v*2))+.28*v)
     }
