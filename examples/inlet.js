@@ -21,12 +21,12 @@ export function sample(x,z,t,out){
   const nz=1/hypot(1,slope),nx=-slope*nz
   const surge=exp(-max(0,d)*4)
   const incoming=.28*s+.105*sin(2.61*t+3*z+2*x)
-  out.u=.073+.15*sin(6*z+3*t)+surge*nx*(.14+incoming)
-  out.v=-incoming*(1-surge)+surge*(.46-.34*cos(a))+.05*sin(11*x+t)-.016
+  out.u=.055+.16*sin(8*z+3*t)+.07*sin(13*x-6*z+t)+surge*nx*(.14+incoming)
+  out.v=-incoming*(1-surge)+surge*(.57-.42*cos(a))+.082*sin(11*x+t)-.014
   out.nx=nx
   out.nz=nz
   out.distance=d*nz
-  out.air=max(0,cos(a-.7)-.38)*17*(.63+.45*cos(x*14-2*t))*nz
+  out.air=max(0,cos(a-.7)-.38)*17*(.59+.55*cos(x*14-2*t))*nz
 }
 export function relief(x,y){
   const split=abs(y-.56*x+.086+.033*sin(x*11))

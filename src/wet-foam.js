@@ -9,7 +9,7 @@ export function createWetFoam({seed=1,quality='realtime',sample,source,stiffness
   if(typeof sample!=='function'||typeof source!=='function'||!['film','realtime'].includes(quality)||
     !Number.isInteger(capacity)||capacity<1||![stiffness,viscosity,cohesion,drag].every(v=>Number.isFinite(v)&&v>=0))
     throw new RangeError('Invalid wet foam configuration')
-  const film=quality==='film', steps=film?6:1, dt=1/(50*steps)
+  const film=quality==='film', steps=film?9:1, dt=1/(50*steps)
   const field=()=>new Float32Array(capacity)
   const x=field(),z=field(),u=field(),v=field(),age=field(),life=field(),radius=field(),key=field()
   const ax=field(),az=field(),next=new Int32Array(capacity),head=new Int32Array(stride*stride)

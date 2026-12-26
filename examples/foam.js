@@ -116,14 +116,15 @@ const gravel=texture(stones,refracted).r
 const pool=float(1).sub(smoothstep(.07,.59,abs(p.x.add(.29))))
 const caustic=pow(bottom.r,3).mul(gravel).mul(pool).mul(2.4)
 const water=vec3(.001,.019,.025).add(vec3(.002,.54,.35).mul(caustic)).mul(float(1).sub(cast.mul(.7)))
-const base=mix(water,reflection,fresnel)
+const glint=pow(max(0,dot(ray,sun)),130).mul(1.7)
+const base=mix(water,reflection,fresnel).add(glint)
 const coverage=smoothstep(.08,.54,raft)
 const fresh=texture(field,uv).g
-const foamColor=mix(vec3(.115,.23,.29),vec3(.81,.88,.92),fresh).mul(raft.mul(.55).add(.42))
+const foamColor=mix(vec3(.115,.23,.29),vec3(.81,.88,.92),fresh).mul(raft.mul(.48).add(.45))
 ocean.material.colorNode=mask?vec3(coverage):clay?vec3(n.y.mul(.52).add(coverage.mul(.19))):mix(base,foamColor,coverage)
 
 const foam=createWetFoam({seed,quality:film?'film':'realtime',source,sample})
-const layers=film?18:5
+const layers=film?15:5
 const bubble=new T.MeshBasicNodeMaterial()
 const spheres=new T.InstancedMesh(new T.IcosahedronGeometry(1,film?1:0),bubble,foam.x.length*layers)
 spheres.frustumCulled=false
@@ -131,10 +132,18 @@ scene.add(spheres)
 const rim=pow(float(1).sub(max(0,dot(normalWorld,eye))),2)
 const spec=pow(max(0,dot(normalWorld,normalize(eye.add(sun)))),32)
 bubble.transparent=true
-bubble.opacityNode=clay||mask?float(1):rim.mul(.52).add(.44)
+bubble.opacityNode=clay||mask?float(1):rim.mul(.5).add(.38)
 bubble.colorNode=clay?vec3(dot(normalWorld,sun).mul(.28).add(.52)):
-  vec3(.11,.24,.31).mul(dot(normalWorld,sun).mul(.39).add(.62)).add(rim.mul(.42)).add(spec.mul(.71))
+  vec3(.055,.13,.18).mul(dot(normalWorld,sun).mul(.39).add(.62)).add(rim.mul(.56)).add(spec.mul(.79))
 const matrix=new T.Matrix4()
+// Match the diagonal of PlaneGeometry, even on a steep face.
+function surface(x,z){
+  const u=(x+4)/spacing,v=(z+1)/spacing
+  const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j,k=i+j*cols
+  if(i<0||i>=cols-1||j<0||k+cols+1>=op.count)return height(x,z,clock.value)
+  return a+b<=1?op.getY(k)*(1-a-b)+op.getY(k+1)*a+op.getY(k+cols)*b:
+    op.getY(k+cols+1)*(a+b-1)+op.getY(k+cols)*(1-a)+op.getY(k+1)*(1-b)
+}
 function update(t){
   clock.value=t
   foam.advance(t)
@@ -173,8 +182,8 @@ function update(t){
     for(let j=0;j<layers;j++){
       const angle=foam.key[i]*71+j*2.4,dr=.012*Math.sqrt(j/layers)
       const bx=x+dr*Math.cos(angle),bz=z+dr*Math.sin(angle)
-      const radius=fade*(.0005+.0095*((foam.key[i]+j*.618)%1)**3*(.42+.58*a))
-      matrix.makeScale(radius,radius,radius).setPosition(bx,height(bx,bz,t)+radius*.28,bz)
+      const radius=fade*(.0005+.0095*((foam.key[i]+j*.618)%1)**3*(.22+.78*a))
+      matrix.makeScale(radius,radius,radius).setPosition(bx,surface(bx,bz)+radius*.18,bz)
       spheres.setMatrixAt(count++,matrix)
     }
   }
