@@ -1,12 +1,10 @@
 // Grid units for positions, metres and seconds for velocity and time.
 // MAC face i stores the flux entering cell i from the negative axis.
-export function simulation(r,seed=6138,slice=true){
-  const nx=42*r,ny=12*r,nz=slice?1:16*r,n=nx*ny*nz
+export function simulation(r,seed=6138,slice=true,{width=16,initialOnly=false}={}){
+  const nx=42*r,ny=12*r,nz=slice?1:width*r,n=nx*ny*nz
   const field=()=>new Float32Array(n)
   const axes=slice?[1,nx]:[1,nx,nx*ny]
-  const faces=axes.map((stride,d)=>({stride,d,v:field(),old:field(),weight:field()}))
-  const solid=new Uint8Array(n),wet=new Uint8Array(n)
-  const pressure=field(),rhs=field(),diag=field(),active=new Int32Array(n)
+  const solid=new Uint8Array(n)
   const bottom=new Int32Array(nx*nz)
   let state=seed|0
   function rand(){
@@ -18,9 +16,9 @@ export function simulation(r,seed=6138,slice=true){
   const g=9.81,h=4,A=3.55,c=Math.sqrt(g*(h+A)),k=Math.sqrt(3*A/(4*h**3))
   for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
     const col=z*nx+x
-    const front=x/r-10-(slice?0:.35*(z/r-8))
-    const bed=Math.round(r*(1+(slice?3.25:3.05+.105*(z/r-8))*Math.min(1,Math.max(0,front/3.5))))
-    const eta=A/Math.cosh(k*((x+.5)/r-7+(slice?0:.23*(z/r-8))))**2
+    const front=x/r-10-(slice?0:.35*(z/r-width/2))
+    const bed=Math.round(r*(1+(slice?3.25:3.05+.105*(z/r-width/2))*Math.min(1,Math.max(0,front/3.5))))
+    const eta=A/Math.cosh(k*((x+.5)/r-7+(slice?0:.23*(z/r-width/2))))**2
     bottom[col]=bed
     surface[col]=5+eta
     for(let y=0;y<ny;y++){
@@ -38,7 +36,7 @@ export function simulation(r,seed=6138,slice=true){
       if(solid[x+nx*(y+ny*z)])continue
       for(let j=0;j<(slice?4:8);j++){
         const X=x+.25+.5*(j&1)+.14*rand(),Y=y+.25+.5*((j>>1)&1)+.14*rand()
-        const a=k*(X/r-7+(slice?0:.23*(z/r-8))),e=A/Math.cosh(a)**2
+        const a=k*(X/r-7+(slice?0:.23*(z/r-width/2))),e=A/Math.cosh(a)**2
         particles[p++]=X
         particles[p++]=Y
         particles[p++]=slice?.5:z+.25+.5*(j>>2)+.14*rand()
@@ -48,6 +46,10 @@ export function simulation(r,seed=6138,slice=true){
       }
     }
   }
+  if(initialOnly)return {particles,bottom,nx,ny,nz}
+  const faces=axes.map((stride,d)=>({stride,d,v:field(),old:field(),weight:field()}))
+  const wet=new Uint8Array(n)
+  const pressure=field(),rhs=field(),diag=field(),active=new Int32Array(n)
   const offsets=slice?[0,1,nx,nx+1]:[0,1,nx,nx+1,nx*ny,nx*ny+1,nx*ny+nx,nx*ny+nx+1]
   function transfer(f,gather){
     const {v,old,weight,d}=f
