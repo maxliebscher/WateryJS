@@ -73,3 +73,11 @@ The full basin remains resident. A 20 × 8 × 12 m reconstruction window moves f
 ## WBC1
 
 All integers are little-endian. The 16-byte header contains ASCII WBC1 followed by three uint32 values for reconstructed voxels per metre, first frame and count. Each record contains uint32 compressed byte length, int16 forward origin and int16 lateral origin in grid cells, then an independent gzip member. The vertical origin is 3 m. Each member starts with 20r × 8r × 12r RGBA8 voxels, X fastest, then Y up, then Z along the crest. Channels encode liquid density times 200, forward displacement in metres times 10 plus 24, whitewater extinction times 255 and light transmission times 255. Values saturate to bytes. Remaining bytes are six-byte streaks with XYZ positions normalized to the window and XYZ velocity in m/s times 6 plus 128. No seed or simulation state is needed for playback.
+
+## Capture film frames
+
+```sh
+node tools/barrel/capture.mjs .barrel-cache/g16.wbc .barrel-cache/stills 6 1280 4
+```
+
+This launches a temporary local server, renders six consecutive PNGs from each camera at 1280 × 720 and averages four subpixel samples per frame in linear light. Use a project-relative cache path. The last three arguments are frame count, width and sample count (1–64). Use a new output directory to keep earlier captures. Append `--software` for SwiftShader. In the interactive example add `&samples=4` for the same accumulation. This costs one volume render and one accumulation pass per sample plus presentation. It leaves the simulation time fixed during exposure. Spray streaks use a separate half-frame shutter.

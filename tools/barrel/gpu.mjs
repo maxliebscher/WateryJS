@@ -1,4 +1,4 @@
-import {chromium} from 'playwright'
+import {launch} from './browser.mjs'
 import {createServer} from 'node:http'
 import {existsSync,readFileSync,writeFileSync,renameSync,mkdirSync,createReadStream,appendFileSync,statSync} from 'node:fs'
 import {simulation} from './flip.mjs'
@@ -44,10 +44,7 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
 const origin='http://127.0.0.1:'+server.address().port
 let browser
 try{
-  const args=['--enable-unsafe-webgpu','--ignore-gpu-blocklist']
-  if(process.platform==='linux'&&!software)args.push('--enable-features=Vulkan','--use-angle=vulkan','--disable-vulkan-surface')
-  if(software)args.push('--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface','--use-webgpu-adapter=swiftshader')
-  browser=await chromium.launch({executablePath:process.env.CHROMIUM||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args})
+  browser=await launch(software)
   const page=await browser.newPage()
   page.on('console',m=>console.log(m.text().slice(0,500)))
   await page.goto(origin)

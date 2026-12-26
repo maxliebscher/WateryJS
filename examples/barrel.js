@@ -1,3 +1,4 @@
+import {filmDraw} from './barrel-film.js'
 import {Scene,PerspectiveCamera,WebGPURenderer} from 'three/webgpu'
 import {openBarrel} from '../src/barrel.js'
 
@@ -11,6 +12,9 @@ const scene=new Scene(),camera=new PerspectiveCamera(48,1,.02,100)
 const url=params.get('cache')??new URL('./barrel.wbc',import.meta.url)
 const wave=await openBarrel({url,quality:params.get('quality')??'film'})
 scene.add(wave.group)
+const samples=Number(params.get('samples')??1)
+if(!Number.isInteger(samples)||samples<1||samples>64)throw RangeError('Expected 1 to 64 samples')
+const draw=filmDraw(renderer,scene,camera,samples)
 function resize(){
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
@@ -36,7 +40,7 @@ async function render(t){
   camera.position.x=baseX+.355*(wave.first+i)-3-frame.origin/wave.resolution
   camera.position.z=frame.lateral<0?baseZ:baseZ+Math.min(4,Math.max(0,2+(52-wave.first-i)*.12))-frame.lateral/wave.resolution
   wave.update(frame)
-  renderer.render(scene,camera)
+  draw()
 }
 if(params.has('frame')){
   await render(Number(params.get('frame')))
