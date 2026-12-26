@@ -4,6 +4,7 @@ import {random} from '../../src/swash/beach.js'
 // Staggered MAC velocities. Cell i owns its three negative faces.
 // Space is measured in metres and the coordinate origin is at the still level.
 export function liquid(res,seed,mesh=null){
+  const bay=mesh?.scale===2,gravity=bay?4.905:9.81
   const h=1/res,n=2*res+2,m=res+2,slab=n*m,size=slab*n
   const grid=()=>new Float32Array(size)
   const kind=new Uint8Array(size),solid=new Uint8Array(size)
@@ -95,10 +96,10 @@ export function liquid(res,seed,mesh=null){
   let before=0,after=0
   function step(dt,time){
     occupancy()
-    const phase=2*Math.PI*time/(64/24)
+    const phase=2*Math.PI*time/((bay?90:64)/24)
     // Oblique, broad wave packet. Ease off in the narrow western pocket
     // so the run-up travels along the wall instead of focusing in it.
-    const forcing=7.65*Math.max(.78,Math.min(1,Math.sqrt(20/res)))
+    const forcing=bay?6.6:7.65*Math.max(.78,Math.min(1,Math.sqrt(20/res)))
     for(let i=0;i<n;i++){
       const lateral=(i-.5)*h-1
       drive[i]=forcing*(.92+.08*Math.tanh(5*lateral))*Math.max(0,Math.sin(phase+.15-.32*lateral))**3
@@ -109,7 +110,7 @@ export function liquid(res,seed,mesh=null){
       delta[axis].set(vel)
       for(let i=d;i<size;i++){
         if(solid[i]||solid[i-d])vel[i]=0
-        else if(axis===1)vel[i]-=9.81*dt
+        else if(axis===1)vel[i]-=gravity*dt
         else if(axis===2&&i>slab*(1.3*res)){
           const taper=Math.min(1,(Math.floor(i/slab)/res-1.3)*2.5)
           vel[i]-=dt*taper*(drive[i%n]+1.25*vel[i])
@@ -179,12 +180,12 @@ export function liquid(res,seed,mesh=null){
   }
   function metrics(){
     let energy=0,volume=0
-    for(let p=0;p<count;p++)energy+=.5*(u[p]**2+v[p]**2+w[p]**2)+9.81*(y[p]-bottom)
+    for(let p=0;p<count;p++)energy+=.5*(u[p]**2+v[p]**2+w[p]**2)+gravity*(y[p]-bottom)
     for(let i=0;i<size;i++)volume+=density[i]
     let top=0
     for(let p=0;p<count;p++)if(z[p]<.55&&Math.abs(x[p])<.87)top=Math.max(top,y[p])
     return {top,count,volume:volume*h**3,energy:energy*h**3*125,peak:crest[0],lip:crest[1],lipY:y[crest[1]],
-      fall:crest[3],ballistic:(crest[4]+Math.sqrt(crest[4]**2+1.962))/9.81,
+      fall:crest[3],ballistic:(crest[4]+Math.sqrt(crest[4]**2+.2*gravity))/gravity,
       before:Math.sqrt(before/cells)*res,after:Math.sqrt(after/cells)*res}
   }
   occupancy()

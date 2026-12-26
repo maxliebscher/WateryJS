@@ -3,6 +3,7 @@ import {face} from '../../examples/inlet.js'
 const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
 export function entrain(sim,res,seed){
   const {mesh,density,n,slab,velocity,positions,speeds}=sim
+  const small=mesh?.scale===2
   const capacity=Math.floor(27*res*res),field=()=>new Float32Array(capacity)
   const x=field(),y=field(),z=field(),u=field(),v=field(),w=field(),age=field(),life=field(),radius=field()
   const state=new Uint32Array([seed,0]),next=new Int32Array(capacity)
@@ -41,7 +42,7 @@ export function entrain(sim,res,seed){
         z[i]=c+offset*slope+(rand()-.5)*(fold?.062:.026)
         u[i]=speeds[0][p];v[i]=speeds[1][p];w[i]=speeds[2][p]
         age[i]=0;life[i]=1.7+rand()*4.6
-        radius[i]=.0005+.0095*rand()**7
+        radius[i]=small?.00025+.0007*rand()**3:.0005+.0095*rand()**7
       }
     }
   }
@@ -53,7 +54,7 @@ export function entrain(sim,res,seed){
       const i=state[1]++,d=(rand()-.5)*.19
       x[i]=a+d;y[i]=-.018;z[i]=c+tilt*d+(rand()-.5)*.05
       age[i]=.6+rand();life[i]=6.4+rand()*2.2
-      radius[i]=.0005+.0095*rand()**7
+      radius[i]=small?.00025+.0007*rand()**3:.0005+.0095*rand()**7
     }
   }
   function sample(f,a,b,c){

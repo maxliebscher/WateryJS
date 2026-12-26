@@ -22,7 +22,7 @@ if(isMainThread){
     throw new RangeError('Expected integer resolution 12–128, seed and 1–99999 frames')
   new Worker(new URL(import.meta.url),{workerData:{res,seed,frames,mesh:values.mesh,out:values.out,resume:values.resume}})
 }else{
-  const {res,seed,frames,out,resume}=workerData
+  const {res:resolution,seed,frames,out,resume}=workerData
   const checkpoint=join(out,'checkpoint.bin')
   mkdirSync(out,{recursive:true})
   const atomic=(file,data)=>{
@@ -30,7 +30,10 @@ if(isMainThread){
     renameSync(file+'.part',file)
   }
   const scene=workerData.mesh?readMesh(workerData.mesh):null
+  const scale=scene?.metresPerUnit??1,res=resolution*scale
+  if(![1,2].includes(scale)||res>128)throw Error('Use 1 or 2 metres per unit and at most 128 cells per unit')
   const mesh=scene?distanceGrid(scene.bodies,Math.max(48,res)):null
+  if(mesh)mesh.scale=scale
   const wet=scene?surfaceFilm(scene.bodies,res):null
   const sim=liquid(res,seed,mesh),steps=Math.ceil(res/5),dt=1/(24*steps)
   const air=entrain(sim,res,seed)
@@ -41,7 +44,7 @@ if(isMainThread){
   const arrays=[film.height,high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
   if(wet)arrays.push(wet.height)
   const version=mesh?10:9,markers=markerWriter(sim,res)
-  const warmup=128
+  const warmup=scale===2?180:128
   let start=-warmup
   if(resume){
     const state=deserialize(readFileSync(checkpoint))
@@ -111,7 +114,7 @@ if(isMainThread){
 
     if((frame+1)%12===0||frame===frames-1||frame===0){
       atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
-      atomic(join(out,'index.json'),JSON.stringify({mesh:mesh?.r,version,res,seed,frames:frame+1,fps:24,warmup,volume:sim.count/(8*res**3)}))
+      atomic(join(out,'index.json'),JSON.stringify({metresPerUnit:scene?.metresPerUnit,mesh:mesh?.r,version,res,seed,frames:frame+1,fps:24,warmup,volume:sim.count/(8*res**3)}))
     }
   }
 }
