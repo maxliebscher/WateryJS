@@ -1,3 +1,4 @@
+import {readBed} from './bed.mjs'
 import {Worker,isMainThread,workerData} from 'node:worker_threads'
 import {mkdirSync,writeFileSync,readFileSync,renameSync,existsSync} from 'node:fs'
 import {simulation} from './flip.mjs'
@@ -12,14 +13,14 @@ if(isMainThread){
   if(!directory||!Number.isInteger(r)||r<2||r>12||!Number.isInteger(+seed)||!Number.isInteger(+end)||+end<0)
     throw Error('Usage: node tools/barrel/bake.mjs directory cellsPerMetre seed lastFrame')
   mkdirSync(directory,{recursive:true})
-  const config={r,seed:+seed,version:2}
+  const config={r,seed:+seed,version:2,bed:readBed()}
   const manifest=directory+'/config.json'
   if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==JSON.stringify(config))throw Error('Use a new directory for changed parameters')
   atomic(manifest,JSON.stringify(config))
   new Worker(new URL(import.meta.url),{workerData:{...config,directory,end:+end}})
 }else{
   const {directory,r,seed,end}=workerData
-  const sim=simulation(r,seed,false)
+  const sim=simulation(r,seed,false,{bed:workerData.bed})
   const {particles,pressure,stats}=sim
   const checkpoint=directory+'/state'
   let start=0

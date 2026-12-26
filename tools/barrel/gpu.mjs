@@ -1,3 +1,4 @@
+import {readBed} from './bed.mjs'
 import {launch} from './browser.mjs'
 import {createServer} from 'node:http'
 import {existsSync,readFileSync,writeFileSync,renameSync,mkdirSync,createReadStream,appendFileSync,statSync} from 'node:fs'
@@ -10,14 +11,15 @@ const software=process.argv.includes('--software')
 if(!directory||![r,width,end,+seed].every(Number.isInteger)||r<2||r>24||width<3||width>16||end<0||end>80)
   throw Error('Usage: node tools/barrel/gpu.mjs directory cellsPerMetre seed lastFrame width [--software]')
 if(r**3*width>52000)throw Error('Shorten the crest to keep the particle binding below 1 GiB')
-const config=JSON.stringify({r,seed:+seed,width,version:2,solver:'gpu2'})
+const bed=readBed()
+const config=JSON.stringify({bed,r,seed:+seed,width,version:2,solver:'gpu2'})
 mkdirSync(directory,{recursive:true})
 const manifest=directory+'/config.json'
 if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==config)throw Error('Different bake in directory')
 writeFileSync(manifest,config)
 const checkpoint=directory+'/gpu.json'
 const state=existsSync(checkpoint)?JSON.parse(readFileSync(checkpoint)):{frame:0,peak:0}
-const {nx,ny,nz,particles,bottom}=simulation(r,+seed,false,{width,initialOnly:true})
+const {nx,ny,nz,particles,bottom}=simulation(r,+seed,false,{width,initialOnly:true,bed})
 const np=particles.length/6
 const capacity=Math.min(nx*ny*nz+1,Math.ceil(np/8*(1.85+5/r))+1024)
 const temp=directory+'/output.part'

@@ -1,3 +1,4 @@
+import {dropRadius} from './ejecta.mjs'
 import {fair} from './fair.mjs'
 import {shoulders} from './shoulders.mjs'
 import {tubeEye} from '../../examples/barrel-eye.js'
@@ -39,13 +40,14 @@ function spray(field){
   for(let sample=0;sample<Math.min(limit,active);sample++){
     const i=Math.floor(sample*stride)
     const j=i*8,type=cloud[j+7]
-    if(!(cloud[j+6]>0))continue
     if(type===2)continue
     const x=(cloud[j]-origin)/r-10,y=cloud[j+1]/r-3,z=(cloud[j+2]-lateral)/r
     if(Math.abs(z-6)>Math.min(width*.5,6)-.2||y<1.6||y>8)continue
     const h=(Math.imul(i+seed,0x9e3779b1)>>>0)/4294967296
+    const radius=dropRadius(type,cloud[j+6],h)
+    if(!radius)continue
     points[n++]=x;points[n++]=-z;points[n++]=y
-    points[n++]=(type===1?.0012+.004*h:.00042+.0027*h*h)*Math.min(1,cloud[j+6]*6)
+    points[n++]=radius
     points[n++]=cloud[j+3];points[n++]=-cloud[j+5];points[n++]=cloud[j+4];points[n++]=type>=3?0:type
   }
   return points.subarray(0,n)

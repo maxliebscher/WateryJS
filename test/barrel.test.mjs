@@ -1,7 +1,7 @@
 import test from 'node:test'
 import {spectrum} from '../tools/film/spectrum.mjs'
 import assert from 'node:assert/strict'
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
+import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
@@ -197,4 +197,36 @@ test('facet spectrum detects grid-aligned ripple at each of three harmonics',()=
     assert.ok(energy[f-1]>.002)
     assert.equal(energy.indexOf(Math.max(...energy)),f-1)
   }
+})
+
+test('ejecta fade through expiry without negative or nonfinite radii',async()=>{
+  const {dropRadius}=await import('../tools/film/ejecta.mjs')
+  for(const type of [0,1,3]){
+    for(const life of [-1,0,NaN,Infinity])assert.equal(dropRadius(type,life,.7),0)
+    assert.equal(dropRadius(type,.3,NaN),0)
+    const full=dropRadius(type,1,.65)
+    assert.ok(full>0&&full<.008)
+    assert.equal(dropRadius(type,1/12,.65),.5*full)
+  }
+})
+
+test('custom bed is bilinear and recorded in the checkpoint identity',async()=>{
+  const {readBed}=await import('../tools/barrel/bed.mjs')
+  const root=mkdtempSync(join(tmpdir(),'watery-bed-'))
+  try{
+    const path=join(root,'scene.json')
+    writeFileSync(path,JSON.stringify({bed:[[1,2],[3,4]]}))
+    const bed=readBed(path)
+    const {bottom}=simulation(3,6138,false,{initialOnly:true,bed})
+    assert.equal(bottom[0],3)
+    assert.equal(bottom.at(-1),12)
+    const run=()=>execFileSync(process.execPath,['tools/barrel/bake.mjs',root,'2','6138','0'],
+      {env:{...process.env,WATERY_SCENE:path},stdio:'pipe'})
+    run()
+    assert.deepEqual(JSON.parse(readFileSync(join(root,'config.json'))).bed,bed)
+    writeFileSync(path,JSON.stringify({bed:[[1,3]]}))
+    assert.throws(run,/new directory/)
+    writeFileSync(path,JSON.stringify({bed:[[1],[1,2]]}))
+    assert.throws(()=>readBed(path),/rectangular/)
+  }finally{rmSync(root,{recursive:true,force:true})}
 })
