@@ -61,7 +61,7 @@ if scene.cycles.use_denoising:
             print("OpenImageDenoise unavailable, rendering without denoising")
             scene.cycles.use_denoising = False
 scene.view_settings.view_transform = "AgX"
-scene.view_settings.exposure = .18
+scene.view_settings.exposure = .55
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
@@ -83,8 +83,8 @@ camera.data.clip_start = .008
 camera.location = (-.168, -1.33, .408)
 aim(camera, (-.279, -.265, .082))
 if view == "raft-close":
-    camera.location = (.18, -.86, .32)
-    aim(camera, (.19, -.28, .09))
+    camera.location = (-.495, -.785, .41)
+    aim(camera, (-.50, -.217, .075))
 elif view in ("eye", "far"):
     camera.location = (.4, -3 if view == "eye" else -5.7, 1.7)
     aim(camera, (0, -.5, 0))
@@ -93,7 +93,7 @@ elif view not in ("rock", "clay", "foam-only"):
 if view in ("rock","raft-close"):
     camera.data.dof.use_dof = True
     camera.data.dof.focus_distance = 1.07 if view=="rock" else .62
-    camera.data.dof.aperture_fstop = 6.3 if view=="rock" else 9
+    camera.data.dof.aperture_fstop = 3.8 if view=="rock" else 8
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3.5, -1.6, 1.65)
 aim(sun, (0, 0, 0))
@@ -136,7 +136,7 @@ def grain(material, bsdf, scale, depth, stretch=(1, 1, 1)):
 water, interface, surface = shader("Sea water", "Glass", (1, 1, 1), .019)
 interface.inputs["IOR"].default_value = 1.33
 absorb = water.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-absorb.inputs["Color"].default_value = (.05, .67, .69, 1)
+absorb.inputs["Color"].default_value = (.07, .72, .73, 1)
 absorb.inputs["Density"].default_value = 3.65
 water.node_tree.links.new(absorb.outputs[0], surface.inputs["Volume"])
 # Let direct lighting traverse the dielectric boundary on shadow rays.
@@ -148,14 +148,48 @@ link(nodes.new("ShaderNodeLightPath").outputs["Is Shadow Ray"], mix.inputs[0])
 link(interface.outputs[0], mix.inputs[1])
 link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[2])
 link(mix.outputs[0], surface.inputs[0])
-grain(water, interface, 12, .00115, (.34, 3.1, 1))
-grain(water, interface, 37, .00049, (.53, 2.54, 1))
+grain(water, interface, 10, .00168, (.28, 4.1, 1))
+grain(water, interface, 33, .00062, (.38, 3.55, 1))
 grain(water, interface, 102, .000053)
+# Two wind trains, each warped by broadband noise. Phase speed follows
+# gravity-capillary dispersion. Evaluate the slope in physical coordinates.
+trains = []
+for length, slope, amplitude in ((.041,.13,.00048),(.016,-.19,.00014)):
+    coord = nodes.new("ShaderNodeTexCoord")
+    axis = nodes.new("ShaderNodeVectorMath")
+    axis.operation = "DOT_PRODUCT"
+    axis.inputs[1].default_value = (slope,1,.08)
+    link(coord.outputs["Object"],axis.inputs[0])
+    band = nodes.new("ShaderNodeTexWave")
+    band.wave_type = "BANDS"
+    band.bands_direction = "X"
+    band.inputs["Scale"].default_value = 2*math.pi/(20*length)
+    band.inputs["Distortion"].default_value = 7
+    band.inputs["Detail Scale"].default_value = .095
+    direction = nodes.new("ShaderNodeCombineXYZ")
+    link(axis.outputs["Value"],direction.inputs[0])
+    across = nodes.new("ShaderNodeSeparateXYZ")
+    link(coord.outputs["Object"],across.inputs[0])
+    link(across.outputs["X"],direction.inputs[1])
+    link(direction.outputs[0],band.inputs[0])
+    bump = nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = amplitude
+    link(band.outputs["Fac"],bump.inputs["Height"])
+    link(interface.inputs["Normal"].links[0].from_socket,bump.inputs["Normal"])
+    link(bump.outputs["Normal"],interface.inputs["Normal"])
+    k = 2*math.pi/length
+    trains.append((band.inputs["Phase Offset"],math.sqrt(9.81*k+.000073*k**3)))
 clay = shader("Clay", "Principled", (.49, .49, .49), .46)[0]
 black = shader("Isolation", "Diffuse", (0, 0, 0), 1)[0]
 stone, rock_bsdf, _ = shader("Granite", "Principled", (.32, .29, .26), .76)
 grain(stone, rock_bsdf, 57, .006)
-grain(stone, rock_bsdf, 346, .0011)
+pits = grain(stone, rock_bsdf, 232, .0019)
+crystal = stone.node_tree.nodes.new("ShaderNodeValToRGB")
+crystal.color_ramp.elements[0].position = .58
+crystal.color_ramp.elements[1].position = .68
+stone.node_tree.links.new(pits.outputs["Fac"],crystal.inputs[0])
+stone.node_tree.links.new(crystal.outputs[0],rock_bsdf.inputs["Coat Weight"])
+rock_bsdf.inputs["Coat Roughness"].default_value = .065
 tree = stone.node_tree
 wet = tree.nodes.new("ShaderNodeAttribute")
 wet.attribute_name = "film"
@@ -165,17 +199,25 @@ def ramp(attr, low, high, socket):
     node.color_ramp.elements[1].color = (*high, 1)
     tree.links.new(attr.outputs["Fac"], node.inputs[0])
     tree.links.new(node.outputs[0], rock_bsdf.inputs[socket])
-ramp(wet, (.285, .254, .227), (.025, .026, .028), "Base Color")
-ramp(wet, (.55,)*3, (.073,)*3, "Roughness")
-foam, milky, _ = shader("Fine air", "Principled", (.76, .86, .92), .31)
-milky.inputs["Subsurface Weight"].default_value = .21
+ramp(wet, (.36, .299, .24), (.025, .026, .028), "Base Color")
+ramp(wet, (.47,)*3, (.073,)*3, "Roughness")
+foam, milky, _ = shader("Fine air", "Principled", (.61, .75, .82), .31)
+milky.inputs["Subsurface Weight"].default_value = .34
 milky.inputs["Subsurface Scale"].default_value = .0006
 milky.inputs["Transmission Weight"].default_value = .12
 milky.inputs["IOR"].default_value = 1.33
-milky.inputs["Roughness"].default_value = .105
+milky.inputs["Roughness"].default_value = .069
 opacity = foam.node_tree.nodes.new("ShaderNodeAttribute")
 opacity.attribute_name = "opacity"
 foam.node_tree.links.new(opacity.outputs["Fac"],milky.inputs["Alpha"])
+milk = foam.node_tree.nodes.new("ShaderNodeValToRGB")
+milk.color_ramp.elements[0].color = (.32,.48,.58,1)
+milk.color_ramp.elements[1].position = .77
+milk.color_ramp.elements[1].color = (.94,.977,1,1)
+foam.node_tree.links.new(opacity.outputs["Fac"],milk.inputs[0])
+foam.node_tree.links.new(milk.outputs[0],milky.inputs["Base Color"])
+milky.inputs["Coat Weight"].default_value = .33
+milky.inputs["Coat Roughness"].default_value = .047
 drop = shader("Spray", "Glass", (1, 1, 1), .028)
 drop[1].inputs["IOR"].default_value = 1.33
 
@@ -225,22 +267,22 @@ def spheres(name, points, material, level):
 
 def bed(x, y):
     # Cover the voxelised bottom boundary from inside the water.
-    return -.337 + .019*np.sin(11*x-y)*np.cos(14*y) + .045*np.exp(-8*(y+.1)**2)
+    return -.316 + .019*np.sin(11*x-y)*np.cos(14*y) + .045*np.exp(-8*(y+.1)**2)
 
 
 def stones(name, count, scale, color):
-    base, tris = templates[2 if scale > .03 else 1]
+    base, tris = templates[3 if scale > .03 else 2]
     center = rng.uniform((-1.4, -1.6, -.36), (1.4, .55, -.34), (count, 1, 3))
     center[:,:,2] = bed(center[:,:,0], center[:,:,1])
     radius = scale*rng.uniform(.28, 1, (count, 1, 1))**1.5
-    xyz = center + (base[None]*radius*rng.uniform(.81, 1.19, (count,len(base),1)))*[1,.76,.62]
+    xyz = center + (base[None]*radius*rng.uniform(.955, 1.045, (count,len(base),1)))*[1,.76,.62]
     mat, s, _ = shader(name, "Principled", color, .67)
     grain(mat, s, 144, .0014)
-    geometry(name, xyz.reshape(-1,3), copies(tris, len(base), count), mat, False)
+    geometry(name, xyz.reshape(-1,3), copies(tris, len(base), count), mat, True)
 
 if view not in ("foam-only", "clay"):
-    stones("Gravel", 8000, .027, (.18,.16,.13))
-    stones("Cobble", 740, .083, (.095,.091,.083))
+    stones("Gravel", 5200, .027, (.18,.16,.13))
+    stones("Cobble", 740, .083, (.14,.136,.112))
     y, x = np.mgrid[-1.6:.6:111j, -1.3:1.3:131j]
     sand = np.stack((x,y,bed(x,y)),axis=-1).reshape(-1,3)
     a = np.arange(len(sand)).reshape(x.shape)[:-1,:-1].ravel()
@@ -266,34 +308,65 @@ profile = np.fromfile(directory/"profile.f32", "<f4").reshape(161,421)
 dark, basalt, _ = shader("Shadow stone", "Principled", (.022,.025,.031), .48)
 grain(dark,basalt,68,.004)
 grain(dark,basalt,345,.0006)
-wall_grid = np.full_like(profile, 1.6)
+def split(z):
+    return .058*np.sin(8*z-.2)+.016*np.sin(29*z+1)+.007*np.sin(49*z-.5)
+
+
+def fault(u):
+    return .156*u+.012*np.sin(16*u)+.003*np.sin(37*u)
+
+
+def chipped(name, center, scale, material, level=5):
+    # Intersect radial samples with a hull of fracture planes. Small
+    # secondary cuts break the long edges and a grain layer pits the faces.
+    d, faces = ico(level)
+    distance = np.full(len(d),1.25)
+    for count,low,high in ((14,.61,.86),(37,.78,1.08)):
+        for normal in rng.normal(size=(count,3)):
+            plane = normal/np.linalg.norm(normal)
+            distance = np.minimum(distance,rng.uniform(low,high)/np.maximum(.01,d@plane))
+    xyz = d*distance[:,None]
+    xyz *= rng.normal(1,.008,(len(d),1))
+    geometry(name,xyz*scale+center,faces,material)
+
+
+# The irregular gap and the main fault are coordinate lines of the mesh.
+# Shear Z then X, inverting both shears when sampling the water contact.
+sx,sz = 280,200
+wall_grid = np.full((321,841),1.6,np.float32)
 rock_objects = []
-for left, right in ((0,148),(151,336),(340,420)):
-    # Form the front around the collision profile. Fold the perimeter back
-    # to meet the rear surface of each separate block.
-    z,x = np.mgrid[0:161, left:right+1]
-    x = x/140-1.5
-    z = z/100-.6
+for left, right in ((0,294),(303,672),(680,840)):
+    v,u = np.mgrid[0:321,left:right+1]
+    u = u/sx-1.5
+    v = v/sz-.6
+    z = v+fault(u)
+    x = u+split(z)
     width = x.shape[1]
-    y = -profile[:,left:right+1].astype(float)
-    # Planar fracture cuts and weathered ledges around the collision wall.
-    shoulder = np.maximum(0,z-.16)
-    y += .48*np.maximum(0,z-.24+.47*(x-x.mean()))
-    y += .35*np.maximum(0,z-.48-.58*(x-x.mean()))
-    y += .17*np.maximum(0,(x-x.mean())+.33*z-.32)
-    y += .036*np.exp(-95*abs(z-.41*x-.048+.007*np.sin(12*x)))
-    y += .021*np.exp(-142*abs(z+.73*x-.59+.006*np.sin(25*x+z*6)))
-    y += .011*np.minimum(1,shoulder*9)*np.abs(np.sin(22*x-12*z))
-    # A shallow overhang, a broad triangular break and an oblique
-    # cleavage across the exposed face. Taper relief at the waterline.
-    relief = np.clip((z-.085)/.21,0,1)
-    ridge = np.maximum(0,np.minimum(.21-.59*abs(x-.17+.45*z), .48-z))
-    y -= .038 + .49*relief*ridge
-    y += .18*relief*np.abs(x-.18+.57*z)
-    y += .038*np.exp(-84*abs(z-.31*x-.205+.009*np.sin(23*x)))
-    y += rng.normal(0,.0029,x.shape)
+    iu,iv = np.clip((x+1.5)*140,0,419.99),np.clip((z+.6)*100,0,159.99)
+    a,b = iu.astype(int),iv.astype(int)
+    fu,fv = iu-a,iv-b
+    y = -((1-fv)*(profile[b,a]*(1-fu)+profile[b,a+1]*fu)+
+          fv*(profile[b+1,a]*(1-fu)+profile[b+1,a+1]*fu))
+    # A broad tilted face, two shoulders and smaller angular spalls.
+    exposed = np.clip((z-.045)*6,0,1)
+    y -= .037
+    y += exposed*np.maximum.reduce((.38*x-.145,-.31*x-.035,.72*z-.29-.28*x))
+    y -= exposed*.18*np.maximum(0,.35-abs(x+.08+.37*z))
+    y += .035*np.exp(-abs(v-.215)*146)*np.clip(.85+.6*np.sin(x*6),.2,1)
+    y += .012*np.exp(-abs(v-.225)*230)
+    y += .013*np.exp(-abs(v-.32)*180)*np.clip(1-abs(x-.24)*5,0,1)
+    for length,count in ((.108,30),(.037,100),(.014,170)):
+        for _ in range(count):
+            col,row = rng.integers([0,105],[width,230])
+            r = int(length*sx)
+            sl = np.s_[row-r:row+r,max(0,col-r):col+r]
+            dx,dz = x[sl]-x[row,col],z[sl]-z[row,col]
+            tilt = rng.uniform(-1,1)
+            chip = np.maximum(abs(dx+tilt*dz),abs(1.63*dz-tilt*dx))
+            y[sl] += rng.uniform(-.26,.48)*np.maximum(0,length*.75-chip)
+    y += rng.normal(0,.0013,x.shape)
     edge = np.abs(np.linspace(-1,1,width))[None,:]
-    y += .075*edge**14 + .5*np.maximum(0,(z-.36)/.64)**3
+    y += .07*edge**15+.64*np.maximum(0,(z-.46)/.6)**3
     wall_grid[:,left:right+1] = y
     front = np.stack((x,y,z),axis=-1).reshape(-1,3)
     rear = front.copy()
@@ -306,19 +379,21 @@ for left, right in ((0,148),(151,336),(340,420)):
     b = np.roll(ring,-1)
     n = len(front)
     faces = np.concatenate((f, f[:,::-1]+n,np.stack((ring,ring+n,b),1),np.stack((b,ring+n,b+n),1)))
-    ob = geometry("Boulder",np.concatenate((front,rear)),faces,black if view=="foam-only" else clay if view=="clay" else stone if left==151 else dark)
+    ob = geometry("Boulder",np.concatenate((front,rear)),faces,black if view=="foam-only" else clay if view=="clay" else stone if left==303 else dark)
     attr = ob.data.attributes.new("film","FLOAT","POINT")
     uv = np.clip(((front[:,0]+1)*128).astype(int),0,255)+256*np.clip(((.6-front[:,2])/.0075).astype(int),0,79)
     rock_objects.append((ob,uv,front[:,2]))
+if view!="foam-only":
+    for x,y,z,radius in ((-.398,.103,.155,.134),(-.388,.135,.316,.092),(-.459,.14,.395,.15)):
+        chipped("Wedge",(x,y,z),(radius,radius*1.35,radius*1.12),clay if view=="clay" else dark)
 if view=="rock":
-    base, tris = templates[3]
-    ledge = base*rng.uniform(.9,1.08,(len(base),1))*[.21,.15,.13]
-    geometry("Near rock",ledge+[-.48,-.75,-.055],tris,dark,False)
+    chipped("Near rock",(-.515,-.806,-.073),(.215,.15,.158),dark,6)
 
 
 def wall_gap(xyz):
-    u = np.clip((xyz[:,0]+1.5)*140,0,419.99)
-    v = np.clip((xyz[:,2]+.6)*100,0,159.99)
+    x = xyz[:,0]-split(xyz[:,2])
+    u = np.clip((x+1.5)*sx,0,839.99)
+    v = np.clip((xyz[:,2]-fault(x)+.6)*sz,0,319.99)
     i,j = u.astype(int),v.astype(int)
     a,b = u-i,v-j
     edge = wall_grid[j,i]*(1-a-b)+wall_grid[j,i+1]*a+wall_grid[j+1,i]*b
@@ -351,23 +426,49 @@ def refine(data, faces):
         np.stack(t,1) for t in ((i,u,w),(u,j,v),(w,v,k),(u,v,w))])
 
 
-def cells(x,y,scale,seed):
-    # Jittered cell centres, each with a distinct aperture and dome.
-    x,y = x*scale,y*scale
-    ix,iy = np.floor(x).astype(np.int32),np.floor(y).astype(np.int32)
-    d = np.full_like(x, 4)
-    aperture = np.full_like(x, 4)
-    for i in range(-1,2):
-        for j in range(-1,2):
-            h = (ix+i)*73856093 ^ (iy+j)*19349663 ^ seed
-            h = (h ^ (h>>13))*1274126177
-            h ^= h>>16
-            dx = x-ix-i-.15-(h&255)*.00274
-            dy = y-iy-j-.15-((h>>8)&255)*.00274
-            distance = (dx*dx+dy*dy).astype(np.float32)
-            d = np.minimum(d,distance)
-            aperture = np.minimum(aperture, distance/(.18+.82*((h>>16)&255)/255))
-    return np.sqrt(d), np.sqrt(aperture)
+def population():
+    # Finite material chart, sampled in metres without wrapping. Independent
+    # small centres and groups of larger caps share a sphere envelope.
+    rand = np.random.default_rng((meta["seed"] ^ 0x7331) & 0xffffffff)
+    size = chart_size
+    height = np.zeros(size*size,np.float32)
+    pores = np.zeros_like(height)
+    for count,low,high in ((215000,1.,3.7),(38000,3.,7.),(11200,6.,12.5)):
+        if low>=6:
+            clusters = rand.uniform(85,size-85,(count//8,2))
+            centers = clusters.repeat(8,axis=0)+rand.normal(0,22,(count,2))
+        else:
+            centers = rand.uniform(16,size-16,(count,2))
+        # Work in short batches to bound temporary distance arrays.
+        radius = rand.uniform(low,high,count)*(chart_size/3000)
+        span = math.ceil(high*chart_size/3000)
+        dy,dx = np.mgrid[-span:span+1,-span:span+1].reshape(2,-1)
+        for start in range(0,count,1024):
+            part = slice(start,start+1024)
+            x,y = centers[part].clip(16,size-17).T
+            ix,iy = x.astype(int),y.astype(int)
+            q = ((dx-(x-ix)[:,None])**2+(dy-(y-iy)[:,None])**2)/radius[part,None]**2
+            at = (iy*size+ix)[:,None]+dx+size*dy
+            cap = np.sqrt(np.maximum(0,1-q))
+            np.maximum.at(height,at,cap*radius[part,None]*(3000/size)*rand.uniform(.12,.37,(len(x),1)))
+            np.maximum.at(pores,at,cap*rand.uniform(.2,1.3,(len(x),1)))
+    return height,pores
+
+
+if view!="clay":
+    chart_size = 1536 if preview<400 else 3072
+    caps,voids = population()
+
+
+def cells(x,y):
+    u,v = ((x+1.5)*(chart_size/3)).clip(0,chart_size-2),((y+2)*(chart_size/3)).clip(0,chart_size-2)
+    i,j = u.astype(np.int32),v.astype(np.int32)
+    base = i+j*chart_size
+    a,b = u-i.astype(np.float32),v-j.astype(np.float32)
+    def sample(field):
+        return ((1-a)*field[base]+a*field[base+1])*(1-b)+(
+            (1-a)*field[base+chart_size]+a*field[base+chart_size+1])*b
+    return sample(caps),sample(voids)
 
 
 def contour(data, faces, signed):
@@ -387,7 +488,7 @@ def contour(data, faces, signed):
     lo,hi = keys//len(data),keys%len(data)
     t = signed[lo]/(signed[lo]-signed[hi])
     edge = data[lo]+t[:,None]*(data[hi]-data[lo])
-    edge[:,-2:] = [.00008,.25]
+    edge[:,-2:] = [.00004,.025]
     u,v = (ids.reshape(2,-1)+len(data)).astype(np.int32)
     result = np.concatenate((whole,np.stack((a,u,v),1)[one],
                              np.stack((u,b,c),1)[~one],np.stack((u,c,v),1)[~one]))
@@ -415,36 +516,39 @@ def sheet(index, vertices, triangles):
         return None
     ids, inverse = np.unique(active,return_inverse=True)
     data, faces = data[ids],inverse.reshape(-1,3).astype(np.int32)
-    levels = max(0,round(math.log2(1/(2*meta["res"]*(.00185 if preview<720 else .0012)))))
+    levels = max(0,round(math.log2(1/(2*meta["res"]*(.0025 if preview<400 else .00185 if preview<720 else .0012)))))
     for _ in range(levels):
         data,faces = refine(data,faces)
     rho = data[:,6]
     age = data[:,7]/np.maximum(.001,rho)
     body = np.clip((rho-.6)/7,0,1)
-    fold = np.clip((1-age)*1.5,0,1)*np.clip(rho/4,0,1)
+    # Crests retain dense air on the rising, compressed face. Let old
+    # parcels open even when a later wave lifts them above still water.
+    crest = np.clip((data[:,2]-.065)*12,0,1)*np.clip((rho-2)/6,0,1)
+    crest *= np.clip(1.3-age+.9*data[:,5],.12,1)
+    fold = np.maximum(crest,np.clip((1-age)*1.2,0,1)*np.clip(rho/6,0,1))
     blend = math.sin(math.pi*(index%24)/24)**2
-    fine = large = dome = 0
+    aperture = dome = 0
     for start, weight in ((9,blend),(12,1-blend)):
         if weight<1e-6:
             continue
         x,y,z = data[:,start:start+3].T
         u,v = x+.31*z,y-.52*z
-        d,hole = cells(u,v,111,meta["seed"]&0x7fffffff)
-        _,big = cells(u,v,44,(meta["seed"]^527)&0x7fffffff)
-        dome += weight*np.sqrt(np.maximum(0,1-(d/.46)**2))
-        fine += weight*hole
-        large += weight*big
-    # Erode the thinnest films first. Thick young folds retain their skin.
-    edge = rho-(.49+1.04*age)+.27*(dome-.5)
-    holes = np.minimum(fine-.25*age-.11,large-(.39*age+.13)*body)
-    signed = np.minimum(np.minimum(edge, 5*(holes+.42*fold)),data[:,8]+.32)
+        cap,hole = cells(u,v)
+        dome += weight*cap
+        aperture += weight*hole
+    # Drainage perforates the interior while the rim stays smooth.
+    edge = rho-(.47+1.06*age)
+    interior = np.clip(edge/3.3,0,1)
+    holes = .88-.29*age+.69*fold-interior*aperture
+    signed = np.minimum(np.minimum(edge, 5*holes),data[:,8]+.32)
     gap = wall_gap(data)
     contact = np.minimum((.009-gap)*145,np.minimum(data[:,17]-.055,data[:,2]+.08)*4)
     signed = np.maximum(signed, np.minimum(contact,(gap+.002)*200))
     fold = np.maximum(fold,np.clip(contact*2,0,1))
-    ramp = np.sqrt(np.clip(signed*6,0,1))
-    thickness = .00016+ramp*(.00036+.0009*body+.0025*fold+.00168*dome)
-    opacity = (.12+ramp*(.32+.14*body+.47*fold+.12*dome)).clip(0,1)
+    ramp = np.sqrt(np.clip(signed*1.65,0,1))
+    thickness = .00004+ramp*(.00052+.0006*body+.003*fold+.00112*interior*dome)
+    opacity = (.025+ramp*(.40+.14*body+.58*fold+.055*dome*interior)).clip(0,1)
     data,faces = contour(np.column_stack((data,thickness,opacity)),faces,signed)
     if not len(faces):
         return None
@@ -473,9 +577,21 @@ def sheet(index, vertices, triangles):
 
 for index in range(int(first),int(last)+1):
     vertices, triangles, points, film = read_frame(index)
+    for phase,omega in trains:
+        phase.default_value = omega*index/24
+    # Feather moisture across neighbouring texels before it reaches
+    # the triangular faces. Preserve narrow vertical paths down the wall.
+    moisture = film.reshape(80,256).astype(np.float32)
+    for axis in (0,0,1):
+        left,right = np.roll(moisture,1,axis),np.roll(moisture,-1,axis)
+        if axis==0:
+            left[0],right[-1] = moisture[0],moisture[-1]
+        else:
+            left[:,0],right[:,-1] = moisture[:,0],moisture[:,-1]
+        moisture = (left+right+2*moisture)*.25
     for rock,uv,z in rock_objects:
         wetness = np.maximum(np.clip((.145-z)*8,0,1),
-                             np.where(z>.6,0,np.minimum(1,film[uv]/18)))
+                             np.where(z>.6,0,1-np.exp(-moisture.ravel()[uv]/21)))
         rock.data.attributes["film"].data.foreach_set("value",np.tile(wetness.astype(np.float32),2))
         rock.data.update()
     liquid = geometry("Liquid",vertices[:,:3],triangles,black if view=="foam-only" else clay if view=="clay" else water)

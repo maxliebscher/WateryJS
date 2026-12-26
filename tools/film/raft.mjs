@@ -62,7 +62,7 @@ export function charts(){
           rho+=weight;old+=weight*points[q+7]
         }
       }
-      data[p]=rho*(20/frame.res)**2
+      data[p]=rho*(16/frame.res)**2
       data[p+1]=old/(rho||1)
       data[p+2]=net.normal[k+1]
       for(let j=0;j<=steps;j++){

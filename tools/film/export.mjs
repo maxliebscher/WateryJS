@@ -48,7 +48,7 @@ function velocity(x,y,z,data,k){
   data[k]=vx/(w||1);data[k+1]=-vz/(w||1);data[k+2]=vy/(w||1)
 }
 
-const limit=12*r*r,points=new Float32Array((limit+4096)*9)
+let points=new Float32Array(0)
 let count=0
 // Resolve air mass on the same isosurface. Contributions add even when
 // the centres coincide after projection from different depths.
@@ -73,7 +73,7 @@ function place(x,y,z,radius,age){
     if(done)break
     if(pass===4)return
   }
-  if(z<face(x,y)+radius*.5||y<-.11||count>=limit)return
+  if(z<face(x,y)+radius*.5||y<-.11)return
   const p=count++*9
   points[p]=x;points[p+1]=-z;points[p+2]=y;points[p+3]=radius
   velocity(x,y,z,points,p+4)
@@ -82,6 +82,8 @@ function place(x,y,z,radius,age){
 function pack(frame){
   count=0
   const cells=frame.bubbles
+  const size=9*(cells.length/4+net.dropCount)
+  if(points.length<size)points=new Float32Array(size)
   // The field interpolates the simulated air directly. Never scatter
   // extra point clusters or draw the source particles as geometry.
   for(let i=0;i<cells.length;i+=4){
