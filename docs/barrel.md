@@ -1,5 +1,7 @@
 # Offline breaking wave
 
+See [Cycles film export](wave-film.md) for offline rendering from raw checkpoints and parallel browser packing.
+
 Run from the repository root with Node 24. The numerical worker uses CPU typed arrays and needs no GPU. Three.js renders the result with WebGPURenderer or its WebGL 2 fallback. Keep the output in the ignored .barrel-cache directory.
 
 ## Headless WebGPU
@@ -22,7 +24,7 @@ Start with g16. This preserves the local particle spacing while allowing more cr
 | 20 | 27,081,472 | 1.25 GB | 650 MB | 12 GB | 55 GB | 25–90 + 15–50 min |
 | 24 | 34,992,792 | 1.61 GB | 840 MB | 16 GB | 75 GB | 40–140 + 30–90 min |
 
-The buffer sizes come from the initialized marker and grid counts. Allow extra driver, staging and browser memory. The runner checks the actual adapter binding limit. The time ranges are planning estimates for a single RTX 3080 with local SSD and a recent desktop CPU. No RTX timing or full high-resolution solve has been measured. Estimates assume roughly 10–20 substeps per frame, 104–144 PCG iterations per substep and tens to hundreds of GB/s of effective stencil throughput. Contention during particle scatter and browser throttling can dominate. Packing is serial CPU work and grows with the full 2× volume. The one-hour target remains unverified. For a local estimate, first set the final solve frame to 8, check elapsed time per frame and allow additional time for larger speeds during impact. Rerun with 80 to continue.
+The buffer sizes come from the initialized marker and grid counts. Allow extra driver, staging and browser memory. The runner checks the actual adapter binding limit. The time ranges are planning estimates for a single RTX 3080 with local SSD and a recent desktop CPU. A laptop RTX 3080 ran 80 frames at 16 cells per metre with a 6 m crest in 29 minutes plus 9.5 minutes for the earlier serial packer. Estimates assume roughly 10–20 substeps per frame, 104–144 PCG iterations per substep and tens to hundreds of GB/s of effective stencil throughput. Contention during particle scatter and browser throttling can dominate. Packing uses bounded reconstruction workers and an ordered history pass. Memory grows with the full 2× volume per worker. The one-hour target remains unverified. For a local estimate, first set the final solve frame to 8, check elapsed time per frame and allow additional time for larger speeds during impact. Rerun with 80 to continue.
 
 Each checkpoint stores the interleaved Float32 particle state as a numbered raw file plus an atomically replaced gpu.json with frame and peak speed. No pressure history is required. Resume with the same command, seed, resolution, width and device. Prefix scans, quantized scatter and ordered workgroup reductions remove scatter-order dependence. Shader arithmetic can still vary between adapters. A failed transfer leaves the prior checkpoint intact.
 
