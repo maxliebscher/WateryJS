@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {whitewater} from '../tools/film/whitewater.mjs'
 import {spectrum} from '../tools/film/spectrum.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync,writeFileSync,mkdtempSync,rmSync} from 'node:fs'
@@ -231,7 +232,6 @@ test('custom bed is bilinear and recorded in the checkpoint identity',async()=>{
   }finally{rmSync(root,{recursive:true,force:true})}
 })
 
-import {whitewater} from '../tools/film/whitewater.mjs'
 
 test('impact conserves the population across restart and respects the reef',()=>{
   const config={r:3,width:16,seed:6138}
@@ -261,4 +261,20 @@ test('impact conserves the population across restart and respects the reef',()=>
     }
   }
   assert.ok(count>1000)
+})
+
+test('impact checkpoint restores the exact sidecar and rejects a different budget',()=>{
+  const root=mkdtempSync(join(tmpdir(),'watery-'))
+  try{
+    execFileSync(process.execPath,['tools/barrel/bake.mjs',root,'2','22','26'])
+    const run=(name,last,cap='10000')=>execFileSync(process.execPath,
+      ['tools/film/impact.mjs',root,join(root,name),'24',last,cap],{stdio:'pipe'})
+    run('full','26')
+    run('split','25')
+    run('split','26')
+    for(const file of ['00026.wwa','impact.state']){
+      assert.deepEqual(readFileSync(join(root,'split',file)),readFileSync(join(root,'full',file)))
+    }
+    assert.throws(()=>run('split','26','9999'),/Different impact run/)
+  }finally{rmSync(root,{recursive:true,force:true})}
 })

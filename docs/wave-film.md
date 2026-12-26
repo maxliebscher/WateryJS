@@ -11,6 +11,29 @@ node tools/film/wave-export.mjs .barrel-cache/g14 .barrel-cache/film14 47 76
 node tools/film/wave-export.mjs .barrel-cache/g16 .barrel-cache/film16 47 76
 ```
 
+## Optional impact replay
+
+Keep the existing liquid exports and run this pass once per raw directory. No primary simulation changes are required. Run the exporter above first if there are no WWF1 frames. Keep frames 24 through the last requested frame available.
+
+```sh
+node tools/film/impact.mjs .barrel-cache/g14 .barrel-cache/film14 47 76 8000000
+node tools/film/impact.mjs .barrel-cache/g16 .barrel-cache/film16 47 76 8000000
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film14 headland 54 62 .barrel-cache/png14/headland 96
+```
+
+Repeat the same command after interruption. The pass replaces impact.state atomically every eight frames and at the end. Use a separate export directory for a different configuration, raw history or particle limit. A missing sidecar selects the older spray path for that frame. Do not mix sidecar coverage within a shot.
+
+The final number limits live particles to at most 20 million. Births depend on local energy, compression of air pockets, curvature and falling velocity. The pass integrates drag, gravity and phase changes at 24 Hz. It uses one-way coupling. The plume does not exert pressure on the primary mesh. Spray radii follow a truncated inverse-square distribution from 0.3 to 15 mm. The dense part uses all in-window particles, while only up to 240,000 large airborne samples become separate moving points. The air mask estimates optical coverage, not a measured gas fraction. Sheet openings are shader transparency based on falling speed, estimated front depth and advected noise. They do not change mesh topology.
+
+### Extra files and cost
+
+- impact.json identifies the input configuration and population cap. WWS1 stores frame, random state and count as little-endian uint32 after the magic, then two float32 pocket histories and ten float32 values per particle.
+- Each five-digit WWA1 sidecar begins with a 64-byte little-endian header. After the magic come nine uint32 values for frame, occupied bins, explicit drops, spray, foam, bubbles, cells/m, cap and seed, then two signed int32 window offsets in cells. Each occupied bin stores a float32 linear index and optical mass. Grid dimensions are 320 × 160 × 192 in solver order with X fastest, at 16 bins/m. Drop records use WWF1 point layout.
+- On a Xeon Platinum 8573C with a four-core quota the 5 cells/m pass through 71 took 43 seconds, peaked at 432 MiB RSS and wrote 267 MiB of sidecars for 47–71 plus a 320 MB checkpoint. Allow space for a second checkpoint during replacement. For 30 frames the format bounds sidecars plus two checkpoints at 3.24 GB with the default cap. This excludes raw data, WWF1 and PNGs.
+- Planning estimates for the extra CPU pass only, running one job at a time with eight million slots and local SSD storage. Reserve 2 GB and 1–3 minutes at 5 cells/m, 6 GB and 4–15 minutes at 14 cells/m over 16 m, or 6 GB and 4–15 minutes at 16 cells/m over 6 m. Only the initial raw frame was timed at the two higher resolutions. Full OptiX memory and render times need measurement on the destination machine.
+
+## Preview frames
+
 For a first check on the 14 cells/m run, use these single frames after export.
 
 ```sh
