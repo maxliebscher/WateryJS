@@ -6,22 +6,21 @@ No assets or additional Python packages are needed. Paths below are
 relative to the project root. Keep output under ignored test results.
 
 ```sh
-node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/bakes/cove40
-node tools/film/export.mjs test-results/bakes/cove40 test-results/film/cove40 0 63
-blender -b --factory-startup --python tools/film/render.py -- test-results/film/cove40 rock 0 63 test-results/images/cove40 128
-blender -b --factory-startup --python tools/film/render.py -- test-results/film/cove40 raft-close 8 10 test-results/images/close40 192
-blender -b --factory-startup --python tools/film/render.py -- test-results/film/cove40 foam-only 32 35 test-results/images/foam40 64
+node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/cove-v9/r40
+node tools/film/export.mjs test-results/cove-v9/r40 test-results/cove-v9/export40 0 63
+blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/export40 rock 0 63 test-results/cove-v9/rock40 128
+blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/export40 raft-close 30 32 test-results/cove-v9/close40 192
+blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/export40 foam-only 44 46 test-results/cove-v9/foam40 64
 ```
 
 See [bake sizes and WFC4](rendering.md#bake-locally) for 20, 40 and 80
-cells/m, RAM and timing. Bake with a new directory when changing the
-solver. Add `--resume` to an interrupted bake. Export and render ranges
+cells/m, RAM and timing. Add `--resume` to an interrupted bake. Export and render ranges
 are inclusive and zero-based. Both accept subranges for retries.
-Re-export earlier WFC4 bakes to create the new .wfs files. For the new
-forcing and emission, start with an empty bake directory. Use one
-directory per bake and one image directory per view. Assemble five-digit
+Start in a new directory to include the revised emission and volume
+constraint. Existing WFC4 files can be exported but lack the constraint
+unless the index records particle volume. Use one directory per bake and one image directory per view. Assemble five-digit
 PNG files at 24 fps. Play the same bake on the dev server with
-`/examples/foam.html?view=rock&cache=/test-results/bakes/cove40`.
+`/examples/foam.html?view=rock&cache=/test-results/cove-v9/r40`.
 
 Choose `rock`, `raft-close`, `clay` or `foam-only`. Diagnostic views
 `eye` and `far` expose the edges of the tank. The script selects all
@@ -30,13 +29,13 @@ data, a centred 0.065-frame shutter, 1280 × 720 output and denoising with
 albedo and normal. For quick CPU tests set `WATERY_WIDTH=192` and
 `WATERY_DENOISE=0`. Use a low sample count for framing only.
 
-Budget roughly 3–6 GiB per RTX 3080 for the 40–80 cells/m scenes and
+Budget roughly 4–8 GiB per RTX 3080 for the 40–80 cells/m scenes and
 8–16 GiB host RAM for rendering. Both devices need their own scene copy.
 These estimates allow for the BVH, motion steps, mesh attributes and
-denoising buffers. Subdivision targets about 1.2 mm at full resolution
-and 1.85 mm below 720 pixels wide. The exact count depends on coverage.
-Start with a single frame (e.g. 8 8). The earlier point renderer took
-17 s on two RTX 3080s at 64 samples in Blender 5.2. The new film geometry
+denoising buffers. Subdivision targets about 1.2 mm at 720 pixels wide and above, 1.85 mm at 400–719 pixels and 2.5 mm for
+smaller previews. The exact count depends on coverage.
+Start with a single frame (e.g. 8 8). The previous mesh renderer took
+14–19 s on two RTX 3080s at 128 samples in Blender 5.2. The new film geometry
 has only been exercised on CPU with Blender 4.3.2 at 480 × 270 without
 OpenImageDenoise. Its GPU time and memory use have yet to be measured.
 
@@ -83,21 +82,23 @@ adds to the column. Coverage grows during the first quarter second.
 The exporter replays up to 23 earlier cache frames even for subranges.
 Two overlapping 24-frame histories restart 12 frames apart. Each traces
 surface points through trilinearly interpolated marker velocities on a
-28 cells/m grid. The renderer blends cell distances with complementary
+28 cells/m grid. The renderer blends cap and aperture fields with complementary
 squared sine weights, so a chart resets at zero weight. Contact uses the
-signed gap to the same triangulated boulder front used for rendering.
+signed gap to the boulder front in its warped fault coordinates.
 
 The renderer splits liquid triangles near air or stone, clips shared edges
 to the film contour and raises domes over the retained area. The underside
 sits 0.12 mm below the liquid, with side walls around the perimeter and
-each aperture. Two scales of
-jittered cells open holes as the foam drains. Thickness, opacity, subsurface
+each aperture. A seeded population of 2–25 mm caps shares a finite
+material chart. Larger domes form clusters. Perforations only develop
+away from the tapered rim. Thickness, opacity, subsurface
 scattering and transmission distinguish fresh folds from aged film.
 Only detached drops use sphere geometry. Surface velocities in m/s drive
 both the water and film. The shutter is about 2.71 ms at 24 Hz.
 The bed, rock fractures and blades are geometry. Glass with IOR 1.33
 and volume absorption approximates water. Transparent shadow rays omit
-focused caustics. Wind detail is procedural. The sculpted front has
+focused caustics. Two distorted gravity-capillary wave trains vary the
+front-facing reflections. The sculpted front has
 additional relief beyond the collision surface.
 
 ## Numerical checks
@@ -108,12 +109,18 @@ can include spray. At 20 cells/m particle volume stayed within 0.000001 m³
 of 1.114219 m³. Energy ranged from 2751 to 2976 J with active forcing.
 Mean final-substep RMS divergence fell from 0.949 to 0.257 per second.
 The first tracked peak in the output took 0.271 s to fall 0.1 m versus
-0.145 s ballistic. It remained supported by water. The first 40 closed
-meshes enclosed 1.206–1.215 m³. This positive reconstruction bias is
-separate from particle conservation.
+0.145 s ballistic. It remained supported by water. With volume fitting, all 64 exported meshes enclosed
+1.114182–1.114310 m³ at 20 cells/m and 1.127818–1.127923 m³ at 30.
+Maximum absolute volume errors were below 0.0082% and 0.0104% respectively.
+All checked edges had two incident faces.
 
-At frames 8, 20 and 32 the median speeds at vertices with coverage above
-one were 0.180, 0.177 and 0.275 m/s. Median absolute vertical speeds were
-0.116, 0.105 and 0.178 m/s. The two charts limit stretch but cannot lock
-all openings to individual cells through a fold. Small holes can close and
-reopen during chart blending. Browser playback uses an optical preview.
+In the front of the tank at frames 8, 24 and 30, the median angle
+between adjacent area-weighted normals dropped from 2.00° to 1.63°.
+The 95th percentile dropped from 5.64° to 4.57°. The comparison uses
+upward-facing samples with |X| below 0.7 m and solver Z from 0.44 to
+1.22 m. It measures the geometry feeding refraction. Fine refraction
+details also depend on shadows, denoising and the procedural bed.
+
+The two charts limit stretch but cannot lock every aperture to individual
+cells through a fold. Small holes can close and reopen during blending.
+The browser uses an optical preview of the same air and liquid cache.

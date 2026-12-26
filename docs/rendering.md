@@ -558,12 +558,12 @@ Use Node 24 on a little-endian host. Run from the repository root.
 Each command creates a new directory under ignored test results.
 
 ```sh
-node tools/foam/bake.mjs --res 20 --seed 6138 --frames 64 --out test-results/bakes/coarse
-node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/bakes/medium
-node tools/foam/bake.mjs --res 80 --seed 6138 --frames 64 --out test-results/bakes/fine
+node tools/foam/bake.mjs --res 20 --seed 6138 --frames 64 --out test-results/cove-v9/r20
+node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/cove-v9/r40
+node tools/foam/bake.mjs --res 80 --seed 6138 --frames 64 --out test-results/cove-v9/r80
 ```
 
-Open `/examples/foam.html?view=rock&quality=preview&cache=/test-results/bakes/fine`
+Open `/examples/foam.html?view=rock&quality=preview&cache=/test-results/cove-v9/r80`
 on the dev server, substituting the selected directory. Restart a stopped
 command with `--resume` and the same options. Increase `--frames` to extend
 the shot. Keep the checkpoint local. It contains Node V8 serialized typed
@@ -576,22 +576,25 @@ frames and at the end. Frames since the last checkpoint are recomputed.
 
 The CPU solver runs in a Node worker. A GPU accelerates viewing only.
 Estimates use one AMD EPYC 9V74 core in Linux with Node 24.22.3. Peak
-memory varies with checkpoint serialization. The RSS column samples
-the worker process before checkpoint writes. Reserve additional RAM
+memory varies with checkpoint serialization. RSS is sampled before
+checkpoint writes. Reserve additional RAM
 for a resume and for playback in a separate process.
 
 | Cells/m | Suggested bake RAM | 128 warm-up + 64 output frames |
 | --- | ---: | ---: |
-| 20 | 256 MiB | 41.4 s measured, sampled RSS 88.1 MiB |
-| 40 | 512 MiB | about 12–16 min estimated |
-| 80 | 1.5 GiB | about 5–6 h estimated |
+| 20 | 256 MiB | 75 s measured, sampled RSS 83 MiB |
+| 40 | 512 MiB | about 20–35 min estimated |
+| 80 | 1.5 GiB | about 6–10 h estimated |
 
-The longer estimates extrapolate short runs of the earlier solver at the
-same substep counts. Compression, checkpoint I/O and contention vary.
+The longer estimates combine the 20 cells/m timing and earlier short
+runs at the larger grid sizes with an allowance for the larger air pool.
+They cover the Node bake only. Compression, checkpoint I/O, air density
+and CPU contention vary.
 Warm-up advances the entire air and film state and checkpoints every
 12 frames and at the end of pre-roll. Negative log frame numbers denote
 warm-up. Each forcing period is 64 frames at 24 Hz. The oblique driving
-pulse weakens in the narrow pocket and decreases above 20 cells/m to compensate for reduced numerical damping.
+pulse weakens in the narrow pocket and decreases above 20 cells/m to
+compensate for reduced numerical damping.
 
 ### Volume and air
 
@@ -604,9 +607,10 @@ steps. The bed and chipped rock profile constrain the particles. A raised
 bank carries the initial shoreward impulse. Later forcing acts at the
 seaward end. This is a finite tank, with a lid at 0.6 m.
 
-Air enters in short segments along fast upward wall impacts and in
-partially filled plunging cells. Radii follow 0.5 + 9.5 U⁷ mm for a
-uniform random variate U,
+The initial state contains remnant rafts. Throughout pre-roll and
+playback air enters along upward wall impacts, in plunging cells and
+where horizontal velocities converge near an elevated free surface.
+Radii follow 0.5 + 9.5 U⁷ mm for a uniform random variate U,
 giving about 83% below 3 mm. Air outside liquid support bursts in one
 substep. Individual bubbles follow grid drag, buoyancy and a
 density gradient near the interface. A spatial hash supplies neighbours
@@ -645,8 +649,9 @@ the measurement. The marker may still interact with the liquid or rock.
 
 ### WFC4 format
 
-The JSON index contains version 8, resolution, seed, warmup, completed frame count
-and fps. Each five-digit `.wfc` file is a separate gzip stream. Serve it
+The JSON index contains version 9, resolution, seed, warmup, completed
+frame count, fps and volume in cubic metres. The volume equals particle
+count divided by (8 × resolution³). Each five-digit `.wfc` file is a separate gzip stream. Serve it
 as raw bytes without HTTP content encoding. All integers are little endian.
 
 | Payload | Layout |
@@ -670,7 +675,13 @@ The sample is intentionally kept in the smaller legacy format.
 The 2 × 1 × 2 m tank starts at (−1, −0.4, −0.5). The grid includes one
 ghost cell on every side, with dimensions (2r+2, r+2, 2r+2). Density
 samples are cell centred. The player reconstructs the iso-surface
-at value 74 after filtering. Each frame is independent of the checkpoint.
+at value 74 after filtering. With version 9 the reconstruction brackets
+the density threshold, normalizes each trial back to 74, closes the mesh,
+smooths positions over triangle edges and measures signed volume. It
+uses a safeguarded secant step for up to nine trials with a relative
+tolerance of 0.015%. This adds CPU work during playback. Older indices
+without volume keep the earlier threshold. Each frame is independent of
+the checkpoint.
 
 ### Standalone surface parcels
 
