@@ -26,11 +26,17 @@ export async function coveGeometry(base){
   return geometry
 }
 
-export function coveCamera(camera,view,index){
+export function coveCamera(camera,view,index,scale=1){
   const push=Math.min(1,index/143),lee=view==='lee'
-  camera.fov=2*Math.atan(18/(lee?40:35)/camera.aspect)*180/Math.PI
+  camera.fov=2*Math.atan(18/(scale===2?50:lee?40:35)/camera.aspect)*180/Math.PI
   camera.updateProjectionMatrix()
-  if(lee){
+  if(scale===2&&lee){
+    camera.position.set(-.49,.54,.91-.07*push)
+    camera.lookAt(-.052,.061,.425)
+  }else if(scale===2){
+    camera.position.set(-.43,1.5,1.79-.14*push)
+    camera.lookAt(.038,.14,.385)
+  }else if(lee){
     camera.position.set(-.073,.345,.33-.072*push)
     camera.lookAt(.21,.102,.117)
   }else{

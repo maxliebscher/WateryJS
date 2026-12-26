@@ -9,7 +9,7 @@ import {face} from './inlet.js'
 
 const cove=document.body.hasAttribute('data-cove')
 const params=new URLSearchParams(location.search),view=params.get('view')||(cove?'gap':'rock')
-const base=params.get('cache')||(cove?'/test-results/cove/r40':new URL('../wet-foam',location.href).href)
+const base=params.get('cache')||(view==='bay'?'/test-results/bay/r40':cove?'/test-results/cove/r40':new URL('../wet-foam',location.href).href)
 const indexResponse=await fetch(base+'/index.json')
 if(cove&&!indexResponse.headers.get('content-type')?.includes('json')){
   document.body.style.color='white'
@@ -83,7 +83,7 @@ async function load(i){
 }
 function draw(frame){
   if(meta.mesh){
-    coveCamera(camera,view,frame.frame)
+    coveCamera(camera,view,frame.frame,meta.metresPerUnit)
     for(let i=0;i<frame.wet.length;i++)rock.attributes.moisture.array[i]=frame.wet[i]/255
     rock.attributes.moisture.needsUpdate=true
   }
@@ -91,7 +91,7 @@ function draw(frame){
   shade?.(frame,renderer,camera)
   spray.count=net.dropCount
   for(let i=0;i<spray.count;i++){
-    const p=i*4,d=net.drops,r=d[p+3]
+    const p=i*4,d=net.drops,r=Math.min(d[p+3],.00115/(meta.metresPerUnit||1))
     spray.setMatrixAt(i,matrix.makeScale(r,1.65*r,r).setPosition(d[p],d[p+1],d[p+2]))
   }
   spray.instanceMatrix.needsUpdate=true
