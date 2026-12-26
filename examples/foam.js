@@ -3,7 +3,7 @@ import {attribute,cameraPosition,vec2,vec3,float,positionWorld,normalWorld,textu
   smoothstep,mix,normalize,dot,reflect,pow,max,abs} from 'three/tsl'
 import {createWetFoam} from '../src/wet-foam.js'
 import {random,fbm} from '../src/swash/beach.js'
-import {height,wall,relief,source,sample} from './inlet.js'
+import {height,contact,face,source,sample} from './inlet.js'
 
 const params=new URLSearchParams(location.search),view=params.get('view')||'rock'
 const film=params.get('quality')==='film',clay=view==='clay',mask=view==='foam-only'
@@ -54,25 +54,25 @@ for(let i=0;i<512*512;i++){
 grain.wrapS=grain.wrapT=T.RepeatWrapping
 const p=positionWorld,eye=normalize(cameraPosition.sub(p))
 const sun=normalize(vec3(-.59,.78,.28))
-const rock=grid(9,4,700,300)
+const rock=grid(9,4,420,160)
 const rp=rock.geometry.attributes.position
 const line=new T.BufferAttribute(new Float32Array(rp.count),1)
 rock.geometry.setAttribute('line',line)
-for(let i=0;i<rp.count;i++)rp.setZ(i,relief(rp.getX(i),rp.getY(i)))
+for(let i=0;i<rp.count;i++)rp.setZ(i,face(rp.getX(i),rp.getY(i)))
 rock.geometry.computeVertexNormals()
 const stone=p.xy.add(p.z.mul(.37))
-const grit=texture(grain,stone.mul(.83)).xyz.sub(.5)
+const grit=texture(grain,stone.mul(.53)).xyz.sub(.5)
 const chips=texture(grain,stone.mul(.162)).xyz.sub(.5)
 const drain=texture(grain,p.xy.mul(vec2(.28,.014)).add(vec2(0,clock.mul(.004)))).x
 const dy=p.y.sub(attribute('line','float'))
 const wet=float(1).sub(smoothstep(.01,.19,dy.sub(drain.mul(.08))))
-const rn=normalize(normalWorld.add(grit.mul(.83)).add(chips.mul(.6)))
+const rn=normalize(normalWorld.add(grit.mul(.53)).add(chips.mul(.39)))
 const light=max(0,dot(rn,sun))
-const glitter=pow(max(0,dot(rn,normalize(sun.add(eye)))),60).mul(wet).mul(1.7)
-const shade=smoothstep(-.26,.19,p.x.add(p.y.mul(.54)))
-const granite=vec3(.62,.57,.53).mul(light.mul(.93).add(.08)).mul(float(1).sub(wet.mul(.82)))
-  .add(glitter).mul(shade.mul(.91).add(.09)).add(vec3(.006,.009,.012))
-rock.material.colorNode=mask?vec3(.003):clay?vec3(light.mul(.6).add(.18)):granite
+const glitter=pow(max(0,dot(rn,normalize(sun.add(eye)))),60).mul(wet).mul(.33)
+const shade=smoothstep(-.31,.23,p.x.add(p.y.mul(.54))).mul(smoothstep(-.08,.24,p.y).mul(.81).add(.19))
+const granite=vec3(.62,.57,.53).mul(light.mul(.93).add(.08)).mul(float(1).sub(wet.mul(.68)))
+  .add(glitter).mul(shade.mul(.91).add(.09)).add(vec3(.002,.005,.009))
+rock.material.colorNode=mask?vec3(.003):clay?vec3(light.mul(.6).add(.18)):granite.add(vec3(.29,.41,.49).mul(float(1).sub(smoothstep(.001,.006,abs(dy)))))
 
 const res=film?1024:512,field=map(res)
 const ocean=grid(8,5,film?640:320,film?400:200)
@@ -81,19 +81,19 @@ const op=ocean.geometry.attributes.position
 const uv=p.xz.add(vec2(2,1)).div(4)
 const raft=texture(field,uv).r
 const cast=texture(field,uv.add(vec2(-.006,.003))).r
-const ripples=texture(bed,uv.mul(1.63).add(vec2(-.28,clock.mul(.019)))).xyz.sub(.5)
-const n=normalize(normalWorld.add(ripples.mul(.29)))
+const ripples=texture(bed,uv.mul(.82).add(vec2(.07,.08))).xyz.sub(.5).add(texture(grain,p.xz.mul(vec2(.043,.115)).add(vec2(clock.mul(.005),clock.mul(.024)))).xyz.sub(.5).mul(.17))
+const n=normalize(normalWorld.add(ripples.mul(.32)))
 const ray=reflect(eye.negate(),n)
 const fresnel=pow(float(1).sub(max(0,dot(n,eye))),4).mul(.84).add(.03)
-const sky=smoothstep(.21,.41,ray.y.sub(ray.x.mul(.44)))
-const reflection=mix(vec3(.005,.009,.014),vec3(.44,.62,.75),sky)
-  .add(vec3(.56,.48,.41).mul(smoothstep(.02,.23,ray.y)).mul(smoothstep(.11,.29,p.x.add(ray.x))))
+const sky=smoothstep(.24,.38,ray.y.sub(ray.x.mul(.32)))
+const reflection=mix(vec3(.005,.009,.014),vec3(.32,.54,.67),sky)
+  .add(vec3(.41,.35,.29).mul(smoothstep(.02,.23,ray.y)).mul(smoothstep(.11,.29,p.x.add(ray.x))))
 const bottom=texture(bed,uv.add(n.xz.mul(.062))).xyz
 const caustic=pow(bottom.r,5).mul(smoothstep(.18,.58,bottom.g))
-const water=vec3(.003,.034,.041).add(vec3(.01,.64,.44).mul(caustic)).mul(float(1).sub(cast.mul(.7)))
+const water=vec3(.001,.027,.032).add(vec3(.001,.49,.29).mul(caustic)).mul(float(1).sub(cast.mul(.7)))
 const base=mix(water,reflection,fresnel)
-const coverage=smoothstep(.09,.53,raft)
-const foamColor=vec3(.56,.72,.79).mul(raft.mul(.68).add(.29))
+const coverage=smoothstep(.12,.73,raft)
+const foamColor=vec3(.42,.58,.67).mul(raft.mul(.62).add(.21))
 ocean.material.colorNode=mask?vec3(coverage):clay?vec3(n.y.mul(.52).add(coverage.mul(.19))):mix(base,foamColor,coverage)
 
 const foam=createWetFoam({seed,quality:film?'film':'realtime',source,sample})
@@ -115,9 +115,9 @@ function update(t){
   for(let i=0;i<op.count;i++)op.setY(i,height(op.getX(i),op.getZ(i),t))
   op.needsUpdate=true
   ocean.geometry.computeVertexNormals()
-  for(let i=0;i<701;i++){
-    const x=rp.getX(i),y=height(x,wall(x),t)
-    for(let j=i;j<rp.count;j+=701)line.array[j]=y
+  for(let i=0;i<421;i++){
+    const x=rp.getX(i),y=height(x,contact(x,t),t)
+    for(let j=i;j<rp.count;j+=421)line.array[j]=y
   }
   line.needsUpdate=true
   const data=field.image.data
@@ -154,7 +154,7 @@ function renderAt(t){
 window.renderAt=renderAt
 renderAt(Number(params.get('frame')||0))
 window.ready=true
-console.log(renderer.backend.isWebGPUBackend?'webgpu':'webgl2',renderer.info.render.calls,renderer.info.render.triangles,spheres.count)
+console.log(renderer.backend.isWebGPUBackend?'webgpu':'webgl2',renderer.info.render.drawCalls,renderer.info.render.triangles,spheres.count)
 if(!params.has('frame')){
   const start=performance.now()
   renderer.setAnimationLoop(()=>renderAt((performance.now()-start)/1000))
