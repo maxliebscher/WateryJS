@@ -30,38 +30,44 @@ export function charts(){
     speed[0]=u*inv;speed[1]=v*inv;speed[2]=w*inv
   }
   function fields(frame,net,points,count){
-    const head=new Int32Array(42*22*42).fill(-1),next=new Int32Array(count)
-    const index=(x,y,z)=>1+Math.floor((x+1)*20)+42*(1+Math.floor((y+.4)*20)+22*(1+Math.floor((z+.5)*20)))
+    const head=new Int32Array(34*18*34).fill(-1),next=new Int32Array(count)
+    const index=(x,y,z)=>1+Math.floor((x+1)*16)+34*(1+Math.floor((y+.4)*16)+18*(1+Math.floor((z+.5)*16)))
     for(let i=0;i<count;i++){
       const k=i*9,p=index(points[k],points[k+2],-points[k+1])
       next[i]=head[p];head[p]=i
     }
     const data=new Float32Array(net.vertices*9)
     const f=frame.frame,ages=[Math.min(f,f%period),Math.min(f,(f+period/2)%period)]
+    const steps=Math.max(...ages)
     for(let i=0;i<net.vertices;i++){
       const k=i*3,p=i*9
       let x=net.position[k],y=net.position[k+1],z=net.position[k+2]
-      if(y<-.17||net.normal[k+1]<-.65)continue
+      if(y<-.2)continue
       const cell=index(x,y,z)
       let rho=0,old=0
       for(let c=-1;c<=1;c++)for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){
-        for(let j=head[cell+a+42*(b+22*c)];j>=0;j=next[j]){
+        for(let j=head[cell+a+34*(b+18*c)];j>=0;j=next[j]){
           const q=j*9
-          const d=((points[q]-x)**2+(points[q+2]-y)**2+(points[q+1]+z)**2)/.0025
+          // Stretch the footprint along the local current. The maximum
+          // support radius stays within one hash cell.
+          const dx=points[q]-x,dy=points[q+2]-y,dz=points[q+1]+z
+          const u=points[q+4],v=points[q+6],w=points[q+5]
+          const along=dx*u+dy*v+dz*w
+          const d=(dx*dx+dy*dy+dz*dz-.35*along*along/(u*u+v*v+w*w+.0064))/.0025
           if(d>=1)continue
-          const w=(1-d)**3
-          rho+=w;old+=w*points[q+7]
+          const weight=(1-d)**3*Math.min(1,points[q+7]*6)**2
+          rho+=weight;old+=weight*points[q+7]
         }
       }
       data[p]=rho*(20/frame.res)**2
       data[p+1]=old/(rho||1)
       data[p+2]=net.normal[k+1]
-      for(let j=0;j<=Math.max(...ages);j++){
+      for(let j=0;j<=steps;j++){
         for(let h=0;h<2;h++)if(ages[h]===j){
           const q=p+3+3*h
           data[q]=x;data[q+1]=-z;data[q+2]=y
         }
-        if(j===Math.max(...ages))break
+        if(j===steps)break
         sample(f-j,x,y,z)
         x-=speed[0]/24;y-=speed[1]/24;z-=speed[2]/24
       }

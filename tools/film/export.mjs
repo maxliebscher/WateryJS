@@ -18,7 +18,7 @@ const net=reconstruct(meta.res,true)
 const profile=new Float32Array(421*161)
 for(let j=0;j<161;j++)for(let i=0;i<421;i++)profile[j*421+i]=face(i/140-1.5,j/100-.6)
 writeFileSync(join(out,'profile.f32'),profile)
-writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,first,last,format:'WFP1'}))
+writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,first,last,format:'WFP1',fields:'WFS1'}))
 
 // Transfer marker velocities to a cell-centred grid, then interpolate
 // at the reconstructed vertices. The old density-only format has no motion.
@@ -49,13 +49,10 @@ function velocity(x,y,z,data,k){
 }
 
 const limit=12*r*r,points=new Float32Array((limit+4096)*9)
-const next=new Int32Array(limit),head=new Map()
-const pitch=.021
-const hash=(a,b,c)=>a+256*(b+128*c)
 let count=0
-// Project each candidate to the actual volume. Prevent disks or residual
-// air on dry stone from becoming detached sphere geometry.
-function place(x,y,z,radius,age,kind,source,frame,depth){
+// Resolve air mass on the same isosurface. Contributions add even when
+// the centres coincide after projection from different depths.
+function place(x,y,z,radius,age){
   const R=net.r,N=2*R+2,S=N*(R+2),f=net.field
   for(let pass=0;pass<5;pass++){
     const a=(x+1)*R+.5,b=(y+.4)*R+.5,c=(z+.5)*R+.5
@@ -71,31 +68,18 @@ function place(x,y,z,radius,age,kind,source,frame,depth){
     const l=gx*gx+gy*gy+gz*gz
     if(l<100||rho<7||rho>181)return
     const done=Math.abs(74-rho)<2
-    const s=(74-rho)/(R*l)-(done?depth/Math.sqrt(l):0)
+    const s=(74-rho)/(R*l)
     x+=gx*s;y+=gy*s;z+=gz*s
     if(done)break
     if(pass===4)return
   }
   if(z<face(x,y)+radius*.5||y<-.11||count>=limit)return
-  const a=Math.floor(x/pitch),b=Math.floor(y/pitch),c=Math.floor(z/pitch)
-  for(let k=c-1;k<=c+1;k++)for(let j=b-1;j<=b+1;j++)for(let i=a-1;i<=a+1;i++){
-    for(let q=head.get(hash(i,j,k))??-1;q>=0;q=next[q]){
-      const p=9*q
-      if((x-points[p])**2+(y-points[p+2])**2+(z+points[p+1])**2<(radius+points[p+3])**2)return
-    }
-  }
-  const key=hash(a,b,c),p=count*9
-  next[count]=head.get(key)??-1
-  head.set(key,count++)
+  const p=count++*9
   points[p]=x;points[p+1]=-z;points[p+2]=y;points[p+3]=radius
-  const motion=frame.airMotion
-  if(motion){
-    points[p+4]=motion[source]/32;points[p+5]=-motion[source+2]/32;points[p+6]=motion[source+1]/32
-  }else velocity(x,y,z,points,p+4)
-  points[p+7]=age;points[p+8]=kind
+  velocity(x,y,z,points,p+4)
+  points[p+7]=age;points[p+8]=0
 }
 function pack(frame){
-  head.clear()
   count=0
   const cells=frame.bubbles
   // The field interpolates the simulated air directly. Never scatter
@@ -104,7 +88,7 @@ function pack(frame){
     const x=cells[i]/32767.5-1,y=cells[i+1]/65535-.4,z=cells[i+2]/32767.5-.5
     const radius=(cells[i+3]&1023)*.00001
     const age=frame.airMotion?Math.min(1,frame.airMotion[i+3]/24):(cells[i+3]>>10)/63
-    place(x,y,z,radius,age,0,i,frame,0)
+    place(x,y,z,radius,age)
   }
   const air=count
   for(let i=0;i<net.dropCount;i++){

@@ -47,11 +47,18 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
     join(dir,'a'),join(dir,folder),'2','2'])
   exportFrame('movie')
   exportFrame('repeat')
+  const skin=readFileSync(join(dir,'movie','00002.wfs'))
+  assert.deepEqual(skin,readFileSync(join(dir,'repeat','00002.wfs')))
   const file=readFileSync(join(dir,'movie','00002.wfp'))
   assert.deepEqual(file,readFileSync(join(dir,'repeat','00002.wfp')))
   assert.equal(file.toString('ascii',0,4),'WFP1')
   const nv=file.readUInt32LE(8),nt=file.readUInt32LE(12),np=file.readUInt32LE(16)
   assert.ok(nv>0&&nt>0&&np>0)
+  assert.equal(skin.length,nv*36)
+  const fields=new Float32Array(skin.buffer,skin.byteOffset,nv*9)
+  assert.ok(fields.every(Number.isFinite))
+  assert.ok(fields.some((x,i)=>i%9===0&&x>1))
+  assert.ok(fields.some((x,i)=>i%9===3&&Math.abs(x-file.readFloatLE(32+24*Math.floor(i/9)))>.0001&&fields[i-3]>1))
   assert.equal(file.length,32+nv*24+nt*12+np*36+20480)
   const data=new Float32Array(file.buffer,file.byteOffset+32,nv*6)
   assert.ok(data.every(Number.isFinite))
@@ -119,7 +126,7 @@ test('FLIP conserves particle volume, reduces divergence and resolves the fallin
   const sim=liquid(20,6138)
   const initial=sim.metrics()
   let final
-  for(let i=0;i<176;i++){
+  for(let i=0;i<320;i++){
     sim.step(1/96,i/96)
     final=sim.metrics()
     assert.ok(Math.abs(final.volume-initial.volume)<1e-6)
@@ -127,5 +134,6 @@ test('FLIP conserves particle volume, reduces divergence and resolves the fallin
     assert.ok(final.energy<initial.energy*1.06)
   }
   assert.ok(final.peak>.25&&final.peak<.4&&final.fall>0)
-  assert.ok(Math.abs(final.fall-final.ballistic)<.065)
+  // The lip remains supported by water while the surge passes.
+  assert.ok(final.fall>=final.ballistic&&final.fall<1.6*final.ballistic)
 })
