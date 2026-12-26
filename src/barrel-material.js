@@ -1,38 +1,71 @@
-import {DataTexture,RedFormat,DoubleSide,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping,MeshBasicNodeMaterial} from 'three/webgpu'
-import {attribute,texture,vec2,vec3,mix,positionWorld,cameraPosition} from 'three/tsl'
+import {BackSide,MeshBasicNodeMaterial} from 'three/webgpu'
+import {Fn,If,Loop,Break,float,vec3,texture3D,mix,cameraPosition,positionWorld,
+  reflect,refract,mx_noise_float as noise} from 'three/tsl'
 
-export function waterMaterial(noise,film){
-  const map=new DataTexture(Uint8Array.from(noise.lattice,x=>127.5+127*x),256,256)
-  map.format=RedFormat
-  map.wrapS=map.wrapT=RepeatWrapping
-  map.magFilter=LinearFilter
-  map.generateMipmaps=true
-  map.minFilter=LinearMipmapLinearFilter
-  map.needsUpdate=true
-  const mat=new MeshBasicNodeMaterial({side:DoubleSide})
-  mat.userData.grain=map
-  const f=attribute('flow','vec4'),p=f.xy
-  const n=(x,y)=>texture(map,p.mul(vec2(x,y)).div(256)).r
-  const swell=n(1.7,3.8),lines=n(28,1.3),fine=n(72,7)
-  const grain=film?fine.add(n(134,11)).mul(.5):fine
-  const sea=positionWorld.y.smoothstep(.04,.65).oneMinus()
-  const wind=n(4,21).mul(.55).add(n(11,70).mul(.29)).add(n(29,120).mul(.16))
-  const transmission=f.z.mul(-.91).exp()
-  const view=cameraPosition.sub(positionWorld).normalize()
-  const reflection=view.y.abs().mul(-3).exp().mul(wind.sub(.31)).mul(sea)
-  const streak=lines.mul(.28).add(grain.mul(.19)).add(swell.mul(.39)).add(n(8,9).mul(.14))
-  const lace=n(6,2).add(n(16,3).mul(.31)).sub(.62).abs().smoothstep(.015,.065).oneMinus()
-  const foam=streak.add(f.w.mul(.42)).smoothstep(.78,1.1).max(lace.mul(swell.smoothstep(.6,.9)).mul(.19).mul(sea.oneMinus()))
-  const old=n(1,8).add(n(3,18).mul(.33)).add(n(12,40).mul(.2)).smoothstep(1.09,1.31).mul(sea)
-  const base=mix(vec3(.002,.067,.082),vec3(.008,.20,.25),sea)
-  const roof=positionWorld.y.smoothstep(1.7,3.45)
-  const light=mix(mix(base,vec3(.25,.68,.69),roof.mul(.72)),vec3(.22,.91,.65),transmission)
-  const distance=positionWorld.z.sub(3.5).max(0).div(view.z.abs().max(.1))
-  const hitX=positionWorld.x.sub(distance.mul(view.x)).add(wind.sub(.5).mul(6))
-  const hitY=distance.mul(view.y.add(wind.sub(.5).mul(.4)))
-  const white=hitX.negate().smoothstep(-1,4).mul(hitY.smoothstep(1.4,3.8).oneMinus())
-  const flash=wind.smoothstep(.72,.93).mul(sea).mul(.64)
-  const color=light.mul(streak.mul(.57).add(.69)).add(reflection.mul(.68)).add(flash).add(sea.mul(white).mul(wind).mul(.49))
-  mat.colorNode=mix(color,vec3(.91,.97,1),foam.max(old))
+// World axes are propagation, elevation above the cache floor, and crest.
+export function waterMaterial(map,film,r,clock){
+  const mat=new MeshBasicNodeMaterial({side:BackSide})
+  const step=(film?.24:.42)/r
+  const size=vec3(20,8,12)
+  const sample=p=>texture3D(map,p.add(vec3(10,0,0)).div(size).clamp(1.6/(8*r),1-1.6/(8*r))).level(0)
+  const sky=dir=>{
+    const tint=mix(vec3(.79,.9,1),vec3(.065,.31,.64),dir.y.smoothstep(0,.52))
+    const cirrus=noise(dir.mul(vec3(3,29,6))).smoothstep(.15,.64)
+    return mix(tint,vec3(.93,.98,1),cirrus.mul(.46))
+  }
+  mat.colorNode=Fn(()=>{
+    const ray=positionWorld.sub(cameraPosition).normalize().toVar()
+    const p=cameraPosition.toVar()
+    const alpha=float(0).toVar(),scatter=vec3(0).toVar()
+    const found=float(0).toVar(),prev=float(0).toVar()
+    const distance=positionWorld.sub(cameraPosition).length().toVar()
+    Loop(Math.ceil(25/step),({i})=>{
+      If(float(i).mul(step).greaterThan(distance),()=>Break())
+      const s=sample(p).toVar()
+      const a=s.b.mul(step*1.65).min(.95).mul(alpha.oneMinus()).toVar()
+      const sun=ray.dot(vec3(-.6,.65,.46)).max(0).pow(6)
+      const lit=mix(vec3(.34,.55,.72),vec3(1,.99,.96),s.a).add(sun.mul(.42))
+      scatter.addAssign(lit.mul(a))
+      alpha.addAssign(a)
+      If(s.r.greaterThan(.193),()=>{
+        p.subAssign(ray.mul(s.r.sub(.193).div(s.r.sub(prev).max(.001)).clamp().mul(step)))
+        found.assign(1)
+        Break()
+      })
+      prev.assign(s.r)
+      p.addAssign(ray.mul(step))
+    })
+    const color=mix(vec3(.025,.25,.32),sky(ray),ray.y.smoothstep(-.06,.01)).toVar()
+    If(found.greaterThan(0),()=>{
+      const h=.55/r
+      const diff=d=>sample(p.sub(d)).r.sub(sample(p.add(d)).r)
+      const normal=vec3(diff(vec3(h,0,0)),diff(vec3(0,h,0)),diff(vec3(0,0,h))).normalize().toVar()
+      const field=sample(p).toVar()
+      const q=p.add(vec3(clock,0,0)).add(field.g.mul(.06)).toVar()
+      const ripple=noise(q.mul(vec3(11,5,4))).mul(.08).add(noise(q.mul(vec3(35,21,14))).mul(.035))
+      normal.assign(normal.add(vec3(ripple,0,ripple.mul(-.69))).normalize())
+      const path=refract(ray,normal,1/1.333).toVar()
+      const thickness=float(0).toVar()
+      const probe=p.toVar()
+      Loop(film?40:18,()=>{
+        probe.addAssign(path.mul(film?.11:.23))
+        const s=sample(probe).toVar()
+        If(s.r.lessThan(.175),()=>{
+          thickness.addAssign(s.r.div(.175).mul(film?.11:.23))
+          Break()
+        })
+        thickness.addAssign(film?.11:.23)
+      })
+      const trans=vec3(-1.65,-.48,-.64).mul(thickness).exp()
+      const exit=sky(path).mul(vec3(.15,.83,.68))
+      const face=mix(vec3(.001,.065,.09),exit,trans)
+      const fresnel=normal.dot(ray.negate()).clamp().oneMinus().pow(5).mul(.98).add(.02)
+      const reflected=reflect(ray,normal)
+      const water=mix(face,sky(reflected),fresnel.mul(.66))
+      const foam=field.b.mul(1.13).add(field.g.sub(.5).mul(.34)).smoothstep(.1,.8)
+      color.assign(mix(water,vec3(.88,.97,1).mul(field.a.mul(.47).add(.53)),foam))
+    })
+    return color.mul(alpha.oneMinus()).add(scatter)
+  })()
   return mat
 }

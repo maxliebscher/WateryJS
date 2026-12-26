@@ -16,7 +16,7 @@ export function reconstruction(r,seed){
   }
   function blur(a){
     for(const s of [1,nx,plane]){
-      for(let i=s;i<n-s;i++)tmp[i]=.21*(a[i-s]+a[i+s])+.58*a[i]
+      for(let i=s;i<n-s;i++)tmp[i]=.12*(a[i-s]+a[i+s])+.76*a[i]
       a.set(tmp)
     }
   }
@@ -56,7 +56,7 @@ export function reconstruction(r,seed){
       const energy=u[i]**2+v[i]**2+w[i]**2
       const air=mass[i-nx]<.34&&mass[i+nx]>.56
       const impact=Math.max(0,v[i-nx]-v[i+nx]-1.5)
-      const rate=Math.max(0,energy-18)*(.009*Math.max(0,bend-.14)+.055*air+.025*impact)
+      const rate=Math.max(0,energy-18)*(.009*Math.max(0,bend-.14)+.023*air+.016*impact)
       const amount=Math.min(60,Math.floor(rate*4+random()))
       for(let j=0;j<amount&&active<capacity;j++){
         const a=8*active++,kick=1+Math.min(5,impact)
@@ -108,7 +108,7 @@ export function reconstruction(r,seed){
       let tau=0
       for(let y=ny-1;y>=0;y--){
         const i=x+nx*y+plane*z,b=i*4
-        const fog=1-Math.exp(-white[i]*.11)
+        const fog=1-Math.exp(-white[i]*.026)
         bytes[b]=Math.min(255,mass[i]*200)
         bytes[b+1]=mass[i]>.06&&mass[i]<.92?Math.max(0,Math.min(255,128+(grain[i]-.5)*650)):128
         bytes[b+2]=Math.round(255*fog)
