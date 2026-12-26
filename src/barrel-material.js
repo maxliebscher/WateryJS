@@ -122,7 +122,7 @@ export function waterMaterial(map,film,r,clock,lateral){
           reflectedLight.assign(mix(reflectedLight,vec3(.82,.93,1),mist.mul(.48)))
         })
       })
-      const body=mix(face,vec3(.004,.112,.147),sea.mul(.8))
+      const body=mix(face,vec3(.003,.101,.142),sea.mul(.8))
       const water=mix(body,reflectedLight,fresnel.mul(.64))
       const lace=band(uv,2.7,.58).add(wind.mul(.29)).add(fine.mul(.16)).sub(.54).abs()
       const old=lace.smoothstep(.016,.054).oneMinus().mul(gust.add(capillary.mul(.52)).smoothstep(.15,.43)).mul(sea)
