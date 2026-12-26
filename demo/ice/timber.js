@@ -3,12 +3,12 @@ import {iceMarks} from '../../src/ice/marks.js'
 
 export function timber(seed){
   const r=randomStream(seed),wood=[],trees=[]
-  function stem(x,y,z,X,Y,Z,radius){
+  function stem(x,y,z,X,Y,Z,radius,branches=14){
     wood.push([x,y,z,X,Y,Z,radius])
-    for(let j=0;j<14;j++){
-      const root=j<4,t=root?0:r(),a=r()*6.28
+    for(let j=0;j<branches;j++){
+      const root=j<Math.min(4,branches-1),t=root?0:r(),a=r()*6.28
       let u=x+t*(X-x),v=y+t*(Y-y),w=z+t*(Z-z)
-      let width=radius*(root?.29:.13)*(1-t*.7)
+      let width=Math.min(.025,radius*(root?.29:.13)*(1-t*.7))
       const length=(root?.35:r()**3+.035)*(.4+r())
       for(let k=0;k<4;k++){
         const b=a+k*.21,p=u+Math.cos(b)*length*.25,q=v+length*(k-1.6)*.08,s=w+Math.sin(b)*length*.25
@@ -20,11 +20,24 @@ export function timber(seed){
   }
   stem(-2,-.92,-2,3,-.48,.5,.122)
   stem(1,-.72,-4,-1.7,-1.36,2,.079)
-  for(let i=0;i<320;i++){
-    const x=r()*23-11,z=r()*31-23,a=r()*6.28,l=3+r()*10
-    const y=-1.42-11*r(),upright=i%21===0
-    stem(x,upright?-13:y,z,x+(upright?.5:l*Math.cos(a)),upright?-.16:y-2*r(),
-      z+(upright?.2:l*Math.sin(a)),.028+.122*r()**2)
+  // Six strata. Each fan has a preferred transport direction, with
+  // a few crosswise snags caught in it. Keep the top layer sparse.
+  for(let layer=0;layer<6;layer++){
+    const count=[5,8,9,11,12,15][layer]
+    for(let heap=0;heap<count;heap++){
+      const cx=r()*21-10.5,cz=r()*27-19,bearing=r()*Math.PI
+      for(let j=0;j<20;j++){
+        const a=bearing+(r()+r()-1)*.52+(j%7===0?1.27:0)
+        const x=cx+(r()+r()-1)*5,z=cz+(r()+r()-1)*5
+        const l=1.6+7.7*r()**1.5,y=-1.24-layer*1.35-r()*1.25
+        const radius=.03+.115*r()**1.8
+        if(j===0&&heap%2===0){
+          stem(x,-10.7,z,x+r()-.5,heap%4===0?-.19:y,z+r()-.5,radius,3)
+        }else{
+          stem(x,y,z,x+l*Math.cos(a),y+.32-1.42*r(),z+l*Math.sin(a),radius,2)
+        }
+      }
+    }
   }
   for(let i=0;i<580;i++){
     const x=r()*120-60,d=r()**1.5*25
@@ -53,7 +66,7 @@ export function timber(seed){
     marks.air.push([r()*3-1,-.012-r()*.12,r()*2-1,radius,radius*.42])
   }
   for(let j=0;j<5;j++)marks.air.push([.36+.002*j,-.025-.023*j,.19,.014-.001*j,.002])
-  return {wood,trees,marks,fog:[.002,.103,.155],loss:[.71,.19,.135]}
+  return {wood,trees,marks,fog:[.002,.132,.148],loss:[.84,.187,.134]}
 }
 
 export function shot(view,t){

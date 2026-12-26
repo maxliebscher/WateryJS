@@ -169,7 +169,7 @@ glass.inputs["IOR"].default_value = 1.31
 grain(ice, glass, .68, .00048)
 # The lower boundary is ice to water, not ice to air. On exit Cycles
 # inverts this ratio. Keep refraction out of direct-light visibility.
-base, lower, _ = shader("Submerged face", "Glass", (1, 1, 1), .24)
+base, lower, _ = shader("Submerged face", "Glass", (1, 1, 1), .17)
 lower.inputs["IOR"].default_value = 1.31/1.333
 slab = box("Sheet", (0, 0, -h/2), (180, 180, h), ice)
 slab.data.materials.append(base)
@@ -216,7 +216,7 @@ scatter.inputs["Anisotropy"].default_value = .82
 for i, part in enumerate((absorb, scatter)):
     connect(mist, part.outputs[0], add.inputs[i])
 glow = node(mist, "Emission")
-glow.inputs[0].default_value = (.0006, .026, .027, 1)
+glow.inputs[0].default_value = (.0006, .024, .031, 1)
 connect(mist, remap(mist, bank, .31, .68, .28, 1.43), glow.inputs["Strength"])
 sum_shader = node(mist, "AddShader")
 connect(mist, add.outputs[0], sum_shader.inputs[0])
@@ -228,13 +228,21 @@ scene.cycles.volume_step_rate = 1.5
 scene.cycles.volume_max_steps = 96
 
 wood, bark, _ = shader("Silt", "Principled", (.49, .57, .15), .92)
-noise = grain(wood, bark, 28, .006)
+# Use metre coordinates so stretched instances do not stretch the coat.
+surface_point = node(wood, "NewGeometry").outputs["Position"]
+patch = field(wood, surface_point, 3.8, 3)
+fibre = field(wood, surface_point, 108, 2)
+fuzz = node(wood, "Bump")
+fuzz.inputs["Distance"].default_value = .002
+connect(wood, fibre, fuzz.inputs["Height"])
+connect(wood, fuzz.outputs[0], bark.inputs["Normal"])
+bark.inputs["Sheen Weight"].default_value = .085
 dye = node(wood, "ValToRGB")
 dye.color_ramp.elements[0].position = .36
-dye.color_ramp.elements[0].color = (.033, .096, .012, 1)
+dye.color_ramp.elements[0].color = (.058, .12, .028, 1)
 dye.color_ramp.elements[1].position = .72
-dye.color_ramp.elements[1].color = (.73, .84, .19, 1)
-connect(wood, noise.outputs[0], dye.inputs[0])
+dye.color_ramp.elements[1].color = (.91, .79, .138, 1)
+connect(wood, patch, dye.inputs[0])
 n = meta["n"]
 light = np.fromfile(directory/"light.bin", dtype=np.uint8).reshape(3, n, n)
 image = bpy.data.images.new("Flux", n, n, float_buffer=True)
@@ -313,17 +321,28 @@ def world(p):
     return Vector((p[0], -p[2], p[1]))
 
 # Share rough, tapered boles with thousands of individual algal tufts.
-def snag():
+def snag(kind):
     verts, faces = [], []
     m, count = 32, 192
+    # Interpolate radial swells across adjacent rings and the angular seam.
+    knots = rng.normal(0, .13, (54, 13))
+    knots[:, -1] = knots[:, 0]
+    broken = kind%3 == 2
     for j in range(count):
         t = j/(count-1)
         for k in range(m):
             a = (k+rng.uniform(-.27,.27))*math.tau/m
-            radius = (1-.67*t)*rng.uniform(.96, 1.05)
-            x, y = radius*math.cos(a), radius*math.sin(a)
+            u, v = k*12/m, t*52
+            col, row = int(u), int(v)
+            f, g = u-col, v-row
+            lo, hi = knots[row:row+2, col:col+2] @ (1-f, f)
+            radius = (1-(.36 if broken else .82)*t)*(1+lo*(1-g)+hi*g+rng.normal(0,.019))
+            radius *= 1+.43*math.exp(-t*48)
+            bend = math.sin(math.pi*t)
+            x = radius*math.cos(a)+bend*.42*math.cos(kind)
+            y = radius*math.sin(a)+bend*.56*math.sin(kind)
             # Fractured ends recede into the stem, including at the ice.
-            cutback = .015*rng.random()**3*max(0, 1-24*(1-t))
+            cutback = (.044 if broken else .005)*rng.random()**3*max(0, 1-18*(1-t))
             jitter = rng.uniform(-.0014, .0014) if 0 < j < count-1 else 0
             verts.append((x, y, t + jitter - cutback))
             if j:
@@ -333,28 +352,85 @@ def snag():
     for k in range(1, m-1):
         a = (count-1)*m
         faces.extend(((0, k+1, k), (a, a+k, a+k+1)))
-    for i in rng.integers(0, count*m-m, 12000):
-        x, y, z = verts[i]
-        l = 1.02 + .21*rng.random()**2
-        neighbor = i+m if rng.random() < .47 else i+1-m*(i%m == m-1)
-        faces.append((i, neighbor, len(verts)))
-        verts.append((x*l+rng.normal(0,.026), y*l, z+rng.uniform(-.001, .003)))
+    # Low, rounded cushions following the bark, separated by bare patches.
+    for index in rng.integers(0, m*(count-1), 2000):
+        x, y, z = verts[index]
+        angle = math.tau*(index%m)/m
+        if math.sin(42*z+kind)+math.cos(3*angle-16*z) < .24:
+            continue
+        radius = rng.uniform(.033,.13)*(1-.66*z)
+        start = len(verts)
+        for level, scale in ((-.23, 1), (.48, .73), (.78, .27)):
+            for k in range(6):
+                a = math.tau*k/6
+                tangent = math.cos(a)*scale
+                verts.append((x+radius*(level*math.cos(angle)-tangent*math.sin(angle)),
+                              y+radius*(level*math.sin(angle)+tangent*math.cos(angle)),
+                              z+radius*scale*.024*math.sin(a)))
+        for k in range(6):
+            i, j = start+k, start+(k+1)%6
+            faces.extend(((i,j,j+6),(i,j+6,i+6),(i+6,j+6,j+12),(i+6,j+12,i+12)))
+        for k in range(1,5):
+            faces.append((start+12,start+12+k,start+13+k))
     return geometry("Snag", verts, faces, wood)
 
-variants = [snag() for _ in range(6)]
+variants = [snag(k) for k in range(9)]
 twigs = []
+fibres = []
+detail = np.random.default_rng(meta["seed"] & 0xffffffff)
+def branch(origin, direction, radius, length, curl, fork=False):
+    a = origin
+    for j in range(6):
+        direction = (direction + curl*.24).normalized()
+        b = a + direction*length/6
+        if b.z > -h-.05:
+            break
+        twigs.append((*a, *b, radius))
+        if fork and j in (2,4):
+            branch(b, (direction+Vector(detail.normal(0,.54,3))).normalized(),
+                   radius*.49, length*.4, -curl)
+        a = b
+        radius *= .71
+
 for i, row in enumerate(meta["wood"]):
     a, b, r = world(row), world(row[3:]), row[-1]
     if r < .028:
         twigs.append((*a, *b, r))
         continue
-    ob = obj("Bole", variants[i%6].data)
+    ob = obj("Bole", variants[(i//9)%len(variants)].data)
     ob.location = a
     ob.rotation_euler = (b-a).to_track_quat("Z", "Y").to_euler()
     ob.scale = (r, r, (b-a).length)
+    if min(abs(a.x),abs(b.x)) > 11 or min(a.y,b.y) > 22:
+        continue
+    axis = b-a
+    rotation = ob.rotation_euler.to_matrix()
+    if i%7 == 0:
+        # A packed fan at the base, thinning to individual root tips.
+        for j in range(22):
+            angle = j*2.4
+            lateral = rotation @ Vector((math.cos(angle), math.sin(angle), -.35))
+            branch(a, lateral, r*.39, detail.uniform(2,7)*r, -axis.normalized(), j%4==0)
+    if i%5 == 0 or i < 65:
+        for j in range(18):
+            angle = j*2.4
+            lateral = rotation @ Vector((math.cos(angle), math.sin(angle), .3))
+            branch(a+axis*detail.uniform(.28,.99), lateral, r*.083,
+                   detail.uniform(.12,1.08), Vector(detail.normal(0,.65,3)), True)
+    if max(a.z,b.z) > -3.2:
+        for k in detail.integers(0, 192*32, 90):
+            start = ob.data.vertices[k].co
+            p = a + rotation @ Vector((start.x*r,start.y*r,start.z*axis.length))
+            length = detail.uniform(.012,.115)
+            for j in range(4):
+                q = p+Vector((.004*math.sin(j+k), .003, -length*.25))
+                fibres.append((*p,*q,.0016*(1-j*.21)))
+                p = q
 for v in variants:
     bpy.data.objects.remove(v, do_unlink=True)
-rod("Roots", twigs, 6, wood)
+rod("Roots", twigs, 5, wood)
+if fibres:
+    rod("Filaments", fibres, 3, wood)
 
 white, white_bs, _ = shader("Rime", "Principled", (.96, .99, 1), .31)
 white_bs.inputs["Emission Color"].default_value = (.61, .8, 1, 1)
