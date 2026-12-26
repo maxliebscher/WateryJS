@@ -1,3 +1,4 @@
+import {createPlume} from './barrel-spray.js'
 import {BufferAttribute,Group,Mesh,PlaneGeometry} from 'three'
 import {streamNoise} from './plunge.js'
 import {waterMaterial} from './barrel-material.js'
@@ -22,8 +23,10 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
   const material=waterMaterial(noise,film)
   const group=new Group(),water=new Mesh(grid,material)
   water.frustumCulled=false
-  group.add(water)
+  const plume=createPlume(noise,material.userData.grain,film)
+  group.add(water,plume.mesh)
   function update(t){
+    plume.update(t)
     const peel=t*5.4,burst=ramp((t-1.42)*2.1)
     for(let i=0;i<=nx;i++){
       const u=2*i/nx-1,x=17*u+82*u**9,X=x+peel
@@ -60,14 +63,14 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
         const b=s-4.8*t
         y+=.033*noise(X*1.3,b*1.9)+.013*noise(X*6,b*5)+lip*.16*noise(X*5,b)
         z+=lip*.078*noise(X*4,b*2)
-        const fade=ramp((19-Math.abs(x))/7)
-        position.setXYZ(k,x,y*fade,z)
+        const fade=ramp((16-Math.abs(x))/10)
+        position.setXYZ(k,x,y*fade,z*fade+(1-fade)*(1-v)*10)
         flow.setXYZW(k,X,b,depth,lip)
       }
     }
     position.needsUpdate=flow.needsUpdate=true
   }
-  function dispose(){grid.dispose();material.userData.grain.dispose();material.dispose()}
+  function dispose(){plume.dispose();grid.dispose();material.userData.grain.dispose();material.dispose()}
   update(0)
   return {group,update,dispose}
 }

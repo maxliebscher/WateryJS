@@ -22,11 +22,11 @@ resize()
 addEventListener('resize',resize)
 function render(t){
   if(view==='tube'){
-    camera.position.set(-3,1.28,1.53)
-    camera.lookAt(6,1.65,1.6)
+    camera.position.set(-6,1.28,1.28)
+    camera.lookAt(6,1.75,1.92)
   }else{
-    camera.position.set(5,1.7,11)
-    camera.lookAt(0,1.54,1)
+    camera.position.set(5,1.7,13)
+    camera.lookAt(0,2.1,1)
   }
   wave.update(t+(view==='collapse'?1.42:0))
   renderer.render(scene,camera)
