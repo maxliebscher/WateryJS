@@ -23,3 +23,22 @@ test('an isolated advected footprint cannot grow when the samples spread',()=>{
     previous=area
   }
 })
+
+test('two fragments share their incoming area and can merge again',()=>{
+  const limit=areaHistory(40)
+  const points=Float32Array.of(-.02,0,0,.02,0,0,0,0,.03,0,0,-.03,-.05,0,0,.05,0,0)
+  const faces=Uint32Array.of(0,1,2,1,0,3,0,2,4,0,4,3,1,5,2,1,3,5)
+  const field=new Float32Array(54)
+  function step(joined,density){
+    field.fill(0)
+    field[0]=field[9]=density
+    field[1]=field[10]=1
+    return limit(points,joined?faces:faces.subarray(6),field,()=>{})
+  }
+  const whole=step(true,2)
+  const split=step(false,12)
+  assert.ok(split>0&&split<=whole)
+  assert.ok(field[2]>0&&field[11]>0)
+  const merged=step(true,12)
+  assert.ok(merged<=split&&merged>split*.99)
+})
