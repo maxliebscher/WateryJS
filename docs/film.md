@@ -4,13 +4,15 @@ Use the repository checkout, Node 24 and a Blender 5.2 installation with
 Cycles. The tools run separately from the browser and the npm package.
 No assets or additional Python packages are needed. Paths below are
 relative to the project root. Keep output under ignored test results.
+An existing v9 bake can be reused. Skip the first command in that case.
+Export to a new directory so older sidecars cannot be read with a new manifest.
 
 ```sh
 node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/cove-v9/r40
-node tools/film/export.mjs test-results/cove-v9/r40 test-results/cove-v9/export40 0 63
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/export40 rock 0 63 test-results/cove-v9/rock40 128
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/export40 raft-close 30 32 test-results/cove-v9/close40 192
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/export40 foam-only 44 46 test-results/cove-v9/foam40 64
+node tools/film/export.mjs test-results/cove-v9/r40 test-results/cove-v9/sheets40 0 63
+blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/sheets40 rock 0 63 test-results/cove-v9/rock7-40 128
+blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/sheets40 raft-close 30 32 test-results/cove-v9/close7-40 192
+blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/sheets40 foam-only 44 46 test-results/cove-v9/foam7-40 64
 ```
 
 See [bake sizes and WFC4](rendering.md#bake-locally) for 20, 40 and 80
@@ -35,7 +37,7 @@ These estimates allow for the BVH, motion steps, mesh attributes and
 denoising buffers. Subdivision targets about 1.2 mm at 720 pixels wide and above, 1.85 mm at 400–719 pixels and 2.5 mm for
 smaller previews. The exact count depends on coverage.
 Start with a single frame (e.g. 8 8). The previous mesh renderer took
-14–19 s on two RTX 3080s at 128 samples in Blender 5.2. The new film geometry
+65–72 s on two RTX 3080s at 128 samples in Blender 5.2. The new film geometry
 has only been exercised on CPU with Blender 4.3.2 at 480 × 270 without
 OpenImageDenoise. Its GPU time and memory use have yet to be measured.
 
@@ -65,21 +67,31 @@ constant within a shutter. Old caches lack some or all velocity channels.
 ## Material coordinates and meshing
 
 Each .wfp file has a matching .wfs sidecar. The scene manifest identifies
-this layout as WFS1. It is a headerless little-endian array with nine
+this layout as WFS2. It is a headerless little-endian array with nine
 float32 values per liquid vertex, in the same order as the mesh.
 
 | Offset in floats | Meaning |
 | --- | --- |
 | 0 | Resolution-normalized air coverage before optical saturation |
 | 1 | Weighted mean age in seconds clamped to one |
-| 2 | Upward component of the surface normal |
+| 2 | Signed foam footprint after area limiting, positive inside |
 | 3–5 | First backtraced material position in Blender coordinates |
 | 6–8 | Second backtraced material position in Blender coordinates |
 
 The exporter projects simulated air onto the water field. Compact kernels
-stretch along the current with a tapered upstream tail. Air from multiple layers
-adds to the column. Coverage grows during the first quarter second.
-The exporter replays up to 23 earlier cache frames even for subranges.
+stretch along the current and contract across it by reciprocal factors.
+Air from multiple layers adds to the column. Coverage grows during the
+first quarter second. Connected components of the positive field carry
+a surface area budget. After advection, nearest vertex matches distribute
+each previous budget across descendants. For a matched raft with no
+source younger than 0.35 s, bisection reduces the footprint until its
+clipped triangle area fits the incoming budget. A merge can draw from
+several parents. The limit precedes optical perforations and the contact
+line. A missed match after a fold or disappearance starts a new component.
+WFS1 remains readable without the limiter and stores normal Y at offset 2.
+
+Even subrange exports replay the bake from frame zero to recover area
+history. Export the entire sequence once, then render subranges in parallel.
 Two overlapping 24-frame histories restart 12 frames apart. Each traces
 surface points through trilinearly interpolated marker velocities on a
 28 cells/m grid. The renderer blends cap and aperture fields with complementary
@@ -90,15 +102,16 @@ The renderer splits liquid triangles near air or stone, clips shared edges
 to the film contour and raises domes over the retained area. The underside
 sits 0.12 mm below the liquid, with side walls around the perimeter and
 each aperture. A seeded population of 2–25 mm caps shares a finite
-material chart. Larger domes form clusters. Perforations only develop
-away from the tapered rim. Thickness, opacity, subsurface
+material chart. Larger domes form clusters. Drainage opens thin windows between caps even on small islands. Thickness, opacity, subsurface
 scattering and transmission distinguish fresh folds from aged film.
-Only detached drops use sphere geometry. Surface velocities in m/s drive
+Detached spray and pinned beads on the rock use sphere geometry. Surface velocities in m/s drive
 both the water and film. The shutter is about 2.71 ms at 24 Hz.
 The bed, rock fractures and blades are geometry. Glass with IOR 1.33
 and volume absorption approximates water. Transparent shadow rays omit
 focused caustics. Two distorted gravity-capillary wave trains vary the
-front-facing reflections. The sculpted front has
+front-facing reflections. Fresnel mixes the rippled glossy path with a
+refraction path using smooth mesh normals. Small wind slopes affect only
+the reflection and its weight. The pinned beads are static. The sculpted front has
 additional relief beyond the collision surface.
 
 ## Numerical checks
@@ -120,6 +133,12 @@ The 95th percentile dropped from 5.64° to 4.57°. The comparison uses
 upward-facing samples with |X| below 0.7 m and solver Z from 0.44 to
 1.22 m. It measures the geometry feeding refraction. Fine refraction
 details also depend on shadows, denoising and the procedural bed.
+
+The 20 cells/m sequence averaged 0.982 m² of signed footprint area
+before contact and perforation. The previous vertex threshold gave
+1.212 m². The area test translates a synthetic island by 1 cm per frame
+while varying density and mesh spacing for 48 frames. It checks geometric
+area independently and allows growth when fresh air arrives.
 
 The two charts limit stretch but cannot lock every aperture to individual
 cells through a fold. Small holes can close and reopen during blending.
