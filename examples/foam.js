@@ -1,19 +1,20 @@
+import {inletLight} from './inlet-light.js'
 import * as T from 'three/webgpu'
 import {readFoamFrame,surfaceNet} from '../src/foam-cache.js'
 import {face} from './inlet.js'
 
 const params=new URLSearchParams(location.search),view=params.get('view')||'rock'
-const base=params.get('cache')||'/bakes/b1'
+const base=params.get('cache')||new URL('../wet-foam',location.href).href
 const meta=await (await fetch(base+'/index.json')).json()
 const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:true})
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.02,30)
-camera.position.set(.07,.67,1.89)
-camera.lookAt(0,.115,.29)
+camera.position.set(.07,.56,1.69)
+camera.lookAt(0,.115,.24)
 if(view==='raft-close'){
-  camera.position.set(.18,.26,1.08)
-  camera.lookAt(.16,0,.43)
+  camera.position.set(.18,.32,.86)
+  camera.lookAt(.19,.113,.2)
 }else if(view==='eye'||view==='far'){
   camera.position.set(.4,1.7,view==='eye'?3:5.7)
   camera.lookAt(0,0,.5)
@@ -50,6 +51,8 @@ const bubbles=new T.InstancedMesh(new T.CircleGeometry(1,10),
 bubbles.frustumCulled=false
 bubbles.visible=view!=='clay'
 scene.add(bubbles)
+const film=params.get('quality')==='film'
+const shade=mask||view==='clay'?null:inletLight({cliff,ocean,bubbles,meta,film})
 const matrix=new T.Matrix4(),point=new T.Vector3(),up=new T.Vector3(0,0,1)
 const size=new T.Vector3(),rotation=new T.Quaternion(),direction=new T.Vector3()
 function cells(frame){
@@ -64,7 +67,7 @@ function cells(frame){
     direction.normalize()
     rotation.setFromUnitVectors(up,direction)
     point.set(x,y,z)
-    size.setScalar(radius)
+    size.setScalar(radius*1.41)
     matrix.compose(point,rotation,size)
     bubbles.setMatrixAt(count++,matrix)
   }
@@ -81,6 +84,7 @@ async function load(i){
 }
 function draw(frame){
   cells(frame)
+  shade?.(frame,renderer,camera)
   g.setDrawRange(0,net.build(frame.density))
   g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=g.index.needsUpdate=true
   renderer.render(scene,camera)

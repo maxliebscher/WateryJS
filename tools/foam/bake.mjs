@@ -4,6 +4,7 @@ import {join} from 'node:path'
 import {serialize,deserialize} from 'node:v8'
 import {gzipSync} from 'node:zlib'
 import {parseArgs} from 'node:util'
+import {face} from '../../examples/inlet.js'
 import {entrain} from './air.mjs'
 import {liquid} from './liquid.mjs'
 
@@ -28,8 +29,9 @@ if(isMainThread){
   const sim=liquid(res,seed),steps=Math.ceil(res/5),dt=1/(24*steps)
   const air=entrain(sim,res,seed)
   const packed=new Uint16Array(air.capacity*4)
-  const arrays=[...air.arrays,...sim.positions,...sim.speeds,sim.crest]
-  const version=2
+  const high=new Float32Array(211)
+  const arrays=[high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
+  const version=3
   let start=0
   if(resume){
     const state=deserialize(readFileSync(checkpoint))
@@ -45,10 +47,23 @@ if(isMainThread){
     }
     sim.occupancy()
     const bubbles=air.encode(packed)
-    const bytes=Buffer.alloc(16+sim.density.length+8*bubbles)
+    const bytes=Buffer.alloc(228+sim.density.length+8*bubbles)
     bytes.writeUInt32LE(bubbles,12)
     Buffer.from(packed.buffer,0,bubbles*8).copy(bytes,16+sim.density.length)
-    bytes.write('WFC1')
+    // Retain a decaying high-water mark with each frame for random seeks.
+    const offset=16+sim.density.length+8*bubbles
+    for(let i=0;i<high.length;i++){
+      const x=i/70-1.5,a=1+Math.floor((x+1)*res)
+      let y=Math.max(0,high[i]-.004)
+      if(a>0&&a<sim.n-1)for(let j=res;j>=1;j--){
+        const level=(j-.5)/res-.4
+        const c=1+Math.floor((face(x,level)+.5)*res)
+        if(sim.density[a+sim.n*j+sim.slab*(c+1)]>.38){y=Math.max(y,level);break}
+      }
+      high[i]=y
+      bytes[offset+i]=Math.round(y*400)
+    }
+    bytes.write('WFC2')
     bytes.writeUInt16LE(res,4)
     bytes.writeUInt16LE(24,6)
     bytes.writeUInt32LE(frame,8)
