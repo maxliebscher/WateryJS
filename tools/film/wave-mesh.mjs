@@ -29,21 +29,21 @@ const ramp=x=>sat(x)**2*(3-2*sat(x))
 
 // The stretched outer grid carries the same implicit surface through
 // the shoulders of the wave to deep, nearly level water at the horizon.
-function axis(start,count,r){
+function axis(start,count,r,shoulder=false){
   const values=[]
   for(let i=0;i<count;i++)values.push(start+(i+.5)/r)
   let step=1/r
   while(values.at(-1)<650){
     values.unshift(values[0]-step)
     values.push(values.at(-1)+step)
-    step*=1.24
+    step=shoulder&&values.at(-1)<24?Math.min(.22,step*1.12):step*1.24
   }
   return values
 }
 
-export function waveMesh(volume,r,width,field,frame){
+export function waveMesh(volume,r,width,field,frame,wings){
   const R=2*r,nx=20*R,ny=8*R,nz=12*R
-  const x=axis(-10,nx,R),z=axis(0,nz,R)
+  const x=axis(-10,nx,R),z=axis(0,nz,R,true)
   const y=Array.from({length:ny},(_,i)=>(i+.5)/R)
   y.unshift(-14,-9,-2)
   const X=x.length,Y=y.length,Z=z.length,N=X*Y
@@ -51,31 +51,38 @@ export function waveMesh(volume,r,width,field,frame){
   const cache=new Int32Array(2*N*7)
   const row=new Float32Array(8)
   const ofs=Int32Array.from(corners,([a,b,c])=>a+X*b+N*c)
-  const side=Math.min(6,width/2)-1.6/r
+  const sections=z.map(wings.section)
   let vertices=new Float32Array(8*100000),indices=new Uint32Array(600000),count=0,length=0
   const bounded=(a,n)=>Math.min(n-3,Math.max(2,a))
   function layer(k){
     const start=(k&1)*N
     cache.fill(0,7*start,7*(start+N))
-    const dz=Math.max(0,Math.abs(z[k]-6)-side)
-    const slice=bounded(Math.round((6+Math.max(-side,Math.min(side,z[k]-6)))*R-.5),nz)
+    const s=sections[k]
+    const slice=bounded(s.source*R-.5,nz)
+    const z0=Math.floor(slice),w=slice-z0
     for(let i=0;i<X;i++){
-      const dx=Math.max(0,Math.abs(x[i])-8)
-      const fade=ramp(dx/4+dz/11)
-      const phase=dz*.24+.18*Math.sin(dz*.83)*Math.min(1,dz)
-      const station=bounded(Math.round((x[i]+10+phase)*R-.5),nx)
-      const swell=Math.min(1,fade*3)*(1-ramp((dx+dz)/48))
-      const level=2+swell*(.4*Math.exp(-((x[i]+phase)**2)/14)+.055*Math.sin(.69*x[i]+.37*z[k]-frame*.13))
+      const dx=Math.max(0,Math.abs(x[i])-7.6)
+      const height=s.height*(1-ramp(dx/2.2))
+      const station=bounded((x[i]+10-s.shift)*R-.5,nx)
+      const x0=Math.floor(station),u=station-x0
+      const swell=(1-height)*(1-ramp((dx+Math.abs(z[k]-6))/65))
+      const level=2+swell*(.34*Math.exp(-((x[i]-s.shift)**2)/14)+.085*Math.sin(.69*x[i]+.37*z[k]-frame*.13)+.04*Math.sin(x[i]*1.3-.43*z[k]-frame*.18))
       for(let j=0;j<Y;j++){
         const id=start+i+X*j
         if(!k||k===Z-1||!i||i===X-1||!j||j===Y-1){planes[id]=-1;continue}
         const h=y[j]
-        const layer=bounded(j-3,ny)
-        const rho=volume[4*(station+nx*(layer+ny*slice))]
-        const sea=sat(.5+(level-h)*R*.58)
-        // The reef and the undersea floor are inside the closed liquid.
-        const m=Math.max(rho/200,sat((1.85-h)*R))
-        planes[id]=(1-fade)*(m-.2947)+fade*(sea-.5)+.000013
+        let m=sat(.5+(level-h)*R*.58)*.59
+        if(height>.025&&h>1.75&&h<level+6*height){
+          const sy=2+(h-level)/height
+          const row=bounded(sy*R-.5,ny),v=row%1
+          const a=4*(x0+nx*((row|0)+ny*z0)),b=a+4*nx,c=a+4*nx*ny,e=c+4*nx
+          const lo=(1-v)*((1-u)*volume[a]+u*volume[a+4])+v*((1-u)*volume[b]+u*volume[b+4])
+          const hi=(1-v)*((1-u)*volume[c]+u*volume[c+4])+v*((1-u)*volume[e]+u*volume[e+4])
+          let rho=(1-w)*lo+w*hi
+          if(s.blend)rho+=(wings.sample(s,x[i],sy,0)-rho)*s.blend
+          m+=(rho/200-m)*ramp(height*6)
+        }
+        planes[id]=Math.max(m,sat((1.85-h)*R))-.2947+.000013
       }
     }
   }
@@ -93,11 +100,12 @@ export function waveMesh(volume,r,width,field,frame){
     }
     const p=count*8
     vertices[p]=px;vertices[p+1]=-pz;vertices[p+2]=py
-    const cx=Math.max(0,Math.min(20*r-1.01,(px+10)*r-.5))
-    const cy=Math.max(0,Math.min(8*r-1.01,py*r-.5))
-    const cz=Math.max(0,Math.min(12*r-1.01,pz*r-.5))
+    const s=wings.section(pz)
+    const cx=Math.max(0,Math.min(20*r-1.01,(px+10-s.shift)*r-.5))
+    const cy=Math.max(0,Math.min(8*r-1.01,(2+(py-2)/Math.max(.05,s.height))*r-.5))
+    const cz=Math.max(0,Math.min(12*r-1.01,s.source*r-.5))
     const dx=cx%1,dy=cy%1,dz=cz%1
-    const taper=1-ramp((Math.abs(pz-6)-side)/1.8+Math.max(0,Math.abs(px)-8)/2)
+    const taper=s.height*(1-ramp((Math.abs(px)-7.6)/2.2))
     let weight=0,u=0,v=0,w=0,foam=0,grain=0
     for(let q=0;q<8;q++){
       const m=(q&1?dx:1-dx)*(q&2?dy:1-dy)*(q&4?dz:1-dz)
@@ -109,7 +117,8 @@ export function waveMesh(volume,r,width,field,frame){
       foam+=m*field.bytes[4*id+2]/255
     }
     const norm=taper/Math.max(.001,weight)
-    vertices[p+3]=u*norm;vertices[p+4]=-w*norm;vertices[p+5]=v*norm
+    vertices[p+3]=u*norm;vertices[p+4]= -s.mirror*w*norm;vertices[p+5]=v*norm
+    if(s.blend&&taper)foam+=(wings.sample(s,px,2+(py-2)/s.height,2)/255-foam)*s.blend
     vertices[p+6]=taper*foam;vertices[p+7]=grain*norm
     cache[slot]=++count
     return count-1

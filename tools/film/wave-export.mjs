@@ -1,3 +1,4 @@
+import {shoulders} from './shoulders.mjs'
 import {tubeEye} from '../../examples/barrel-eye.js'
 import {mkdirSync,readFileSync,writeFileSync,renameSync,openSync,writeSync,closeSync} from 'node:fs'
 import {join} from 'node:path'
@@ -15,6 +16,7 @@ const {r,width=16,seed}=meta
 if(meta.version!==2||!Number.isInteger(r)||r<2||r>24)throw Error('Unsupported wave bake')
 mkdirSync(out,{recursive:true})
 const reconstruct=reconstruction(r,seed,width),refine=fineSurface(r,width,true)
+const wings=shoulders(r,width)
 const manifest={...meta,first,last,width,format:'WWF1',fps:24}
 writeFileSync(join(out,'scene.json'),JSON.stringify(manifest,null,2))
 
@@ -28,12 +30,11 @@ function eye(volume,field,f){
   return [x,-z,y,d]
 }
 
-function spray(field,drops){
+function spray(field){
   const {cloud,origin,lateral,active}=field
   const limit=210000,stride=Math.max(1,active/limit)
-  const points=new Float32Array(drops.length+8*Math.min(limit,active))
-  points.set(drops)
-  let n=drops.length
+  const points=new Float32Array(8*Math.min(limit,active))
+  let n=0
   for(let sample=0;sample<Math.min(limit,active);sample++){
     const i=Math.floor(sample*stride)
     const j=i*8,type=cloud[j+7]
@@ -51,11 +52,11 @@ function write(fd,array){
   const bytes=Buffer.from(array.buffer,array.byteOffset,array.byteLength)
   for(let n=0;n<bytes.length;)n+=writeSync(fd,bytes,n,bytes.length-n)
 }
-function exportFrame(raw,field,f){
+function exportFrame(raw,field,f,cloud){
   const volume=refine(raw,field.bytes,field.mass,field.origin,field.lateral)
   const camera=eye(volume,field,f)
-  const {vertices,indices,drops}=waveMesh(volume,r,width,field,f)
-  const points=spray(field,drops)
+  const {vertices,indices,drops}=waveMesh(volume,r,width,field,f,wings)
+  const points=wings.extend(cloud,drops)
   const header=Buffer.alloc(64)
   header.write('WWF1')
   for(const [i,n] of [f,vertices.length/8,indices.length/3,points.length/8,r,field.origin,field.lateral].entries())
@@ -72,5 +73,8 @@ function exportFrame(raw,field,f){
 for(let f=24;f<=last;f++){
   const raw=rawFrame(join(input,f+'.raw'))
   const field=reconstruct(raw,f)
-  if(f>=first)exportFrame(raw,field,f)
+  if(f<first-16)continue
+  const cloud=spray(field)
+  wings.save(field,f,cloud)
+  if(f>=first)exportFrame(raw,field,f,cloud)
 }
