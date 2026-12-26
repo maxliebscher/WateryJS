@@ -190,14 +190,15 @@ def island():
     plug(tree, diffuse(tree, color), out.inputs["Surface"])
     rows, cols = 90, 280
     v, u = np.mgrid[-1:1:complex(rows), -1:1:complex(cols)]
-    x = 9+u*30
-    y = 55+v*12+np.sin(13*u)
+    x = 7+u*23
+    y = 64+v*12+np.sin(13*u)
     ridge = (10+2*np.sin(9*u)+1.4*np.sin(26*u)+.62*np.cos(53*u))*np.maximum(0, 1-u*u)
     rough = sum(.25**(.5*i)*np.sin(x*2**i+np.sin(y*.6))*np.cos(y*2**i) for i in range(5))
     z = 1+ridge*(1-abs(v)**.74)+rough
     grid = np.arange(rows*cols).reshape(rows, cols)[:-1, :-1].ravel()
     faces = np.concatenate((np.stack((grid, grid+1, grid+cols),1), np.stack((grid+1, grid+cols+1, grid+cols),1)))
     geometry("Windward ridges", np.stack((x,y,z),2).reshape(-1,3), faces, mat)
+    geometry("Headland", np.stack((-y-14, x-55, 1+z*.74),2).reshape(-1,3), faces, mat)
 
 
 def ocean():
@@ -209,22 +210,37 @@ def ocean():
     flow = node(tree, "VectorMath", operation="SUBTRACT")
     plug(tree, position, flow.inputs[0])
     plug(tree, chart.outputs[0], flow.inputs[1])
-    ribs = noise(tree, flow.outputs[0], 9, (.58, 4.2, .36), 3)
+    ribs = noise(tree, flow.outputs[0], 9, (.51, 5.3, .31), 3)
     chop = noise(tree, position, 4, (3, .7, 1.2), 5)
     bump = node(tree, "Bump")
-    bump.inputs["Strength"].default_value = .37
+    bump.inputs["Strength"].default_value = .23
     bump.inputs["Distance"].default_value = .007
-    plug(tree, calc(tree, "ADD", ribs, chop), bump.inputs["Height"])
+    plug(tree, calc(tree, "ADD", ribs, calc(tree, "MULTIPLY", chop, .48)), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
     glass.inputs["IOR"].default_value = 1.333
     glass.inputs["Roughness"].default_value = .035
     plug(tree, bump.outputs[0], glass.inputs["Normal"])
     foam = node(tree, "Attribute", attribute_name="foam").outputs["Fac"]
     lace = noise(tree, flow.outputs[0], 5.2, (1.3, 3.9, .61))
-    factor = calc(tree, "ADD", calc(tree, "MULTIPLY", foam, .73 if view == "tube" else 1.9), lace)
+    height = node(tree, "SeparateXYZ")
+    plug(tree, position, height.inputs[0])
+    # Thin cell walls stretch along particle labels in the trough.
+    warp = node(tree, "VectorMath", operation="MULTIPLY")
+    plug(tree, flow.outputs[0], warp.inputs[0])
+    warp.inputs[1].default_value = (1.45, 5.8, 2.8)
+    net = node(tree, "TexVoronoi", feature="DISTANCE_TO_EDGE")
+    plug(tree, warp.outputs[0], net.inputs["Vector"])
+    net.inputs["Scale"].default_value = 1.8
+    edge = ramp(tree, net.outputs["Distance"], .008, .053, (1,1,1), (0,0,0))
+    tear = ramp(tree, lace, .41, .61, (0,0,0), (1,1,1))
+    low = ramp(tree, height.outputs[2], 2.22, 3.13, (1,1,1), (0,0,0))
+    wake = ramp(tree, foam, .005, .136, (.055,)*3, (1,)*3)
+    streak = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", low, tear))
+    streak = calc(tree, "MULTIPLY", streak, wake)
+    froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .28, lace))
+    core = ramp(tree, froth, .21, .63, (0,0,0), (1,1,1))
     mix = node(tree, "MixShader")
-    low, high = (.74, .98) if view == "tube" else (.695, .92)
-    plug(tree, ramp(tree, factor, low, high, (0,0,0), (1,1,1)), mix.inputs[0])
+    plug(tree, calc(tree, "MAXIMUM", core, streak), mix.inputs[0])
     # Approximate unresolved in-scattering with a broad return from
     # the interface. Keep the transmitted component path-length dependent.
     body = node(tree, "MixShader")
@@ -233,10 +249,13 @@ def ocean():
     plug(tree, diffuse(tree, (.006,.36,.38,1)), body.inputs[2])
     # Ambient return from unresolved scattering increases toward
     # the aerated crest.
-    height = node(tree, "SeparateXYZ")
-    plug(tree, position, height.inputs[0])
-    tone = ramp(tree, height.outputs[2], 2.45, 4.52, (.002,.064,.091), (.012,.31,.275))
+    tone = ramp(tree, height.outputs[2], 2.45, 4.52, (.001,.043,.063), (.01,.275,.245))
     ambient = node(tree, "Emission")
+    normal = node(tree, "SeparateXYZ")
+    plug(tree, node(tree, "NewGeometry").outputs["Normal"], normal.inputs[0])
+    facing = ramp(tree, normal.outputs[2], -.42, .16, (1,)*3, (.31,)*3)
+    brightness = calc(tree, "MAXIMUM", facing, ramp(tree, height.outputs[2], 3.65, 4.55, (.28,)*3, (1,)*3))
+    plug(tree, brightness, ambient.inputs["Strength"])
     plug(tree, tone, ambient.inputs[0])
     fill = node(tree, "AddShader")
     plug(tree, body.outputs[0], fill.inputs[0])
@@ -275,8 +294,12 @@ def droplets():
     # Scatter a second, wider population through a sparse density grid.
     # Limit optical depth per particle so the fringe remains transparent.
     haze, nodes, output_node = material("Airborne mist")
-    volume = node(nodes, "VolumePrincipled")
-    volume.inputs["Density"].default_value = .82
+    volume = node(nodes, "VolumeScatter")
+    density = node(nodes, "Attribute", attribute_name="density").outputs["Fac"]
+    pos = node(nodes, "NewGeometry").outputs["Position"]
+    billow = noise(nodes, pos, 2.8, (1, 1, .84), 6)
+    breakup = ramp(nodes, billow, .375, .625, (.035,)*3, (1.68,)*3)
+    plug(nodes, calc(nodes, "MULTIPLY", density, breakup), volume.inputs["Density"])
     volume.inputs["Anisotropy"].default_value = .24
     volume.inputs["Color"].default_value = (.86,.95,1,1)
     plug(nodes, volume.outputs[0], output_node.inputs["Volume"])
@@ -285,9 +308,9 @@ def droplets():
         raster.resolution_mode = "VOXEL_SIZE"
     else:
         raster.inputs["Resolution Mode"].default_value = "Size"
-    raster.inputs["Voxel Size"].default_value = .056
-    raster.inputs["Radius"].default_value = .102
-    raster.inputs["Density"].default_value = .055 if view == "tube" else .18
+    raster.inputs["Voxel Size"].default_value = .042
+    raster.inputs["Radius"].default_value = .085
+    raster.inputs["Density"].default_value = .044 if view == "tube" else .135
     coat = group.nodes.new("GeometryNodeSetMaterial")
     coat.inputs["Material"].default_value = haze
     join = group.nodes.new("GeometryNodeJoinGeometry")
@@ -312,19 +335,38 @@ def read_frame(index):
     return vertices, triangles, spray, eye, origin/res, lateral/res
 
 
-def place(index, eye, origin, lateral):
+def sheet_target(vertices, shift, side):
+    # Find the windward, falling layer. Prefer exposed, low-foam
+    # triangles near the top of the bore. Use a weighted centroid
+    # to avoid cutting between individual fragments as they detach.
+    v = vertices[::7]
+    band = v[(v[:, 2] > 2.85) & (v[:, 2] < 4.32) & (v[:, 0] > 2.25+shift)
+             & (v[:, 0] < 4.1+shift) & (v[:, 5] < -.25)]
+    anchor = np.array((3.1+shift, -4.45-side, 3.59))
+    if not len(band):
+        return anchor
+    distance = (band[:, :3]-anchor) / (.63, 1.24, .5)
+    weights = np.exp(-np.sum(distance**2, axis=1)) * (1-band[:, 6])**3
+    return anchor + np.sum((band[:, :3]-anchor)*weights[:, None], axis=0)/(12+weights.sum())
+
+
+def place(index, eye, origin, lateral, vertices):
     shift = .355*index-3-origin
     side = 0 if lateral < 0 else min(4,max(0,2+(52-index)*.12))-lateral
     if view == "tube":
         camera.location = eye[:3]
         closing = min(1, max(0, (index-58)/10))
-        aim(camera, (2.73+shift-.91*closing,-1-side,3.18-.48*closing))
+        aim(camera, (3.68+shift-.9*closing,-1-side,3.22-.42*closing))
     elif view == "sheet":
-        camera.location = (6.45+shift,-8.25-side,3.67)
-        aim(camera, (3.2+shift,-6.9-side,2.95))
+        target = sheet_target(vertices, shift, side)
+        camera.location = target + (2.18, -.85, -.47)
+        aim(camera, target)
+    elif view == "collapse":
+        camera.location = (8.35+shift,-5.7-side,2.85)
+        aim(camera, (2.9+shift,-7.5-side,3.35))
     else:
-        camera.location = (9.2+shift,-7.85-side,3.65)
-        aim(camera, (1.25+shift,-6.5-side,3.84))
+        camera.location = (10.05+shift,-4.6-side,2.49)
+        aim(camera, (2.65+shift,-7.45-side,3.28))
 
 
 camera = obj("Rider", bpy.data.cameras.new("Rider"))
@@ -339,7 +381,7 @@ water = ocean()
 mist, points = droplets()
 for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
-    place(index, eye, origin, lateral)
+    place(index, eye, origin, lateral, vertices)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
     attribute(liquid.data, "foam", vertices[:,6])
     attribute(liquid.data, "drift", vertices[:,7]-origin)
