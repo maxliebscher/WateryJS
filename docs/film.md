@@ -50,8 +50,10 @@ Delete any incomplete final PNG before resuming.
 For a CPU framing check set `WATERY_WIDTH=240 WATERY_DENOISE=0` and use
 8 samples. Default output is 1280 × 720. The script prints selected
 OptiX devices and falls back to CPU. Test one full frame before a sequence.
-The three-minute RTX 3080 target and Blender 5 compatibility need hardware
-verification. CPU checks used Blender 4.3.2 without denoising.
+The three-minute RTX 3080 target needs hardware verification. CPU checks
+used Blender 4.3.2 without denoising and Blender 5.2.0 (bpy) with
+denoising and the 2048² cache. A low-resolution image is useful for
+framing. Denoising can remove small inclusions at low sample counts.
 
 The top face uses air to ice IOR 1.31. On exit the lower face uses the
 relative ice to water ratio 1.31/1.333. The slab is invisible to shadow

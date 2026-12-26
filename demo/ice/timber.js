@@ -30,7 +30,30 @@ export function timber(seed){
     const x=r()*120-60,d=r()**1.5*25
     trees.push([x,d*.14,-32-d,4+r()*8])
   }
-  return {wood,trees,marks:iceMarks({seed}),fog:[.002,.103,.155],loss:[.71,.19,.135]}
+  const marks=iceMarks({seed})
+  // Two overlapping turns. Shavings collect on the loaded edge.
+  for(const [cx,cz,radius] of [[1.14,.36,1.42],[-.84,-1.23,1.62]]){
+    let x,z
+    for(let i=0;i<=120;i++){
+      const a=i*.021-1.22+(cx>0?Math.PI:0),c=Math.cos(a),s=Math.sin(a)
+      const u=cx+c*radius,v=cz+s*radius
+      if(i){
+        marks.cuts.push([x,z,u,v])
+        const pressure=Math.max(0,.52+.48*Math.sin(a*9)+.22*Math.cos(a*17))
+        for(let j=0;j<pressure*7;j++){
+          const t=r(),burr=.001+r()**4*.027
+          marks.chips.push([x+(u-x)*t+c*burr,z+(v-z)*t+s*burr,.0006+r()**3*.004])
+        }
+      }
+      x=u;z=v
+    }
+  }
+  for(let i=0;i<32;i++){
+    const radius=.001+.011*r()**4
+    marks.air.push([r()*3-1,-.012-r()*.12,r()*2-1,radius,radius*.42])
+  }
+  for(let j=0;j<5;j++)marks.air.push([.36+.002*j,-.025-.023*j,.19,.014-.001*j,.002])
+  return {wood,trees,marks,fog:[.002,.103,.155],loss:[.71,.19,.135]}
 }
 
 export function shot(view,t){
