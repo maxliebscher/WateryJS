@@ -1,4 +1,6 @@
 import * as T from 'three/webgpu'
+import {texture,uv,vec2,vec3,instanceIndex,hash} from 'three/tsl'
+import {createWaterGrain} from '../src/microstructure.js'
 import {createClearIce} from '../src/ice/index.js'
 import {conifers} from './conifers.js'
 
@@ -26,6 +28,9 @@ const sun=new T.DirectionalLight(0xffd798,3)
 sun.position.set(-4,2,2)
 scene.add(sun,new T.HemisphereLight(0xc9faff,0x245560,1.6))
 const bark=new T.MeshStandardNodeMaterial({color:0xb6c666})
+const coat=createWaterGrain(meta.seed^137)
+const moss=texture(coat,uv().mul(vec2(1,8)).add(hash(instanceIndex))).b
+bark.colorNode=vec3(.39,.54,.11).mul(moss.mul(1.35).add(.17))
 ice.submerged(bark)
 const pose=new T.Object3D(),axis=new T.Vector3(),up=new T.Vector3(0,1,0)
 for(const thick of [true,false]){

@@ -277,10 +277,13 @@ def snag():
     for j in range(count):
         t = j/(count-1)
         for k in range(m):
-            a = k*math.tau/m
+            a = (k+rng.uniform(-.27,.27))*math.tau/m
             radius = (1-.67*t)*rng.uniform(.96, 1.05)
             x, y = radius*math.cos(a), radius*math.sin(a)
-            verts.append((x, y, t + (rng.random()*.006 if j == count-1 else 0)))
+            # Fractured ends recede into the stem, including at the ice.
+            cutback = .015*rng.random()**3*max(0, 1-24*(1-t))
+            jitter = rng.uniform(-.0014, .0014) if 0 < j < count-1 else 0
+            verts.append((x, y, t + jitter - cutback))
             if j:
                 i = j*m+k
                 b = j*m+(k+1)%m
@@ -288,11 +291,12 @@ def snag():
     for k in range(1, m-1):
         a = (count-1)*m
         faces.extend(((0, k+1, k), (a, a+k, a+k+1)))
-    for i in rng.integers(0, count*m-m, 9000):
+    for i in rng.integers(0, count*m-m, 12000):
         x, y, z = verts[i]
-        l = rng.uniform(1.02, 1.19)
-        faces.append((i, i+m, len(verts)))
-        verts.append((x*l+.016, y*l, z+.0006))
+        l = 1.02 + .21*rng.random()**2
+        neighbor = i+m if rng.random() < .47 else i+1-m*(i%m == m-1)
+        faces.append((i, neighbor, len(verts)))
+        verts.append((x*l+rng.normal(0,.026), y*l, z+rng.uniform(-.001, .003)))
     return geometry("Snag", verts, faces, wood)
 
 variants = [snag() for _ in range(6)]

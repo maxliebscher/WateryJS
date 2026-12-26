@@ -1,0 +1,79 @@
+# Clear ice in Cycles
+
+Run from the checkout with Node 24 and Blender 5.x with Cycles. The browser
+and Cycles read the same two files. No export step or external assets.
+
+## Bake locally
+
+Choose one command. Each writes all four views and the diagnostic far view.
+
+```sh
+node tools/film/bake.mjs --res 128 --seed 6138 --out test-results/ice128
+node tools/film/bake.mjs --res 512 --seed 6138 --out test-results/ice512
+node tools/film/bake.mjs --res 2048 --seed 6138 --out test-results/ice2048
+```
+
+| Light grid | Time estimate | Peak process RSS | Light data |
+| --- | ---: | ---: | ---: |
+| 128² | 1.0 s | 138 MiB | 48 KiB |
+| 512² | 1.4 s | 134 MiB | 768 KiB |
+| 2048² | 1.8 s | 169 MiB | 12 MiB |
+
+Measured with three Node workers on a shared AMD EPYC 9V74, four CPU
+quota, Node 24.22.3, during other CPU work. Allow 512 MiB for a bake.
+Each cache adds about 1.8 MB of JSON plus intermediate checkpoints.
+The checked-in example contains only the two final 128² files.
+Add `--resume` to reuse completed light planes and individual highlight
+frames. Use a fresh directory after changing scene code. Checkpoints use
+atomic rename and assume one writer per directory.
+
+This is an optical simulation over a stationary slab. The workers project
+a uniform bundle through the seeded slope field on an 8 m periodic patch.
+Each incident sample distributes one unit of flux to four receiving cells.
+Resolution controls receiving cell size. All sizes share the same 256²
+slope source, geometry and timing. Three planes approximate changes in
+focus with depth. A separate pass tests fixed reflected chip directions
+against the moving eye. There is no moving free surface or fluid solver.
+
+## Render
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 trunks 0 0 test-results/trunks 128
+blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 glide 0 143 test-results/glide 128
+```
+
+The six arguments are cache, view, first and last frame inclusive, image
+directory and samples. Use frame 0 for down, trunks, shore and far. Glide
+runs at 24 fps for six seconds. Use one output directory per shot and
+settings. Set `WATERY_RESUME=1` to skip existing five-digit PNG files.
+Delete any incomplete final PNG before resuming.
+For a CPU framing check set `WATERY_WIDTH=240 WATERY_DENOISE=0` and use
+8 samples. Default output is 1280 × 720. The script prints selected
+OptiX devices and falls back to CPU. Test one full frame before a sequence.
+The three-minute RTX 3080 target and Blender 5 compatibility need hardware
+verification. CPU checks used Blender 4.3.2 without denoising.
+
+The top face uses air to ice IOR 1.31. On exit the lower face uses the
+relative ice to water ratio 1.31/1.333. The slab is invisible to shadow
+rays. Trunks still occlude direct light. The volume combines selective
+absorption, weak single scattering and a fitted continuous source for
+distant water. The caustic map modulates the bark. Six mesh variants share
+geometry across stems. Branches are batched separately.
+
+## WIC2
+
+Use `scene.json` (UTF-8) and `light.bin` (unsigned bytes). The JSON header
+contains format WIC2, seed and n. Positions use metres, Y up. Blender maps
+(x,y,z) to (x,−z,y). Color components are linear RGB.
+
+* `wood` rows contain two XYZ endpoints and base radius. `trees` rows
+  contain X, bank elevation, Z and height.
+* `marks` contains thickness, directed XZ endpoint pairs in cuts and
+  faults, chips as X,Z,radius and air as X,Y,Z,radius,vertical radius.
+* `fog` and `loss` contain the asymptotic color and extinction per metre.
+* `views[name][frame]` stores X,Y,Z,yaw,pitch in metres and radians.
+  Positive yaw turns from −Z toward +X. `sparkles[name][frame]` stores
+  alternating zero-based chip index and highlight strength from 0 to 255.
+* `light.bin` has three contiguous n × n planes at depths 1, 3 and 7 m.
+  X changes fastest, then Z. Decode each byte as (byte/72)² relative
+  irradiance. The unquantized mean must equal one within 0.000001.
