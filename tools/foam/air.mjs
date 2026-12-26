@@ -1,0 +1,122 @@
+import {face} from '../../examples/inlet.js'
+
+const clamp=(v,l,h)=>Math.max(l,Math.min(h,v))
+export function entrain(sim,res,seed){
+  const {density,n,slab,velocity,positions,speeds}=sim
+  const capacity=Math.floor(12*res*res),field=()=>new Float32Array(capacity)
+  const x=field(),y=field(),z=field(),u=field(),v=field(),w=field(),age=field(),life=field(),radius=field()
+  const state=new Uint32Array([seed,0]),next=new Int32Array(capacity)
+  const head=new Int32Array(84*44*84)
+  const rand=()=>((state[0]=Math.imul(state[0],1664525)+1013904223)>>>0)/4294967296
+  function spawn(dt){
+    // Stratified sampling of impacts and plunging water in partially filled cells.
+    const trials=Math.ceil(res*res*105*dt)
+    for(let s=0;s<trials;s++){
+      const p=Math.floor(rand()*sim.count)
+      const a=positions[0][p],b=positions[1][p],c=positions[2][p]
+      if(b<-.12||c>.79||Math.abs(a)>.94)continue
+      const id=1+Math.floor((a+1)*res)+n*(1+Math.floor((b+.4)*res))+slab*(1+Math.floor((c+.5)*res))
+      const slam=c-face(a,b)<.11&&speeds[1][p]>.22
+      const plunge=speeds[1][p]<-.4&&density[id]<.89&&density[id-n]>.48
+      if(!slam&&!plunge)continue
+      const rate=clamp((Math.abs(speeds[1][p])-.025)*7,0,10)
+      if(rand()>.5*rate/10)continue
+      const amount=30+Math.floor(90*rand())
+      for(let j=0;j<amount;j++){
+        let i=state[1],tries=0
+        while(life[i]&&tries++<capacity)i=(i+1)%capacity
+        if(tries>=capacity)return
+        state[1]=(i+1)%capacity
+        x[i]=a+(rand()-.5)*.064
+        y[i]=b-rand()*.042
+        z[i]=c+(rand()-.5)*.052
+        u[i]=speeds[0][p];v[i]=speeds[1][p];w[i]=speeds[2][p]
+        age[i]=0;life[i]=1.25+rand()*3.5
+        radius[i]=.0005+.0095*rand()**7
+      }
+    }
+  }
+  function sample(f,a,b,c){
+    const i=a|0,j=b|0,k=c|0,fx=a-i,fy=b-j,fz=c-k
+    const id=i+n*j+slab*k
+    let value=0
+    for(let t=0;t<8;t++)value+=f[id+(t&1)+(t&2?n:0)+(t&4?slab:0)]*
+      (t&1?fx:1-fx)*(t&2?fy:1-fy)*(t&4?fz:1-fz)
+    return value
+  }
+  function step(dt){
+    spawn(dt)
+    for(let i=0;i<capacity;i++)if(life[i]){
+      age[i]+=dt
+      if(age[i]>=life[i]||Math.abs(x[i])>.985||y[i]<-.36||y[i]>.57||z[i]<-.48||z[i]>1.47){
+        life[i]=0
+        continue
+      }
+      const a=(x[i]+1)*res+.5,b=(y[i]+.4)*res+.5,c=(z[i]+.5)*res+.5
+      const rho=sample(density,a,b,c)
+      const drag=1-Math.exp(-dt*24)
+      u[i]+=(sample(velocity[0],a+.5,b,c)-u[i])*drag
+      v[i]+=(sample(velocity[1],a,b+.5,c)-v[i])*drag
+      w[i]+=(sample(velocity[2],a,b,c+.5)-w[i])*drag
+      // Buoyant slip below the surface, then capillary attachment along
+      // the local density gradient. A bubble exposed to air collapses within one step.
+      if(rho<.075){life[i]=0;continue}
+      else if(rho>.8)v[i]+=dt*(3+radius[i]*380)
+      else{
+        const gx=sample(density,a-.45,b,c)-sample(density,a+.45,b,c)
+        const gy=sample(density,a,b-.45,c)-sample(density,a,b+.45,c)
+        const gz=sample(density,a,b,c-.45)-sample(density,a,b,c+.45)
+        const correction=(rho-.395)*Math.min(.6,dt*62)/(res*Math.max(.1,gx*gx+gy*gy+gz*gz))
+        x[i]+=correction*gx;y[i]+=correction*gy;z[i]+=correction*gz
+      }
+      x[i]+=dt*u[i];y[i]+=dt*v[i];z[i]+=dt*w[i]
+      z[i]=Math.max(z[i],face(x[i],y[i])+radius[i])
+    }
+    for(let pass=0;pass<3;pass++)pack(dt,pass===0)
+  }
+  function pack(dt,forces){
+    head.fill(-1)
+    for(let i=0;i<capacity;i++)if(life[i]){
+      const a=clamp(Math.floor((x[i]+1)*40)+2,1,82)
+      const b=clamp(Math.floor((y[i]+.4)*40)+2,1,42)
+      const c=clamp(Math.floor((z[i]+.5)*40)+2,1,82)
+      const id=a+84*(b+44*c)
+      for(let k=-1;k<=1;k++)for(let h=-1;h<=1;h++)for(let g=-1;g<=1;g++)
+        for(let j=head[id+g+84*(h+44*k)];j!==-1;j=next[j]){
+          const dx=x[j]-x[i],dy=y[j]-y[i],dz=z[j]-z[i],d2=dx*dx+dy*dy+dz*dz
+          const touch=radius[i]+radius[j]
+          if(d2<1e-14||d2>(touch+.005)**2)continue
+          const d=Math.sqrt(d2),gap=d-touch
+          if(gap<0){
+            const s=.5*gap/d
+            x[i]+=dx*s;y[i]+=dy*s;z[i]+=dz*s
+            x[j]-=dx*s;y[j]-=dy*s;z[j]-=dz*s
+          }
+          if(forces){
+            const strength=dt*165*Math.max(0,gap)*(1-Math.max(0,gap)/.005)/d
+            const f=Math.min(.09,dt*5)
+            const ax=dx*strength+(u[j]-u[i])*f,ay=dy*strength+(v[j]-v[i])*f,az=dz*strength+(w[j]-w[i])*f
+            u[i]+=ax;v[i]+=ay;w[i]+=az
+            u[j]-=ax;v[j]-=ay;w[j]-=az
+          }
+        }
+      next[i]=head[id];head[id]=i
+    }
+  }
+  function encode(out,motion){
+    let p=0
+    for(let i=0;i<capacity;i++)if(life[i]){
+      const k=p
+      motion[k]=clamp(Math.round(u[i]*32),-127,127)
+      motion[k+1]=clamp(Math.round(v[i]*32),-127,127)
+      motion[k+2]=clamp(Math.round(w[i]*32),-127,127)
+      motion[k+3]=Math.min(127,Math.round(age[i]*24))
+      out[p++]=clamp(Math.round((x[i]+1)*32767.5),0,65535)
+      out[p++]=clamp(Math.round((y[i]+.4)*65535),0,65535)
+      out[p++]=clamp(Math.round((z[i]+.5)*32767.5),0,65535)
+      out[p++]=Math.round(radius[i]*1e5)|(Math.round(63*age[i]/life[i])<<10)
+    }
+    return p/4
+  }
+  return {step,encode,capacity,arrays:[state,x,y,z,u,v,w,age,life,radius]}
+}
