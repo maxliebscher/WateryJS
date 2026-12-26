@@ -539,13 +539,16 @@ Run `npm run dev` and open [the inlet](../examples/foam.html) with
 once at 24 Hz, then holds. Use `view=clay` for the volume, `foam-only`
 for coverage, `raft-close` for cells or `eye` and `far` to see the tank
 boundaries. Append `&gl` to force WebGL 2. Both modes use the same volume
-and air cache. Film doubles the cell map width to 1024 and increases
-gravel count and mesh detail. Playback may skip frames on slow devices.
+and air cache. Film doubles the reconstruction resolution along
+all three axes, doubles the cell atlas width to 1536 and increases gravel
+count and mesh detail. Add `&close` to inspect clay or foam up close. Playback may skip frames on slow devices.
 
 For frame capture append `&frame=0`, wait for `window.ready`, then
 `await window.renderAt(i / 24)` for each zero-based frame. The first
 stored state follows one frame of simulation. The camera, contact history
-and materials support independent seeks.
+and materials support independent seeks. Fixed film captures up to
+4096 × 2160 resolve four deterministic subpixels per pixel in linear light.
+Append `&samples=1` to disable this. No samples carry across time steps.
 
 ### Bake locally
 
@@ -564,6 +567,8 @@ command with `--resume` and the same options. Increase `--frames` to extend
 the shot. Keep the checkpoint local. It contains Node V8 serialized typed
 arrays, including the RNG, air lifetimes, retained film and liquid state.
 Use the same tool version and Node runtime. Only use trusted checkpoints.
+The player reads existing WFC2 frames directly. Finish any old checkpoint
+with its original baker and use a separate output directory for new bakes.
 The tool replaces the checkpoint atomically after frame zero, every 12
 frames and at the end. Frames since the last checkpoint are recomputed.
 
@@ -575,9 +580,9 @@ for a resume and for playback in a separate process.
 
 | Cells/m | Liquid particles | Sampled RSS | Suggested bake RAM | 40 frames |
 | --- | ---: | ---: | ---: | ---: |
-| 20 | 77,196 | 79 MiB | 256 MiB | 10 s measured |
-| 40 | 624,294 | 99 MiB | 512 MiB | about 3 min from 3 frames |
-| 80 | 5,020,882 | 283 MiB | 1.5 GiB | about 53 min from 2 frames |
+| 20 | 77,196 | 81 MiB | 256 MiB | 10.4 s measured |
+| 40 | 624,294 | 101 MiB | 512 MiB | about 3 min from 3 frames |
+| 80 | 5,020,882 | 294 MiB | 1.5 GiB | about 61 min from 2 frames |
 
 ### Volume and air
 
@@ -591,17 +596,32 @@ bank carries the initial shoreward impulse. Later forcing acts at the
 seaward end. This is a finite tank, with a lid at 0.6 m.
 
 Air enters near fast upward wall impacts and partially filled plunging
-cells. Individual 0.5–10 mm bubbles follow grid drag, buoyancy and a
+cells. Radii follow 0.5 + 9.5 U⁷ mm for a uniform random variate U,
+giving about 83% below 3 mm. Air outside liquid support bursts in one
+substep. Individual bubbles follow grid drag, buoyancy and a
 density gradient near the interface. A spatial hash supplies neighbours
 for cohesion, viscosity and three separation passes. A finite pool drops
 excess emissions. Some overlap remains in crowded areas. Lifetimes and
-optical thinning approximate drainage. The renderer compares normalized
-distances to the closest two cells for shared walls and accumulates
-optical thickness. The top projection loses detail at vertical folds.
-Only isolated close bubbles use sphere geometry. Runoff ribbons follow
-the retained water mark and the rock face. They do not feed liquid back
-to the solver. Gravel and seaweed are rendered through a refracted
-offscreen pass, with approximate projected foam shadows.
+optical thinning approximate drainage.
+
+The film reconstruction filters the cache along the interface, upsamples
+with a cubic spline and applies a particle level set correction near thin
+sheets. It retains the main connected volume, resolves saddle crossings
+and computes normals from density gradients. Unsupported liquid markers
+become small droplets. The renderer projects air onto the same field
+and rejects particles without a nearby interface. Shared walls and optical
+depth are evaluated on visible liquid fragments only. Fine interstitial
+cells are visual detail attached to simulated bubbles.
+
+The rock carries a 256 × 80 gravity film with partial retention in grooves,
+lateral exchange and evaporation. Runoff does not feed back into the tank.
+Ripples use horizontal marker velocities. Refracted rays iterate over a
+top-down height and colour pass of gravel and weed. The rock reflection
+uses a second depth atlas. This approximates single scattering. It misses
+multiple reflections, and thin or strongly folded layers can disappear.
+The bundled WFC2 sample lacks markers and rock film. It uses density-only
+reconstruction, a radius quantile remap and drainage from its high-water
+mark. Use a fresh bake to evaluate thin sheets, spray and flow advection.
 
 The CLI prints one JSON record per frame. Volume in cubic metres is the
 sum of marker splats and measures conservation of particle mass. Compare
@@ -613,23 +633,29 @@ marker until it drops 10 cm and `ballistic` gives the time from the same
 initial vertical velocity under gravity alone. A new height record resets
 the measurement. The marker may still interact with the liquid or rock.
 
-### WFC2 format
+### WFC3 format
 
-The JSON index contains version 3, resolution, seed, completed frame count
+The JSON index contains version 5, resolution, seed, completed frame count
 and fps. Each five-digit `.wfc` file is a separate gzip stream. Serve it
 as raw bytes without HTTP content encoding. All integers are little endian.
 
 | Payload | Layout |
 | --- | --- |
-| Header | ASCII WFC2, uint16 cells/m, uint16 fps, uint32 frame, uint32 bubble count |
+| Header | ASCII WFC3, uint16 cells/m, uint16 fps, uint32 frame, uint32 bubble count |
 | Density | uint8 values scaled by 192 and saturated, X fastest, then Y, then Z |
 | Air | Four uint16 values per cell. XYZ span the tank over 0–65535. Low ten bits of the fourth store radius in 10 µm units, upper six store normalized age |
 | Wetness | 211 uint8 heights at 2.5 mm per unit across X from −1.5 to 1.5 m, then one padding byte |
+| Rock film | 256 × 80 uint8 thickness values, 160 units/mm, X fastest, rows descending from 0.6 m |
+| Markers | Remaining bytes in 8-byte records. Three uint16 coordinates using the air bounds and two signed int8 horizontal velocities (X, Z) in 1/32 m/s |
+
+WFC2 (index version 3) ends after wetness. Each WFC3 frame adds only
+markers near the free surface and detached water, plus the rock film.
+The sample is intentionally kept in the smaller legacy format.
 
 The 2 × 1 × 2 m tank starts at (−1, −0.4, −0.5). The grid includes one
 ghost cell on every side, with dimensions (2r+2, r+2, 2r+2). Density
 samples are cell centred. The player reconstructs the iso-surface
-at byte value 84. Each frame is independent of the checkpoint.
+at value 74 after filtering. Each frame is independent of the checkpoint.
 
 ### Standalone surface parcels
 
