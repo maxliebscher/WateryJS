@@ -12,7 +12,7 @@ export function liquid(res,seed){
   const offsets=[1,n,slab],active=new Int32Array(size)
   const rand=random(seed)
   let count=0,cells=0
-  const crest=new Float64Array(6)
+  const crest=new Float64Array(6),drive=new Float32Array(n)
   const bottom=-.4
   for(let k=0;k<n;k++)for(let j=0;j<m;j++)for(let i=0;i<n;i++){
     const x=(i-.5)*h-1,y=(j-.5)*h+bottom,z=(k-.5)*h-.5
@@ -95,7 +95,13 @@ export function liquid(res,seed){
   function step(dt,time){
     occupancy()
     const phase=2*Math.PI*time/(64/24)
-    const push=8.6*Math.max(.78,Math.min(1,Math.sqrt(20/res)))*Math.max(0,Math.sin(phase+.15))**4
+    // Oblique, broad wave packet. Ease off in the narrow western pocket
+    // so the run-up travels along the wall instead of focusing in it.
+    const forcing=7.65*Math.max(.78,Math.min(1,Math.sqrt(20/res)))
+    for(let i=0;i<n;i++){
+      const lateral=(i-.5)*h-1
+      drive[i]=forcing*(.92+.08*Math.tanh(5*lateral))*Math.max(0,Math.sin(phase+.15-.32*lateral))**3
+    }
     for(let axis=0;axis<3;axis++){
       transfer(axis,true)
       const vel=velocity[axis],d=offsets[axis]
@@ -105,7 +111,7 @@ export function liquid(res,seed){
         else if(axis===1)vel[i]-=9.81*dt
         else if(axis===2&&i>slab*(1.3*res)){
           const taper=Math.min(1,(Math.floor(i/slab)/res-1.3)*2.5)
-          vel[i]-=dt*taper*(push+1.25*vel[i])
+          vel[i]-=dt*taper*(drive[i%n]+1.25*vel[i])
         }
       }
     }

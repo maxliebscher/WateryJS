@@ -27,7 +27,7 @@ scene.render.fps = 24
 bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 scene.render.use_persistent_data = True
 scene.render.use_motion_blur = True
-scene.render.motion_blur_shutter = .38
+scene.render.motion_blur_shutter = .065
 scene.render.image_settings.file_format = "PNG"
 scene.cycles.samples = int(samples)
 scene.cycles.seed = meta["seed"] & 0x7fffffff
@@ -166,8 +166,12 @@ ramp(wet, (.74,)*3, (.095,)*3, "Roughness")
 foam, milky, _ = shader("Fine air", "Principled", (.92, .95, .96), .31)
 milky.inputs["Subsurface Weight"].default_value = .21
 milky.inputs["Subsurface Scale"].default_value = .0006
-shell, wall, _ = shader("Bubble wall", "Glass", (1, 1, 1), .045)
-wall.inputs["IOR"].default_value = 1.33
+milky.inputs["Transmission Weight"].default_value = .12
+milky.inputs["IOR"].default_value = 1.33
+milky.inputs["Roughness"].default_value = .19
+opacity = foam.node_tree.nodes.new("ShaderNodeAttribute")
+opacity.attribute_name = "opacity"
+foam.node_tree.links.new(opacity.outputs["Fac"],milky.inputs["Alpha"])
 drop = shader("Spray", "Glass", (1, 1, 1), .028)
 drop[1].inputs["IOR"].default_value = 1.33
 
@@ -208,13 +212,8 @@ def copies(tris, stride, count):
     offsets = np.arange(count, dtype=np.int32)[:, None, None] * stride
     return (tris[None] + offsets).reshape(-1, 3)
 
-def spheres(name, points, material, level, hollow=False):
+def spheres(name, points, material, level):
     base, tris = templates[level]
-    if hollow:
-        # Two interfaces, outward normals on the outside and inward
-        # normals on the air side. Thickness is enlarged for ray precision.
-        tris = np.concatenate((tris, tris[:, ::-1]+len(base)))
-        base = np.concatenate((base, base*.982))
     positions = (points[:, None, :3] + base[None]*points[:, None, 3:4]).reshape(-1, 3)
     ob = geometry(name, positions, copies(tris, len(base), len(points)), material)
     blur(ob, positions, np.repeat(points[:, 4:7], len(base), axis=0))
@@ -317,6 +316,100 @@ def read_frame(index):
             raise ValueError("Invalid frame length")
     return vertices, triangles, points, film
 
+def refine(data, faces):
+    # Unique shared midpoints preserve the topology through folds.
+    edges = np.stack((faces, np.roll(faces, -1, axis=1)), axis=2)
+    a, b = edges.min(axis=2), edges.max(axis=2)
+    size = len(data)
+    keys, ids = np.unique(a.astype(np.int64)*size+b, return_inverse=True)
+    mid = (data[keys//size]+data[keys%size])*.5
+    i,j,k = faces.T
+    u,v,w = (ids.reshape(-1,3)+size).astype(np.int32).T
+    return np.concatenate((data,mid)), np.concatenate([
+        np.stack(t,1) for t in ((i,u,w),(u,j,v),(w,v,k),(u,v,w))])
+
+
+def cells(x,y,scale,seed):
+    # Jittered cell centres, each with a distinct aperture and dome.
+    x,y = x*scale,y*scale
+    ix,iy = np.floor(x).astype(np.int32),np.floor(y).astype(np.int32)
+    d = np.full_like(x, 4)
+    aperture = np.full_like(x, 4)
+    for i in range(-1,2):
+        for j in range(-1,2):
+            h = (ix+i)*73856093 ^ (iy+j)*19349663 ^ seed
+            h = (h ^ (h>>13))*1274126177
+            h ^= h>>16
+            dx = x-ix-i-.15-(h&255)*.00274
+            dy = y-iy-j-.15-((h>>8)&255)*.00274
+            distance = (dx*dx+dy*dy).astype(np.float32)
+            d = np.minimum(d,distance)
+            aperture = np.minimum(aperture, distance/(.18+.82*((h>>16)&255)/255))
+    return np.sqrt(d), np.sqrt(aperture)
+
+
+def sheet(index, vertices, triangles):
+    fields = np.fromfile(directory/f"{index:05}.wfs","<f4").reshape(len(vertices),9)
+    # Store mass-weighted age for interpolation across the perimeter.
+    fields[:,1] *= fields[:,0]
+    normals = np.zeros_like(vertices[:,:3])
+    a,b,c = vertices[triangles.T,:3]
+    cross = np.cross(b-a,c-a)
+    for corner in triangles.T:
+        np.add.at(normals,corner,cross)
+    normals /= np.maximum(1e-10,np.linalg.norm(normals,axis=1,keepdims=True))
+    data = np.column_stack((vertices,fields,normals))
+    mask = (fields[:,0]>.45) & (fields[:,2]>-.32)
+    active = triangles[mask[triangles].any(axis=1)]
+    if not len(active):
+        return None
+    ids, inverse = np.unique(active,return_inverse=True)
+    data, faces = data[ids],inverse.reshape(-1,3).astype(np.int32)
+    levels = max(0,round(math.log2(1/(2*meta["res"]*.00145))))
+    for _ in range(levels):
+        data,faces = refine(data,faces)
+    rho = data[:,6]
+    age = data[:,7]/np.maximum(.001,rho)
+    body = np.clip((rho-.6)/7,0,1)
+    fold = np.clip((1-age)*1.5,0,1)*np.clip(rho/4,0,1)
+    blend = math.sin(math.pi*(index%24)/24)**2
+    fine = large = dome = 0
+    for start, weight in ((9,blend),(12,1-blend)):
+        if weight<1e-6:
+            continue
+        x,y,z = data[:,start:start+3].T
+        u,v = x+.31*z,y-.52*z
+        d,hole = cells(u,v,137,meta["seed"]&0x7fffffff)
+        _,big = cells(u,v,44,(meta["seed"]^527)&0x7fffffff)
+        dome += weight*np.sqrt(np.maximum(0,1-(d/.46)**2))
+        fine += weight*hole
+        large += weight*big
+    # Erode the thinnest films first. Thick young folds retain their skin.
+    edge = rho-(.72+1.55*age)+.27*(dome-.5)
+    holes = np.minimum(fine-.34*age,large-.46*age*body)
+    signed = np.minimum(np.minimum(edge, 5*(holes+fold)),data[:,8]+.32)
+    # Move the first exterior ring onto the zero contour.
+    keep = signed>0
+    faces = faces[keep[faces].any(axis=1)]
+    if not len(faces):
+        return None
+    outer,inner = faces.ravel(),np.roll(faces,-1,axis=1).ravel()
+    take = ~keep[outer] & keep[inner]
+    a,b = outer[take],inner[take]
+    t = (-signed[a]/(signed[b]-signed[a]))[:,None]
+    data[a] += t*(data[b]-data[a])
+    ids,inverse = np.unique(faces,return_inverse=True)
+    ramp = np.sqrt(np.clip(signed*5,0,1))
+    thickness = .00016+ramp*(.00045+.0012*body+.0025*fold+.0011*dome)
+    xyz = data[ids,:3]+data[ids,15:18]*thickness[ids,None]
+    ob = geometry("Rafts",xyz,inverse.reshape(-1,3),foam)
+    attr = ob.data.attributes.new("opacity","FLOAT","POINT")
+    opacity = (.18+ramp*(.35+.24*body+.36*fold+.11*dome)).clip(0,1)
+    attr.data.foreach_set("value",opacity[ids].astype(np.float32))
+    blur(ob,xyz,data[ids,3:6])
+    print("Raft triangles",len(faces))
+    return ob
+
 for index in range(int(first),int(last)+1):
     vertices, triangles, points, film = read_frame(index)
     for rock,uv,z in rock_objects:
@@ -327,11 +420,12 @@ for index in range(int(first),int(last)+1):
     blur(liquid,vertices[:,:3],vertices[:,3:])
     objects = [liquid]
     if view != "clay":
-        for kind,mat in enumerate((shell,foam,drop[0])):
-            group = points[points[:,8]==kind]
-            if len(group):
-                objects.append(spheres("Air" if kind!=2 else "Drop",group,foam if view=="foam-only" else mat,
-                                       2 if kind==0 else 1,kind==0 and view!="foam-only"))
+        rafts = sheet(index,vertices,triangles)
+        if rafts:
+            objects.append(rafts)
+        spray = points[points[:,8]==2]
+        if len(spray) and view!="foam-only":
+            objects.append(spheres("Spray",spray,drop[0],2))
     scene.frame_set(1)
     assert abs(liquid.data.shape_keys.key_blocks[1].value - .5) < .0001
     scene.render.filepath = str((output/f"{index:05}.png").resolve())

@@ -4,7 +4,8 @@ import {gunzipSync} from 'node:zlib'
 import {readFoamFrame} from '../../src/foam-cache.js'
 import {reconstruct} from '../../src/foam-surface.js'
 import {face} from '../../examples/inlet.js'
-import {random} from '../../src/swash/beach.js'
+import {charts} from './raft.mjs'
+const transport=charts()
 
 const [input,out,from='0',to]=process.argv.slice(2)
 if(!input||!out)throw Error('Usage: node tools/film/export.mjs CACHE OUTPUT [FIRST LAST]')
@@ -47,7 +48,7 @@ function velocity(x,y,z,data,k){
   data[k]=vx/(w||1);data[k+1]=-vz/(w||1);data[k+2]=vy/(w||1)
 }
 
-const limit=140000,points=new Float32Array((limit+4096)*9)
+const limit=12*r*r,points=new Float32Array((limit+4096)*9)
 const next=new Int32Array(limit),head=new Map()
 const pitch=.021
 const hash=(a,b,c)=>a+256*(b+128*c)
@@ -97,24 +98,13 @@ function pack(frame){
   head.clear()
   count=0
   const cells=frame.bubbles
-  // Pass one preserves the resolved air population. Pass two fills
-  // interstices by rejection sampling, with more layers in young foam.
-  for(let pass=0;pass<2;pass++)for(let i=0;i<cells.length;i+=4){
+  // The field interpolates the simulated air directly. Never scatter
+  // extra point clusters or draw the source particles as geometry.
+  for(let i=0;i<cells.length;i+=4){
     const x=cells[i]/32767.5-1,y=cells[i+1]/65535-.4,z=cells[i+2]/32767.5-.5
     const radius=(cells[i+3]&1023)*.00001
-    const age=(cells[i+3]>>10)/63
-    if(!pass){
-      place(x,y,z,radius,age,radius<.00115?1:0,i,frame,radius*.34)
-      continue
-    }
-    const rand=random(meta.seed^Math.imul(frame.frame-(frame.airMotion?.[i+3]??0),0x535f)^Math.imul(cells[i+3]&1023,0x7331))
-    const trials=Math.max(8,Math.round(250*(20/r)**2))*(1-age)**1.3
-    for(let j=0;j<trials;j++){
-      const rad=.00053+.00176*rand()**1.65
-      const spread=.025+.046*(1-age)
-      place(x+(rand()-.5)*spread*1.35,y+(rand()-.5)*spread*.52,z+(rand()-.5)*spread,
-        rad,age,rad<.0018?1:0,i,frame,rad*.79+rand()**2*.0041*(1-age))
-    }
+    const age=frame.airMotion?Math.min(1,frame.airMotion[i+3]/24):(cells[i+3]>>10)/63
+    place(x,y,z,radius,age,0,i,frame,0)
   }
   const air=count
   for(let i=0;i<net.dropCount;i++){
@@ -126,14 +116,18 @@ function pack(frame){
   return air
 }
 
-for(let i=first;i<=last;i++){
+for(let i=Math.max(0,first-23);i<=last;i++){
   const name=String(i).padStart(5,'0')
   const raw=gunzipSync(readFileSync(join(input,name+'.wfc')))
   const frame=readFoamFrame(Uint8Array.from(raw).buffer)
   if(frame.frame!==i||frame.res!==r)throw Error('Cache mismatch')
+  transport.record(frame)
+  if(i<first)continue
   const indices=net.build(frame),vertices=net.vertices
   flow(frame)
   const air=pack(frame)
+  const field=transport.fields(frame,net,points,air)
+  writeFileSync(join(out,name+".wfs"),field)
   const bytes=Buffer.alloc(32+24*vertices+4*indices+36*count+20480)
   bytes.write('WFP1')
   for(const [j,value] of [i,vertices,indices/3,count,24,r,meta.seed].entries())bytes.writeUInt32LE(value>>>0,4+j*4)
