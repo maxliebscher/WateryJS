@@ -21,10 +21,11 @@ export function waterMaterial(noise,film){
   const view=cameraPosition.sub(positionWorld).normalize()
   const reflection=view.y.abs().mul(-3).exp().mul(wind.sub(.31)).mul(sea)
   const streak=lines.mul(.24).add(grain.mul(.15)).add(swell.mul(.61))
-  const foam=streak.add(f.w.mul(.39)).smoothstep(.82,1.09)
+  const lace=n(6,2).add(n(16,3).mul(.31)).sub(.62).abs().smoothstep(.015,.065).oneMinus()
+  const foam=streak.add(f.w.mul(.39)).smoothstep(.82,1.09).max(lace.mul(swell.smoothstep(.6,.9)).mul(.77))
   const base=mix(vec3(.002,.067,.082),vec3(.008,.20,.25),sea)
   const light=mix(base,vec3(.16,.88,.72),transmission.max(positionWorld.y.smoothstep(2.1,3.8).mul(.52)))
-  const color=light.mul(streak.mul(.57).add(.69)).add(reflection.mul(.68))
+  const color=light.mul(streak.mul(.57).add(.69)).add(reflection.mul(.68)).add(sea.mul(positionWorld.x.negate().smoothstep(0,5)).mul(wind).mul(.49))
   mat.colorNode=mix(color,vec3(.91,.97,1),foam)
   return mat
 }
