@@ -15,8 +15,8 @@ test('optical bake matches the small cache after a partial restart',t=>{
   t.after(()=>rmSync(out,{force:true,recursive:true}))
   const run=(...options)=>execFileSync(process.execPath,['tools/film/bake.mjs','--res','128','--out',out,...options])
   run()
-  unlinkSync(join(out,'WIC1-6138-128-glide-32.json'))
-  unlinkSync(join(out,'WIC1-6138-128-7.raw'))
+  unlinkSync(join(out,'WIC2-6138-128-glide-32.json'))
+  unlinkSync(join(out,'WIC2-6138-128-7.raw'))
   run('--resume')
   for(const name of ['light.bin','scene.json'])assert.deepEqual(readFileSync(join(out,name)),sample(name))
   assert.ok(light.length+sample('scene.json').length<2000000)
@@ -26,7 +26,7 @@ test('flux, depth grading and six seconds of continuous travel',()=>{
   const area=meta.n**2
   for(let i=0;i<3;i++){
     const plane=light.subarray(i*area,(i+1)*area)
-    assert.ok(Math.abs(plane.reduce((a,b)=>a+b,0)/area/96-1)<.01)
+    assert.ok(Math.abs(plane.reduce((a,b)=>a+(b/72)**2,0)/area-1)<.01)
   }
   const [r,g,b]=meta.loss.map(x=>Math.exp(-5*x))
   assert.ok(r<g&&g<b&&r<.04)

@@ -1,4 +1,4 @@
-"""Render WIC1 from Blender's command line. All distances are metres."""
+"""Render WIC2 from Blender's command line. All distances are metres."""
 import json
 import math
 import os
@@ -12,7 +12,7 @@ from mathutils import Vector
 directory, view, first, last, output, samples = sys.argv[sys.argv.index("--") + 1:]
 directory, output = Path(directory), Path(output)
 meta = json.loads((directory / "scene.json").read_text())
-if meta["format"] != "WIC1" or not 0 <= int(first) <= int(last) < len(meta["views"][view]):
+if meta["format"] != "WIC2" or not 0 <= int(first) <= int(last) < len(meta["views"][view]):
     raise ValueError("Invalid cache or frame range")
 output.mkdir(exist_ok=True, parents=True)
 rng = np.random.default_rng(meta["seed"] & 0xffffffff)
@@ -215,7 +215,7 @@ light = np.fromfile(directory/"light.bin", dtype=np.uint8).reshape(3, n, n)
 image = bpy.data.images.new("Flux", n, n, float_buffer=True)
 image.colorspace_settings.name = "Non-Color"
 pixels = np.ones((n, n, 4), dtype=np.float32)
-pixels[:, :, :3] = light.transpose(1, 2, 0)/96
+pixels[:, :, :3] = (light.transpose(1, 2, 0)/72)**2
 image.pixels.foreach_set(pixels.ravel())
 uv = node(wood, "VectorMath")
 uv.operation = "MULTIPLY"

@@ -29,7 +29,7 @@ function focus(n,seed,depth){
   if(Math.abs(flux-1)>1e-6)throw Error('Light loss')
   console.log({depth,flux})
   const encoded=new Uint8ClampedArray(n*n)
-  for(let i=0;i<field.length;i++)encoded[i]=96*field[i]
+  for(let i=0;i<field.length;i++)encoded[i]=72*Math.sqrt(field[i])
   return new Uint8Array(encoded.buffer)
 }
 
@@ -62,7 +62,7 @@ if(!isMainThread){
   const n=Number(values.res??256),seed=Number(values.seed??6138),out=values.out??'test-results/ice'
   if(!Number.isInteger(seed)||![128,256,512,1024,2048].includes(n))throw RangeError('Invalid bake')
   mkdirSync(out,{recursive:true})
-  const start=performance.now(),key='WIC1-'+seed+'-'+n
+  const start=performance.now(),key='WIC2-'+seed+'-'+n
   function save(path,data){
     writeFileSync(path+'.tmp',data)
     renameSync(path+'.tmp',path)
@@ -88,7 +88,7 @@ if(!isMainThread){
       return hits
     })
   }
-  const meta={format:'WIC1',seed,n,views,sparkles,...scene}
+  const meta={format:'WIC2',seed,n,views,sparkles,...scene}
   save(out+'/light.bin',Buffer.concat(layers))
   save(out+'/scene.json',JSON.stringify(meta,(_,x)=>typeof x==='number'?+x.toFixed(6):x))
   console.log(Math.round(performance.now()-start),'ms',process.resourceUsage().maxRSS,'KiB')

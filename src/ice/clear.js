@@ -8,7 +8,7 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
   if(!(size>0&&Number.isFinite(size)&&marks.thickness>0&&marks.thickness<2))throw RangeError('Invalid slab')
   if(light&&(!Number.isInteger(n)||n<=0||light.length!==3*n*n))throw RangeError('Expected three light planes')
   const T=await import('three/webgpu')
-  const {Fn,vec3,vec4,float,positionLocal,positionWorld,cameraPosition,modelWorldMatrix,modelWorldMatrixInverse,
+  const {Fn,Loop,vec3,vec4,float,positionLocal,positionWorld,cameraPosition,modelWorldMatrix,modelWorldMatrixInverse,
     varyingProperty,texture,reflector,screenUV,mix,frontFacing,select}=await import('three/tsl')
   const object=new T.Group(),grain=createWaterGrain(seed),owned=[],h=marks.thickness
   const mirror=reflector({resolutionScale:.75,bounces:false})
@@ -38,13 +38,13 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
       const apparent=t=>ice.mul(ratio(t,1.31)).add(water.mul(ratio(t,1.333)))
       const t=span.div(height.add(depth.mul(.75))).toVar()
       // Each layer contributes d*t/sqrt(n²+(n²-1)*t²) to the span.
-      for(let i=0;i<5;i++){
+      Loop(5,()=>{
         const a=ratio(t,1.31).toVar(),b=ratio(t,1.333).toVar()
         const distance=height.add(ice.mul(a)).add(water.mul(b)).mul(t)
         const derivative=height.add(ice.mul(1.31**2).mul(a.mul(a).mul(a)))
           .add(water.mul(1.333**2).mul(b.mul(b).mul(b)))
         t.addAssign(span.sub(distance).div(derivative))
-      }
+      })
       p.y.assign(apparent(t).negate())
       return modelWorldMatrixInverse.mul(vec4(p,1)).xyz
     })()
@@ -69,7 +69,7 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     const base=material.colorNode??vec3(...material.color.toArray())
     let lit=base
     if(atlas){
-      const f=texture(atlas,uv).rgb.mul(255/96)
+      const energy=texture(atlas,uv).rgb.mul(255/72),f=energy.mul(energy)
       lit=base.mul(mix(mix(f.x,f.y,d.sub(1).div(2).clamp()),f.z,d.sub(3).div(4).clamp()).mul(.5).add(.5))
     }
     material.colorNode=lit.mul(transmission)
