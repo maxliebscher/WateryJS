@@ -133,7 +133,7 @@ def grain(material, bsdf, scale, depth, stretch=(1, 1, 1)):
     link(bump.outputs["Normal"], bsdf.inputs["Normal"])
     return noise
 
-water, interface, surface = shader("Sea water", "Glass", (1, 1, 1), .019)
+water, interface, surface = shader("Sea water", "Refraction", (1, 1, 1), .019)
 interface.inputs["IOR"].default_value = 1.33
 absorb = water.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
 absorb.inputs["Color"].default_value = (.07, .72, .73, 1)
@@ -145,12 +145,23 @@ nodes = water.node_tree.nodes
 link = water.node_tree.links.new
 mix = nodes.new("ShaderNodeMixShader")
 link(nodes.new("ShaderNodeLightPath").outputs["Is Shadow Ray"], mix.inputs[0])
-link(interface.outputs[0], mix.inputs[1])
+# Separate the micro-slope of the reflecting surface from the much
+# smoother transmitted path through the resolved liquid mesh.
+glint = nodes.new("ShaderNodeBsdfAnisotropic")
+glint.inputs["Roughness"].default_value = .024
+glint.inputs["Color"].default_value = (1,1,1,1)
+fresnel = nodes.new("ShaderNodeFresnel")
+fresnel.inputs["IOR"].default_value = 1.33
+boundary_mix = nodes.new("ShaderNodeMixShader")
+link(fresnel.outputs[0], boundary_mix.inputs[0])
+link(interface.outputs[0], boundary_mix.inputs[1])
+link(glint.outputs[0], boundary_mix.inputs[2])
+link(boundary_mix.outputs[0], mix.inputs[1])
 link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[2])
 link(mix.outputs[0], surface.inputs[0])
-grain(water, interface, 10, .00168, (.28, 4.1, 1))
-grain(water, interface, 33, .00062, (.38, 3.55, 1))
-grain(water, interface, 102, .000053)
+grain(water, glint, 10, .00112, (.28, 4.1, 1))
+grain(water, glint, 33, .00037, (.38, 3.55, 1))
+grain(water, glint, 102, .000053)
 # Two wind trains, each warped by broadband noise. Phase speed follows
 # gravity-capillary dispersion. Evaluate the slope in physical coordinates.
 trains = []
@@ -175,12 +186,13 @@ for length, slope, amplitude in ((.041,.13,.00048),(.016,-.19,.00014)):
     bump = nodes.new("ShaderNodeBump")
     bump.inputs["Distance"].default_value = amplitude
     link(band.outputs["Fac"],bump.inputs["Height"])
-    link(interface.inputs["Normal"].links[0].from_socket,bump.inputs["Normal"])
-    link(bump.outputs["Normal"],interface.inputs["Normal"])
+    link(glint.inputs["Normal"].links[0].from_socket,bump.inputs["Normal"])
+    link(bump.outputs["Normal"],glint.inputs["Normal"])
     k = 2*math.pi/length
     trains.append((band.inputs["Phase Offset"],math.sqrt(9.81*k+.000073*k**3)))
 clay = shader("Clay", "Principled", (.49, .49, .49), .46)[0]
 black = shader("Isolation", "Diffuse", (0, 0, 0), 1)[0]
+link(glint.inputs["Normal"].links[0].from_socket,fresnel.inputs["Normal"])
 stone, rock_bsdf, _ = shader("Granite", "Principled", (.32, .29, .26), .76)
 grain(stone, rock_bsdf, 57, .006)
 pits = grain(stone, rock_bsdf, 232, .0019)
