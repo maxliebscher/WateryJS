@@ -26,7 +26,7 @@ scene.render.resolution_y = round(width*9/16)
 scene.render.resolution_percentage = 100
 scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
-scene.render.use_persistent_data = True
+scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
 scene.render.motion_blur_shutter = .032
 bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
@@ -221,9 +221,10 @@ def ocean():
     plug(tree, bump.outputs[0], glass.inputs["Normal"])
     foam = node(tree, "Attribute", attribute_name="foam").outputs["Fac"]
     lace = noise(tree, flow.outputs[0], 5.2, (1.3, 3.9, .61))
-    factor = calc(tree, "ADD", calc(tree, "MULTIPLY", foam, 1.9), lace)
+    factor = calc(tree, "ADD", calc(tree, "MULTIPLY", foam, .73 if view == "tube" else 1.9), lace)
     mix = node(tree, "MixShader")
-    plug(tree, ramp(tree, factor, .695, .92, (0,0,0), (1,1,1)), mix.inputs[0])
+    low, high = (.74, .98) if view == "tube" else (.695, .92)
+    plug(tree, ramp(tree, factor, low, high, (0,0,0), (1,1,1)), mix.inputs[0])
     # Approximate unresolved in-scattering with a broad return from
     # the interface. Keep the transmitted component path-length dependent.
     body = node(tree, "MixShader")
@@ -283,7 +284,7 @@ def droplets():
     raster.resolution_mode = "VOXEL_SIZE"
     raster.inputs["Voxel Size"].default_value = .056
     raster.inputs["Radius"].default_value = .102
-    raster.inputs["Density"].default_value = .18
+    raster.inputs["Density"].default_value = .055 if view == "tube" else .18
     coat = group.nodes.new("GeometryNodeSetMaterial")
     coat.inputs["Material"].default_value = haze
     join = group.nodes.new("GeometryNodeJoinGeometry")
@@ -313,7 +314,8 @@ def place(index, eye, origin, lateral):
     side = 0 if lateral < 0 else min(4,max(0,2+(52-index)*.12))-lateral
     if view == "tube":
         camera.location = eye[:3]
-        aim(camera, (2.73+shift,-1-side,3.18))
+        closing = min(1, max(0, (index-58)/10))
+        aim(camera, (2.73+shift-.91*closing,-1-side,3.18-.48*closing))
     elif view == "sheet":
         camera.location = (6.45+shift,-8.25-side,3.67)
         aim(camera, (3.2+shift,-6.9-side,2.95))
@@ -342,8 +344,9 @@ for index in range(int(first), int(last)+1):
     objects = [liquid]
     if len(spray):
         distance = np.linalg.norm(spray[:,:3]-np.array(camera.location), axis=1)
-        spray[:,3] *= np.clip((distance-.3)*.65, 0, .68)
-        spray = spray[distance > .3]
+        near = 1.05 if view == "tube" else .42
+        spray[:,3] *= np.clip((distance-near)*.65, 0, .68)
+        spray = spray[distance > near]
     if len(spray):
         cloud = geometry("Spray", spray[:,:3], None, mist)
         attribute(cloud.data, "radius_m", spray[:,3])

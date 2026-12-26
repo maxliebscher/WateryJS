@@ -131,3 +131,22 @@ test('film surface is closed, consistently oriented and retains velocities',()=>
     }
   }finally{rmSync(root,{recursive:true,force:true})}
 })
+
+test('tube lens clears interpolated water through the late preview frames',async()=>{
+  const {tubeEye}=await import('../examples/barrel-eye.js')
+  const bytes=readFileSync('examples/barrel.wbc')
+  const wave=createBarrel({cache:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)})
+  const r=wave.resolution
+  for(let f=68;f<=71;f++){
+    const {volume,origin}=await wave.decode(f-wave.first)
+    const [x,y,z]=tubeEye(volume,r,2.34+.355*f-3-origin/r,8.9,f)
+    const a=(x+10)*r-.5,b=y*r-.5,c=z*r-.5
+    let wet=0
+    for(let i=Math.floor(a);i<=Math.floor(a)+1;i++)
+      for(let j=Math.floor(b);j<=Math.floor(b)+1;j++)
+        for(let k=Math.floor(c);k<=Math.floor(c)+1;k++)
+          wet+=volume[4*(i+20*r*(j+8*r*k))]*(1-Math.abs(a-i))*(1-Math.abs(b-j))*(1-Math.abs(c-k))
+    assert.ok(wet<.193*255,'submerged lens at frame '+f)
+  }
+  wave.dispose()
+})

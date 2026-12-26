@@ -42,9 +42,10 @@ async function render(t){
   camera.position.z=frame.lateral<0?baseZ:baseZ+Math.min(4,Math.max(0,2+(52-wave.first-i)*.12))-frame.lateral/wave.resolution
   if(view==='tube'){
     const r=wave.resolution,shift=camera.position.x-baseX
-    const [x,y,z]=tubeEye(frame.volume,r,camera.position.x,Math.min(baseZ,11.2+frame.lateral/r))
+    const [x,y,z]=tubeEye(frame.volume,r,camera.position.x,Math.min(baseZ,11.2+frame.lateral/r),wave.first+i)
     camera.position.set(x,y,z)
-    camera.lookAt(2.73+shift,3.18,1)
+    const closing=Math.max(0,Math.min(1,(wave.first+i-58)/10))
+    camera.lookAt(2.73+shift-.91*closing,3.18-.48*closing,1)
   }
   wave.update(frame)
   draw()

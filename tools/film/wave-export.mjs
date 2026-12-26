@@ -24,17 +24,18 @@ function eye(volume,field,f){
   const R=r*2
   const x0=2.34+.355*f-3-field.origin/r,y0=2.85
   const z0=Math.min(8.9,6+width*.5-.8)
-  const [x,y,z,d]=tubeEye(volume,R,x0,z0)
+  const [x,y,z,d]=tubeEye(volume,R,x0,z0,f)
   return [x,-z,y,d]
 }
 
 function spray(field,drops){
   const {cloud,origin,lateral,active}=field
-  const limit=210000,stride=Math.max(1,Math.ceil(active/limit))
-  const points=new Float32Array(drops.length+8*Math.ceil(active/stride))
+  const limit=210000,stride=Math.max(1,active/limit)
+  const points=new Float32Array(drops.length+8*Math.min(limit,active))
   points.set(drops)
   let n=drops.length
-  for(let i=0;i<active;i+=stride){
+  for(let sample=0;sample<Math.min(limit,active);sample++){
+    const i=Math.floor(sample*stride)
     const j=i*8,type=cloud[j+7]
     if(type===2)continue
     const x=(cloud[j]-origin)/r-10,y=cloud[j+1]/r-3,z=(cloud[j+2]-lateral)/r
