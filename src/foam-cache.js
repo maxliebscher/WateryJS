@@ -2,10 +2,17 @@ export function readFoamFrame(buffer){
   const header=new DataView(buffer)
   const res=header.getUint16(4,true),bubbles=header.getUint32(12,true)
   const magic=header.getUint32(0),size=(res*2+2)**2*(res+2)
-  const wet=magic===0x57464333?20480:0,offset=228+size+bubbles*8+wet,extra=buffer.byteLength-offset
-  if((magic!==0x57464332&&magic!==0x57464333)||res<12||res>128||header.getUint16(6,true)!==24||
-      extra<0||extra%8!==0||(magic===0x57464332&&extra!==0))throw new Error('Invalid foam frame')
-  return {res,film:wet?new Uint8Array(buffer,offset-wet,wet):null,markers:new Uint16Array(buffer,offset),high:new Uint8Array(buffer,16+size+bubbles*8,211),frame:header.getUint32(8,true),density:new Uint8Array(buffer,16,size),
+  const motion=magic===0x57464334,legacy=magic===0x57464332
+  const wet=legacy?0:20480,offset=228+size+bubbles*8+wet
+  const markers=(buffer.byteLength-offset-(motion?bubbles*4:0))/(motion?9:8)
+  if((!legacy&&!motion&&magic!==0x57464333)||res<12||res>128||header.getUint16(6,true)!==24||
+      markers<0||!Number.isInteger(markers)||(legacy&&markers!==0))throw new Error('Invalid foam frame')
+  return {res,film:wet?new Uint8Array(buffer,offset-wet,wet):null,
+    markers:new Uint16Array(buffer,offset,markers*4),
+    vertical:motion?new Int8Array(buffer,offset+markers*8,markers):null,
+    airMotion:motion?new Int8Array(buffer,offset+markers*9,bubbles*4):null,
+    high:new Uint8Array(buffer,16+size+bubbles*8,211),frame:header.getUint32(8,true),
+    density:new Uint8Array(buffer,16,size),
     bubbles:new Uint16Array(buffer,16+size,bubbles*4)}
 }
 

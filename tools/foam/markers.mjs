@@ -1,10 +1,10 @@
 // Retain near-interface liquid markers, including those outside the
 // resolved density contour. Horizontal velocities are in 1/32 m/s.
 export function markerWriter(sim,res){
-  const [x,y,z]=sim.positions,[u,,w]=sim.speeds
+  const [x,y,z]=sim.positions,[u,v,w]=sim.speeds
   const {density,n,slab}=sim
   const speed=v=>Math.max(-127,Math.min(127,Math.round(v*32)))
-  function write(bytes,offset=0){
+  function write(bytes,offset=0,vertical=0){
     let count=0
     for(let i=0;i<sim.count;i++){
       if(y[i]<-.18)continue
@@ -18,6 +18,7 @@ export function markerWriter(sim,res){
         bytes.writeUInt16LE(Math.round((z[i]+.5)*32767.5),p+4)
         bytes.writeInt8(speed(u[i]),p+6)
         bytes.writeInt8(speed(w[i]),p+7)
+        bytes.writeInt8(speed(v[i]),vertical+count)
       }
       count++
     }

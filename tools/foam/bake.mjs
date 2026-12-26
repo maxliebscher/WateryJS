@@ -31,11 +31,13 @@ if(isMainThread){
   const sim=liquid(res,seed),steps=Math.ceil(res/5),dt=1/(24*steps)
   const air=entrain(sim,res,seed)
   const packed=new Uint16Array(air.capacity*4)
+  const motion=Buffer.alloc(air.capacity*4),airMotion=new Int8Array(motion.buffer,motion.byteOffset,motion.length)
   const high=new Float32Array(211)
   const film=rockFilm()
   const arrays=[film.height,high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
-  const version=5,markers=markerWriter(sim,res)
-  let start=0
+  const version=6,markers=markerWriter(sim,res)
+  const warmup=128
+  let start=-warmup
   if(resume){
     const state=deserialize(readFileSync(checkpoint))
     if(state.res!==res||state.seed!==seed||state.version!==version)throw Error('Checkpoint mismatch')
@@ -44,13 +46,24 @@ if(isMainThread){
   }else if(existsSync(checkpoint))throw Error('Choose a new directory or pass --resume')
 
   for(let frame=start;frame<frames;frame++){
+    if(frame===0)sim.crest.fill(0)
     for(let s=0;s<steps;s++){
-      sim.step(dt,(frame*steps+s)*dt)
+      sim.step(dt,((frame+warmup)*steps+s)*dt)
       air.step(dt)
     }
     sim.occupancy()
-    const bubbles=air.encode(packed)
-    const bytes=Buffer.alloc(228+film.height.length+sim.density.length+8*bubbles+markers()*8)
+    if(frame<0){
+      const density=Buffer.alloc(sim.density.length)
+      for(let i=0;i<density.length;i++)density[i]=Math.min(255,Math.round(sim.density[i]*192))
+      film.step(density,res)
+      if((frame+1)%12===0||frame===-1){
+        atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
+        writeSync(1,JSON.stringify({frame,...sim.metrics(),seconds:performance.now()/1000})+"\n")
+      }
+      continue
+    }
+    const bubbles=air.encode(packed,airMotion),markerCount=markers()
+    const bytes=Buffer.alloc(228+film.height.length+sim.density.length+12*bubbles+markerCount*9)
     bytes.writeUInt32LE(bubbles,12)
     Buffer.from(packed.buffer,0,bubbles*8).copy(bytes,16+sim.density.length)
     // Retain a decaying high-water mark with each frame for random seeks.
@@ -66,8 +79,10 @@ if(isMainThread){
       high[i]=y
       bytes[offset+i]=Math.round(y*400)
     }
-    markers(bytes,offset+212+film.height.length)
-    bytes.write('WFC3')
+    const markerStart=offset+212+film.height.length
+    markers(bytes,markerStart,markerStart+markerCount*8)
+    motion.copy(bytes,markerStart+markerCount*9,0,bubbles*4)
+    bytes.write('WFC4')
     bytes.writeUInt16LE(res,4)
     bytes.writeUInt16LE(24,6)
     bytes.writeUInt32LE(frame,8)
@@ -86,7 +101,7 @@ if(isMainThread){
 
     if((frame+1)%12===0||frame===frames-1||frame===0){
       atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
-      atomic(join(out,'index.json'),JSON.stringify({version,res,seed,frames:frame+1,fps:24}))
+      atomic(join(out,'index.json'),JSON.stringify({version,res,seed,frames:frame+1,fps:24,warmup}))
     }
   }
 }

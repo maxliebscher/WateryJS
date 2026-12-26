@@ -16,7 +16,7 @@ export function entrain(sim,res,seed){
       const a=positions[0][p],b=positions[1][p],c=positions[2][p]
       if(b<-.12||c>.79||Math.abs(a)>.94)continue
       const id=1+Math.floor((a+1)*res)+n*(1+Math.floor((b+.4)*res))+slab*(1+Math.floor((c+.5)*res))
-      const slam=c-face(a,b)<.11&&speeds[1][p]>.28
+      const slam=c-face(a,b)<.11&&speeds[1][p]>.22
       const plunge=speeds[1][p]<-.4&&density[id]<.89&&density[id-n]>.48
       if(!slam&&!plunge)continue
       const rate=clamp((Math.abs(speeds[1][p])-.025)*7,0,10)
@@ -31,7 +31,7 @@ export function entrain(sim,res,seed){
         y[i]=b-rand()*.042
         z[i]=c+(rand()-.5)*.052
         u[i]=speeds[0][p];v[i]=speeds[1][p];w[i]=speeds[2][p]
-        age[i]=0;life[i]=.55+rand()*2.9
+        age[i]=0;life[i]=1.25+rand()*3.5
         radius[i]=.0005+.0095*rand()**7
       }
     }
@@ -93,7 +93,7 @@ export function entrain(sim,res,seed){
             x[j]-=dx*s;y[j]-=dy*s;z[j]-=dz*s
           }
           if(forces){
-            const strength=dt*80*Math.max(0,gap)*(1-Math.max(0,gap)/.005)/d
+            const strength=dt*165*Math.max(0,gap)*(1-Math.max(0,gap)/.005)/d
             const f=Math.min(.09,dt*5)
             const ax=dx*strength+(u[j]-u[i])*f,ay=dy*strength+(v[j]-v[i])*f,az=dz*strength+(w[j]-w[i])*f
             u[i]+=ax;v[i]+=ay;w[i]+=az
@@ -103,9 +103,14 @@ export function entrain(sim,res,seed){
       next[i]=head[id];head[id]=i
     }
   }
-  function encode(out){
+  function encode(out,motion){
     let p=0
     for(let i=0;i<capacity;i++)if(life[i]){
+      const k=p
+      motion[k]=clamp(Math.round(u[i]*32),-127,127)
+      motion[k+1]=clamp(Math.round(v[i]*32),-127,127)
+      motion[k+2]=clamp(Math.round(w[i]*32),-127,127)
+      motion[k+3]=Math.min(127,Math.round(age[i]*24))
       out[p++]=clamp(Math.round((x[i]+1)*32767.5),0,65535)
       out[p++]=clamp(Math.round((y[i]+.4)*65535),0,65535)
       out[p++]=clamp(Math.round((z[i]+.5)*32767.5),0,65535)

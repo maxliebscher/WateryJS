@@ -32,12 +32,12 @@ export function liquid(res,seed){
         const y=(j-.75+(b>>1&1)*.5)*h+bottom
         const z=(k-.75+(b>>2)*.5)*h-.5
         const surge=Math.exp(-9*(z-1.08+.14*x)**2)
-        if(y>.165*surge||z<face(x,y)||y<floor(x,z))continue
+        if(y>.087*surge||z<face(x,y)||y<floor(x,z))continue
         if(write){
           positions[0][a]=x+(rand()-.5)*h*.18
           positions[1][a]=y+(rand()-.5)*h*.18
           positions[2][a]=z+(rand()-.5)*h*.18
-          speeds[2][a]=-1.86*surge*Math.min(1,(y+.35)*4)
+          speeds[2][a]=-1.02*surge*Math.min(1,(y+.35)*4)
         }
         a++
       }
@@ -94,6 +94,8 @@ export function liquid(res,seed){
   let before=0,after=0
   function step(dt,time){
     occupancy()
+    const phase=2*Math.PI*time/(64/24)
+    const push=8.6*Math.max(0,Math.sin(phase+.15))**4
     for(let axis=0;axis<3;axis++){
       transfer(axis,true)
       const vel=velocity[axis],d=offsets[axis]
@@ -101,8 +103,10 @@ export function liquid(res,seed){
       for(let i=d;i<size;i++){
         if(solid[i]||solid[i-d])vel[i]=0
         else if(axis===1)vel[i]-=9.81*dt
-        else if(axis===2&&i>slab*(1.68*res)&&time>1)
-          vel[i]-=dt*3.4*Math.max(0,Math.sin((time-1)*3.1))**4
+        else if(axis===2&&i>slab*(1.3*res)){
+          const taper=Math.min(1,(Math.floor(i/slab)/res-1.3)*2.5)
+          vel[i]-=dt*taper*(push+1.25*vel[i])
+        }
       }
     }
     pressure.fill(0)
@@ -159,7 +163,9 @@ export function liquid(res,seed){
     let energy=0,volume=0
     for(let p=0;p<count;p++)energy+=.5*(u[p]**2+v[p]**2+w[p]**2)+9.81*(y[p]-bottom)
     for(let i=0;i<size;i++)volume+=density[i]
-    return {count,volume:volume*h**3,energy:energy*h**3*125,peak:crest[0],lip:crest[1],lipY:y[crest[1]],
+    let top=0
+    for(let p=0;p<count;p++)if(z[p]<.55&&Math.abs(x[p])<.87)top=Math.max(top,y[p])
+    return {top,count,volume:volume*h**3,energy:energy*h**3*125,peak:crest[0],lip:crest[1],lipY:y[crest[1]],
       fall:crest[3],ballistic:(crest[4]+Math.sqrt(crest[4]**2+1.962))/9.81,
       before:Math.sqrt(before/cells)*res,after:Math.sqrt(after/cells)*res}
   }
