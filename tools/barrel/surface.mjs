@@ -1,7 +1,7 @@
 // A coarse pilot field supplies the least-variance axis of a flattened
 // particle kernel. Accumulate only near the free surface. Bulk liquid
 // is filled from the pilot to keep the cost independent of its depth.
-export function fineSurface(r,width){
+export function fineSurface(r,width,film=false){
   const nx=20*r,ny=8*r,nz=12*r,plane=nx*ny
   const sx=2*nx,sy=2*ny,sz=2*nz,stride=sx*sy
   const density=new Float32Array(stride*sz)
@@ -14,17 +14,38 @@ export function fineSurface(r,width){
       const dx=mass[i-1]-mass[i+1],dy=mass[i-nx]-mass[i+nx],dz=mass[i-plane]-mass[i+plane]
       const gradient=dx*dx+dy*dy+dz*dz
       if(mass[i]>.82&&gradient<.08)continue
-      const stretch=1.08/(gradient+.055)
+      // Opposite faces of a thin sheet can cancel the first derivative.
+      // Estimate its normal from the strongest negative second difference.
+      let ax=dx,ay=dy,az=dz
+      let stretch=1.08/(gradient+.055)
+      if(film&&mass[i]<.72){
+        const xx=2*mass[i]-mass[i-1]-mass[i+1]
+        const yy=2*mass[i]-mass[i-nx]-mass[i+nx]
+        const zz=2*mass[i]-mass[i-plane]-mass[i+plane]
+        const peak=Math.max(xx,yy,zz)
+        if(peak>.21&&peak>1.3*(xx+yy+zz-peak)){
+          if(gradient<.08){
+            // A Hessian column retains the tilt of oblique sheets.
+            const xy=(mass[i+nx-1]+mass[i-nx+1]-mass[i+nx+1]-mass[i-nx-1])*.25
+            const xz=(mass[i+plane-1]+mass[i-plane+1]-mass[i+plane+1]-mass[i-plane-1])*.25
+            const yz=(mass[i+plane-nx]+mass[i-plane+nx]-mass[i+plane+nx]-mass[i-plane-nx])*.25
+            if(peak===xx){ax=xx;ay=xy;az=xz}
+            else if(peak===yy){ax=xy;ay=yy;az=yz}
+            else{ax=xz;ay=yz;az=zz}
+          }
+          stretch=3.1/(ax*ax+ay*ay+az*az+.012)
+        }
+      }
       const X=2*x-.5,Y=2*y-.5,Z=2*z-.5
       const x0=Math.floor(X)-1,y0=Math.floor(Y)-1,z0=Math.floor(Z)-1
       for(let k=z0;k<z0+4;k++){
         const w=k-Z
         for(let j=y0;j<y0+4;j++){
-          const v=j-Y,q=v*v+w*w,t=v*dy+w*dz
+          const v=j-Y,q=v*v+w*w,t=v*ay+w*az
           if(q>=4)continue
           const row=sx*j+k*stride
           for(let l=x0;l<x0+4;l++){
-            const u=l-X,normal=t+u*dx
+            const u=l-X,normal=t+u*ax
             const d=1-.25*(q+u*u+stretch*normal*normal)
             if(d>0)density[row+l]+=d*d*d
           }
