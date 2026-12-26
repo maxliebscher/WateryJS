@@ -25,7 +25,8 @@ scene.add(ice.object)
 const sun=new T.DirectionalLight(0xffd798,3)
 sun.position.set(-4,2,2)
 scene.add(sun,new T.HemisphereLight(0xc9faff,0x245560,1.6))
-const bark=ice.submerged(new T.MeshStandardNodeMaterial({color:0xb6c666}))
+const bark=new T.MeshStandardNodeMaterial({color:0xb6c666})
+ice.submerged(bark)
 const pose=new T.Object3D(),axis=new T.Vector3(),up=new T.Vector3(0,1,0)
 for(const thick of [true,false]){
   const rows=meta.wood.filter(row=>(row[6]>=.028)===thick)
@@ -77,6 +78,7 @@ function draw(time){
   begin??=time
   const frame=params.has('frame')?Number(params.get('frame')):Math.floor((time-begin)*.024)
   const f=frames[frame%frames.length]
+  ice.update(meta.sparkles[view][frame%frames.length])
   camera.position.set(f[0],f[1],f[2])
   camera.rotation.set(f[4],-f[3],0,'YXZ')
   renderer.render(scene,camera)

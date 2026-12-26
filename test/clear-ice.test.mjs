@@ -1,0 +1,60 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {mkdtempSync,readFileSync,rmSync,unlinkSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {MeshStandardNodeMaterial} from 'three/webgpu'
+import {iceMarks,createClearIce} from 'wateryjs/ice/clear'
+
+const sample=file=>readFileSync(new URL('../examples/ice/'+file,import.meta.url))
+const meta=JSON.parse(sample('scene.json')),light=sample('light.bin')
+
+test('optical bake matches the small cache after a partial restart',t=>{
+  const out=mkdtempSync(join(tmpdir(),'watery-'))
+  t.after(()=>rmSync(out,{force:true,recursive:true}))
+  const run=(...options)=>execFileSync(process.execPath,['tools/film/bake.mjs','--res','128','--out',out,...options])
+  run()
+  unlinkSync(join(out,'WIC1-6138-128-glide-32.json'))
+  unlinkSync(join(out,'WIC1-6138-128-7.raw'))
+  run('--resume')
+  for(const name of ['light.bin','scene.json'])assert.deepEqual(readFileSync(join(out,name)),sample(name))
+  assert.ok(light.length+sample('scene.json').length<2000000)
+})
+
+test('flux, depth grading and six seconds of continuous travel',()=>{
+  const area=meta.n**2
+  for(let i=0;i<3;i++){
+    const plane=light.subarray(i*area,(i+1)*area)
+    assert.ok(Math.abs(plane.reduce((a,b)=>a+b,0)/area/96-1)<.01)
+  }
+  const [r,g,b]=meta.loss.map(x=>Math.exp(-5*x))
+  assert.ok(r<g&&g<b&&r<.04)
+  assert.equal(meta.views.glide.length,144)
+  for(const [i,frame] of meta.views.glide.entries()){
+    if(i)assert.ok(Math.abs(24*(meta.views.glide[i-1][2]-frame[2])-2)<.0001)
+    for(let j=0;j<meta.sparkles.glide[i].length;j+=2)assert.ok(meta.marks.chips[meta.sparkles.glide[i][j]])
+  }
+})
+
+test('inclusions stay inside both slab boundaries and host materials remain owned',async()=>{
+  for(const thickness of [.1,.15,.2]){
+    const marks=iceMarks({thickness})
+    for(const [,y,,,h] of marks.air)assert.ok(y+h<0&&y-h>-thickness)
+  }
+  await assert.rejects(createClearIce({light,n:32}),RangeError)
+  const ice=await createClearIce({...meta,light})
+  const host=new MeshStandardNodeMaterial()
+  assert.equal(ice.submerged(host),host)
+  const flakes=ice.object.children.find(m=>m.count===meta.marks.chips.length)
+  const buffer=flakes.instanceMatrix.array
+  const radius=buffer[0]
+  ice.update([0,240])
+  assert.ok(buffer[0]>radius)
+  ice.update([])
+  assert.equal(buffer[0],radius)
+  assert.equal(buffer,flakes.instanceMatrix.array)
+  host.addEventListener('dispose',()=>assert.fail('host disposed'))
+  ice.dispose()
+  ice.dispose()
+})

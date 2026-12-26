@@ -312,7 +312,9 @@ rod("Roots", twigs, 6, wood)
 
 white, white_bs, _ = shader("Rime", "Principled", (.96, .99, 1), .31)
 white_bs.inputs["Emission Color"].default_value = (.61, .8, 1, 1)
-white_bs.inputs["Emission Strength"].default_value = 2.4
+spark = node(white, "Attribute")
+spark.attribute_name = "glint"
+connect(white, spark.outputs["Fac"], white_bs.inputs["Emission Strength"])
 bubble, air, out = shader("Air", "Glass", (1, 1, 1), .04)
 air.inputs["IOR"].default_value = 1/1.31
 for mat, data in ((white, [(x, .00015, z, r, r*.52) for x,z,r in meta["marks"]["chips"]]),
@@ -325,7 +327,11 @@ for mat, data in ((white, [(x, .00015, z, r, r*.52) for x,z,r in meta["marks"]["
     cloud = np.array(data)
     points = xyz[None]*cloud[:, None, [3,3,4]]+cloud[:, None, [0,2,1]]*[1,-1,1]
     ids = faces[None]+np.arange(len(data))[:, None, None]*len(xyz)
-    geometry(mat.name, points.reshape(-1, 3), ids.reshape(-1, 3), mat).visible_shadow = False
+    ob = geometry(mat.name, points.reshape(-1, 3), ids.reshape(-1, 3), mat)
+    ob.visible_shadow = False
+    if mat == white:
+        highlights = ob.data.attributes.new("glint", "FLOAT", "POINT")
+        emission = np.empty((len(data), len(xyz)), dtype=np.float32)
 
 cut, bs, out = shader("Score", "Principled", (.92, 1, 1), .26)
 veil(cut, out, bs, .29)
@@ -379,6 +385,11 @@ for index in range(int(first), int(last)+1):
     path = output.resolve()/f"{index:05}.png"
     if os.getenv("WATERY_RESUME") == "1" and path.exists():
         continue
+    emission.fill(2.4)
+    hits = meta["sparkles"][view][index]
+    for chip, intensity in zip(hits[::2], hits[1::2]):
+        emission[chip] += intensity*.42
+    highlights.data.foreach_set("value", emission.ravel())
     scene.frame_set(index)
     scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)

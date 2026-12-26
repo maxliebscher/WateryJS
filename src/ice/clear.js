@@ -1,9 +1,12 @@
 import {iceMarks} from './marks.js'
+export {iceMarks}
 import {createWaterGrain} from '../microstructure.js'
 
 /** Horizontal slab, metres, y=0. Uses WebGPURenderer on either backend. */
 export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
   loss=[.71,.19,.135],fog=[.002,.103,.155],light,n}={}){
+  if(!(size>0&&Number.isFinite(size)&&marks.thickness>0&&marks.thickness<2))throw RangeError('Invalid slab')
+  if(light&&(!Number.isInteger(n)||n<=0||light.length!==3*n*n))throw RangeError('Expected three light planes')
   const T=await import('three/webgpu')
   const {Fn,vec3,vec4,float,positionLocal,positionWorld,cameraPosition,modelWorldMatrix,modelWorldMatrixInverse,
     varyingProperty,texture,reflector,screenUV,mix,frontFacing,select}=await import('three/tsl')
@@ -34,7 +37,14 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
       const ratio=(t,index)=>float(1).div(t.mul(t).mul(index*index-1).add(index*index).sqrt())
       const apparent=t=>ice.mul(ratio(t,1.31)).add(water.mul(ratio(t,1.333)))
       const t=span.div(height.add(depth.mul(.75))).toVar()
-      for(let i=0;i<6;i++)t.assign(span.div(height.add(apparent(t))))
+      // Each layer contributes d*t/sqrt(n²+(n²-1)*t²) to the span.
+      for(let i=0;i<5;i++){
+        const a=ratio(t,1.31).toVar(),b=ratio(t,1.333).toVar()
+        const distance=height.add(ice.mul(a)).add(water.mul(b)).mul(t)
+        const derivative=height.add(ice.mul(1.31**2).mul(a.mul(a).mul(a)))
+          .add(water.mul(1.333**2).mul(b.mul(b).mul(b)))
+        t.addAssign(span.sub(distance).div(derivative))
+      }
       p.y.assign(apparent(t).negate())
       return modelWorldMatrixInverse.mul(vec4(p,1)).xyz
     })()
@@ -43,7 +53,6 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
 
   let atlas
   if(light){
-    if(light.length!==3*n*n)throw RangeError('Expected three light planes')
     const rgba=new Uint8Array(4*n*n)
     for(let i=0;i<n*n;i++)for(let j=0;j<3;j++)rgba[i*4+j]=light[i+j*n*n]
     atlas=new T.DataTexture(rgba,n,n)
@@ -87,6 +96,7 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     object.add(mesh)
     owned.push(geo,mat)
   }
+  let flakes
   for(const kind of ['chips','air']){
     const air=kind==='air',data=marks[kind],pose=new T.Object3D()
     const mat=new T.MeshBasicNodeMaterial({transparent:air,opacity:air?.64:1})
@@ -100,13 +110,29 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
       pose.updateMatrix()
       mesh.setMatrixAt(i,pose.matrix)
     }
+    if(!air)flakes=mesh
     object.add(mesh)
     owned.push(mesh,geo,mat)
+  }
+  let previous=null
+  function update(hits){
+    if(hits===previous)return
+    const matrices=flakes.instanceMatrix.array
+    if(previous)for(let i=0;i<previous.length;i+=2){
+      const k=previous[i]
+      matrices[k*16]=matrices[k*16+10]=marks.chips[k][2]
+    }
+    for(let i=0;i<hits.length;i+=2){
+      const k=hits[i],scale=1+hits[i+1]/65
+      matrices[k*16]=matrices[k*16+10]=marks.chips[k][2]*scale
+    }
+    previous=hits
+    flakes.instanceMatrix.needsUpdate=true
   }
   function dispose(){
     object.removeFromParent()
     for(const item of owned)item.dispose()
     owned.length=0
   }
-  return {object,submerged,dispose}
+  return {object,submerged,update,dispose}
 }
