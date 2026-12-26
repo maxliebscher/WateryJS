@@ -34,7 +34,7 @@ async function render(t){
   const i=Math.max(0,Math.min(wave.count-1,start-wave.first+Math.round(t*24)))
   const frame=await wave.decode(i)
   camera.position.x=baseX+.355*(wave.first+i)-3-frame.origin/wave.resolution
-  camera.position.z=baseZ+Math.min(4,Math.max(0,2+(52-wave.first-i)*.12))-frame.lateral/wave.resolution
+  camera.position.z=frame.lateral<0?baseZ:baseZ+Math.min(4,Math.max(0,2+(52-wave.first-i)*.12))-frame.lateral/wave.resolution
   wave.update(frame)
   renderer.render(scene,camera)
 }

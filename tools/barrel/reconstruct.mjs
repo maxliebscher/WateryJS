@@ -1,6 +1,6 @@
 // Reconstruct in a translating 20 x 8 x 12 m band around the crest.
 // Each frame also advances the separate population of entrained particles.
-export function reconstruction(r,seed){
+export function reconstruction(r,seed,width=16){
   const nx=20*r,ny=8*r,nz=12*r,plane=nx*ny,n=plane*nz
   const grid=()=>new Float32Array(n)
   const mass=grid(),u=grid(),v=grid(),w=grid(),grain=grid(),white=grid(),tmp=grid()
@@ -126,7 +126,7 @@ export function reconstruction(r,seed){
   }
   function frame(p,f){
     origin=Math.round((.355*f-3)*r)
-    lateral=Math.round(Math.min(4,Math.max(0,2+(52-f)*.12))*r)
+    lateral=width<12?Math.round((width-12)*r/2):Math.round(Math.min(4,Math.max(0,2+(52-f)*.12))*r)
     deposit(p)
     emit()
     const spray=advect()
@@ -142,7 +142,7 @@ export function reconstruction(r,seed){
         tau+=fog*2/r
       }
     }
-    return {bytes,spray,origin,lateral,active}
+    return {bytes,spray,origin,lateral,active,mass}
   }
   return frame
 }

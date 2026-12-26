@@ -1,0 +1,64 @@
+// A coarse pilot field supplies the least-variance axis of a flattened
+// particle kernel. Accumulate only near the free surface. Bulk liquid
+// is filled from the pilot to keep the cost independent of its depth.
+export function fineSurface(r,width){
+  const nx=20*r,ny=8*r,nz=12*r,plane=nx*ny
+  const sx=2*nx,sy=2*ny,sz=2*nz,stride=sx*sy
+  const density=new Float32Array(stride*sz)
+  const bytes=new Uint8Array(4*density.length)
+  function deposit(p,mass,origin,lateral){
+    density.fill(0)
+    for(let a=0;a<p.length;a+=6){
+      const x=p[a]-origin,y=p[a+1]-3*r,z=p[a+2]-lateral
+      if(x<1||x>=nx-1||y<1||y>=ny-1||z<1||z>=nz-1)continue
+      const i=(x|0)+nx*(y|0)+plane*(z|0)
+      const dx=mass[i-1]-mass[i+1],dy=mass[i-nx]-mass[i+nx],dz=mass[i-plane]-mass[i+plane]
+      const gradient=dx*dx+dy*dy+dz*dz
+      if(mass[i]>.82&&gradient<.08)continue
+      const stretch=1.65/(gradient+.055)
+      const X=2*x-.5,Y=2*y-.5,Z=2*z-.5
+      const x0=Math.floor(X)-1,y0=Math.floor(Y)-1,z0=Math.floor(Z)-1
+      for(let k=z0;k<z0+4;k++){
+        const w=k-Z
+        for(let j=y0;j<y0+4;j++){
+          const v=j-Y,q=v*v+w*w,t=v*dy+w*dz
+          if(q>=4)continue
+          const row=sx*j+k*stride
+          for(let l=x0;l<x0+4;l++){
+            const u=l-X,normal=t+u*dx
+            const d=1-.25*(q+u*u+stretch*normal*normal)
+            if(d>0)density[row+l]+=d*d*d
+          }
+        }
+      }
+    }
+  }
+  function frame(p,coarse,mass,origin,lateral){
+    deposit(p,mass,origin,lateral)
+    const margin=Math.max(2,Math.ceil((12-width)*r)+4)
+    for(let k=0;k<sz;k++){
+      // Continue the last interior transect into the lateral guard band.
+      const z=Math.max(margin,Math.min(sz-margin-1,k))
+      const z0=(z-1)>>1,w=z%2?.25:.75
+      for(let j=0;j<sy;j++){
+        const y=Math.min(sy-4,Math.max(3,j)),v=y%2?.25:.75
+        const base=nx*((y-1)>>1)+plane*z0
+        for(let l=0;l<sx;l++){
+          const x=Math.min(sx-4,Math.max(3,l)),u=x%2?.25:.75
+          const i=4*(base+((x-1)>>1)),out=4*(l+j*sx+k*stride)
+          for(let c=0;c<4;c++){
+            const a=i+c,b=a+4*nx,e=a+4*plane,f=b+4*plane
+            const low=(1-v)*((1-u)*coarse[a]+u*coarse[a+4])+v*((1-u)*coarse[b]+u*coarse[b+4])
+            const high=(1-v)*((1-u)*coarse[e]+u*coarse[e+4])+v*((1-u)*coarse[f]+u*coarse[f+4])
+            bytes[out+c]=Math.round(low*(1-w)+high*w)
+          }
+          const m=bytes[out],d=density[x+y*sx+z*stride]
+          const blend=.68*Math.max(0,Math.min(1,(154-m)/55))
+          bytes[out]=Math.min(255,Math.round(m*(1-blend)+blend*d*48))
+        }
+      }
+    }
+    return bytes
+  }
+  return frame
+}

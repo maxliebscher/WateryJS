@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 
 const dir=process.argv[2]
-const {r}=JSON.parse(readFileSync(dir+'/config.json'))
+const {r,width=16}=JSON.parse(readFileSync(dir+'/config.json'))
 function read(f){
   const b=readFileSync(dir+'/'+f+'.raw')
   return new Float32Array(b.buffer,b.byteOffset,b.length/4)
@@ -11,7 +11,7 @@ function read(f){
 const start=47,p=read(start)
 let a=-1
 for(let i=0;i<p.length;i+=6){
-  if(Math.abs(p[i+2]/r-8)<.5&&p[i+1]/r>6.25&&(a<0||p[i]>p[a]))a=i
+  if(Math.abs(p[i+2]/r-width/2)<.5&&p[i+1]/r>6.25&&(a<0||p[i]>p[a]))a=i
 }
 if(a<0)throw Error('Missing lip')
 const g=9.81,height=p[a+1]/r-5.5,vy=p[a+4]
