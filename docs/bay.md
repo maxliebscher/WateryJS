@@ -114,3 +114,10 @@ levels on the main rock were followed by full rock subdivision at the same image
 | Matched isolation 24–25 | No exposed sky | Joined line at toe | Large islands remain relatively solid |
 | Bay 24–25 at 320 pixels | Broad wash wraps the base | White patches separate over the shelf | Dry face lacks relief |
 | Full stone subdivision 24–25 | Regular ridges on dry face | Deeper split on right | Foam coverage unchanged |
+| Dipping flake 24–25 | Seam casts a shadow across the face | Lip fades near the toe | Periodic grain still evident |
+| Warped grain 24–25 | Fewer regular ridges | Split still legible | Smaller islands still look dense |
+
+The 144 coarse exports contained 1,445,644 air samples, zero isolated caps
+and 29,865 clear spray samples. Maximum point diameter was 3.9 mm.
+Two independent continuations of the last checkpoint produced identical
+water and wetness files at frame 144.

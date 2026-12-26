@@ -495,8 +495,18 @@ def fracture_detail(xyz,faces,hero):
     joint = x+.41*z-.16*y+warp
     cut = np.exp(-abs(bed-.081)*140)+np.exp(-abs(joint-.56)*105)
     cut += .54*np.exp(-abs(bed+.35*joint-.317)*230)*np.clip(2-6*abs(x-.37),0,1)
-    grain = np.sin(185*x+95*z)*np.cos(231*y-154*z)+.6*np.sin(419*x-487*y+239*z)
+    # Break long periodic ridges with independent 3D phase offsets.
+    phase = 2.7*np.sin(51*x+36*y+41*z)+1.2*np.sin(122*y-65*z+35*x)
+    grain = np.sin(185*x+95*z+phase)*np.cos(231*y-154*z+warp*940)
+    grain += .6*np.sin(419*x-487*y+239*z-2*phase+warp*580)
     relief = (.0016*grain-.014*cut)*np.clip((z+.035)*5,.18,1)
+    if hero:
+        # A detached flake and its dipping seam break up the broad face.
+        # Keep the undercut above the tide and fade it at both ends.
+        seam = bed-.17+.16*np.maximum(0,.29-joint)+.004*np.sin(29*joint)
+        span = np.clip(2.4-6.5*abs(joint-.38),0,1)*np.clip(8*(z-.19),0,1)
+        flake = np.clip(.55+93*seam,0,1)*np.maximum(0,.031-.24*abs(seam))
+        relief += span*(flake-.012*np.exp(-135*abs(seam+.009)))
     data[:,:3] += data[:,3:]*relief[:,None]
     if hero:
         print("Hero triangles",len(faces))
