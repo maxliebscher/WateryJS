@@ -240,6 +240,13 @@ def remap(mat, source, start, end, low, high):
     connect(mat, source, m.inputs[0])
     return m.outputs[0]
 
+def product(mat, a, b):
+    mul = node(mat, "Math")
+    mul.operation = "MULTIPLY"
+    connect(mat, a, mul.inputs[0])
+    connect(mat, b, mul.inputs[1])
+    return mul.outputs[0]
+
 point = node(mist, "NewGeometry").outputs["Position"]
 stretch = node(mist, "VectorMath")
 stretch.operation = "MULTIPLY"
@@ -247,13 +254,17 @@ stretch.inputs[1].default_value = (1, 1, .19)
 connect(mist, point, stretch.inputs[0])
 bank = field(mist, stretch.outputs[0], .38)
 density = remap(mist, bank, .31, .68, .022, .135)
-connect(mist, density, scatter.inputs["Density"])
+vertical = node(mist, "SeparateXYZ")
+connect(mist, point, vertical.inputs[0])
+deep = remap(mist, vertical.outputs[2], -.25, -3.4, .18, 1)
+connect(mist, product(mist, density, deep), scatter.inputs["Density"])
 scatter.inputs["Anisotropy"].default_value = .82
 for i, part in enumerate((absorb, scatter)):
     connect(mist, part.outputs[0], add.inputs[i])
 glow = node(mist, "Emission")
-glow.inputs[0].default_value = (.0006, .026, .03, 1)
-connect(mist, remap(mist, bank, .31, .68, .28, 1.43), glow.inputs["Strength"])
+glow.inputs[0].default_value = (.0005, .023, .025, 1)
+source = remap(mist, bank, .3, .7, .14, 1.57)
+connect(mist, product(mist, source, deep), glow.inputs["Strength"])
 sum_shader = node(mist, "AddShader")
 connect(mist, add.outputs[0], sum_shader.inputs[0])
 connect(mist, glow.outputs[0], sum_shader.inputs[1])
@@ -286,10 +297,21 @@ connect(wood, fuzz.outputs[0], bark.inputs["Normal"])
 bark.inputs["Sheen Weight"].default_value = .085
 dye = node(wood, "ValToRGB")
 dye.color_ramp.elements[0].position = .36
-dye.color_ramp.elements[0].color = (.058, .12, .028, 1)
+dye.color_ramp.elements[0].color = (.081, .134, .018, 1)
 dye.color_ramp.elements[1].position = .72
-dye.color_ramp.elements[1].color = (.95, .82, .13, 1)
-connect(wood, patch, dye.inputs[0])
+dye.color_ramp.elements[1].color = (.95, .68, .105, 1)
+# Worn patches expose the bark under the finer silt.
+scales = node(wood, "TexVoronoi")
+scales.feature = "DISTANCE_TO_EDGE"
+scales.inputs["Scale"].default_value = 37
+connect(wood, surface_point, scales.inputs[0])
+fissure = remap(wood, scales.outputs["Distance"], .004, .09, .12, 1)
+moss = field(wood, surface_point, 19, 3)
+mix_coat = node(wood, "MixRGB")
+mix_coat.inputs[0].default_value = .46
+connect(wood, patch, mix_coat.inputs[1])
+connect(wood, moss, mix_coat.inputs[2])
+connect(wood, mix_coat.outputs[0], dye.inputs[0])
 n = meta["n"]
 light = np.fromfile(directory/"light.bin", dtype=np.uint8).reshape(3, n, n)
 image = bpy.data.images.new("Flux", n, n, float_buffer=True)
@@ -326,7 +348,32 @@ for k, (near, far) in enumerate(((1, 3), (3, 7))):
     f.inputs[2].default_value = -far
     connect(wood, pos.outputs[2], f.inputs[0])
     flux = blend(flux, channels.outputs[k+1], f.outputs[0])
-tint = blend(dye.outputs[0], flux, .88, "MULTIPLY")
+# A shallow caustic has a narrow high-energy core and a darker skirt.
+caustic = remap(wood, flux, .68, 1.48, .43, 2.1)
+shallow = remap(wood, pos.outputs[2], -.65, -3.7, 1, 0)
+# Project the narrow fold cores down the refracted solar direction.
+solar = node(wood, "VectorMath")
+solar.operation = "SCALE"
+solar.inputs[0].default_value = (.86, .39, 0)
+connect(wood, pos.outputs[2], solar.inputs["Scale"])
+projected = node(wood, "VectorMath")
+projected.operation = "SUBTRACT"
+connect(wood, surface_point, projected.inputs[0])
+connect(wood, solar.outputs[0], projected.inputs[1])
+warp = node(wood, "TexNoise")
+warp.inputs["Scale"].default_value = 1.65
+warp.inputs["Detail"].default_value = 2
+connect(wood, projected.outputs[0], warp.inputs[0])
+folds = node(wood, "TexVoronoi")
+folds.voronoi_dimensions = "2D"
+folds.feature = "DISTANCE_TO_EDGE"
+folds.inputs["Scale"].default_value = 5.2
+connect(wood, blend(projected.outputs[0], warp.outputs["Color"], .38, "ADD"), folds.inputs[0])
+core = remap(wood, folds.outputs["Distance"], .005, .081, 2.48, .79)
+focus = blend(caustic, core, .82, "MULTIPLY")
+bare = remap(wood, patch, .49, .31, .035, .92)
+bark_color = blend(dye.outputs[0], fissure, bare, "MULTIPLY")
+tint = blend(bark_color, blend(flux, focus, shallow), .93, "MULTIPLY")
 # Deeper silt receives blue-green skylight and loses the warm direct term.
 ambient = node(wood, "RGB")
 ambient.outputs[0].default_value = (.085, .52, .47, 1)
@@ -432,6 +479,8 @@ def snag(kind):
 variants = [snag(k) for k in range(9)]
 twigs = []
 fibres = []
+nap = []
+nap_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 plates, plate_faces = [], []
 def root_plate(a, rotation, radius, phase):
     # Crust of compacted silt around the junction of the roots.
@@ -439,7 +488,7 @@ def root_plate(a, rotation, radius, phase):
     for side in (-1, 1):
         for j in range(18):
             angle = j*math.tau/18
-            spread = 2.45+.73*math.sin(5*angle+phase)+.44*math.cos(7*angle)
+            spread = 1.94+.55*math.sin(3*angle+phase)+.4*math.cos(7*angle)+.43*math.sin(angle)
             point = Vector((spread*math.cos(angle), spread*math.sin(angle),
                             .51*side+.39*math.sin(angle*3)))
             plates.append(tuple(a+rotation @ point*radius))
@@ -481,11 +530,25 @@ for i, row in enumerate(meta["wood"]):
     rotation = ob.rotation_euler.to_matrix()
     if i%7 == 0:
         root_plate(a, rotation, r, i)
-        # A packed fan at the base, thinning to individual root tips.
-        for j in range(22):
-            angle = j*2.4
-            lateral = rotation @ Vector((math.cos(angle), math.sin(angle), -.35))
-            branch(a, lateral, r*.39, detail.uniform(2,7)*r, -axis.normalized(), j%4==0)
+        # Thick buttresses split along a few preferred directions.
+        # Shorten some axes abruptly, leaving a broken thick end.
+        roots = np.random.default_rng((meta["seed"]+i) & 0xffffffff)
+        for j in range(roots.integers(4,8)):
+            angle = roots.uniform(-1.6,2.1)+kind
+            lateral = rotation @ Vector((math.cos(angle), math.sin(angle), -.62))
+            p = a
+            radius = r*roots.uniform(.38,.74)
+            for k in range(roots.integers(3,8)):
+                lateral = (lateral+Vector(roots.normal(0,.31,3))).normalized()
+                q = p + lateral*roots.uniform(.72,1.66)*r
+                if q.z > -h-radius:
+                    break
+                twigs.append((*p,*q,radius))
+                if k >= 1 and roots.random() < .61:
+                    fork = lateral+Vector(roots.normal(0,.7,3))
+                    branch(q, fork.normalized(), radius*.57, r*roots.uniform(1,3.8),
+                           -axis.normalized())
+                p, radius = q, radius*roots.uniform(.69,.89)
     if i%5 == 0 or i < 65:
         for j in range(18):
             angle = j*2.4
@@ -496,6 +559,20 @@ for i, row in enumerate(meta["wood"]):
             offset = rotation @ Vector((.42*math.cos(kind), .56*math.sin(kind), 0))
             branch(a+axis*t+offset*bend*r, lateral, r*.083,
                    detail.uniform(.12,1.08), Vector(detail.normal(0,.65,3)), True)
+    if max(a.z,b.z) > -2.6 and min(abs(a.x),abs(b.x)) < 5:
+        # Sample the actual displaced silhouette. Lengths are in world
+        # metres, independent of the stretch of a shared stem mesh.
+        for k in nap_rng.integers(0, 192*32, 3400 if i < 65 else 440):
+            p = ob.data.vertices[k].co
+            p = a + rotation @ Vector((p.x*r,p.y*r,p.z*axis.length))
+            if math.sin(p.x*18+p.y*8)+math.cos(p.z*31+p.x*5) < -.22:
+                continue
+            angle = math.tau*(k%32)/32
+            normal = rotation @ Vector((math.cos(angle),math.sin(angle),0))
+            for _ in range(3):
+                lean = Vector(nap_rng.normal(0,.39,3))
+                q = p + (normal+lean).normalized()*nap_rng.uniform(.002,.010)
+                nap.append((*p,*q,nap_rng.uniform(.00028,.00081)))
     if max(a.z,b.z) > -3.2:
         for k in detail.integers(0, 192*32, 90):
             start = ob.data.vertices[k].co
@@ -510,6 +587,8 @@ for v in variants:
 rod("Roots", twigs, 5, wood)
 if plates:
     geometry("Root plates", plates, plate_faces, wood)
+if nap:
+    rod("Algal nap", nap, 3, wood, .12)
 if fibres:
     rod("Filaments", fibres, 3, wood)
 
@@ -527,8 +606,8 @@ for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"]
         faces = np.array([[0,2,1],[0,3,2],[0,1,4],[1,2,4],[2,3,4],[3,0,4]])
         cloud = np.array([row if len(row)==4 else [*row, i*2.4] for i,row in enumerate(data)])
         size, angle = cloud[:,2:3], cloud[:,3:4]
-        along = xyz[None,:,0]*size*detail.uniform(1,2.7,size.shape)
-        across = xyz[None,:,1]*size
+        along = xyz[None,:,0]*size*detail.uniform(.85,1.75,size.shape)
+        across = xyz[None,:,1]*size*detail.uniform(1,1.7,size.shape)
         points = np.stack((cloud[:,0:1]+along*np.cos(angle)-across*np.sin(angle),
                            -cloud[:,1:2]-along*np.sin(angle)-across*np.cos(angle),
                            size*xyz[None,:,2]+.00004), axis=2)
@@ -542,7 +621,7 @@ for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"]
         points = xyz[None]*cloud[:, None, [3,3,4]]+cloud[:, None, [0,2,1]]*[1,-1,1]
     ids = faces[None]+np.arange(len(data))[:, None, None]*len(xyz)
     ob = geometry(mat.name, points.reshape(-1, 3), ids.reshape(-1, 3), mat, mat == bubble)
-    ob.visible_shadow = False
+    ob.visible_shadow = mat == white
     if mat == white:
         highlights = ob.data.attributes.new("glint", "FLOAT", "POINT")
         emission = np.empty((len(data), len(xyz)), dtype=np.float32)
@@ -550,18 +629,35 @@ for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"]
 cut, bs, out = shader("Score", "Principled", (.92, 1, 1), .26)
 cut_noise = field(cut, node(cut, "NewGeometry").outputs["Position"], 112)
 bs.inputs["Emission Color"].default_value = (1, .95, .82, 1)
-connect(cut, remap(cut, cut_noise, .56, .8, 0, 6), bs.inputs["Emission Strength"])
+connect(cut, remap(cut, cut_noise, .49, .77, 0, 8), bs.inputs["Emission Strength"])
 veil(cut, out, bs, remap(cut, cut_noise, .33, .71, .005, .78))
-scores = [(x,-z,.0002,u,-v,.0002,(w[0] if w else .002)*.45)
-          for x,z,u,v,*w in meta["marks"]["cuts"]]
-rod("Scores", scores, 4, cut, .66)
+# Two chipped walls below the surface and a raised lip on the loaded side.
+# Discontinuous width and bevel keep the score broken under magnification.
+bevel = np.random.default_rng(meta["seed"] & 0xffffffff)
+verts, faces = [], []
+for x,z,u,v,*w in meta["marks"]["cuts"]:
+    width = w[0] if w else .002
+    length = math.hypot(u-x,v-z)
+    nx, ny = (z-v)/length, (x-u)/length
+    i = len(verts)
+    for t in (0, .33, .67, 1):
+        cx, cy = x+(u-x)*t, -z+(z-v)*t
+        half = width*bevel.uniform(.32,.54)
+        for side, elevation in ((-1,.04),(-.12,-.57),(1,.31),(1.6,.02)):
+            verts.append((cx+nx*side*half, cy+ny*side*half,
+                          half*elevation*bevel.uniform(.75,1.2)))
+    for j in range(3):
+        for k in range(3):
+            p = i+4*j+k
+            faces.extend(((p,p+4,p+1),(p+1,p+4,p+5)))
+geometry("Scores", verts, faces, cut, False)
 scratches = []
-for k in range(650):
+for k in range(4100):
     x, y = detail.uniform((-6,-3), (6,14))
     a = detail.uniform(0, math.tau)
     length = detail.uniform(.03, .76)
     scratches.append((x,y,.00008,x+length*math.cos(a),y+length*math.sin(a),
-                      .00008,detail.uniform(.00007,.00024)))
+                      .00008,detail.uniform(.00008,.00036)))
 rod("Hairlines", scratches, 3, cut, .22).visible_shadow = False
 # Partly sealed fractures carry thin facets of air. Only open pockets
 # approach total internal reflection at a grazing angle.
@@ -570,13 +666,6 @@ geom = node(fault, "NewGeometry")
 islands = field(fault, geom.outputs["Position"], 19, 3)
 open_area = remap(fault, islands, .46, .74, .004, .63)
 face = remap(fault, geom.outputs["Backfacing"], 0, 1, .14, 1)
-def product(mat, a, b):
-    mul = node(mat, "Math")
-    mul.operation = "MULTIPLY"
-    connect(mat, a, mul.inputs[0])
-    connect(mat, b, mul.inputs[1])
-    return mul.outputs[0]
-
 fresnel = node(fault, "Fresnel")
 fresnel.inputs["IOR"].default_value = 1/1.31
 strength = remap(fault, fresnel.outputs[0], 0, 1, .24, 1)
