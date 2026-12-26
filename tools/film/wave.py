@@ -382,6 +382,11 @@ def droplets(dense=False, only_points=False):
     pos = node(nodes, "NewGeometry").outputs["Position"]
     billow = noise(nodes, pos, 2.8, (1, 1, .84), 6)
     breakup = ramp(nodes, billow, .375, .625, (.035,)*3, (1.68,)*3)
+    if dense:
+        # Modulate the plume on a second scale in moving-window space.
+        eddies = noise(nodes, pos, 1.15, (1.1, 1.5, .82), 4)
+        islands = ramp(nodes, eddies, .41, .61, (.06,)*3, (1.72,)*3)
+        breakup = calc(nodes, "MULTIPLY", breakup, islands)
     extinction = calc(nodes, "MULTIPLY", density, breakup)
     plug(nodes, extinction, volume.inputs["Density"])
     volume.inputs["Anisotropy"].default_value = .24
@@ -497,6 +502,9 @@ def whitewater(index, vertices, origin, lateral):
     size *= 1-.34*np.clip(xyz[:,2]-4.25, 0, 1)*np.clip(1-mass/14, 0, 1)
     distance = np.linalg.norm(xyz-np.asarray(camera.location), axis=1)
     size *= np.clip((distance-.35)/.8, 0, 1)
+    if view == "tube":
+        # Keep the near field clear while retaining mist at the mouth.
+        size *= .57+.4*np.clip((distance-1.6)/2.8, 0, 1)
     keep = (size>.017)&(xyz[:,2]>1.82)
     return mask, xyz[keep], size[keep], spray
 
