@@ -1,0 +1,161 @@
+import * as T from 'three/webgpu'
+import {attribute,cameraPosition,vec2,vec3,float,positionWorld,normalWorld,texture,uniform,
+  smoothstep,mix,normalize,dot,reflect,pow,max,abs} from 'three/tsl'
+import {createWetFoam} from '../src/wet-foam.js'
+import {random,fbm} from '../src/swash/beach.js'
+import {height,wall,relief,source,sample} from './inlet.js'
+
+const params=new URLSearchParams(location.search),view=params.get('view')||'rock'
+const film=params.get('quality')==='film',clay=view==='clay',mask=view==='foam-only'
+const seed=Number(params.get('seed')||6138),rand=random(seed)
+const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:true})
+await renderer.init()
+document.body.append(renderer.domElement)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.02,30)
+camera.position.set(.13,.59,1.98)
+camera.lookAt(0,0,.32)
+if(view==='raft-close'){
+  camera.position.set(.18,.26,1.08)
+  camera.lookAt(.16,0,.43)
+}else if(view==='eye'||view==='far'){
+  camera.position.set(.4,1.7,view==='eye'?3:5.7)
+  camera.lookAt(0,0,.5)
+}
+function resize(){
+  camera.aspect=innerWidth/innerHeight
+  camera.updateProjectionMatrix()
+  renderer.setSize(innerWidth,innerHeight)
+}
+resize()
+addEventListener('resize',resize)
+const clock=uniform(0)
+function grid(width,depth,n,m){
+  const g=new T.PlaneGeometry(width,depth,n,m)
+  const mat=new T.MeshBasicNodeMaterial()
+  mat.side=T.DoubleSide
+  const mesh=new T.Mesh(g,mat)
+  scene.add(mesh)
+  return mesh
+}
+function map(size){
+  const tex=new T.DataTexture(new Uint8Array(size*size*4),size,size)
+  tex.magFilter=tex.minFilter=T.LinearFilter
+  tex.needsUpdate=true
+  return tex
+}
+const grain=map(512),bed=map(512)
+for(let i=0;i<512*512;i++){
+  const x=i%512/512,z=(i>>9)/512
+  for(let k=0;k<3;k++){
+    grain.image.data[4*i+k]=rand()*255
+    bed.image.data[4*i+k]=255*fbm(seed+k,x*19,z*19,5)
+  }
+}
+grain.wrapS=grain.wrapT=T.RepeatWrapping
+const p=positionWorld,eye=normalize(cameraPosition.sub(p))
+const sun=normalize(vec3(-.59,.78,.28))
+const rock=grid(9,4,700,300)
+const rp=rock.geometry.attributes.position
+const line=new T.BufferAttribute(new Float32Array(rp.count),1)
+rock.geometry.setAttribute('line',line)
+for(let i=0;i<rp.count;i++)rp.setZ(i,relief(rp.getX(i),rp.getY(i)))
+rock.geometry.computeVertexNormals()
+const stone=p.xy.add(p.z.mul(.37))
+const grit=texture(grain,stone.mul(.83)).xyz.sub(.5)
+const chips=texture(grain,stone.mul(.162)).xyz.sub(.5)
+const drain=texture(grain,p.xy.mul(vec2(.28,.014)).add(vec2(0,clock.mul(.004)))).x
+const dy=p.y.sub(attribute('line','float'))
+const wet=float(1).sub(smoothstep(.01,.19,dy.sub(drain.mul(.08))))
+const rn=normalize(normalWorld.add(grit.mul(.83)).add(chips.mul(.6)))
+const light=max(0,dot(rn,sun))
+const glitter=pow(max(0,dot(rn,normalize(sun.add(eye)))),60).mul(wet).mul(1.7)
+const shade=smoothstep(-.26,.19,p.x.add(p.y.mul(.54)))
+const granite=vec3(.62,.57,.53).mul(light.mul(.93).add(.08)).mul(float(1).sub(wet.mul(.82)))
+  .add(glitter).mul(shade.mul(.91).add(.09)).add(vec3(.006,.009,.012))
+rock.material.colorNode=mask?vec3(.003):clay?vec3(light.mul(.6).add(.18)):granite
+
+const res=film?1024:512,field=map(res)
+const ocean=grid(8,5,film?640:320,film?400:200)
+ocean.geometry.rotateX(-Math.PI/2).translate(0,0,1.5)
+const op=ocean.geometry.attributes.position
+const uv=p.xz.add(vec2(2,1)).div(4)
+const raft=texture(field,uv).r
+const cast=texture(field,uv.add(vec2(-.006,.003))).r
+const ripples=texture(bed,uv.mul(1.63).add(vec2(-.28,clock.mul(.019)))).xyz.sub(.5)
+const n=normalize(normalWorld.add(ripples.mul(.29)))
+const ray=reflect(eye.negate(),n)
+const fresnel=pow(float(1).sub(max(0,dot(n,eye))),4).mul(.84).add(.03)
+const sky=smoothstep(.21,.41,ray.y.sub(ray.x.mul(.44)))
+const reflection=mix(vec3(.005,.009,.014),vec3(.44,.62,.75),sky)
+  .add(vec3(.56,.48,.41).mul(smoothstep(.02,.23,ray.y)).mul(smoothstep(.11,.29,p.x.add(ray.x))))
+const bottom=texture(bed,uv.add(n.xz.mul(.062))).xyz
+const caustic=pow(bottom.r,5).mul(smoothstep(.18,.58,bottom.g))
+const water=vec3(.003,.034,.041).add(vec3(.01,.64,.44).mul(caustic)).mul(float(1).sub(cast.mul(.7)))
+const base=mix(water,reflection,fresnel)
+const coverage=smoothstep(.09,.53,raft)
+const foamColor=vec3(.56,.72,.79).mul(raft.mul(.68).add(.29))
+ocean.material.colorNode=mask?vec3(coverage):clay?vec3(n.y.mul(.52).add(coverage.mul(.19))):mix(base,foamColor,coverage)
+
+const foam=createWetFoam({seed,quality:film?'film':'realtime',source,sample})
+const layers=film?18:3
+const bubble=new T.MeshBasicNodeMaterial()
+const spheres=new T.InstancedMesh(new T.IcosahedronGeometry(1,film?1:0),bubble,foam.x.length*layers)
+spheres.frustumCulled=false
+scene.add(spheres)
+const rim=pow(float(1).sub(max(0,dot(normalWorld,eye))),2)
+const spec=pow(max(0,dot(normalWorld,normalize(eye.add(sun)))),32)
+bubble.transparent=true
+bubble.opacityNode=clay||mask?float(1):rim.mul(.4).add(.49)
+bubble.colorNode=clay?vec3(dot(normalWorld,sun).mul(.28).add(.52)):
+  vec3(.34,.52,.62).mul(dot(normalWorld,sun).mul(.39).add(.62)).add(rim.mul(.36)).add(spec.mul(2))
+const matrix=new T.Matrix4()
+function update(t){
+  clock.value=t
+  foam.advance(t)
+  for(let i=0;i<op.count;i++)op.setY(i,height(op.getX(i),op.getZ(i),t))
+  op.needsUpdate=true
+  ocean.geometry.computeVertexNormals()
+  for(let i=0;i<701;i++){
+    const x=rp.getX(i),y=height(x,wall(x),t)
+    for(let j=i;j<rp.count;j+=701)line.array[j]=y
+  }
+  line.needsUpdate=true
+  const data=field.image.data
+  data.fill(0)
+  let count=0
+  for(let i=0;i<foam.count;i++){
+    if(!foam.life[i])continue
+    const x=foam.x[i],z=foam.z[i],age=foam.age[i],a=age/foam.life[i]
+    const fade=Math.min(1,age*10,(1-a)*5)
+    const cx=(x+2)*res/4-.5,cz=(z+1)*res/4-.5,r=foam.radius[i]*res*.59
+    for(let j=Math.max(0,Math.ceil(cz-r));j<=cz+r&&j<res;j++)
+      for(let k=Math.max(0,Math.ceil(cx-r));k<=cx+r&&k<res;k++){
+        const w=1-((j-cz)**2+(k-cx)**2)/(r*r)
+        if(w<=0)continue
+        const index=4*(j*res+k)
+        data[index]=Math.min(255,data[index]+w*w*fade*(210-115*a))
+      }
+    for(let j=0;j<layers;j++){
+      const angle=foam.key[i]*71+j*2.4,dr=.012*Math.sqrt(j/layers)
+      const bx=x+dr*Math.cos(angle),bz=z+dr*Math.sin(angle)
+      const radius=fade*(.0005+.0095*((foam.key[i]+j*.618)%1)**3*(.25+.75*a))
+      matrix.makeScale(radius,radius,radius).setPosition(bx,height(bx,bz,t)+radius*.28,bz)
+      spheres.setMatrixAt(count++,matrix)
+    }
+  }
+  spheres.count=count
+  spheres.instanceMatrix.needsUpdate=true
+  field.needsUpdate=true
+}
+function renderAt(t){
+  update(t+3)
+  renderer.render(scene,camera)
+}
+window.renderAt=renderAt
+renderAt(Number(params.get('frame')||0))
+window.ready=true
+console.log(renderer.backend.isWebGPUBackend?'webgpu':'webgl2',renderer.info.render.calls,renderer.info.render.triangles,spheres.count)
+if(!params.has('frame')){
+  const start=performance.now()
+  renderer.setAnimationLoop(()=>renderAt((performance.now()-start)/1000))
+}
