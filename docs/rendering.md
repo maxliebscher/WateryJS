@@ -210,6 +210,23 @@ With `runout: true`, `createWater({renderer, sheet: surf})` prepares the solver 
 
 `createCascade({spill, bed})` draws a waterfall and its receiving pool. The pool answers the water that lands. Strong strands raise boils and send out rings, and their foam drifts downstream in patches. All of it is a function of the landing history, so a seek reproduces the same picture. The free jet has a lower surface from section discharge and speed. For a suspended channel use `local: true` and `inletFloor` in metres. Link the same spillway to its feeding reach. The reach supplies the flow and floor in the overlap. In the overhang the receiving bed and the underside of the channel remain distinct. A custom discharge history can require CPU evaluation of the falling surface. The fall may be 20 m high. Use the sampling API for live geometry. The GPU grid retains a rest mesh on the CPU.
 
+### Travelling barrel
+
+Open `examples/barrel.html?view=outside` with the dev server. Choose `tube`, `collapse` or `sheet` for the other cameras. Add `&quality=film` for the finer grid, `&gl` to force WebGL 2 or `&frame=0.5` to hold half a second into that view.
+
+```js
+import {createBarrel} from 'wateryjs/barrel'
+
+const wave=createBarrel({seed:6138,quality:'realtime'})
+scene.add(wave.group)
+wave.update(seconds)
+renderer.render(scene,camera)
+```
+
+Use Three's WebGPURenderer with its WebGL 2 fallback. Keep the group at the origin. Distances are metres in a frame following the peel along +X at 5.4 m/s, with +Z toward shore. Call update with absolute seconds before rendering. The first collapse starts at 1.42 s and the fan launches at 2.45 s. Those events run once. The wall continues moving. Remove the group and call `wave.dispose()` at teardown.
+
+This standalone study prescribes the wall and launch velocities. It uses a thickness estimate for transmission, a projected landing band for reflected foam, overlapping density kernels for spray and a screen-space sample for the fan. Off-screen objects cannot refract through the fan. The film setting raises tessellation and spray sampling for offline rendering. Both levels share the same kinematics and lighting model.
+
 ### Water queries and contact
 
 ```js

@@ -33,6 +33,7 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
     const peel=t*5.4,burst=ramp((t-1.42)*2.1)*(1-ramp((t-2.6)*1.2))
     for(let i=0;i<=nx;i++){
       const u=2*i/nx-1,x=17*u+82*u**9,X=x+peel
+      const fade=ramp((16-Math.abs(x))/10)
       const phase=x+.65*noise(X*.53,t)
       const close=ramp((2-phase)/4+burst*1.6)
       const lift=ramp((13-phase)/9)
@@ -70,8 +71,8 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
         const b=label+.19*noise(X*.9,label*.7)
         y+=.022*noise(X*1.3,b*1.9)+.013*noise(X*6,b*5)+lip*.115*noise(X*5,b)
         z+=lip*.078*noise(X*4,b*2)
-        const fade=ramp((16-Math.abs(x))/10)
-        position.setXYZ(k,x,y*fade,z*fade+(1-fade)*((.45-v)*10+80*Math.max(0,1-v*4)**5-87*Math.max(0,v*4-3)**7))
+        const flat=(.45-v)*10+80*Math.max(0,1-v*4)**5-87*Math.max(0,v*4-3)**7
+        position.setXYZ(k,x,y*fade,z*fade+(1-fade)*flat)
         flow.setXYZW(k,X,b,depth,lip)
       }
     }

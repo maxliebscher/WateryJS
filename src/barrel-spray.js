@@ -30,9 +30,17 @@ export function createPlume(noise,map,film){
   const random=new Float32Array(4*count)
   for(let i=0;i<random.length;i++)random[i]=.5+.5*noise(i%256,i>>8)
   const clouds=count/10
+  // Bucket in the plane normal to the light shear. Kernel support is
+  // at most 2.04 m, so a 3 x 3 neighbourhood of 2.1 m bins suffices.
+  const heads=new Int32Array(20*12),next=new Int32Array(clouds)
+  function bin(x,y,z){
+    return Math.max(1,Math.min(18,Math.floor((x-.24*y)/2.1)+10))+
+      20*Math.max(1,Math.min(10,Math.floor(z/2.1)+2))
+  }
   function update(t){
+    heads.fill(-1)
     const blow=Math.max(0,Math.min(1,(t-1.42)*2))
-    const decay=Math.min(1,Math.max(0,(3.6-t)*1.25))
+    const decay=Math.min(1,Math.max(0,(3.28-t)*1.6))
     for(let i=0;i<count;i++){
       const a=random[4*i]
       const cloud=i<clouds,wind=i>count*.76,jet=i%4===0
@@ -59,25 +67,37 @@ export function createPlume(noise,map,film){
         y=3.93+dt*(h*4.6-4.905*dt)
         alpha=.83
       }else if(jet){
-        x=-5+blow*(4+6*b)+dt*1.7
+        x=-5+blow*(4+6*b)+dt*1.7+Math.max(0,t-2.15)*6.5
         y=.12+dt*(h*8-4.905*dt)+blow*w
         z=3.5+dt*(w*7-1)
         alpha*=blow*decay
         size*=cloud?2.16:1
       }
+      if(cloud){
+        const id=bin(x,y,z)
+        next[i]=heads[id]
+        heads[id]=i
+        // Four times the samples share the same optical thickness.
+        if(film)alpha=1-(1-alpha)**.25
+      }else if(film)size*=.5
       centers.setXYZW(i,x,y,z,size*fade*Math.min(1,Math.max(0,1+y)))
       density.setXYZW(i,alpha*fade,1,b,w)
     }
     const p=centers.array
     for(let i=0;i<clouds*4;i+=4){
       let depth=0
-      for(let j=0;j<clouds*4;j+=4){
-        const dy=p[j+1]-p[i+1]
-        if(dy<=0)continue
-        const dx=p[j]-p[i]-.24*dy,dz=p[j+2]-p[i+2]
-        depth+=density.array[j]*Math.max(0,p[j+3]**2-dx*dx-dz*dz)
+      const id=bin(p[i],p[i+1],p[i+2])
+      for(let row=id-20;row<=id+20;row+=20){
+        for(let cell=row-1;cell<=row+1;cell++){
+          for(let k=heads[cell];k!==-1;k=next[k]){
+            const j=k*4,dy=p[j+1]-p[i+1]
+            if(dy<=0)continue
+            const dx=p[j]-p[i]-.24*dy,dz=p[j+2]-p[i+2]
+            depth+=density.array[j]*Math.max(0,p[j+3]**2-dx*dx-dz*dz)
+          }
+        }
       }
-      density.array[i+1]=.45+.67*Math.exp(-depth*(film?.085:.34))
+      density.array[i+1]=.45+.67*Math.exp(-depth*(film?.27:.34))
     }
     density.needsUpdate=centers.needsUpdate=true
   }
