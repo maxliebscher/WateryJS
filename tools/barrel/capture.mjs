@@ -21,10 +21,11 @@ try{
   for(const view of ['outside','tube','collapse','sheet']){
     const url=new URL('examples/barrel.html',server.resolvedUrls.local[0])
     url.search=new URLSearchParams({frame:'0',quality:'film',view,cache:'/'+file,samples})
+    if(process.argv.includes('--gl'))url.searchParams.set('gl','1')
     await page.goto(url.href)
     await page.waitForFunction(()=>window.draw)
     for(let i=0;i<+count;i++){
-      const png=await page.evaluate(i=>i?window.draw(i/24):document.querySelector('canvas').toDataURL(),i)
+      const png=await page.evaluate(i=>window.draw(i/24),i)
       writeFileSync(output+'/'+view+'-'+String(i).padStart(3,'0')+'.png',Buffer.from(png.split(',')[1],'base64'))
     }
   }

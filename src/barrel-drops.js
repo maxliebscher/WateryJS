@@ -1,8 +1,7 @@
 import {InstancedBufferGeometry,InstancedBufferAttribute,PlaneGeometry,Mesh,MeshBasicNodeMaterial,DoubleSide} from 'three/webgpu'
 import {attribute,cameraProjectionMatrix,modelViewMatrix,positionLocal,uv,vec3,vec4,texture3D,cameraPosition,mix} from 'three/tsl'
 
-// Project the velocity over a half-frame shutter. Each instance is a
-// tapered streak. Test intervening density to hide spray behind the lip.
+// Keep the footprint compact even for fast spray near the lens.
 export function createDrops(map,film){
   const limit=film?65535:1800
   const grid=new InstancedBufferGeometry(),quad=new PlaneGeometry(2,2)
@@ -18,11 +17,10 @@ export function createDrops(map,film){
   mat.forceSinglePass=true
   const center=attribute('dropPos','vec3').mul(vec3(20,8,12)).sub(vec3(10,0,0))
   const vel=attribute('dropSpeed','vec3').mul(255).sub(128).div(6)
-  const along=modelViewMatrix.mul(vec4(vel,0)).xyz
-  const across=vec3(along.y.negate(),along.x,.0001).normalize()
-  const offset=across.mul(positionLocal.x.mul(.0025)).add(along.mul(positionLocal.y.div(96)))
+  const radius=vel.length().mul(.00016).add(.003).min(.005)
+  const offset=vec3(positionLocal.xy.mul(radius),0)
   mat.vertexNode=cameraProjectionMatrix.mul(modelViewMatrix.mul(vec4(center,1)).add(vec4(offset,0)))
-  let visibility=uv().y.mul(uv().y.oneMinus()).mul(1.22)
+  let visibility=uv().sub(.5).length().smoothstep(.06,.5).oneMinus().mul(.68)
     .mul(center.sub(cameraPosition).length().smoothstep(.2,1.35))
   for(let i=1;i<=5;i++){
     const p=mix(cameraPosition,center,i/6).add(vec3(10,0,0)).div(vec3(20,8,12))

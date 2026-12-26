@@ -18,13 +18,15 @@ export function waterMaterial(map,film,r,clock,lateral){
   const size=vec3(20,8,12)
   const sample=Fn(([point])=>{
     const coord=point.add(vec3(10,0,0)).div(size).toVar()
+    const shoulder=point.z.sub(6).abs().sub(5).max(0)
+    coord.x.addAssign(shoulder.mul(.013))
     const guard=vec3(1.7/r).div(size)
     const s=texture3D(map,coord.clamp(guard,guard.oneMinus())).level(0).toVar()
     const taper=coord.x.mul(coord.x.oneMinus()).smoothstep(0,.102)
-      .mul(coord.z.mul(coord.z.oneMinus()).smoothstep(0,.121))
+      .mul(shoulder.smoothstep(0,6.6).oneMinus())
     const sea=point.y.smoothstep(1.74,2.14).oneMinus().mul(.79)
     s.r.assign(mix(sea,s.r,taper))
-    s.b.mulAssign(taper)
+    s.b.mulAssign(taper.mul(shoulder.smoothstep(0,2).oneMinus()))
     return s
   })
   const sky=Fn(([dir])=>{
@@ -41,10 +43,10 @@ export function waterMaterial(map,film,r,clock,lateral){
     const alpha=float(0).toVar(),scatter=vec3(0).toVar()
     const found=float(0).toVar(),prev=float(0).toVar()
     const distance=positionWorld.sub(cameraPosition).length().toVar()
-    Loop(Math.ceil(25/step),({i})=>{
+    Loop(Math.ceil(34/step),({i})=>{
       If(float(i).mul(step).greaterThan(distance),()=>{Break()})
       const s=sample(p).toVar()
-      const a=s.b.mul(step*2.55).min(.95).mul(alpha.oneMinus()).toVar()
+      const a=s.b.mul(float(i).mul(step).smoothstep(.15,.83)).mul(step*2.55).min(.95).mul(alpha.oneMinus()).toVar()
       const shadow=s.a.toVar()
       If(s.b.greaterThan(.025),()=>{
         const curl=p.xy.add(p.zx.mul(vec2(.74,-.39))).add(s.g.mul(1.7))
@@ -71,6 +73,11 @@ export function waterMaterial(map,film,r,clock,lateral){
       p.addAssign(ray.mul(step))
     })
     const color=mix(vec3(.018,.19,.27),sky(ray),ray.y.smoothstep(-.045,.005)).toVar()
+    // Continue the same surface shading past the last voxel.
+    If(found.lessThan(.5).and(ray.y.lessThan(-.001)),()=>{
+      p.assign(cameraPosition.add(ray.mul(cameraPosition.y.sub(2.01).div(ray.y.negate()))))
+      found.assign(1)
+    })
     If(found.greaterThan(0),()=>{
       const h=1.18/r
       const diff=d=>sample(p.sub(d)).r.sub(sample(p.add(d)).r)
@@ -107,10 +114,10 @@ export function waterMaterial(map,film,r,clock,lateral){
         litPath.mulAssign(cover.oneMinus().mul(-8*ds).exp())
       })
       const trans=vec3(-2.15,-.74,-.87).mul(thickness).exp()
-      const exit=sky(path).mul(vec3(.09,.54,.51))
+      const exit=sky(path).mul(vec3(.055,.64,.59))
       const glow=sunDepth.mul(-3.1).exp().mul(thickness.mul(-.91).exp())
         .mul(normal.y.oneMinus().clamp().mul(field.b.mul(.8).oneMinus())).mul(p.y.smoothstep(2.4,3.8))
-      const face=mix(vec3(.001,.062,.07),exit,trans).add(vec3(.05,.42,.18).mul(glow))
+      const face=mix(vec3(.001,.085,.097),exit,trans).add(vec3(.05,.42,.18).mul(glow))
       const fresnel=normal.dot(ray.negate()).clamp().oneMinus().pow(5).mul(.98).add(.02)
       const reflected=reflect(ray,normal)
       const reflectedLight=sky(reflected).toVar()
@@ -122,7 +129,7 @@ export function waterMaterial(map,film,r,clock,lateral){
           reflectedLight.assign(mix(reflectedLight,vec3(.82,.93,1),mist.mul(.48)))
         })
       })
-      const body=mix(face,vec3(.003,.101,.142),sea.mul(.8))
+      const body=mix(face,vec3(.004,.139,.184),sea.mul(.8))
       const water=mix(body,reflectedLight,fresnel.mul(.64))
       const lace=band(uv,2.7,.58).add(wind.mul(.29)).add(fine.mul(.16)).sub(.54).abs()
       const old=lace.smoothstep(.016,.054).oneMinus().mul(gust.add(capillary.mul(.52)).smoothstep(.15,.43)).mul(sea)

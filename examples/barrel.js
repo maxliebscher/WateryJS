@@ -1,3 +1,4 @@
+import {tubeEye} from './barrel-eye.js'
 import {filmDraw} from './barrel-film.js'
 import {Scene,PerspectiveCamera,WebGPURenderer} from 'three/webgpu'
 import {openBarrel} from '../src/barrel.js'
@@ -27,8 +28,8 @@ if(view==='tube'){
   camera.position.set(2.34,2.85,8.9)
   camera.lookAt(2.45,3.05,1)
 }else if(view==='sheet'){
-  camera.position.set(5.5,2.7,9.3)
-  camera.lookAt(3.2,2.39,7.8)
+  camera.position.set(5.65,3.15,8.25)
+  camera.lookAt(3.2,2.6,6.9)
 }else{
   camera.position.set(9.2,3.65,7.85)
   camera.lookAt(1.25,3.84,6.5)
@@ -39,6 +40,12 @@ async function render(t){
   const frame=await wave.decode(i)
   camera.position.x=baseX+.355*(wave.first+i)-3-frame.origin/wave.resolution
   camera.position.z=frame.lateral<0?baseZ:baseZ+Math.min(4,Math.max(0,2+(52-wave.first-i)*.12))-frame.lateral/wave.resolution
+  if(view==='tube'){
+    const r=wave.resolution,shift=camera.position.x-baseX
+    const [x,y,z]=tubeEye(frame.volume,r,camera.position.x,Math.min(baseZ,11.2+frame.lateral/r))
+    camera.position.set(x,y,z)
+    camera.lookAt(2.73+shift,3.18,1)
+  }
   wave.update(frame)
   draw()
 }

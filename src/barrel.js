@@ -84,7 +84,7 @@ function player(r,first,count,quality,decode){
   map.minFilter=map.magFilter=LinearFilter
   const clock=uniform(0),lateral=uniform(0)
   const material=waterMaterial(map,quality==='film',r,clock,lateral)
-  const box=new BoxGeometry(20,8,12)
+  const box=new BoxGeometry(28,10,26)
   const group=new Group(),volume=new Mesh(box,material)
   volume.position.set(0,4,6)
   const spray=createDrops(map,quality==='film')
