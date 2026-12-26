@@ -395,7 +395,10 @@ def contour(data, faces, signed):
 
 
 def sheet(index, vertices, triangles):
-    fields = np.fromfile(directory/f"{index:05}.wfs","<f4").reshape(len(vertices),9)
+    field_file = directory/f"{index:05}.wfs"
+    if not field_file.exists():
+        raise ValueError("Missing surface fields. Run tools/film/export.mjs again.")
+    fields = np.fromfile(field_file,"<f4").reshape(len(vertices),9)
     # Store mass-weighted age for interpolation across the perimeter.
     fields[:,1] *= fields[:,0]
     normals = np.zeros_like(vertices[:,:3])
@@ -446,12 +449,26 @@ def sheet(index, vertices, triangles):
     if not len(faces):
         return None
     ids,inverse = np.unique(faces,return_inverse=True)
-    xyz = data[ids,:3]+data[ids,15:18]*data[ids,18:19]
-    ob = geometry("Rafts",xyz,inverse.reshape(-1,3),foam)
+    # Seal the thin lens against the liquid. Boundary edges include both
+    # the outer perimeter and the rims of the apertures inside it.
+    top = inverse.reshape(-1,3).astype(np.int32)
+    n = len(ids)
+    a,b = top.ravel(),np.roll(top,-1,axis=1).ravel()
+    key = np.minimum(a,b).astype(np.int64)*n+np.maximum(a,b)
+    _,first_edge,uses = np.unique(key,return_index=True,return_counts=True)
+    boundary = first_edge[uses==1]
+    a,b = a[boundary],b[boundary]
+    side = np.concatenate((np.stack((a,a+n,b),1),np.stack((b,a+n,b+n),1)))
+    shell = np.concatenate((top,top[:,::-1]+n,side))
+    floor = data[ids,:3] - .00012*data[ids,15:18]
+    xyz = np.concatenate((data[ids,:3]+data[ids,15:18]*data[ids,18:19],floor))
+    ob = geometry("Rafts",xyz,shell,foam)
     attr = ob.data.attributes.new("opacity","FLOAT","POINT")
-    attr.data.foreach_set("value",data[ids,19].astype(np.float32))
-    blur(ob,xyz,data[ids,3:6])
-    print("Raft triangles",len(faces))
+    # Two crossings give the integrated opacity of the column.
+    alpha = 1-np.sqrt(1-data[ids,19])
+    attr.data.foreach_set("value",np.tile(alpha.astype(np.float32),2))
+    blur(ob,xyz,np.tile(data[ids,3:6],(2,1)))
+    print("Raft triangles",len(shell))
     return ob
 
 for index in range(int(first),int(last)+1):
