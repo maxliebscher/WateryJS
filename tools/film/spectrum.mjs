@@ -4,16 +4,17 @@ import {pathToFileURL} from 'node:url'
 // Intersect the facets with parallel scan lines and sample at 12 times
 // the grid rate. Integrate the normal components at 1, 2 and 3 cycles
 // per cell. A Hann window limits leakage from the large-scale slope.
-export function spectrum(vertices,indices,r,wall=false){
-  const n=48*r,lines=16,step=wall?.043:.16
+export function spectrum(vertices,indices,r,wall=false,cross=false){
+  const n=cross?(wall?12:36)*r:48*r,lines=16,step=cross?.17:wall?.043:.16
   const samples=new Float64Array(lines*n*4)
-  const height=wall?0:2,across=2-height
-  const start=wall?2.54:4.7
+  const height=wall?0:2,across=cross?1:2-height,along=cross?2-height:1
+  const start=cross?-7.2:wall?2.54:4.7
+  const offset=cross?(wall?2.38:4.6):-4,scale=(cross?12:-12)*r
   for(let i=0;i<indices.length;i+=3){
     const a=indices[i]*8,b=indices[i+1]*8,c=indices[i+2]*8
-    const x=(vertices[a+across]-start)/step,y=(-vertices[a+1]-4)*12*r
-    const u=(vertices[b+across]-vertices[a+across])/step,v=(vertices[a+1]-vertices[b+1])*12*r
-    const l=(vertices[c+across]-vertices[a+across])/step,m=(vertices[a+1]-vertices[c+1])*12*r
+    const x=(vertices[a+across]-start)/step,y=(vertices[a+along]-offset)*scale
+    const u=(vertices[b+across]-vertices[a+across])/step,v=(vertices[b+along]-vertices[a+along])*scale
+    const l=(vertices[c+across]-vertices[a+across])/step,m=(vertices[c+along]-vertices[a+along])*scale
     const det=u*m-v*l
     if(Math.abs(det)<1e-10)continue
     const lo=Math.max(0,Math.ceil(x+Math.min(0,u,l))),hi=Math.min(lines-1,x+Math.max(0,u,l))
@@ -58,6 +59,9 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
     const b=readFileSync(path),n=b.readUInt32LE(8),t=b.readUInt32LE(12),r=b.readUInt32LE(20)
     const v=new Float32Array(b.buffer,b.byteOffset+64,8*n)
     const faces=new Uint32Array(b.buffer,b.byteOffset+64+32*n,3*t)
-    console.log(path,spectrum(v,faces,r),spectrum(v,faces,r,true))
+    for(const wall of [false,true])for(const cross of [false,true]){
+      const {count,energy}=spectrum(v,faces,r,wall,cross)
+      console.log(path,wall?'wall':'floor',cross?'across':'along',count,energy.map(x=>x.toExponential(3)).join(' '))
+    }
   }
 }

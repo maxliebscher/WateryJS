@@ -12,8 +12,9 @@ from mathutils import Vector
 
 directory, view, first, last, output, samples = sys.argv[sys.argv.index("--") + 1:]
 directory, output = Path(directory), Path(output)
+layout = json.loads(Path(os.environ["WATERY_SCENE"]).read_text()) if os.getenv("WATERY_SCENE") else {}
 meta = json.loads((directory / "scene.json").read_text())
-if meta["format"] != "WWF1" or view not in ("outside", "tube", "collapse", "sheet"):
+if meta["format"] != "WWF1" or view not in ("outside", "tube", "collapse", "sheet", "headland"):
     raise ValueError("Expected WWF1 and a barrel camera")
 output.mkdir(exist_ok=True, parents=True)
 
@@ -174,31 +175,56 @@ def lighting():
     plug(tree, mix.outputs[0], bg.inputs[0])
     bg.inputs[1].default_value = .85
     sun = obj("Sun", bpy.data.lights.new("Sun", "SUN"))
-    sun.location = (-8, 4, 8)
+    sun.location = (-10, 4.7, 4.25)
     aim(sun, (0, 0, 0))
-    sun.data.energy = 3.2
+    sun.data.energy = 4.45
     sun.data.angle = .035
 
 
-def island():
-    mat, tree, out = material("Basalt and canopy")
+def scenery():
+    mat, tree, out = material("Slate and scrub")
+    geo = node(tree, "NewGeometry")
     normal = node(tree, "SeparateXYZ")
-    plug(tree, node(tree, "NewGeometry").outputs["Normal"], normal.inputs[0])
-    grain = noise(tree, node(tree, "NewGeometry").outputs["Position"], .68, (2, 2, .65))
-    slope = calc(tree, "ADD", normal.outputs[2], calc(tree, "MULTIPLY", grain, .42))
-    color = ramp(tree, slope, .48, .99, (.023, .043, .055), (.12, .26, .06))
-    plug(tree, diffuse(tree, color), out.inputs["Surface"])
-    rows, cols = 90, 280
-    v, u = np.mgrid[-1:1:complex(rows), -1:1:complex(cols)]
-    x = 7+u*23
-    y = 64+v*12+np.sin(13*u)
-    ridge = (10+2*np.sin(9*u)+1.4*np.sin(26*u)+.62*np.cos(53*u))*np.maximum(0, 1-u*u)
-    rough = sum(.25**(.5*i)*np.sin(x*2**i+np.sin(y*.6))*np.cos(y*2**i) for i in range(5))
-    z = 1+ridge*(1-abs(v)**.74)+rough
-    grid = np.arange(rows*cols).reshape(rows, cols)[:-1, :-1].ravel()
-    faces = np.concatenate((np.stack((grid, grid+1, grid+cols),1), np.stack((grid+1, grid+cols+1, grid+cols),1)))
-    geometry("Windward ridges", np.stack((x,y,z),2).reshape(-1,3), faces, mat)
-    geometry("Headland", np.stack((-y-14, x-55, 1+z*.74),2).reshape(-1,3), faces, mat)
+    plug(tree, geo.outputs["Normal"], normal.inputs[0])
+    grain = noise(tree, geo.outputs["Position"], .85, (1.7, 1.7, .54))
+    slope = calc(tree, "ADD", normal.outputs[2], calc(tree, "MULTIPLY", grain, .45))
+    cover = ramp(tree, slope, .7, 1.15, (.043,.063,.078), (.16,.23,.069))
+    haze = node(tree, "MixRGB")
+    plug(tree, ramp(tree, node(tree, "CameraData").outputs["View Distance"], 24, 152,
+                    (.04,)*3, (.54,)*3), haze.inputs[0])
+    plug(tree, cover, haze.inputs[1])
+    haze.inputs[2].default_value = (.31,.54,.73,1)
+    air = node(tree, "Emission")
+    air.inputs[0].default_value = (.16,.31,.43,1)
+    plug(tree, ramp(tree, node(tree, "CameraData").outputs["View Distance"], 12, 144,
+                    (.015,)*3, (.5,)*3), air.inputs["Strength"])
+    distant = node(tree, "AddShader")
+    plug(tree, diffuse(tree, haze.outputs[0]), distant.inputs[0])
+    plug(tree, air.outputs[0], distant.inputs[1])
+    plug(tree, distant.outputs[0], out.inputs["Surface"])
+    if "coast" not in layout:
+        # A steep seaward scarp, successive rock benches and a low cape.
+        rows, cols = 96, 512
+        v, u = np.mgrid[0:1:complex(rows), 0:1:complex(cols)]
+        x = -106+u*132
+        y = 55+v*27+6*np.sin(10*u)+2*np.sin(28*u)+.62*np.cos(86*u)
+        shelf = np.clip(v*9, 0, 1)**.42
+        ridge = (10+2.2*np.sin(19*u)+1.4*np.sin(53*u))*np.clip(5.3*(1-u), 0, 1)**.6
+        rough = sum(.53**i*np.sin(x*.65*2**i+np.sin(y*.6))*np.cos(y*2**i) for i in range(5))
+        z = .4+shelf*(ridge*(1-.38*v)+rough+.5*np.tanh(3*np.sin(v*24)))
+        grid = np.arange(rows*cols).reshape(rows, cols)[:-1, :-1].ravel()
+        faces = np.concatenate((np.stack((grid, grid+1, grid+cols),1), np.stack((grid+1, grid+cols+1, grid+cols),1)))
+        geometry("Western cape", np.stack((x,y,z),2).reshape(-1,3), faces, mat)
+        geometry("Offshore cliffs", np.stack((-y-18, x+55, .68*z),2).reshape(-1,3), faces, mat)
+    for key in ("coast", "background"):
+        for mesh in layout.get(key, []):
+            xyz = np.asarray(mesh["vertices"], dtype=np.float32)
+            faces = np.asarray(mesh["triangles"])
+            if (xyz.ndim != 2 or xyz.shape[1] != 3 or not np.isfinite(xyz).all() or
+                    faces.ndim != 2 or faces.shape[1] != 3 or faces.dtype.kind not in "iu" or
+                    faces.min() < 0 or faces.max() >= len(xyz)):
+                raise ValueError("Invalid indexed scene mesh")
+            geometry(mesh.get("name", key), xyz, faces, mat)
 
 
 def ocean():
@@ -210,53 +236,70 @@ def ocean():
     flow = node(tree, "VectorMath", operation="SUBTRACT")
     plug(tree, position, flow.inputs[0])
     plug(tree, chart.outputs[0], flow.inputs[1])
-    ribs = noise(tree, flow.outputs[0], 9, (.51, 5.3, .31), 3)
-    chop = noise(tree, position, 4, (3, .7, 1.2), 5)
+    # Crest coordinate stays transverse to the flow on the face and roof.
+    # Warp by the advected parcel labels before narrowing the filaments.
+    current = flow.outputs[0]
+    bend = noise(tree, current, 1.8, (1.2, 1.6, .62), 3)
+    offset = node(tree, "CombineXYZ")
+    plug(tree, calc(tree, "MULTIPLY", bend, .18), offset.inputs[1])
+    warp = node(tree, "VectorMath", operation="ADD")
+    plug(tree, current, warp.inputs[0])
+    plug(tree, offset.outputs[0], warp.inputs[1])
+    stream = warp.outputs[0]
+    ribs = noise(tree, stream, 8, (.51, 9.2, .28), 2)
+    chop = noise(tree, current, 4, (3, .7, 1.2), 4)
+    normal = node(tree, "SeparateXYZ")
+    plug(tree, node(tree, "NewGeometry").outputs["Normal"], normal.inputs[0])
+    height = node(tree, "SeparateXYZ")
+    plug(tree, position, height.inputs[0])
+    ceiling = ramp(tree, normal.outputs[2], -.74, .22, (1,)*3, (0,)*3)
+    floor = ramp(tree, height.outputs[2], 2.26, 3.17, (1,)*3, (0,)*3)
     bump = node(tree, "Bump")
-    bump.inputs["Strength"].default_value = .23
-    bump.inputs["Distance"].default_value = .007
-    plug(tree, calc(tree, "ADD", ribs, calc(tree, "MULTIPLY", chop, .48)), bump.inputs["Height"])
+    bump.inputs["Strength"].default_value = .18
+    bump.inputs["Distance"].default_value = .004
+    wind = calc(tree, "MULTIPLY", chop, floor)
+    plug(tree, calc(tree, "ADD", ribs, wind), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
     glass.inputs["IOR"].default_value = 1.333
     glass.inputs["Roughness"].default_value = .035
     plug(tree, bump.outputs[0], glass.inputs["Normal"])
     foam = node(tree, "Attribute", attribute_name="foam").outputs["Fac"]
-    lace = noise(tree, flow.outputs[0], 5.2, (1.3, 3.9, .61))
-    height = node(tree, "SeparateXYZ")
-    plug(tree, position, height.inputs[0])
-    # Thin cell walls stretch along particle labels in the trough.
-    warp = node(tree, "VectorMath", operation="MULTIPLY")
-    plug(tree, flow.outputs[0], warp.inputs[0])
-    warp.inputs[1].default_value = (1.45, 5.8, 2.8)
-    net = node(tree, "TexVoronoi", feature="DISTANCE_TO_EDGE")
-    plug(tree, warp.outputs[0], net.inputs["Vector"])
-    net.inputs["Scale"].default_value = 1.8
-    edge = ramp(tree, net.outputs["Distance"], .008, .053, (1,1,1), (0,0,0))
-    tear = ramp(tree, lace, .41, .61, (0,0,0), (1,1,1))
-    low = ramp(tree, height.outputs[2], 2.22, 3.13, (1,1,1), (0,0,0))
-    wake = ramp(tree, foam, .005, .136, (.055,)*3, (1,)*3)
-    streak = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", low, tear))
+    # A variable-width band around a warped scalar contour gives round
+    # openings. Both the contour and the break-up move with parcel labels.
+    lace = noise(tree, stream, 3.6, (1.28, 4.65, .63), 3)
+    fine = noise(tree, stream, 9, (1.2, 3.7, .85), 3)
+    ridge = node(tree, "Math", operation="ABSOLUTE")
+    plug(tree, calc(tree, "SUBTRACT", lace, .51), ridge.inputs[0])
+    width = calc(tree, "MULTIPLY", fine, .078)
+    edge = ramp(tree, calc(tree, "SUBTRACT", ridge.outputs[0], width), -.031, .002, (1,)*3, (0,)*3)
+    tear = ramp(tree, bend, .36, .57, (0,)*3, (1,)*3)
+    wake = ramp(tree, foam, .035, .262, (0,)*3, (1,)*3)
+    streak = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", floor, tear))
     streak = calc(tree, "MULTIPLY", streak, wake)
-    froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .28, lace))
-    core = ramp(tree, froth, .21, .63, (0,0,0), (1,1,1))
+    froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .32, lace))
+    core = ramp(tree, froth, .275, .71, (0,)*3, (1,)*3)
     mix = node(tree, "MixShader")
     plug(tree, calc(tree, "MAXIMUM", core, streak), mix.inputs[0])
-    # Approximate unresolved in-scattering with a broad return from
-    # the interface. Keep the transmitted component path-length dependent.
+    # Wide-angle return of backlight in the aerated overhang. Suppress
+    # ballistic sky transmission along the inside of the falling lip.
+    underside = calc(tree, "MAXIMUM", ceiling, ramp(tree, normal.outputs[0], -.83, -.18, (1,)*3, (0,)*3))
+    roof = calc(tree, "MULTIPLY", underside, ramp(tree, height.outputs[2], 2.29, 3.18, (0,)*3, (1,)*3))
     body = node(tree, "MixShader")
-    body.inputs[0].default_value = .08
+    plug(tree, calc(tree, "ADD", .065, calc(tree, "MULTIPLY", roof, .9)), body.inputs[0])
     plug(tree, glass.outputs[0], body.inputs[1])
-    plug(tree, diffuse(tree, (.006,.36,.38,1)), body.inputs[2])
-    # Ambient return from unresolved scattering increases toward
-    # the aerated crest.
-    tone = ramp(tree, height.outputs[2], 2.45, 4.52, (.001,.043,.063), (.01,.275,.245))
+    plug(tree, diffuse(tree, (.006,.29,.28,1)), body.inputs[2])
+    tone = ramp(tree, height.outputs[2], 2.35, 4.25, (.001,.053,.066), (.014,.26,.23))
+    light = node(tree, "MixRGB")
+    plug(tree, roof, light.inputs[0])
+    plug(tree, tone, light.inputs[1])
+    plug(tree, ramp(tree, normal.outputs[0], -.9, .18, (.009,.155,.16), (.065,.49,.42)), light.inputs[2])
     ambient = node(tree, "Emission")
-    normal = node(tree, "SeparateXYZ")
-    plug(tree, node(tree, "NewGeometry").outputs["Normal"], normal.inputs[0])
     facing = ramp(tree, normal.outputs[2], -.42, .16, (1,)*3, (.31,)*3)
     brightness = calc(tree, "MAXIMUM", facing, ramp(tree, height.outputs[2], 3.65, 4.55, (.28,)*3, (1,)*3))
-    plug(tree, brightness, ambient.inputs["Strength"])
-    plug(tree, tone, ambient.inputs[0])
+    strength = calc(tree, "MAXIMUM", brightness, roof)
+    grain = calc(tree, "ADD", .84, calc(tree, "MULTIPLY", ribs, .32))
+    plug(tree, calc(tree, "MULTIPLY", strength, grain), ambient.inputs["Strength"])
+    plug(tree, light.outputs[0], ambient.inputs[0])
     fill = node(tree, "AddShader")
     plug(tree, body.outputs[0], fill.inputs[0])
     plug(tree, ambient.outputs[0], fill.inputs[1])
@@ -270,13 +313,24 @@ def ocean():
     absorption = node(tree, "VolumeAbsorption")
     absorption.inputs["Color"].default_value = (.04,.83,.80,1)
     absorption.inputs["Density"].default_value = .74
-    plug(tree, absorption.outputs[0], out.inputs["Volume"])
+    scatter = node(tree, "VolumeScatter")
+    scatter.inputs["Color"].default_value = (.085, .68, .64, 1)
+    scatter.inputs["Density"].default_value = .021 if view == "tube" else .012
+    scatter.inputs["Anisotropy"].default_value = .45
+    bulk = node(tree, "AddShader")
+    plug(tree, absorption.outputs[0], bulk.inputs[0])
+    plug(tree, scatter.outputs[0], bulk.inputs[1])
+    plug(tree, bulk.outputs[0], out.inputs["Volume"])
     return mat
 
 
 def droplets():
     mat, tree, out = material("Aerated drops")
-    plug(tree, diffuse(tree, (.89,.96,1,1)), out.inputs["Surface"])
+    droplet = node(tree, "BsdfPrincipled")
+    droplet.inputs["Base Color"].default_value = (.86,.95,1,1)
+    droplet.inputs["IOR"].default_value = 1.333
+    droplet.inputs["Roughness"].default_value = .15
+    plug(tree, droplet.outputs[0], out.inputs["Surface"])
     group = bpy.data.node_groups.new("Suspension", "GeometryNodeTree")
     for slot in ("INPUT", "OUTPUT"):
         group.interface.new_socket(name="Geometry", in_out=slot, socket_type="NodeSocketGeometry")
@@ -356,7 +410,12 @@ def sheet_target(vertices, shift, side):
 def place(index, eye, origin, lateral, vertices):
     shift = .355*index-3-origin
     side = 0 if lateral < 0 else min(4,max(0,2+(52-index)*.12))-lateral
-    if view == "tube":
+    if view == "headland":
+        t = min(1, max(0, (index-47)/29))
+        arc = t*t*(3-2*t)
+        camera.location = (7.18+shift-2.25*arc, -11.2-side+3.45*arc, 3.36-.61*arc)
+        aim(camera, (2.54+shift, -4.4-side+1.9*arc, 3.13+.16*math.sin(math.pi*t)))
+    elif view == "tube":
         camera.location = eye[:3]
         closing = min(1, max(0, (index-58)/10))
         aim(camera, (3.68+shift-.9*closing,-1-side,3.22-.42*closing))
@@ -379,7 +438,7 @@ camera.data.angle = math.radians(48)
 camera.data.clip_start = .025
 camera.data.clip_end = 2000
 lighting()
-island()
+scenery()
 water = ocean()
 mist, points = droplets()
 for index in range(int(first), int(last)+1):

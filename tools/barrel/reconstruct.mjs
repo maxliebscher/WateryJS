@@ -198,13 +198,41 @@ export function reconstruction(r,seed,width=16,film=false){
     for(let b=0;b<Math.max(1,Math.round((r*(film?.092:.17))**2));b++)blur(white)
     return drops.subarray(0,length)
   }
+  // Surface residue outlives the spray. Backtrace through world space
+  // so moving the extraction window does not drag the foam with it.
+  let residue=film?grid():null,next=film?grid():null
+  function transport(dx,dz){
+    next.fill(0)
+    for(let i=plane+nx;i<n-plane-nx;i++){
+      if(mass[i]<.04||mass[i]>.97)continue
+      const x=i%nx,y=Math.floor(i/nx)%ny,z=Math.floor(i/plane)
+      const X=x+dx-u[i]*r/24,Y=y-v[i]*r/24,Z=z+dz-w[i]*r/24
+      if(X<0||Y<0||Z<0||X>=nx-1||Y>=ny-1||Z>=nz-1)continue
+      const base=(X|0)+nx*(Y|0)+plane*(Z|0),a=X%1,b=Y%1,c=Z%1
+      let old=0
+      for(let j=0;j<8;j++)
+        old+=residue[base+offsets[j]]*(j&1?a:1-a)*(j&2?b:1-b)*(j&4?c:1-c)
+      // Upwelling and surface compression retain fine bubbles on the
+      // lower wall. Require liquid on both sides of the strain stencil.
+      const squeeze=mass[i-1]>.22&&mass[i+1]>.22?Math.max(0,(u[i-1]-u[i+1])*r*.5):0
+      const lift=Math.max(0,v[i]-.24)
+      const wash=Math.max(0,Math.min(1,3.38-y/r))*
+        Math.min(.09,.016*squeeze+.026*lift)*Math.min(1,Math.abs(u[i])*.6)
+      const air=1-Math.exp(-white[i]*.008*Math.max(1,r/5)/(samples*capacityScale))
+      next[i]=Math.min(.55,old*.956+wash+air*.24)
+    }
+    const previous=residue
+    residue=next;next=previous
+  }
   function frame(p,f){
+    const oldOrigin=origin,oldLateral=lateral
     origin=Math.round((.355*f-3)*r)
     lateral=width<12?Math.round((width-12)*r/2):Math.round(Math.min(4,Math.max(0,2+(52-f)*.12))*r)
     deposit(p)
     pockets.measure(mass,lateral)
     emit(f)
     const spray=advect()
+    if(film)transport(origin-oldOrigin,lateral-oldLateral)
     // Propagate optical depth from the up-sun neighbours of the
     // preceding layer. Interpolation also gives soft penumbrae.
     for(let y=ny-1;y>=0;y--){
@@ -216,7 +244,7 @@ export function reconstruction(r,seed,width=16,film=false){
           .14*tmp[above]+.58*tmp[above-1]+.28*tmp[above+plane-1]
         bytes[b]=Math.min(255,mass[i]*200)
         bytes[b+1]=Math.max(0,Math.min(255,24+grain[i]*10))
-        bytes[b+2]=Math.round(255*fog)
+        bytes[b+2]=Math.round(255*(film?Math.max(fog,residue[i]):fog))
         bytes[b+3]=Math.round(255*Math.exp(-tau))
         tmp[i]=tau+fog*3.1/r
       }
