@@ -10,7 +10,7 @@ export function entrain(sim,res,seed){
   const rand=()=>((state[0]=Math.imul(state[0],1664525)+1013904223)>>>0)/4294967296
   function spawn(dt){
     // Stratified sampling of impacts and plunging water in partially filled cells.
-    const trials=Math.ceil(res*res*105*dt)
+    const trials=Math.ceil(res*res*460*dt)
     for(let s=0;s<trials;s++){
       const p=Math.floor(rand()*sim.count)
       const a=positions[0][p],b=positions[1][p],c=positions[2][p]
@@ -21,15 +21,20 @@ export function entrain(sim,res,seed){
       if(!slam&&!plunge)continue
       const rate=clamp((Math.abs(speeds[1][p])-.025)*7,0,10)
       if(rand()>.5*rate/10)continue
-      const amount=30+Math.floor(90*rand())
+      // Short entrainment segments follow the tangent of an impact.
+      // Smaller packets let the advancing fold feed a continuous band.
+      const amount=6+Math.floor(22*rand())
+      const slope=slam?(face(a+.015,b)-face(a-.015,b))/.03:0
+      const length=(slam?.093:.054)/Math.sqrt(1+slope*slope)
       for(let j=0;j<amount;j++){
         let i=state[1],tries=0
         while(life[i]&&tries++<capacity)i=(i+1)%capacity
         if(tries>=capacity)return
         state[1]=(i+1)%capacity
-        x[i]=a+(rand()-.5)*.064
+        const offset=(rand()-.5)*length
+        x[i]=a+offset
         y[i]=b-rand()*.042
-        z[i]=c+(rand()-.5)*.052
+        z[i]=c+offset*slope+(rand()-.5)*.023
         u[i]=speeds[0][p];v[i]=speeds[1][p];w[i]=speeds[2][p]
         age[i]=0;life[i]=1.25+rand()*3.5
         radius[i]=.0005+.0095*rand()**7

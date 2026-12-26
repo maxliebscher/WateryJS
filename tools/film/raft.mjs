@@ -30,8 +30,8 @@ export function charts(){
     speed[0]=u*inv;speed[1]=v*inv;speed[2]=w*inv
   }
   function fields(frame,net,points,count){
-    const head=new Int32Array(34*18*34).fill(-1),next=new Int32Array(count)
-    const index=(x,y,z)=>1+Math.floor((x+1)*16)+34*(1+Math.floor((y+.4)*16)+18*(1+Math.floor((z+.5)*16)))
+    const head=new Int32Array(22*12*22).fill(-1),next=new Int32Array(count)
+    const index=(x,y,z)=>1+Math.floor((x+1)*10)+22*(1+Math.floor((y+.4)*10)+12*(1+Math.floor((z+.5)*10)))
     for(let i=0;i<count;i++){
       const k=i*9,p=index(points[k],points[k+2],-points[k+1])
       next[i]=head[p];head[p]=i
@@ -46,16 +46,19 @@ export function charts(){
       const cell=index(x,y,z)
       let rho=0,old=0
       for(let c=-1;c<=1;c++)for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){
-        for(let j=head[cell+a+34*(b+18*c)];j>=0;j=next[j]){
+        for(let j=head[cell+a+22*(b+12*c)];j>=0;j=next[j]){
           const q=j*9
           // Stretch the footprint along the local current. The maximum
           // support radius stays within one hash cell.
           const dx=points[q]-x,dy=points[q+2]-y,dz=points[q+1]+z
           const u=points[q+4],v=points[q+6],w=points[q+5]
           const along=dx*u+dy*v+dz*w
-          const d=(dx*dx+dy*dy+dz*dz-.35*along*along/(u*u+v*v+w*w+.0064))/.0025
+          // A mobile skin leaves a narrower tail upstream. Use the
+          // signed tangential distance to avoid a symmetric ellipse.
+          const parallel=along*along/(u*u+v*v+w*w+.01)
+          const d=(dx*dx+dy*dy+dz*dz-(along>0?.81:.2)*parallel)/.00189
           if(d>=1)continue
-          const weight=(1-d)**3*Math.min(1,points[q+7]*6)**2
+          const weight=(1-d)**3*Math.min(1,points[q+7]*4)**2
           rho+=weight;old+=weight*points[q+7]
         }
       }

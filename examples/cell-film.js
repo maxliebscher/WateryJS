@@ -73,6 +73,8 @@ export function cellFilm(size){
       const birth=frame.frame-(frame.airMotion?.[i+3]??frame.frame)
       let state=Math.imul(birth,0x535f)^Math.imul(data[i+3]&1023,0x7331)
       const grains=Math.ceil(22*fresh)
+      const rise=frame.airMotion?Math.min(1,frame.airMotion[i+3]/4)**2:1
+      if(!rise)continue
       for(let t=0;t<=grains;t++){
         state=(Math.imul(state,1664525)+1013904223)>>>0
         const angle=state*1.46291808e-9
@@ -81,7 +83,7 @@ export function cellFilm(size){
         const cy=v+reachFilm*Math.cos(angle)
         const projected=t?(.00055+.00175*((state>>16)&255)/255)*focal/d:reach
         const width=Math.max(.62,projected/camera.aspect),height=Math.max(.62,projected)
-        const density=t?fresh*Math.min(1,projected*projected):fresh
+        const density=rise*(t?fresh*Math.min(1,projected*projected):fresh)
         if(density<.03)continue
         for(let j=Math.max(0,Math.ceil(cy-height));j<=cy+height&&j<size;j++){
           for(let k=Math.max(0,Math.ceil(cx-width));k<=cx+width&&k<size;k++){

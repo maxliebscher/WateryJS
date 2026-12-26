@@ -13,11 +13,11 @@ const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:true}
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.02,30)
-camera.position.set(.07,.56,1.69)
-camera.lookAt(0,.115,.24)
+camera.position.set(-.168,.408,1.33)
+camera.lookAt(-.279,.082,.265)
 if(view==='raft-close'||params.has('close')){
   camera.position.set(.18,.32,.86)
-  camera.lookAt(.19,.113,.2)
+  camera.lookAt(.19,.09,.28)
 }else if(view==='eye'||view==='far'){
   camera.position.set(.4,1.7,view==='eye'?3:5.7)
   camera.lookAt(0,0,.5)
