@@ -99,7 +99,7 @@ export function reconstruction(r,seed,width=16){
       // Neighbours leave as correlated parcels. A closing pocket adds
       // upward momentum and a component along the pressure gradient.
       const kick=1+Math.min(6,impact+jet*4)
-      const launch=jet*(4.4+random()*2)+compression*1.6
+      const launch=jet*(4+random()*2.2)+compression*1.25
       const side=3*((pockets.vent[k-1]||0)-(pockets.vent[k+1]||0))
       const roll=(random()-.5)*kick
       const fan=(random()-.5)*kick
@@ -130,7 +130,7 @@ export function reconstruction(r,seed,width=16){
       if(type===0)cloud[a+3]-=.045
       cloud[a+6]-=(type===0?1.5:1)/24
       cloud[a+7]=type
-      white[i]+=age*(type===0?.32:type===1?1:.48)
+      white[i]+=age*(type===0?.27:type===1?1:.54)
       if(type===0&&length<drops.length){
         drops[length++]=255*(cloud[a]-origin)/nx
         drops[length++]=255*(cloud[a+1]-3*r)/ny
@@ -156,7 +156,7 @@ export function reconstruction(r,seed,width=16){
       let tau=0
       for(let y=ny-1;y>=0;y--){
         const i=x+nx*y+plane*z,b=i*4
-        const fog=1-Math.exp(-white[i]*.021*Math.max(1,r/5)/(samples*capacityScale))
+        const fog=1-Math.exp(-white[i]*.017*Math.max(1,r/5)/(samples*capacityScale))
         bytes[b]=Math.min(255,mass[i]*200)
         bytes[b+1]=Math.max(0,Math.min(255,24+grain[i]*10))
         bytes[b+2]=Math.round(255*fog)

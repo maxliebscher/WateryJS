@@ -15,7 +15,7 @@ export function fineSurface(r,width){
       const dx=mass[i-1]-mass[i+1],dy=mass[i-nx]-mass[i+nx],dz=mass[i-plane]-mass[i+plane]
       const gradient=dx*dx+dy*dy+dz*dz
       if(mass[i]>.82&&gradient<.08)continue
-      const stretch=1.65/(gradient+.055)
+      const stretch=1.08/(gradient+.055)
       const X=2*x-.5,Y=2*y-.5,Z=2*z-.5
       const x0=Math.floor(X)-1,y0=Math.floor(Y)-1,z0=Math.floor(Z)-1
       for(let k=z0;k<z0+4;k++){
@@ -52,8 +52,10 @@ export function fineSurface(r,width){
             const high=(1-v)*((1-u)*coarse[e]+u*coarse[e+4])+v*((1-u)*coarse[f]+u*coarse[f+4])
             bytes[out+c]=Math.round(low*(1-w)+high*w)
           }
-          const m=bytes[out],d=density[x+y*sx+z*stride]
-          const blend=.68*Math.max(0,Math.min(1,(154-m)/55))
+          const m=bytes[out],idx=x+y*sx+z*stride
+          const d=.58*density[idx]+.07*(density[idx+1]+density[idx-1]+density[idx+sx]+
+            density[idx-sx]+density[idx+stride]+density[idx-stride])
+          const blend=.48*Math.max(0,Math.min(1,(154-m)/55))
           bytes[out]=Math.min(255,Math.round(m*(1-blend)+blend*d*48))
         }
       }

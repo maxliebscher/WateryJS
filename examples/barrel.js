@@ -1,5 +1,5 @@
 import {Scene,PerspectiveCamera,WebGPURenderer} from 'three/webgpu'
-import {createBarrel} from '../src/barrel.js'
+import {openBarrel} from '../src/barrel.js'
 
 const params=new URLSearchParams(location.search)
 const view=params.get('view')??'outside'
@@ -9,7 +9,7 @@ await renderer.init()
 
 const scene=new Scene(),camera=new PerspectiveCamera(48,1,.02,100)
 const url=params.get('cache')??new URL('./barrel.wbc',import.meta.url)
-const wave=createBarrel({cache:await (await fetch(url)).arrayBuffer(),quality:params.get('quality')??'film'})
+const wave=await openBarrel({url,quality:params.get('quality')??'film'})
 scene.add(wave.group)
 function resize(){
   camera.aspect=innerWidth/innerHeight

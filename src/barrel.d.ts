@@ -31,3 +31,4 @@ export interface Barrel {
 export function createBarrel(options: BarrelOptions): Barrel
 export function indexBarrel(buffer: ArrayBuffer): {r:number,first:number,frames:BarrelChunk[]}
 export function decodeBarrel(frame: BarrelChunk,r: number): Promise<BarrelFrame>
+export function openBarrel(options: {url: string | URL, quality?: 'film' | 'realtime'}): Promise<Barrel>
