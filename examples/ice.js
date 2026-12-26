@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {texture,uv,vec2,vec3,instanceIndex,hash} from 'three/tsl'
+import {texture,uv,vec2,vec3,instanceIndex,hash,mix,positionWorld} from 'three/tsl'
 import {createWaterGrain} from '../src/microstructure.js'
 import {createClearIce} from '../src/ice/index.js'
 import {conifers} from './conifers.js'
@@ -30,12 +30,21 @@ scene.add(sun,new T.HemisphereLight(0xc9faff,0x245560,1.6))
 const bark=new T.MeshStandardNodeMaterial({color:0xb6c666})
 const coat=createWaterGrain(meta.seed^137)
 const moss=texture(coat,uv().mul(vec2(1,8)).add(hash(instanceIndex))).b
-bark.colorNode=vec3(.39,.54,.11).mul(moss.mul(1.35).add(.17))
+const coatColor=mix(vec3(.44,.55,.13),vec3(.046,.27,.25),positionWorld.y.negate().sub(.5).div(3).clamp())
+bark.colorNode=coatColor.mul(moss.mul(1.35).add(.17))
 ice.submerged(bark)
 const pose=new T.Object3D(),axis=new T.Vector3(),up=new T.Vector3(0,1,0)
 for(const thick of [true,false]){
   const rows=meta.wood.filter(row=>(row[6]>=.028)===thick)
-  const geo=new T.CylinderGeometry(thick?.33:.68,1,1,thick?9:4,thick?24:1,!thick)
+  const geo=new T.CylinderGeometry(thick?.33:.68,1,1,thick?9:4,thick?16:1,!thick)
+  if(thick){
+    const p=geo.attributes.position
+    for(let i=0;i<p.count;i++){
+      const bend=Math.sin(Math.PI*(p.getY(i)+.5))
+      p.setX(i,p.getX(i)+.36*bend)
+    }
+    geo.computeVertexNormals()
+  }
   const logs=new T.InstancedMesh(geo,bark,rows.length)
   rows.forEach(([x,y,z,u,v,w,r],i)=>{
     axis.set(u-x,v-y,w-z)
@@ -55,7 +64,9 @@ const bank=new T.Mesh(new T.BoxGeometry(160,.64,50),new T.MeshStandardMaterial()
 bank.position.z=-55
 scene.add(bank)
 const fir=new T.MeshBasicMaterial({map:conifers(),alphaTest:.4,color:0x968456})
+const needles=[0x8eab84,0xc1ac80,0xffcb97,0x829681,0x90ad87,0xe89c63,0x958978,0xb7bdca]
 for(let i=0;i<8;i++){
+  const shade=new T.Color(needles[i])
   const rows=meta.trees.filter((_,j)=>j%8===i)
   const geo=new T.PlaneGeometry()
   const uv=geo.attributes.uv
@@ -67,6 +78,7 @@ for(let i=0;i<8;i++){
     pose.scale.set(.25*h,h,1)
     pose.updateMatrix()
     trees.setMatrixAt(j,pose.matrix)
+    trees.setColorAt(j,shade)
   })
   scene.add(trees)
 }
