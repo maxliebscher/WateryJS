@@ -1,6 +1,6 @@
 # Rendering a breaking wave in Cycles
 
-Run from the repository root with Node 24 and Blender. The target is Blender 5.2 with an OptiX device. The CPU smoke tests used Blender 4.3.2. Check the console for the OptiX device name. If no OptiX device is available the script uses CPU Cycles. The four views share an export. Re-export from raw data to update the crest continuation, aeration and tube track. Older WWF1 files remain readable but retain their original mesh, particles and eye position. Blender 5 uses the Resolution Mode menu on Points to Volume. Blender 4 uses the node property. All paths below are local and disposable except the original solver checkpoints.
+Run from the repository root with Node 24 and Blender. The target is Blender 5.2 with an OptiX device. The CPU smoke tests used Blender 4.3.2. Check the console for the OptiX device name. If no OptiX device is available the script uses CPU Cycles. All five views share an export. Re-export from raw data to update the crest continuation, aeration and tube track. Older WWF1 files remain readable but retain their original mesh, particles and eye position. Blender 5 uses the Resolution Mode menu on Points to Volume. Blender 4 uses the node property. All paths below are local and disposable except the original solver checkpoints.
 
 ## Existing runs
 
@@ -33,17 +33,63 @@ done
 
 Set WATERY_WIDTH to change resolution. Set WATERY_DENOISE=0 to inspect unfiltered samples. For batch jobs add --python-exit-code 1 before --python. Resume by setting first to the first missing frame. Each export frame is renamed after close. Exporting a range replays the earlier particle history and replaces frames in the requested range. Rendering can seek directly. Keep each export folder dedicated to a single bake.
 
+## Headland and input geometry
+
+The headland camera follows an arc from the shoulder towards the opening under a low backlight. The outside, tube, collapse and sheet views remain available. No new solve is required to change the coast, background or camera. Re-export once for the new surface and foam.
+
+```sh
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film14 headland 47 76 .barrel-cache/png14/headland 96
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film16 headland 47 76 .barrel-cache/png16/headland 96
+```
+
+For a smaller test from scratch use a separate directory.
+
+```sh
+node tools/barrel/bake.mjs .barrel-cache/c5 5 6138 76
+node tools/film/wave-export.mjs .barrel-cache/c5 .barrel-cache/film5 47 76
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film5 headland 47 76 .barrel-cache/png5/headland 96
+```
+
+WATERY_SCENE optionally points to a JSON file. Omit coast for the procedural cliffs and low scrub, or pass an empty array for open water. Each mesh contains metre coordinates in the local WWF1 frame and zero-based, consistently wound triangles. The meshes share the slope and haze material. They are scenery only. XYZ denotes propagation, negative crest and up. Still water is at Z = 2. Example scene.json input (store separately from the export manifest) follows.
+
+```json
+{
+  "bed": [[1,1,2.1,3.8,4.2],[1,1,2.7,3.9,4.3]],
+  "coast": [{"vertices":[[-28,44,0],[12,44,0],[4,45,7],[-13,46,9]],"triangles":[[0,1,2],[0,2,3]]}],
+  "background": [{"vertices":[[9,63,0],[27,64,0],[21,64,6]],"triangles":[[0,1,2]]}]
+}
+```
+
+The optional bed is solver input only. Its uniformly spaced rows span the crest and its columns span the 42 m tank from offshore to inshore. One row gives a constant cross-section along the crest. Heights are metres above the solver floor (still water at 5 m), between 0.5 and 4.9. Both solvers bilinearly sample this rectangular array at cell centres and round to cell heights. Changing it changes the trajectory and requires a **new directory and solve**. The first command below alone replaces scenery on an existing export. The remaining commands bake a different bed.
+
+```sh
+WATERY_SCENE=site.json blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film14 headland 52 55 .barrel-cache/site-preview 96
+WATERY_SCENE=site.json node tools/barrel/gpu.mjs .barrel-cache/site14 14 6138 80 16
+node tools/film/wave-export.mjs .barrel-cache/site14 .barrel-cache/site-film 47 76
+WATERY_SCENE=site.json blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/site-film headland 47 76 .barrel-cache/site-output 96
+```
+
+## Surface diagnostics
+
+The film path filters pilot and particle density together above four cells/m. At coarser sizes the filter would over-broaden the trough. Six area-weighted normal fairing steps reduce small facets on both axes with a smaller step around opposing normals. A semi-Lagrangian field follows low-wall foam through moving grid windows and receives entrainment, compression and upwelling. A short pressure impulse lets impact ejecta leave the contact cell before re-entry drag. The shader deforms foam contours by particle displacement. The roof uses volume scattering with an approximate diffuse backlight return.
+
+```sh
+node tools/film/spectrum.mjs .barrel-cache/film14/00055.wwf .barrel-cache/film16/00055.wwf
+```
+
+Each row reports region, direction, number of continuous scans and three squared Fourier amplitudes for the unit facet normals at one, two and three cycles per solver cell. The probes sample at 12 times the cell frequency, windowed with a Hann taper. Use the same frame and resolution for comparisons. The wall scan can lose coverage as the tube closes. Check the count before interpreting power. These are geometry measurements, independent of lighting and shading.
+
 ## Capacity
 
 Decimal GB. Raw disk counts frames 24–80 only. Allow extra for earlier checkpoints. The export disk budget covers 30 frames including allowance for splash complexity. Reserve another 1 GB for PNGs. Memory budgets are estimates for running each stage separately. Export time includes history replay. Cycles time is an unverified planning range for one laptop RTX 3080 at 96 samples. Time one representative impact frame before queuing the sequence.
 
 | Cells/m × crest | Raw GB | Extra export GB | Host GB export / Blender | VRAM GB | CPU export | OptiX per PNG |
 | --- | ---: | ---: | --- | ---: | --- | --- |
-| 5 × 16 m | 2.32 | 2.5 | 2 / 5 | 4 | 1–4 min | 10–70 s |
-| 14 × 16 m | 51.91 | 13 | 6 / 14 | 12 | 10–30 min | 55–170 s |
-| 16 × 6 m | 28.59 | 15 | 6 / 14 | 14 | 10–35 min | 60–180 s |
+| 5 × 16 m | 2.32 | 2.5 | 2 / 5 | 4 | 2–6 min | 15–90 s |
+| 14 × 16 m | 51.91 | 13 | 6 / 14 | 12 | 15–45 min | 65–180 s |
+| 16 × 6 m | 28.59 | 15 | 6 / 14 | 14 | 16–50 min | 70–180 s |
 
-On a Xeon Platinum 8573C with four CPU cores available, single-frame export stress tests used the actual full initial particle distributions in the frame-24 input slot. These exercise file I/O and memory sizing only. The 14 run read 910,629,696 bytes, peaked at 1.04 GB RSS and produced 7,340,364 triangles in 24 s. The 16 run read 501,433,536 bytes, peaked at 1.24 GB and produced 9,048,092 triangles in 47 s. Concurrent CPU work affected both timings. Blender 4.3.2 CPU rendered the updated 14 cells/m initial mesh at 96 × 54 and two samples with sampled peak process RSS of 7.46 GB. History adds up to 17 pilot grids and point sets, about 650 MB at 16 cells/m. At 5 cells/m the CPU bake at frame 52 produced 1,633,996 triangles and 75,946 points. The previous 16 cells/m exporter took about eight minutes for 30 frames and the previous renderer took 41–57 s per frame on a laptop RTX 3080. The ranges above allow for more triangles, mirrored spray and finer mist. Neither the updated peak memory during impact nor the three-minute target has been verified on that hardware.
+On a Xeon Platinum 8573C with four CPU cores available, single-frame export stress tests used the actual full initial particle distributions in the frame-24 input slot. These exercise file I/O and memory sizing only. The 14 run read 910,629,696 bytes, peaked at 1.11 GB RSS and produced 7,399,236 triangles in 56 s. The 16 run read 501,433,536 bytes, peaked at 1.40 GB and produced 9,087,472 triangles in 48 s. Concurrent CPU work affected both timings. History adds up to 17 pilot grids and point sets, about 650 MB at 16 cells/m. At 5 cells/m the CPU bake at frame 52 produced 1,628,452 triangles and 159,598 points. The previous 16 cells/m exporter took about eight minutes for 30 frames and the previous renderer took 41–57 s per frame on a laptop RTX 3080. The ranges above allow for more triangles, mirrored spray and finer mist. Neither the updated peak memory during impact nor the three-minute target has been verified on that hardware.
 
 ## Crest and spray
 
