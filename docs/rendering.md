@@ -534,19 +534,21 @@ The light test keeps the camera stationary and samples the lower half of a 768 �
 
 ## Wet foam
 
+For offline film output see [Cycles workflow](film.md). The browser provides real-time playback and a more detailed preview. The legacy query `quality=film` selects this preview.
+
 Run `npm run dev` and open [the inlet](../examples/foam.html) with
-`?view=rock&quality=film`. The 40-frame sample in `public/wet-foam` plays
+`?view=rock&quality=preview`. The 40-frame sample in `public/wet-foam` plays
 once at 24 Hz, then holds. Use `view=clay` for the volume, `foam-only`
 for coverage, `raft-close` for cells or `eye` and `far` to see the tank
 boundaries. Append `&gl` to force WebGL 2. Both modes use the same volume
-and air cache. Film doubles the reconstruction resolution along
+and air cache. Preview doubles the reconstruction resolution along
 all three axes, doubles the cell atlas width to 1536 and increases gravel
 count and mesh detail. Add `&close` to inspect clay or foam up close. Playback may skip frames on slow devices.
 
 For frame capture append `&frame=0`, wait for `window.ready`, then
 `await window.renderAt(i / 24)` for each zero-based frame. The first
 stored state follows one frame of simulation. The camera, contact history
-and materials support independent seeks. Fixed film captures up to
+and materials support independent seeks. Fixed preview captures up to
 4096 × 2160 resolve four deterministic subpixels per pixel in linear light.
 Append `&samples=1` to disable this. No samples carry across time steps.
 
@@ -556,12 +558,12 @@ Use Node 24 on a little-endian host. Run from the repository root.
 Each command creates a new directory under ignored test results.
 
 ```sh
-node tools/foam/bake.mjs --res 20 --seed 6138 --frames 40 --out test-results/bakes/coarse
-node tools/foam/bake.mjs --res 40 --seed 6138 --frames 40 --out test-results/bakes/medium
-node tools/foam/bake.mjs --res 80 --seed 6138 --frames 40 --out test-results/bakes/fine
+node tools/foam/bake.mjs --res 20 --seed 6138 --frames 64 --out test-results/bakes/coarse
+node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/bakes/medium
+node tools/foam/bake.mjs --res 80 --seed 6138 --frames 64 --out test-results/bakes/fine
 ```
 
-Open `/examples/foam.html?view=rock&quality=film&cache=/test-results/bakes/fine`
+Open `/examples/foam.html?view=rock&quality=preview&cache=/test-results/bakes/fine`
 on the dev server, substituting the selected directory. Restart a stopped
 command with `--resume` and the same options. Increase `--frames` to extend
 the shot. Keep the checkpoint local. It contains Node V8 serialized typed
@@ -578,11 +580,18 @@ memory varies with checkpoint serialization. The RSS column samples
 the worker process before checkpoint writes. Reserve additional RAM
 for a resume and for playback in a separate process.
 
-| Cells/m | Liquid particles | Sampled RSS | Suggested bake RAM | 40 frames |
-| --- | ---: | ---: | ---: | ---: |
-| 20 | 77,196 | 81 MiB | 256 MiB | 10.4 s measured |
-| 40 | 624,294 | 101 MiB | 512 MiB | about 3 min from 3 frames |
-| 80 | 5,020,882 | 294 MiB | 1.5 GiB | about 61 min from 2 frames |
+| Cells/m | Suggested bake RAM | 128 warm-up + 64 output frames |
+| --- | ---: | ---: |
+| 20 | 256 MiB | 45.4 s measured, sampled RSS 86.3 MiB |
+| 40 | 512 MiB | about 12–16 min estimated |
+| 80 | 1.5 GiB | about 5–6 h estimated |
+
+The longer estimates extrapolate short runs of the earlier solver at the
+same substep counts. Compression, checkpoint I/O and contention vary.
+Warm-up advances the entire air and film state and checkpoints every
+12 frames and at the end of pre-roll. Negative log frame numbers denote
+warm-up. Each forcing period is 64 frames at 24 Hz. The driving force
+decreases above 20 cells/m to compensate for reduced numerical damping.
 
 ### Volume and air
 
@@ -633,23 +642,28 @@ marker until it drops 10 cm and `ballistic` gives the time from the same
 initial vertical velocity under gravity alone. A new height record resets
 the measurement. The marker may still interact with the liquid or rock.
 
-### WFC3 format
+### WFC4 format
 
-The JSON index contains version 5, resolution, seed, completed frame count
+The JSON index contains version 7, resolution, seed, warmup, completed frame count
 and fps. Each five-digit `.wfc` file is a separate gzip stream. Serve it
 as raw bytes without HTTP content encoding. All integers are little endian.
 
 | Payload | Layout |
 | --- | --- |
-| Header | ASCII WFC3, uint16 cells/m, uint16 fps, uint32 frame, uint32 bubble count |
+| Header | ASCII WFC4, uint16 cells/m, uint16 fps, uint32 frame, uint32 bubble count |
 | Density | uint8 values scaled by 192 and saturated, X fastest, then Y, then Z |
 | Air | Four uint16 values per cell. XYZ span the tank over 0–65535. Low ten bits of the fourth store radius in 10 µm units, upper six store normalized age |
 | Wetness | 211 uint8 heights at 2.5 mm per unit across X from −1.5 to 1.5 m, then one padding byte |
 | Rock film | 256 × 80 uint8 thickness values, 160 units/mm, X fastest, rows descending from 0.6 m |
-| Markers | Remaining bytes in 8-byte records. Three uint16 coordinates using the air bounds and two signed int8 horizontal velocities (X, Z) in 1/32 m/s |
+| Markers | 8-byte records. Three uint16 coordinates using the air bounds and two signed int8 horizontal velocities (X, Z) in 1/32 m/s |
+| Vertical | One signed int8 Y velocity per marker in 1/32 m/s |
+| Air motion | Per bubble, three signed int8 XYZ velocities in 1/32 m/s, then one byte of elapsed age in 24 Hz ticks |
 
-WFC2 (index version 3) ends after wetness. Each WFC3 frame adds only
-markers near the free surface and detached water, plus the rock film.
+Subtract the header, density, wetness, rock film and 12 bytes per bubble
+from the uncompressed length and divide by nine for the marker count.
+Only near-surface and detached markers are saved. Velocity components
+saturate at ±127 units. WFC2 ends after wetness. WFC3 ends after the
+8-byte marker records.
 The sample is intentionally kept in the smaller legacy format.
 
 The 2 × 1 × 2 m tank starts at (−1, −0.4, −0.5). The grid includes one
