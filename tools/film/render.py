@@ -65,7 +65,7 @@ scene.view_settings.exposure = .56
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
-background.inputs[0].default_value = (.024, .17, .79, 1)
+background.inputs[0].default_value = (.032, .24, .62, 1)
 background.inputs[1].default_value = .85
 
 def obj(name, data):
@@ -169,7 +169,7 @@ glass.inputs["IOR"].default_value = 1.31
 grain(ice, glass, .68, .00048)
 # The lower boundary is ice to water, not ice to air. On exit Cycles
 # inverts this ratio. Keep refraction out of direct-light visibility.
-base, lower, _ = shader("Submerged face", "Glass", (1, 1, 1), .001)
+base, lower, _ = shader("Submerged face", "Glass", (1, 1, 1), .24)
 lower.inputs["IOR"].default_value = 1.31/1.333
 slab = box("Sheet", (0, 0, -h/2), (180, 180, h), ice)
 slab.data.materials.append(base)
@@ -188,19 +188,44 @@ absorb = node(mist, "VolumeAbsorption")
 absorb.inputs["Color"].default_value = (*[1-c for c in meta["loss"]], 1)
 absorb.inputs["Density"].default_value = .88
 scatter = node(mist, "VolumeScatter")
-scatter.inputs["Color"].default_value = (.06, .78, .93, 1)
-scatter.inputs["Density"].default_value = .006
-scatter.inputs["Anisotropy"].default_value = .24
+scatter.inputs["Color"].default_value = (.24, .97, .92, 1)
+# Large suspended silt banks vary slowly along the light path.
+def field(mat, position, scale, detail=2):
+    noise = node(mat, "TexNoise")
+    noise.inputs["Scale"].default_value = scale
+    noise.inputs["Detail"].default_value = detail
+    connect(mat, position, noise.inputs["Vector"])
+    return noise.outputs["Fac"]
+
+def remap(mat, source, start, end, low, high):
+    m = node(mat, "MapRange")
+    for i, value in enumerate((start, end, low, high), 1):
+        m.inputs[i].default_value = value
+    connect(mat, source, m.inputs[0])
+    return m.outputs[0]
+
+point = node(mist, "NewGeometry").outputs["Position"]
+stretch = node(mist, "VectorMath")
+stretch.operation = "MULTIPLY"
+stretch.inputs[1].default_value = (1, 1, .19)
+connect(mist, point, stretch.inputs[0])
+bank = field(mist, stretch.outputs[0], .38)
+density = remap(mist, bank, .31, .68, .022, .135)
+connect(mist, density, scatter.inputs["Density"])
+scatter.inputs["Anisotropy"].default_value = .82
 for i, part in enumerate((absorb, scatter)):
     connect(mist, part.outputs[0], add.inputs[i])
 glow = node(mist, "Emission")
-glow.inputs[0].default_value = (*[a*b*.88 for a,b in zip(meta["fog"], meta["loss"])], 1)
+glow.inputs[0].default_value = (.0006, .026, .027, 1)
+connect(mist, remap(mist, bank, .31, .68, .28, 1.43), glow.inputs["Strength"])
 sum_shader = node(mist, "AddShader")
 connect(mist, add.outputs[0], sum_shader.inputs[0])
 connect(mist, glow.outputs[0], sum_shader.inputs[1])
 connect(mist, sum_shader.outputs[0], out.inputs["Volume"])
 box("Lake", (0, 0, -9-h), (178, 178, 18), mist)
-scene.cycles.volume_bounces = 1
+scene.cycles.volume_bounces = 2
+scene.cycles.volume_step_rate = 1.5
+scene.cycles.volume_max_steps = 96
 
 wood, bark, _ = shader("Silt", "Principled", (.49, .57, .15), .92)
 noise = grain(wood, bark, 28, .006)
@@ -249,7 +274,7 @@ for k, (near, far) in enumerate(((1, 3), (3, 7))):
 tint = blend(dye.outputs[0], flux, .55, "MULTIPLY")
 connect(wood, tint, bark.inputs[0])
 connect(wood, tint, bark.inputs["Emission Color"])
-bark.inputs["Emission Strength"].default_value = .39
+bark.inputs["Emission Strength"].default_value = .25
 
 def rod(name, rows, sides, material, taper=.68):
     rows = np.array(rows)
@@ -266,6 +291,23 @@ def rod(name, rows, sides, material, taper=.68):
     b = a+1-(a%sides == sides-1)*sides
     faces = np.stack((a, b, a+sides, b, b+sides, a+sides), axis=2)
     return geometry(name, xyz.reshape(-1, 3), faces.reshape(-1, 3), material)
+
+def bottom(x, y):
+    return -10.3 + .94*np.sin(.39*x+.08*y) + .57*np.cos(.27*y-.4*x) + .13*np.sin(x*2+y)
+
+sand, mud, _ = shader("Lake sediment", "Principled", (.085, .116, .056), .94)
+grain(sand, mud, 5, .024)
+bed_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
+bx, by = np.meshgrid(np.linspace(-40, 40, 401), np.linspace(-40, 40, 401))
+bz = bottom(bx, by) + bed_rng.normal(0, .018, bx.shape)
+idx = np.arange(bx.size).reshape(bx.shape)[:-1, :-1].ravel()
+triangles = np.stack((idx, idx+1, idx+401, idx+401, idx+1, idx+402), axis=1)
+geometry("Bed", np.stack((bx, by, bz), axis=2).reshape(-1, 3), triangles.reshape(-1, 3), sand)
+debris = []
+for x, y, a, length in bed_rng.uniform((-16,-10,0,.08), (16,26,6.28,1.3), (4300,4)):
+    u, v = x + length*math.cos(a), y + length*math.sin(a)
+    debris.append((x,y,bottom(x,y),u,v,bottom(u,v)+.028,bed_rng.uniform(.008,.04)))
+rod("Driftwood", debris, 4, sand)
 
 def world(p):
     return Vector((p[0], -p[2], p[1]))
