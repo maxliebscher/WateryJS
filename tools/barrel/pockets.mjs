@@ -28,5 +28,5 @@ export function airPockets(r,width){
       vent[k]=Math.sqrt(pressure[column])
     }
   }
-  return {measure,vent}
+  return {measure,vent,history:[area,pressure]}
 }

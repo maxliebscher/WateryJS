@@ -2,7 +2,7 @@ import {streamNoise} from '../../src/plunge.js'
 import {airPockets} from './pockets.mjs'
 // Reconstruct in a translating 20 x 8 x 12 m band around the crest.
 // Each frame also advances the separate population of entrained particles.
-export function reconstruction(r,seed,width=16,film=false){
+export function reconstruction(r,seed,width=16,film=false,fieldsOnly=false){
   const nx=20*r,ny=8*r,nz=12*r,plane=nx*ny,n=plane*nz
   const grid=()=>new Float32Array(n)
   const mass=grid(),u=grid(),v=grid(),w=grid(),grain=grid(),white=grid(),tmp=grid()
@@ -12,7 +12,7 @@ export function reconstruction(r,seed,width=16,film=false){
   const samples=Math.min(1.4,90/(r*r))
   const capacityScale=Math.min(1,6/r)
 
-  const capacity=Math.min(2600000,7000*r*r*r)
+  const capacity=fieldsOnly?0:Math.min(2600000,7000*r*r*r)
   const cloud=new Float32Array(capacity*8)
   const bytes=new Uint8Array(4*n)
   const drops=new Uint8Array(6*Math.min(65535,Math.ceil(capacity/100)))
@@ -43,18 +43,18 @@ export function reconstruction(r,seed,width=16,film=false){
     return i>0&&i<nx-1&&j>0&&j<ny-2&&k>0&&k<nz-1?i+j*nx+k*plane:-1
   }
   function splat(p,offset,total){
-    if(!rest){
+    if(!fieldsOnly&&!rest){
       rest=new Float32Array(total)
     }
-    if(rest.length!==total)throw Error("Marker count changed")
-    if(initial)for(let a=0;a<p.length;a+=6)rest[offset+a/6]=p[a]
+    if(!fieldsOnly&&rest.length!==total)throw Error("Marker count changed")
+    if(initial&&!fieldsOnly)for(let a=0;a<p.length;a+=6)rest[offset+a/6]=p[a]
     for(let a=0;a<p.length;a+=6){
       const x=p[a]-origin-.5,y=p[a+1]-3*r-.5,z=p[a+2]-lateral-.5
       if(x<0||x>=nx-1||y<0||y>=ny-1||z<0||z>=nz-1)continue
       const i=x|0,j=y|0,k=z|0,id=i+j*nx+k*plane
       const dx=x-i,dy=y-j,dz=z-k
       // Immutable particle labels carry the detail across folds.
-      const label=(p[a]-rest[offset+a/6])/r
+      const label=fieldsOnly?0:(p[a]-rest[offset+a/6])/r
       for(let q=0;q<8;q++){
         const b=id+offsets[q],weight=(q&1?dx:1-dx)*(q&2?dy:1-dy)*(q&4?dz:1-dz)/8
         mass[b]+=weight
@@ -74,6 +74,7 @@ export function reconstruction(r,seed,width=16,film=false){
       const a=1/mass[i]
       u[i]*=a;v[i]*=a;w[i]*=a;grain[i]*=a
     }
+    if(fieldsOnly){blur(mass,true);return}
     // Continue displacement through a one-cell air halo for filtering.
     for(let i=plane;i<n-plane;i++){
       const total=mass[i-1]+mass[i+1]+mass[i-nx]+mass[i+nx]+mass[i-plane]+mass[i+plane]
@@ -230,6 +231,7 @@ export function reconstruction(r,seed,width=16,film=false){
     lateral=width<12?Math.round((width-12)*r/2):Math.round(Math.min(4,Math.max(0,2+(52-f)*.12))*r)
     deposit(p)
     pockets.measure(mass,lateral)
+    if(fieldsOnly)return {mass,u,v,w,origin,lateral,vent:pockets.vent}
     emit(f)
     const spray=advect()
     if(film)transport(origin-oldOrigin,lateral-oldLateral)
@@ -251,5 +253,6 @@ export function reconstruction(r,seed,width=16,film=false){
     }
     return {bytes,spray,origin,lateral,active,mass,u,v,w,grain,cloud}
   }
+  if(fieldsOnly)frame.history=pockets.history
   return frame
 }

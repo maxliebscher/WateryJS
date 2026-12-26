@@ -230,3 +230,35 @@ test('custom bed is bilinear and recorded in the checkpoint identity',async()=>{
     assert.throws(()=>readBed(path),/rectangular/)
   }finally{rmSync(root,{recursive:true,force:true})}
 })
+
+import {whitewater} from '../tools/film/whitewater.mjs'
+
+test('impact conserves the population across restart and respects the reef',()=>{
+  const config={r:3,width:16,seed:6138}
+  const create=()=>whitewater(config,10000)
+  const field={origin:54,lateral:6,vent:new Float32Array(36).fill(1)}
+  for(const name of ['mass','u','v','w'])field[name]=new Float32Array(60*24*36)
+  for(let k=4;k<33;k++){
+    const i=60*24*k+60*8+34
+    field.mass[i]=.6
+    field.u[i]=7
+    field.v[i]=-4
+  }
+  const direct=create(),repeat=create(),resume=create()
+  let count=0
+  for(let f=24;f<=65;f++){
+    if(f===42)resume.restore(direct.particles.slice(),direct.state)
+    const stats=direct.advance(field,f)
+    const other=f<42?repeat:resume
+    assert.deepEqual(other.advance(field,f),stats)
+    assert.deepEqual(other.particles,direct.particles)
+    count+=stats.born-stats.expired
+    const p=direct.particles
+    assert.equal(p.length,count*10)
+    for(let i=0;i<p.length;i+=10){
+      assert.ok(p[i+6]>=.0003&&p[i+6]<=.015)
+      assert.ok(p[i+1]-p[i+6]>=direct.floor(p[i],p[i+2]))
+    }
+  }
+  assert.ok(count>1000)
+})

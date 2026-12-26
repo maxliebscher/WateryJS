@@ -1,3 +1,20 @@
+export function seabed(r,width,slice,profile){
+  const nx=42*r,nz=slice?1:width*r
+  const bottom=new Int32Array(nx*nz)
+  for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
+    const front=x/r-10-(slice?0:.35*(z/r-width/2))
+    let bed=Math.round(r*(1+(slice?3.25:3.05+.105*(z/r-width/2))*Math.min(1,Math.max(0,front/3.5))))
+    if(profile){
+      const X=(x+.5)/nx*(profile[0].length-1),Z=(z+.5)/nz*(profile.length-1)
+      const i=Math.floor(X),j=Math.floor(Z),u=X-i,v=Z-j
+      const a=profile[j],b=profile[j+1]??a
+      bed=Math.round(r*((1-v)*((1-u)*a[i]+u*a[i+1])+v*((1-u)*b[i]+u*b[i+1])))
+    }
+    bottom[z*nx+x]=bed
+  }
+  return bottom
+}
+
 // Grid units for positions, metres and seconds for velocity and time.
 // MAC face i stores the flux entering cell i from the negative axis.
 export function simulation(r,seed=6138,slice=true,{width=16,initialOnly=false,bed:profile}={}){
@@ -5,7 +22,7 @@ export function simulation(r,seed=6138,slice=true,{width=16,initialOnly=false,be
   const field=()=>new Float32Array(n)
   const axes=slice?[1,nx]:[1,nx,nx*ny]
   const solid=new Uint8Array(n)
-  const bottom=new Int32Array(nx*nz)
+  const bottom=seabed(r,width,slice,profile)
   let state=seed|0
   function rand(){
     state=(Math.imul(state,1664525)+1013904223)|0
@@ -16,16 +33,8 @@ export function simulation(r,seed=6138,slice=true,{width=16,initialOnly=false,be
   const g=9.81,h=4,A=3.55,c=Math.sqrt(g*(h+A)),k=Math.sqrt(3*A/(4*h**3))
   for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
     const col=z*nx+x
-    const front=x/r-10-(slice?0:.35*(z/r-width/2))
-    let bed=Math.round(r*(1+(slice?3.25:3.05+.105*(z/r-width/2))*Math.min(1,Math.max(0,front/3.5))))
-    if(profile){
-      const X=(x+.5)/nx*(profile[0].length-1),Z=(z+.5)/nz*(profile.length-1)
-      const i=Math.floor(X),j=Math.floor(Z),u=X-i,v=Z-j
-      const a=profile[j],b=profile[j+1]??a
-      bed=Math.round(r*((1-v)*((1-u)*a[i]+u*a[i+1])+v*((1-u)*b[i]+u*b[i+1])))
-    }
+    const bed=bottom[col]
     const eta=A/Math.cosh(k*((x+.5)/r-7+(slice?0:.23*(z/r-width/2))))**2
-    bottom[col]=bed
     surface[col]=5+eta
     for(let y=0;y<ny;y++){
       const i=x+nx*(y+ny*z)
