@@ -582,7 +582,7 @@ for a resume and for playback in a separate process.
 
 | Cells/m | Suggested bake RAM | 128 warm-up + 64 output frames |
 | --- | ---: | ---: |
-| 20 | 256 MiB | 45.4 s measured, sampled RSS 86.3 MiB |
+| 20 | 256 MiB | 41.4 s measured, sampled RSS 88.1 MiB |
 | 40 | 512 MiB | about 12–16 min estimated |
 | 80 | 1.5 GiB | about 5–6 h estimated |
 
@@ -590,8 +590,8 @@ The longer estimates extrapolate short runs of the earlier solver at the
 same substep counts. Compression, checkpoint I/O and contention vary.
 Warm-up advances the entire air and film state and checkpoints every
 12 frames and at the end of pre-roll. Negative log frame numbers denote
-warm-up. Each forcing period is 64 frames at 24 Hz. The driving force
-decreases above 20 cells/m to compensate for reduced numerical damping.
+warm-up. Each forcing period is 64 frames at 24 Hz. The oblique driving
+pulse weakens in the narrow pocket and decreases above 20 cells/m to compensate for reduced numerical damping.
 
 ### Volume and air
 
@@ -604,8 +604,9 @@ steps. The bed and chipped rock profile constrain the particles. A raised
 bank carries the initial shoreward impulse. Later forcing acts at the
 seaward end. This is a finite tank, with a lid at 0.6 m.
 
-Air enters near fast upward wall impacts and partially filled plunging
-cells. Radii follow 0.5 + 9.5 U⁷ mm for a uniform random variate U,
+Air enters in short segments along fast upward wall impacts and in
+partially filled plunging cells. Radii follow 0.5 + 9.5 U⁷ mm for a
+uniform random variate U,
 giving about 83% below 3 mm. Air outside liquid support bursts in one
 substep. Individual bubbles follow grid drag, buoyancy and a
 density gradient near the interface. A spatial hash supplies neighbours
@@ -644,7 +645,7 @@ the measurement. The marker may still interact with the liquid or rock.
 
 ### WFC4 format
 
-The JSON index contains version 7, resolution, seed, warmup, completed frame count
+The JSON index contains version 8, resolution, seed, warmup, completed frame count
 and fps. Each five-digit `.wfc` file is a separate gzip stream. Serve it
 as raw bytes without HTTP content encoding. All integers are little endian.
 
