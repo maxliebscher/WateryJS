@@ -1,7 +1,7 @@
 // Grid units for positions, metres and seconds for velocity and time.
 // MAC face i stores the flux entering cell i from the negative axis.
 export function simulation(r,seed=6138,slice=true){
-  const nx=32*r,ny=12*r,nz=slice?1:12*r,n=nx*ny*nz
+  const nx=42*r,ny=12*r,nz=slice?1:12*r,n=nx*ny*nz
   const field=()=>new Float32Array(n)
   const axes=slice?[1,nx]:[1,nx,nx*ny]
   const faces=axes.map((stride,d)=>({stride,d,v:field(),old:field(),weight:field()}))
@@ -15,11 +15,11 @@ export function simulation(r,seed=6138,slice=true){
   }
   let count=0
   const surface= new Float32Array(nx*nz)
-  const g=9.81,h=4,A=3.1,c=Math.sqrt(g*(h+A)),k=Math.sqrt(3*A/(4*h**3))
+  const g=9.81,h=4,A=3.55,c=Math.sqrt(g*(h+A)),k=Math.sqrt(3*A/(4*h**3))
   for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
     const col=z*nx+x
-    const front=x/r-10-(slice?0:.32*(z/r-6))
-    const bed=Math.round(r*(1+3.15*Math.min(1,Math.max(0,front/5))))
+    const front=x/r-10-(slice?0:.55*(z/r-6))
+    const bed=Math.round(r*(1+3.25*Math.min(1,Math.max(0,front/3.5))))
     const eta=A/Math.cosh(k*((x+.5)/r-7))**2
     bottom[col]=bed
     surface[col]=5+eta
