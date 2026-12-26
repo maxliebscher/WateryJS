@@ -6,7 +6,7 @@ function phase(x,z,t){
 }
 export function height(x,z,t){
   const d=z-(.32-.42*Math.sqrt((x-.46)**2+.02)),a=phase(x,z,t),b=phase(x,z-2*d,t)
-  const surge=exp(-max(0,d)*3.6)
+  const surge=exp(-.5*(d+Math.sqrt(d*d+.009))*3.6)
   return .053*sin(a)+.012*sin(2*a-1.4)+.022*sin(2.61*t+3*z+2*x)+
     surge*(.052*sin(b)+.03+.013*cos(7*x+t))+
     .005*sin(21*z+5*x+9*t)*cos(14*x-4*t)+.002*sin(48*z-13*t+7*x)
@@ -21,12 +21,12 @@ export function sample(x,z,t,out){
   const nz=1/hypot(1,slope),nx=-slope*nz
   const surge=exp(-max(0,d)*4)
   const incoming=.28*s+.105*sin(2.61*t+3*z+2*x)
-  out.u=.052+.09*sin(6*z+3*t)+surge*nx*(.05+incoming)
-  out.v=-incoming*(1-surge)+surge*(.55-.38*cos(a))+.05*sin(11*x+t)-.016
+  out.u=.073+.15*sin(6*z+3*t)+surge*nx*(.14+incoming)
+  out.v=-incoming*(1-surge)+surge*(.46-.34*cos(a))+.05*sin(11*x+t)-.016
   out.nx=nx
   out.nz=nz
   out.distance=d*nz
-  out.air=max(0,cos(a-.7)-.38)*13*(.55+.45*cos(x*14-2*t))*nz
+  out.air=max(0,cos(a-.7)-.38)*17*(.63+.45*cos(x*14-2*t))*nz
 }
 export function relief(x,y){
   const split=abs(y-.56*x+.086+.033*sin(x*11))
