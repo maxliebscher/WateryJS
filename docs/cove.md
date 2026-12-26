@@ -1,5 +1,7 @@
 # Mesh cove
 
+For the four-metre bay and its high camera, see [Bay](bay.md).
+
 The cove is a two-metre wave tank with a constriction between basalt blocks,
 a scoured bed and a sheltered return pool. Six boulders and a stratified
 ledge sit over a closed sand bed. The `gap` camera looks through the throat
@@ -32,7 +34,7 @@ defaults to `/test-results/cove/r40`. Override with
 `&cache=/test-results/cove/r16`. Add `&gl` for WebGL 2 or `&frame=24` to
 hold a frame. The browser uses the same markers, liquid surface, air and
 per-vertex wetness with approximate optics. The detailed bed scattering,
-barnacles, individual menisci and depth of field are film features.
+mussel colonies, individual menisci and depth of field are film features.
 The older [inlet commands](film.md) still work without `--mesh`.
 
 ## Sizing
@@ -107,7 +109,7 @@ cells. Eight upwind sweeps propagate approximate Euclidean distance
 from union boundaries. Negative distances are solid. Trilinear samples
 and gradients control nonpenetration, tangent slip and entrainment.
 
-The version 10 index adds `mesh`, the distance grid resolution in cells/m
+The version 10 index adds `mesh`, the distance grid resolution in cells per scene unit
 (maximum of 48 and the solver resolution). The cache stores the input
 verbatim as `scene.wgm`. The [WFC4](rendering.md#bake-locally) core stays
 unchanged. Its legacy wall channels are unused. Each frame has a matching
@@ -115,11 +117,11 @@ unchanged. Its legacy wall channels are unused. Each frame has a matching
 dry and 255 is saturated. Liquid occupancy wets neighbouring vertices.
 Water drains along descending triangle edges and evaporates. Coarse
 meshes need subdivision for a narrow wet band. Film export copies those
-files and writes `distance.f32` in little-endian metres with X fastest,
+files and writes `distance.f32` in little-endian scene units with X fastest,
 then Y and Z, dimensions (2r+1, r+1, 2r+1), starting at the domain minimum.
 This replaces the planar profile for mesh scenes. The [WFP1](film.md)
 coordinates map (x,y,z) to (x,−z,y). Contact uses the same signed grid.
-Sparse kind 1 points are partially submerged caps 3–12 mm across.
+The renderer ignores legacy kind 1 caps. It renders only clear kind 2 spray as separate particles.
 
 ## Checks and boundaries
 
@@ -136,6 +138,5 @@ to +0.71 m/s. This measurement is a velocity, not a discharge.
 a missing facet, overlapping interiors, independent wetness, marker
 conservation and transport through the gap. The scene is a finite tank.
 Diagnostic `eye` and `far` views expose its edges. The film uses static
-pinned drops and shells. Small cap visibility can change as a parcel
-joins or leaves a sheet. The mesh cameras are composed for the supplied
+pinned drops and shells. The mesh cameras are composed for the supplied
 geometry. Other layouts may need their own camera poses.
