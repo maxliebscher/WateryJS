@@ -28,8 +28,8 @@ if(view==='tube'){
   camera.position.set(2.34,2.85,8.9)
   camera.lookAt(2.45,3.05,1)
 }else if(view==='sheet'){
-  camera.position.set(5.65,3.15,8.25)
-  camera.lookAt(3.2,2.6,6.9)
+  camera.position.set(6.45,3.67,8.25)
+  camera.lookAt(3.2,2.95,6.9)
 }else{
   camera.position.set(9.2,3.65,7.85)
   camera.lookAt(1.25,3.84,6.5)

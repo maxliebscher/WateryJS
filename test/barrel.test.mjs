@@ -89,8 +89,11 @@ test('offline packing doubles resolution and yields a valid independent gzip mem
   const root=mkdtempSync(join(tmpdir(),'watery-'))
   try{
     const out=join(root,'wave.wbc')
-    execFileSync(process.execPath,['tools/barrel/bake.mjs',root,'2','22','24'])
-    execFileSync(process.execPath,['tools/barrel/pack.mjs',root,out,'24','24'])
+    execFileSync(process.execPath,['tools/barrel/bake.mjs',root,'2','22','25'])
+    execFileSync(process.execPath,['tools/barrel/pack.mjs',root,out,'24','25'],{env:{...process.env,WATERY_WORKERS:'2'}})
+    const single=join(root,'single.wbc')
+    execFileSync(process.execPath,['tools/barrel/pack.mjs',root,single,'24','25'],{env:{...process.env,WATERY_WORKERS:'1'}})
+    assert.deepEqual(readFileSync(single),readFileSync(out))
     const cache=readFileSync(out)
     const a=createBarrel({cache:cache.buffer.slice(cache.byteOffset,cache.byteOffset+cache.byteLength)})
     assert.equal(a.resolution,4)
@@ -98,5 +101,33 @@ test('offline packing doubles resolution and yields a valid independent gzip mem
     assert.equal(frame.volume.length,4*20*8*12*4**3)
     assert.ok(frame.volume.some((x,i)=>i%4===0&&x>110))
     a.dispose()
+  }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('film surface is closed, consistently oriented and retains velocities',()=>{
+  const root=mkdtempSync(join(tmpdir(),'watery-'))
+  try{
+    execFileSync(process.execPath,['tools/barrel/bake.mjs',root,'2','22','24'])
+    execFileSync(process.execPath,['tools/film/wave-export.mjs',root,root,'24','24'])
+    const data=readFileSync(join(root,'00024.wwf'))
+    assert.equal(data.toString('ascii',0,4),'WWF1')
+    const n=data.readUInt32LE(8),t=data.readUInt32LE(12),p=data.readUInt32LE(16)
+    assert.equal(data.length,64+32*n+12*t+32*p)
+    const vertices=new Float32Array(data.buffer,data.byteOffset+64,8*n)
+    assert.ok(vertices.every(Number.isFinite))
+    assert.ok(vertices.some((v,i)=>i%8===3&&v>0))
+    const faces=new Uint32Array(data.buffer,data.byteOffset+64+32*n,3*t)
+    const edges=new Float64Array(3*t)
+    for(let i=0;i<faces.length;i++){
+      const a=faces[i],b=faces[i%3===2?i-2:i+1]
+      assert.ok(a<n&&a!==b)
+      edges[i]=2*(Math.min(a,b)*n+Math.max(a,b))+(a>b?1:0)
+    }
+    edges.sort()
+    for(let i=0;i<edges.length;i+=2){
+      assert.equal(edges[i]%2,0)
+      assert.equal(edges[i+1],edges[i]+1)
+      if(i)assert.ok(edges[i]>edges[i-1])
+    }
   }finally{rmSync(root,{recursive:true,force:true})}
 })
