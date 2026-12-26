@@ -30,11 +30,11 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
   function update(t){
     plume.update(t)
     fan.update(t-1.6)
-    const peel=t*5.4,burst=ramp((t-1.42)*2.1)
+    const peel=t*5.4,burst=ramp((t-1.42)*2.1)*(1-ramp((t-2.6)*1.2))
     for(let i=0;i<=nx;i++){
       const u=2*i/nx-1,x=17*u+82*u**9,X=x+peel
       const phase=x+.65*noise(X*.53,t)
-      const close=ramp((2-phase)/4+burst)
+      const close=ramp((2-phase)/4+burst*1.6)
       const lift=ramp((13-phase)/9)
       const radius=1.72+.15*noise(X*.26,t*.38)-.22*burst
       const end=2.35+1.3*lift+1.05*close+.05*noise(X*4,t*3)
@@ -63,7 +63,7 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
           depth=.08+q*2
         }
         const lip=ramp((v-.55)*6)*(1-ramp((v-.75)*4))
-        const b=s-4.8*t
+        const b=s-4.8*t+.18*noise(X*.9,s*.6-t*2.88)
         y+=.033*noise(X*1.3,b*1.9)+.013*noise(X*6,b*5)+lip*.16*noise(X*5,b)
         z+=lip*.078*noise(X*4,b*2)
         const fade=ramp((16-Math.abs(x))/10)

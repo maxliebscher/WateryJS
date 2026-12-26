@@ -1,4 +1,4 @@
-import {positionWorld,cameraPosition,mix,vec3} from 'three/tsl'
+import {positionLocal,mix,vec3} from 'three/tsl'
 import {Scene,PerspectiveCamera,WebGPURenderer,FogExp2} from 'three/webgpu'
 import {createBarrel} from '../src/barrel.js'
 
@@ -8,9 +8,9 @@ const renderer=new WebGPURenderer({forceWebGL:params.has('gl'),antialias:true,pr
 document.body.appendChild(renderer.domElement)
 await renderer.init()
 const scene=new Scene(),camera=new PerspectiveCamera(43,1,.04,180)
-const horizon=positionWorld.sub(cameraPosition).normalize().y.smoothstep(0,.46)
+const horizon=positionLocal.normalize().y.smoothstep(0,.38)
 scene.backgroundNode=mix(vec3(.71,.86,.97),vec3(.076,.35,.68),horizon)
-scene.fog=new FogExp2(0xc9e6ef,.023)
+scene.fog=new FogExp2(0xc9e6ef,.015)
 const start=performance.now()
 const wave=createBarrel({quality:params.get('quality')??'realtime'})
 console.log('Build ms',performance.now()-start,renderer.backend.constructor.name)

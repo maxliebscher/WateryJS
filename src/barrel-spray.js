@@ -29,27 +29,38 @@ export function createPlume(noise,map,film){
   for(let i=0;i<random.length;i++)random[i]=.5+.5*noise(i%256,i>>8)
   const clouds=count/10
   function update(t){
-    const blow=Math.max(0,Math.min(1,(t-1.42)*2))
+    const blow=Math.max(0,Math.min(1,(t-1.42)*2,(3.4-t)*1.5))
     for(let i=0;i<count;i++){
-      const a=random[4*i],b=random[4*i+1],h=random[4*i+2],w=random[4*i+3]
+      const a=random[4*i]
       const cloud=i<clouds,wind=i>count*.76,jet=i%4===0
       const life=wind?.78:cloud?1.55:1.04
-      const age=((t/life+a)%1+1)%1
+      const cycle=Math.floor(t/life+a)
+      const age=t/life+a-cycle
+      const j=i>=clouds&&i%5===1?i:((i+cycle*173)%count+count)%count
+      const b=random[4*j+1],h=random[4*j+2],w=random[4*j+3]
       const dt=age*life
       const fade=Math.min(1,age*9,(1-age)*4)
-      let x=-12+12*b-5.4*dt
-      let y=.14+(cloud?7:5.7)*h*dt-4.905*dt*dt,z=3.35+dt*(w*4-.6)
-      let alpha=cloud?.41:.8,size=cloud?.43+h*.64:.007+.036*w*w
-      if(wind){
-        x=b*25-12-5.4*dt
+      let x=-9+10*b-5.4*dt
+      let y=.14+(cloud?8:6.1)*h*dt-4.905*dt*dt,z=3.35+dt*(w*4-.6)
+      let alpha=cloud?.41:.8,size=cloud?.39+h*.72:.007+.036*w*w
+      if(!cloud&&i%5===1){
+        const flight=t-1.6-.42*h
+        const speed=4+3.85*b+.76*noise(b*8,2)+.32*noise(b*38,1)
+        x=1+b*2+flight*(b*8-5.8)
+        y=flight*(speed+.65*w-4.905*flight)
+        z=3.78+flight*(3.95+noise(b*6,2)+.6*w)
+        alpha*=Math.min(1,Math.max(0,y*6))
+      }else if(wind){
+        x=b*16-7-5.4*dt
         z=.45-dt*3
-        y=3.93+dt*(h*3.8-4.905*dt)
+        y=3.93+dt*(h*4.6-4.905*dt)
         alpha=.65
       }else if(jet){
         x=-4+blow*(4+6*b)+dt*1.7
         y=.12+dt*(h*8-4.905*dt)+blow*w
         z=3.5+dt*(w*6-1)
-        alpha*=blow;size*=cloud?1.55:1
+        alpha*=blow
+        size*=cloud?1.55:1
       }
       centers.setXYZW(i,x,y,z,size*fade)
       density.setXYZW(i,alpha*fade,1,b,w)
