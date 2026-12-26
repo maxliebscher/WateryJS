@@ -17,7 +17,7 @@ function resize(){
 }
 resize()
 addEventListener('resize',resize)
-const start={outside:47,tube:52,collapse:53,sheet:56}[view]??39
+const start={outside:47,tube:52,collapse:57,sheet:61}[view]??39
 if(view==='tube'){
   camera.position.set(2.15,2.85,9)
   camera.lookAt(2.39,3.35,1)
@@ -25,8 +25,8 @@ if(view==='tube'){
   camera.position.set(6.1,2.88,10)
   camera.lookAt(2,2.8,8)
 }else{
-  camera.position.set(9.3,3.65,7.6)
-  camera.lookAt(1,3.3,6.1)
+  camera.position.set(9.5,3.45,8.75)
+  camera.lookAt(1,3.72,6.1)
 }
 async function render(t){
   const i=Math.max(0,Math.min(wave.count-1,start-wave.first+Math.round(t*24)))

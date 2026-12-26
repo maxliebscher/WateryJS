@@ -1,3 +1,4 @@
+import {createDrops} from './barrel-drops.js'
 import {Data3DTexture,Group,Mesh,BoxGeometry,LinearFilter} from 'three/webgpu'
 import {uniform} from 'three/tsl'
 import {waterMaterial} from './barrel-material.js'
@@ -36,12 +37,14 @@ export function createBarrel({cache,quality='realtime'}){
   const box=new BoxGeometry(20,8,12)
   const group=new Group(),volume=new Mesh(box,material)
   volume.position.set(0,4,6)
-  group.add(volume)
+  const spray=createDrops(map,quality==='film')
+  group.add(volume,spray.mesh)
   function update(frame){
+    spray.update(frame.drops)
     map.image.data=frame.volume
     map.needsUpdate=true
     clock.value=frame.origin/r
   }
-  function dispose(){map.dispose();material.dispose();box.dispose()}
+  function dispose(){spray.dispose();map.dispose();material.dispose();box.dispose()}
   return {group,update,dispose,first,count:frames.length,decode:i=>decodeBarrel(frames[i],r)}
 }
