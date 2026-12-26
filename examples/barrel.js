@@ -6,9 +6,10 @@ const view=params.get('view')??'outside'
 const renderer=new WebGPURenderer({forceWebGL:params.has('gl'),preserveDrawingBuffer:true})
 document.body.appendChild(renderer.domElement)
 await renderer.init()
+
 const scene=new Scene(),camera=new PerspectiveCamera(48,1,.02,100)
 const url=params.get('cache')??new URL('./barrel.wbc',import.meta.url)
-const wave=createBarrel({cache:await (await fetch(url)).arrayBuffer(),quality:params.get('quality')??'realtime'})
+const wave=createBarrel({cache:await (await fetch(url)).arrayBuffer(),quality:params.get('quality')??'film'})
 scene.add(wave.group)
 function resize(){
   camera.aspect=innerWidth/innerHeight
@@ -19,8 +20,8 @@ resize()
 addEventListener('resize',resize)
 const start={outside:47,tube:52,collapse:57,sheet:61}[view]??39
 if(view==='tube'){
-  camera.position.set(2.58,2.85,8.35)
-  camera.lookAt(2.3,2.92,1)
+  camera.position.set(2.34,2.85,8.9)
+  camera.lookAt(2.45,3.05,1)
 }else if(view==='sheet'){
   camera.position.set(7.55,3.25,9.3)
   camera.lookAt(2,2.8,8)
@@ -39,13 +40,22 @@ async function render(t){
 }
 if(params.has('frame')){
   await render(Number(params.get('frame')))
+  console.log(renderer.backend.constructor.name,renderer.info.render.triangles,renderer.info.render.drawCalls)
   window.draw=async t=>{await render(t);return renderer.domElement.toDataURL()}
 }else{
-  const epoch=performance.now()
+  // Let slow renderers lengthen the shot without skipping the impact.
+  let playing=false
   async function play(){
-    const t=(performance.now()-epoch)/1000
-    await render(t)
-    if(t*24+start<wave.first+wave.count-1)requestAnimationFrame(play)
+    if(playing)return
+    playing=true
+    const frames=Math.max(1,wave.first+wave.count-Math.max(wave.first,start))
+    for(let i=0;i<frames;i++){
+      const before=performance.now()
+      await render(i/24)
+      await new Promise(resolve=>setTimeout(resolve,Math.max(0,1000/24-(performance.now()-before))))
+    }
+    playing=false
   }
-  play()
+  renderer.domElement.addEventListener('click',play)
+  await play()
 }

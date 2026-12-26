@@ -9,22 +9,37 @@ export function reconstruction(r,seed){
   const cloud=new Float32Array(capacity*8)
   const bytes=new Uint8Array(4*n)
   const drops=new Uint8Array(6*Math.min(65535,Math.ceil(capacity/100)))
+  let rest
   let active=0,origin=0,lateral=0
   function random(){
     seed=(Math.imul(seed,1664525)+1013904223)|0
     return (seed>>>0)/4294967296
   }
-  function blur(a){
-    for(const s of [1,nx,plane]){
-      for(let i=s;i<n-s;i++)tmp[i]=.12*(a[i-s]+a[i+s])+.76*a[i]
-      a.set(tmp)
+  // Tangential diffusion in a narrow surface band. Reject neighbours
+  // across a large density jump to preserve the two sides of a jet.
+  function blur(a,liquid=false){
+    for(let i=plane;i<n-plane;i++){
+      const m=a[i]
+      let sum=0
+      for(let d=0;d<3;d++){
+        const s=d===0?1:d===1?nx:plane
+        const l=a[i-s],h=a[i+s]
+        const weight=liquid?.15/(1+3*(h-l)**2):.145
+        sum+=weight*(l+h-2*m)
+      }
+      tmp[i]=m+sum
     }
+    a.set(tmp)
   }
   function cell(x,y,z){
     const i=Math.floor(x-origin),j=Math.floor(y-3*r),k=Math.floor(z-lateral)
     return i>0&&i<nx-1&&j>0&&j<ny-2&&k>0&&k<nz-1?i+j*nx+k*plane:-1
   }
   function deposit(p){
+    if(!rest){
+      rest=new Float32Array(p.length/6)
+      for(let a=0;a<p.length;a+=6)rest[a/6]=p[a]
+    }
     for(const a of [mass,u,v,w,grain,white])a.fill(0)
     for(let a=0;a<p.length;a+=6){
       const x=p[a]-origin-.5,y=p[a+1]-3*r-.5,z=p[a+2]-lateral-.5
@@ -32,7 +47,7 @@ export function reconstruction(r,seed){
       const i=x|0,j=y|0,k=z|0,id=i+j*nx+k*plane
       const dx=x-i,dy=y-j,dz=z-k
       // Immutable particle labels carry the detail across folds.
-      const label=((Math.imul(a/6,0x9e3779b1)>>>8)&255)/255
+      const label=(p[a]-rest[a/6])/r
       for(let q=0;q<8;q++){
         const b=id+offsets[q],weight=(q&1?dx:1-dx)*(q&2?dy:1-dy)*(q&4?dz:1-dz)/8
         mass[b]+=weight
@@ -46,7 +61,16 @@ export function reconstruction(r,seed){
       const a=1/mass[i]
       u[i]*=a;v[i]*=a;w[i]*=a;grain[i]*=a
     }
-    blur(mass)
+    // Continue displacement through a one-cell air halo for filtering.
+    for(let i=plane;i<n-plane;i++){
+      const total=mass[i-1]+mass[i+1]+mass[i-nx]+mass[i+nx]+mass[i-plane]+mass[i+plane]
+      const sum=grain[i-1]*mass[i-1]+grain[i+1]*mass[i+1]+grain[i-nx]*mass[i-nx]+
+        grain[i+nx]*mass[i+nx]+grain[i-plane]*mass[i-plane]+grain[i+plane]*mass[i+plane]
+      tmp[i]=(sum+2*mass[i]*grain[i])/(total+2*mass[i]+1e-6)
+    }
+    grain.set(tmp)
+    tmp.fill(0)
+    blur(mass,true)
   }
   function emit(){
     for(let i=plane+nx;i<n-plane-nx&&active<capacity;i++){
@@ -111,7 +135,7 @@ export function reconstruction(r,seed){
         const i=x+nx*y+plane*z,b=i*4
         const fog=1-Math.exp(-white[i]*.026)
         bytes[b]=Math.min(255,mass[i]*200)
-        bytes[b+1]=mass[i]>.06&&mass[i]<.92?Math.max(0,Math.min(255,128+(grain[i]-.5)*650)):128
+        bytes[b+1]=Math.max(0,Math.min(255,24+grain[i]*10))
         bytes[b+2]=Math.round(255*fog)
         bytes[b+3]=Math.round(255*Math.exp(-tau))
         tau+=fog*2/r
