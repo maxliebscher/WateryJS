@@ -29,7 +29,7 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
   group.add(water,plume.mesh,fan.mesh)
   function update(t){
     plume.update(t)
-    fan.update(t-1.6)
+    fan.update(t-2.45)
     const peel=t*5.4,burst=ramp((t-1.42)*2.1)*(1-ramp((t-2.6)*1.2))
     for(let i=0;i<=nx;i++){
       const u=2*i/nx-1,x=17*u+82*u**9,X=x+peel

@@ -36,7 +36,7 @@ function render(t){
     camera.position.set(5,1.7,13)
     camera.lookAt(0,2.1,1)
   }
-  wave.update(t+(view==='collapse'?1.42:view==='sheet'?1.6:0))
+  wave.update(t+(view==='collapse'?1.42:view==='sheet'?2.45:0))
   renderer.render(scene,camera)
 }
 if(params.has('frame')){

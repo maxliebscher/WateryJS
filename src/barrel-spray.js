@@ -29,7 +29,8 @@ export function createPlume(noise,map,film){
   for(let i=0;i<random.length;i++)random[i]=.5+.5*noise(i%256,i>>8)
   const clouds=count/10
   function update(t){
-    const blow=Math.max(0,Math.min(1,(t-1.42)*2,(3.4-t)*1.5))
+    const blow=Math.max(0,Math.min(1,(t-1.42)*2))
+    const decay=Math.min(1,Math.max(0,(3.6-t)*1.25))
     for(let i=0;i<count;i++){
       const a=random[4*i]
       const cloud=i<clouds,wind=i>count*.76,jet=i%4===0
@@ -40,11 +41,11 @@ export function createPlume(noise,map,film){
       const b=random[4*j+1],h=random[4*j+2],w=random[4*j+3]
       const dt=age*life
       const fade=Math.min(1,age*9,(1-age)*4)
-      let x=-9+10*b-5.4*dt
+      let x=-9+10*b-3.1*dt
       let y=.14+(cloud?8:6.1)*h*dt-4.905*dt*dt,z=3.35+dt*(w*4-.6)
-      let alpha=cloud?.41:.8,size=cloud?.39+h*.72:.007+.036*w*w
+      let alpha=cloud?.41:.8,size=cloud?.31+h*.63:.007+.036*w*w
       if(!cloud&&i%5===1){
-        const flight=t-1.6-.42*h
+        const flight=t-2.45-.42*h
         const speed=4+3.85*b+.76*noise(b*8,2)+.32*noise(b*38,1)
         x=1+b*2+flight*(b*8-5.8)
         y=flight*(speed+.65*w-4.905*flight)
@@ -56,13 +57,13 @@ export function createPlume(noise,map,film){
         y=3.93+dt*(h*4.6-4.905*dt)
         alpha=.65
       }else if(jet){
-        x=-4+blow*(4+6*b)+dt*1.7
+        x=-5+blow*(4+6*b)+dt*1.7
         y=.12+dt*(h*8-4.905*dt)+blow*w
-        z=3.5+dt*(w*6-1)
-        alpha*=blow
-        size*=cloud?1.55:1
+        z=3.5+dt*(w*7-1)
+        alpha*=blow*decay
+        size*=cloud?2.16:1
       }
-      centers.setXYZW(i,x,y,z,size*fade)
+      centers.setXYZW(i,x,y,z,size*fade*Math.min(1,Math.max(0,1+y)))
       density.setXYZW(i,alpha*fade,1,b,w)
     }
     const p=centers.array
@@ -72,9 +73,9 @@ export function createPlume(noise,map,film){
         const dy=p[j+1]-p[i+1]
         if(dy<=0)continue
         const dx=p[j]-p[i]-.24*dy,dz=p[j+2]-p[i+2]
-        depth+=Math.max(0,p[j+3]**2-dx*dx-dz*dz)
+        depth+=density.array[j]*Math.max(0,p[j+3]**2-dx*dx-dz*dz)
       }
-      density.array[i+1]=.55+.58*Math.exp(-depth*(film?.026:.105))
+      density.array[i+1]=.45+.67*Math.exp(-depth*(film?.085:.34))
     }
     density.needsUpdate=centers.needsUpdate=true
   }

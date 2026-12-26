@@ -6,7 +6,7 @@ import {uv,texture,viewportSharedTexture,viewportUV,vec2,vec3,mix,uniform} from 
 export function createFan(noise,map,film){
   const grid=new PlaneGeometry(1,1,film?144:64,film?96:40)
   const mat=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
-  const age=uniform(0)
+  const age=uniform(0),life=uniform(0)
   const p=uv().mul(vec2(.12,.06))
   const folds=texture(map,p).r
   const fine=texture(map,p.mul(4.7)).r
@@ -15,15 +15,16 @@ export function createFan(noise,map,film){
   const behind=viewportSharedTexture(viewportUV.add(offset).clamp(.001,.999))
   const rim=depth.smoothstep(.04,.15).oneMinus()
   mat.colorNode=mix(behind.rgb.mul(vec3(.39,.91,.94)),vec3(.86,1,1),rim)
-  mat.opacityNode=depth.smoothstep(0,.045).mul(.93).mul(uv().x.smoothstep(0,.15)).mul(uv().x.smoothstep(.86,1).oneMinus()).mul(uv().y.smoothstep(0,.17))
+  mat.opacityNode=depth.smoothstep(0,.045).mul(life).mul(uv().x.smoothstep(0,.15)).mul(uv().x.smoothstep(.86,1).oneMinus()).mul(uv().y.smoothstep(0,.17))
   const mesh=new Mesh(grid,mat)
   mesh.frustumCulled=false
   mesh.renderOrder=2
   const {position,uv:coords}=grid.attributes
   function update(t){
-    mesh.visible=t>0&&t<1.6
+    mesh.visible=t>0&&t<2.8
     if(!mesh.visible)return
     age.value=t
+    life.value=Math.min(.93,t*6,(2.8-t)*2)
     for(let i=0;i<position.count;i++){
       const u=coords.getX(i),v=coords.getY(i)
       const dt=Math.max(0,t-(1-v)*1.15)
