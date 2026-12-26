@@ -34,7 +34,11 @@
     "./breaker": "./src/breaker.js",
     "./plunge": "./src/plunge.js",
     "./rapids": "./src/rapids.js",
-    "./still": "./src/still.js"
+    "./still": "./src/still.js",
+    "./wet-foam": {
+      "types": "./src/wet-foam.d.ts",
+      "default": "./src/wet-foam.js"
+    }
   },
   "files": [
     "src",
