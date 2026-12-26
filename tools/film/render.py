@@ -211,9 +211,9 @@ opacity = foam.node_tree.nodes.new("ShaderNodeAttribute")
 opacity.attribute_name = "opacity"
 foam.node_tree.links.new(opacity.outputs["Fac"],milky.inputs["Alpha"])
 milk = foam.node_tree.nodes.new("ShaderNodeValToRGB")
-milk.color_ramp.elements[0].color = (.32,.48,.58,1)
+milk.color_ramp.elements[0].color = (.27,.40,.48,1)
 milk.color_ramp.elements[1].position = .77
-milk.color_ramp.elements[1].color = (.94,.977,1,1)
+milk.color_ramp.elements[1].color = (.91,.967,1,1)
 foam.node_tree.links.new(opacity.outputs["Fac"],milk.inputs[0])
 foam.node_tree.links.new(milk.outputs[0],milky.inputs["Base Color"])
 milky.inputs["Coat Weight"].default_value = .33
@@ -326,7 +326,13 @@ def chipped(name, center, scale, material, level=5):
             plane = normal/np.linalg.norm(normal)
             distance = np.minimum(distance,rng.uniform(low,high)/np.maximum(.01,d@plane))
     xyz = d*distance[:,None]
-    xyz *= rng.normal(1,.008,(len(d),1))
+    # Localized impact pits and worn, chipped rims on each exposed plane.
+    for direction in rng.normal(size=(38,3)):
+        centre = direction/np.linalg.norm(direction)
+        radius = rng.uniform(.04,.22)
+        pit = np.maximum(0,1-np.sum((d-centre)**2,axis=1)/radius**2)
+        xyz *= 1-rng.uniform(.012,.065)*pit[:,None]
+    xyz *= rng.normal(1,.012,(len(d),1))
     geometry(name,xyz*scale+center,faces,material)
 
 
@@ -384,7 +390,7 @@ for left, right in ((0,294),(303,672),(680,840)):
     uv = np.clip(((front[:,0]+1)*128).astype(int),0,255)+256*np.clip(((.6-front[:,2])/.0075).astype(int),0,79)
     rock_objects.append((ob,uv,front[:,2]))
 if view!="foam-only":
-    for x,y,z,radius in ((-.398,.103,.155,.134),(-.388,.135,.316,.092),(-.459,.14,.395,.15)):
+    for x,y,z,radius in ((-.386,.184,.128,.097),(-.397,.182,.264,.082),(-.459,.172,.39,.115)):
         chipped("Wedge",(x,y,z),(radius,radius*1.35,radius*1.12),clay if view=="clay" else dark)
 if view=="rock":
     chipped("Near rock",(-.515,-.806,-.073),(.215,.15,.158),dark,6)
