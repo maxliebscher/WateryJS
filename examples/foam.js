@@ -1,7 +1,8 @@
+import {reconstruct} from '../src/foam-surface.js'
 import {runoff} from './rills.js'
 import {inletLight} from './inlet-light.js'
 import * as T from 'three/webgpu'
-import {readFoamFrame,surfaceNet} from '../src/foam-cache.js'
+import {readFoamFrame} from '../src/foam-cache.js'
 import {fbm} from '../src/swash/beach.js'
 import {face} from './inlet.js'
 
@@ -14,7 +15,7 @@ document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.02,30)
 camera.position.set(.07,.56,1.69)
 camera.lookAt(0,.115,.24)
-if(view==='raft-close'){
+if(view==='raft-close'||params.has('close')){
   camera.position.set(.18,.32,.86)
   camera.lookAt(.19,.113,.2)
 }else if(view==='eye'||view==='far'){
@@ -41,13 +42,18 @@ for(let i=0;i<rp.count;i++){
 rock.computeVertexNormals()
 const cliff=new T.Mesh(rock,new T.MeshStandardMaterial({color:0xbababa}))
 scene.add(cliff)
-const net=surfaceNet(meta.res),g=new T.BufferGeometry()
+const film=params.get('quality')==='film'
+const net=reconstruct(meta.res,film),g=new T.BufferGeometry()
 g.setAttribute('position',new T.BufferAttribute(net.position,3))
 g.setAttribute('normal',new T.BufferAttribute(net.normal,3))
 g.setIndex(new T.BufferAttribute(net.indices,1))
 const ocean=new T.Mesh(g,new T.MeshStandardMaterial({color:0xababab,roughness:.26,side:T.DoubleSide}))
 ocean.frustumCulled=false
 scene.add(ocean)
+const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:0x72969e,roughness:.12}),4096)
+spray.frustumCulled=false
+spray.visible=view!=="foam-only"
+scene.add(spray)
 const mask=view==='foam-only'
 scene.background=new T.Color(mask?0:0x06161a)
 if(mask){
@@ -59,7 +65,6 @@ const bubbles=new T.InstancedMesh(new T.CircleGeometry(1,10),
 bubbles.frustumCulled=false
 bubbles.visible=view!=='clay'
 scene.add(bubbles)
-const film=params.get('quality')==='film'
 const shade=mask||view==='clay'?null:inletLight({cliff,ocean,bubbles,meta,film})
 const drain=shade?runoff(scene,meta.seed):null
 const close=view==='raft-close'&&shade
@@ -135,7 +140,13 @@ function draw(frame){
   drain?.(frame)
   cells(frame)
   shade?.(frame,renderer,camera)
-  g.setDrawRange(0,net.build(frame.density))
+  g.setDrawRange(0,net.build(frame))
+  spray.count=net.dropCount
+  for(let i=0;i<spray.count;i++){
+    const p=i*4,d=net.drops,r=d[p+3]
+    spray.setMatrixAt(i,matrix.makeScale(r,1.3*r,r).setPosition(d[p],d[p+1],d[p+2]))
+  }
+  spray.instanceMatrix.needsUpdate=true
   g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=g.index.needsUpdate=true
   renderer.render(scene,camera)
 }

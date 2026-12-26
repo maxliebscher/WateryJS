@@ -1,10 +1,11 @@
 export function readFoamFrame(buffer){
   const header=new DataView(buffer)
   const res=header.getUint16(4,true),bubbles=header.getUint32(12,true)
-  const size=(res*2+2)**2*(res+2)
-  if(header.getUint32(0)!==0x57464332||res<12||res>128||header.getUint16(6,true)!==24||
-      buffer.byteLength!==228+size+bubbles*8)throw new Error('Invalid foam frame')
-  return {res,high:new Uint8Array(buffer,16+size+bubbles*8,211),frame:header.getUint32(8,true),density:new Uint8Array(buffer,16,size),
+  const magic=header.getUint32(0),size=(res*2+2)**2*(res+2)
+  const offset=228+size+bubbles*8,extra=buffer.byteLength-offset
+  if((magic!==0x57464332&&magic!==0x57464333)||res<12||res>128||header.getUint16(6,true)!==24||
+      extra<0||extra%8!==0||(magic===0x57464332&&extra!==0))throw new Error('Invalid foam frame')
+  return {res,markers:new Uint16Array(buffer,offset),high:new Uint8Array(buffer,16+size+bubbles*8,211),frame:header.getUint32(8,true),density:new Uint8Array(buffer,16,size),
     bubbles:new Uint16Array(buffer,16+size,bubbles*4)}
 }
 
