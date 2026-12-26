@@ -32,7 +32,7 @@ export function entrain(sim,res,seed){
         z[i]=c+(rand()-.5)*.052
         u[i]=speeds[0][p];v[i]=speeds[1][p];w[i]=speeds[2][p]
         age[i]=0;life[i]=.55+rand()*2.9
-        radius[i]=.0005+.0095*rand()**2.5
+        radius[i]=.0005+.0095*rand()**7
       }
     }
   }
@@ -59,14 +59,14 @@ export function entrain(sim,res,seed){
       v[i]+=(sample(velocity[1],a,b+.5,c)-v[i])*drag
       w[i]+=(sample(velocity[2],a,b,c+.5)-w[i])*drag
       // Buoyant slip below the surface, then capillary attachment along
-      // the local density gradient. Detached drops fall under gravity.
-      if(rho<.03)v[i]-=9.81*dt
+      // the local density gradient. A bubble exposed to air collapses within one step.
+      if(rho<.075){life[i]=0;continue}
       else if(rho>.8)v[i]+=dt*(3+radius[i]*380)
       else{
         const gx=sample(density,a-.45,b,c)-sample(density,a+.45,b,c)
         const gy=sample(density,a,b-.45,c)-sample(density,a,b+.45,c)
         const gz=sample(density,a,b,c-.45)-sample(density,a,b,c+.45)
-        const correction=(rho-.265)*Math.min(.6,dt*62)/(res*Math.max(.1,gx*gx+gy*gy+gz*gz))
+        const correction=(rho-.395)*Math.min(.6,dt*62)/(res*Math.max(.1,gx*gx+gy*gy+gz*gz))
         x[i]+=correction*gx;y[i]+=correction*gy;z[i]+=correction*gz
       }
       x[i]+=dt*u[i];y[i]+=dt*v[i];z[i]+=dt*w[i]

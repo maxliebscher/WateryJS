@@ -1,11 +1,11 @@
 import {cellFilm} from './cell-film.js'
 import * as T from 'three/webgpu'
-import {positionWorld,normalWorld,cameraPosition,vec2,vec3,texture,screenUV,float,
+import {positionWorld,positionView,normalWorld,cameraPosition,vec2,vec3,texture,screenUV,float,
   dot,normalize,reflect,smoothstep,pow,max,mix,sin,uniform,abs,attribute,uv} from 'three/tsl'
 import {random} from '../src/swash/beach.js'
 import {face} from './inlet.js'
 
-export function inletLight({cliff,ocean,bubbles,meta,film}){
+export function inletLight({cliff,ocean,meta,film,mask,net}){
   const rand=random(meta.seed),clock=uniform(0)
   const bed=new T.Scene(),target=new T.RenderTarget(1,1)
   bed.background=new T.Color(.002,.021,.022)
@@ -112,36 +112,21 @@ export function inletLight({cliff,ocean,bubbles,meta,film}){
   const transmission=mix(vec3(.002,.026,.031),bottom,float(1).sub(smoothstep(.22,1.31,p.z).mul(.69)))
   const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.84).add(.047)
   const spec=pow(max(0,dot(ray,sun)),180).mul(3)
-  const cells=cellFilm(film?1024:512)
-  const raft=texture(cells.map,p.xz.add(vec2(1,.5)).mul(.5))
-  const coverage=raft.r.mul(smoothstep(.03,.46,abs(normalWorld.y))).mul(float(1).sub(smoothstep(.015,.062,abs(p.y.add(.4).sub(raft.a)))))
-  const scatter=raft.b.mul(.8).add(raft.g.mul(.57)).min(1)
+  const cells=cellFilm(film?1536:768)
+  const raft=texture(cells.map,screenUV)
+  const gap=abs(positionView.z.add(raft.a.mul(255/32).div(max(.02,raft.r))))
+  const coverage=raft.r.mul(float(1).sub(smoothstep(.026,.068,gap)))
+  const scatter=raft.b.mul(.87).add(raft.g.mul(.55)).min(1)
   const white=mix(vec3(.065,.17,.19),vec3(.72,.88,.92),scatter)
-  water.colorNode=mix(mix(transmission,mirror,fresnel).add(spec),white,coverage.mul(scatter.mul(.67).add(.32)))
+  water.colorNode=mask?vec3(coverage.mul(scatter)):mix(mix(transmission,mirror,fresnel).add(spec),white,coverage.mul(scatter.mul(.75).add(.21)))
+  if(mask)cliff.material=new T.MeshBasicMaterial({color:0})
   ocean.material=water
-
-  const age=new T.InstancedBufferAttribute(new Float32Array(bubbles.instanceMatrix.count),1)
-  bubbles.geometry.setAttribute('age',age)
-  const shell=new T.MeshBasicNodeMaterial({side:T.DoubleSide,transparent:true,depthWrite:false})
-  const fresh=float(1).sub(attribute('age','float'))
-  const wall=smoothstep(.71,.95,uv().sub(.5).length().mul(2))
-  shell.colorNode=mix(vec3(.041,.1,.125),vec3(.68,.81,.86),wall.mul(.56).add(fresh.mul(.44)))
-  shell.opacityNode=wall.mul(.14).add(fresh.mul(fresh).mul(.19))
-  bubbles.material=shell
   function render(frame,renderer,camera){
     clock.value=frame.frame/24
-    age.needsUpdate=true
-    const data=frame.bubbles,buf=shadow.image.data
-    cells.write(data)
+    const buf=shadow.image.data
     buf.fill(0)
-    for(let i=0;i<data.length;i+=4){
-      age.array[i/4]=(data[i+3]>>10)/63
-      const x=data[i]>>8,z=data[i+2]>>8
-      for(let j=Math.max(0,z-2);j<=z+2&&j<256;j++)for(let k=Math.max(0,x-2);k<=x+2&&k<256;k++){
-        const index=4*(j*256+k)
-        buf[index]=Math.min(255,buf[index]+36)
-      }
-    }
+    cells.write(frame,camera,net,mask?null:buf)
+    if(mask)return
     shadow.needsUpdate=true
     for(let i=0;i<rp.count;i++)stain.array[i]=frame.high[Math.round((i%421)*.5)]/400
     stain.needsUpdate=true
