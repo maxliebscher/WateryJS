@@ -3,7 +3,7 @@ import {readFoamFrame,surfaceNet} from '../src/foam-cache.js'
 import {face} from './inlet.js'
 
 const params=new URLSearchParams(location.search),view=params.get('view')||'rock'
-const base=params.get('cache')||'/bakes/w1'
+const base=params.get('cache')||'/bakes/b1'
 const meta=await (await fetch(base+'/index.json')).json()
 const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:true})
 await renderer.init()
@@ -40,6 +40,37 @@ g.setIndex(new T.BufferAttribute(net.indices,1))
 const ocean=new T.Mesh(g,new T.MeshStandardMaterial({color:0xababab,roughness:.26,side:T.DoubleSide}))
 ocean.frustumCulled=false
 scene.add(ocean)
+const mask=view==='foam-only'
+if(mask){
+  cliff.material=new T.MeshBasicMaterial({color:0})
+  ocean.material=new T.MeshBasicMaterial({color:0,side:T.DoubleSide})
+}
+const bubbles=new T.InstancedMesh(new T.CircleGeometry(1,10),
+  new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide}),12*meta.res**2)
+bubbles.frustumCulled=false
+bubbles.visible=view!=='clay'
+scene.add(bubbles)
+const matrix=new T.Matrix4(),point=new T.Vector3(),up=new T.Vector3(0,0,1)
+const size=new T.Vector3(),rotation=new T.Quaternion(),direction=new T.Vector3()
+function cells(frame){
+  const r=frame.res,n=2*r+2,zStride=n*(r+2),f=frame.density,data=frame.bubbles
+  let count=0
+  for(let i=0;i<data.length;i+=4){
+    const x=data[i]/32767.5-1,y=data[i+1]/65535-.4,z=data[i+2]/32767.5-.5
+    const radius=(data[i+3]&1023)*.00001
+    const id=1+Math.floor((x+1)*r)+n*(1+Math.floor((y+.4)*r))+zStride*(1+Math.floor((z+.5)*r))
+    direction.set(f[id-1]-f[id+1],f[id-n]-f[id+n],f[id-zStride]-f[id+zStride])
+    if(direction.lengthSq()<1)direction.set(0,1,0)
+    direction.normalize()
+    rotation.setFromUnitVectors(up,direction)
+    point.set(x,y,z)
+    size.setScalar(radius)
+    matrix.compose(point,rotation,size)
+    bubbles.setMatrixAt(count++,matrix)
+  }
+  bubbles.count=count
+  bubbles.instanceMatrix.needsUpdate=true
+}
 async function load(i){
   const response=await fetch(base+'/'+String(i).padStart(5,'0')+'.wfc')
   if(!response.ok)throw Error('Missing frame '+i)
@@ -49,6 +80,7 @@ async function load(i){
   return frame
 }
 function draw(frame){
+  cells(frame)
   g.setDrawRange(0,net.build(frame.density))
   g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=g.index.needsUpdate=true
   renderer.render(scene,camera)

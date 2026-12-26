@@ -1,9 +1,10 @@
 import {Worker,isMainThread,workerData} from 'node:worker_threads'
-import {mkdirSync,existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
+import {writeSync,mkdirSync,existsSync,readFileSync,writeFileSync,renameSync} from 'node:fs'
 import {join} from 'node:path'
 import {serialize,deserialize} from 'node:v8'
 import {gzipSync} from 'node:zlib'
 import {parseArgs} from 'node:util'
+import {entrain} from './air.mjs'
 import {liquid} from './liquid.mjs'
 
 if(isMainThread){
@@ -25,8 +26,10 @@ if(isMainThread){
     renameSync(file+'.part',file)
   }
   const sim=liquid(res,seed),steps=Math.ceil(res/5),dt=1/(24*steps)
-  const arrays=[...sim.positions,...sim.speeds,sim.crest]
-  const version=1
+  const air=entrain(sim,res,seed)
+  const packed=new Uint16Array(air.capacity*4)
+  const arrays=[...air.arrays,...sim.positions,...sim.speeds,sim.crest]
+  const version=2
   let start=0
   if(resume){
     const state=deserialize(readFileSync(checkpoint))
@@ -36,9 +39,15 @@ if(isMainThread){
   }else if(existsSync(checkpoint))throw Error('Choose a new directory or pass --resume')
 
   for(let frame=start;frame<frames;frame++){
-    for(let s=0;s<steps;s++)sim.step(dt,(frame*steps+s)*dt)
+    for(let s=0;s<steps;s++){
+      sim.step(dt,(frame*steps+s)*dt)
+      air.step(dt)
+    }
     sim.occupancy()
-    const bytes=Buffer.alloc(16+sim.density.length)
+    const bubbles=air.encode(packed)
+    const bytes=Buffer.alloc(16+sim.density.length+8*bubbles)
+    bytes.writeUInt32LE(bubbles,12)
+    Buffer.from(packed.buffer,0,bubbles*8).copy(bytes,16+sim.density.length)
     bytes.write('WFC1')
     bytes.writeUInt16LE(res,4)
     bytes.writeUInt16LE(24,6)
@@ -51,8 +60,8 @@ if(isMainThread){
     }
     const file=String(frame).padStart(5,'0')+'.wfc'
     atomic(join(out,file),gzipSync(bytes,{level:5}))
-    const metrics={frame,...sim.metrics(),filled:filled/res**3,seconds:performance.now()/1000,rss:process.memoryUsage().rss}
-    console.log(JSON.stringify(metrics))
+    const metrics={frame,bubbles,...sim.metrics(),filled:filled/res**3,seconds:performance.now()/1000,rss:process.memoryUsage().rss}
+    writeSync(1,JSON.stringify(metrics)+"\n")
 
     if((frame+1)%12===0||frame===frames-1||frame===0){
       atomic(checkpoint,serialize({version,res,seed,arrays,next:frame+1}))
