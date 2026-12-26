@@ -53,10 +53,12 @@ export function charts(){
           const dx=points[q]-x,dy=points[q+2]-y,dz=points[q+1]+z
           const u=points[q+4],v=points[q+6],w=points[q+5]
           const along=dx*u+dy*v+dz*w
-          // A mobile skin leaves a narrower tail upstream. Use the
-          // signed tangential distance to avoid a symmetric ellipse.
-          const parallel=along*along/(u*u+v*v+w*w+.01)
-          const d=(dx*dx+dy*dy+dz*dz-(along>0?.81:.2)*parallel)/.00189
+          // Reciprocal axes preserve the footprint when the current
+          // accelerates. A fixed circular kernel is recovered at rest.
+          const speed2=u*u+v*v+w*w
+          const parallel=along*along/Math.max(1e-12,speed2)
+          const stretch=1+1.35*speed2/(speed2+.065)
+          const d=((dx*dx+dy*dy+dz*dz-parallel)*stretch+parallel/stretch)/.00189
           if(d>=1)continue
           const weight=(1-d)**3*Math.min(1,points[q+7]*4)**2
           rho+=weight;old+=weight*points[q+7]

@@ -4,6 +4,7 @@ import {gunzipSync} from 'node:zlib'
 import {readFoamFrame} from '../../src/foam-cache.js'
 import {reconstruct} from '../../src/foam-surface.js'
 import {face} from '../../examples/inlet.js'
+import {areaHistory} from './area.mjs'
 import {charts} from './raft.mjs'
 const transport=charts()
 
@@ -18,7 +19,7 @@ const net=reconstruct(meta.res,true)
 const profile=new Float32Array(421*161)
 for(let j=0;j<161;j++)for(let i=0;i<421;i++)profile[j*421+i]=face(i/140-1.5,j/100-.6)
 writeFileSync(join(out,'profile.f32'),profile)
-writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,first,last,format:'WFP1',fields:'WFS1'}))
+writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,first,last,format:'WFP1',fields:'WFS2'}))
 
 // Transfer marker velocities to a cell-centred grid, then interpolate
 // at the reconstructed vertices. The old density-only format has no motion.
@@ -102,17 +103,20 @@ function pack(frame){
   return air
 }
 
-for(let i=Math.max(0,first-23);i<=last;i++){
+// Rebuild the footprint history on seeks so split exports match a full run.
+const constrain=areaHistory(r)
+for(let i=0;i<=last;i++){
   const name=String(i).padStart(5,'0')
   const raw=gunzipSync(readFileSync(join(input,name+'.wfc')))
   const frame=readFoamFrame(Uint8Array.from(raw).buffer)
   if(frame.frame!==i||frame.res!==r)throw Error('Cache mismatch')
   transport.record(frame)
-  if(i<first)continue
   const indices=net.build(frame,meta.volume),vertices=net.vertices
   flow(frame)
   const air=pack(frame)
   const field=transport.fields(frame,net,points,air)
+  constrain(net.position,net.indices.subarray(0,indices),field,velocity)
+  if(i<first)continue
   writeFileSync(join(out,name+".wfs"),field)
   const bytes=Buffer.alloc(32+24*vertices+4*indices+36*count+20480)
   bytes.write('WFP1')

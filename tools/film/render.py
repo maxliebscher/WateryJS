@@ -93,7 +93,7 @@ elif view not in ("rock", "clay", "foam-only"):
 if view in ("rock","raft-close"):
     camera.data.dof.use_dof = True
     camera.data.dof.focus_distance = 1.07 if view=="rock" else .62
-    camera.data.dof.aperture_fstop = 3.8 if view=="rock" else 8
+    camera.data.dof.aperture_fstop = 6.3 if view=="rock" else 11
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3.5, -1.6, 1.65)
 aim(sun, (0, 0, 0))
@@ -223,7 +223,7 @@ opacity = foam.node_tree.nodes.new("ShaderNodeAttribute")
 opacity.attribute_name = "opacity"
 foam.node_tree.links.new(opacity.outputs["Fac"],milky.inputs["Alpha"])
 milk = foam.node_tree.nodes.new("ShaderNodeValToRGB")
-milk.color_ramp.elements[0].color = (.27,.40,.48,1)
+milk.color_ramp.elements[0].color = (.19,.34,.44,1)
 milk.color_ramp.elements[1].position = .77
 milk.color_ramp.elements[1].color = (.91,.967,1,1)
 foam.node_tree.links.new(opacity.outputs["Fac"],milk.inputs[0])
@@ -451,7 +451,7 @@ def population():
     size = chart_size
     height = np.zeros(size*size,np.float32)
     pores = np.zeros_like(height)
-    for count,low,high in ((215000,1.,3.7),(38000,3.,7.),(11200,6.,12.5)):
+    for count,low,high in ((286000,1.,3.7),(54000,3.,7.),(11200,6.,12.5)):
         if low>=6:
             clusters = rand.uniform(85,size-85,(count//8,2))
             centers = clusters.repeat(8,axis=0)+rand.normal(0,22,(count,2))
@@ -468,7 +468,7 @@ def population():
             q = ((dx-(x-ix)[:,None])**2+(dy-(y-iy)[:,None])**2)/radius[part,None]**2
             at = (iy*size+ix)[:,None]+dx+size*dy
             cap = np.sqrt(np.maximum(0,1-q))
-            np.maximum.at(height,at,cap*radius[part,None]*(3000/size)*rand.uniform(.12,.37,(len(x),1)))
+            np.maximum.at(height,at,cap*radius[part,None]*(3000/size)*rand.uniform(.19,.49,(len(x),1)))
             np.maximum.at(pores,at,cap*rand.uniform(.2,1.3,(len(x),1)))
     return height,pores
 
@@ -528,7 +528,10 @@ def sheet(index, vertices, triangles):
     normals /= np.maximum(1e-10,np.linalg.norm(normals,axis=1,keepdims=True))
     data = np.column_stack((vertices,fields,normals))
     near = (abs(wall_gap(vertices))<.048)&(vertices[:,2]>-.08)&(normals[:,2]>.18)
-    mask = ((fields[:,0]>.45) & (fields[:,2]>-.32)) | near
+    if meta.get("fields")!="WFS2":
+        fields[:,2] = np.where(fields[:,2]>-.32,fields[:,0]-.47-
+                               1.06*fields[:,1]/np.maximum(.001,fields[:,0]),-1)
+    mask = (fields[:,2]>0) | near
     active = triangles[mask[triangles].any(axis=1)]
     if not len(active):
         return None
@@ -555,18 +558,21 @@ def sheet(index, vertices, triangles):
         cap,hole = cells(u,v)
         dome += weight*cap
         aperture += weight*hole
-    # Drainage perforates the interior while the rim stays smooth.
-    edge = rho-(.47+1.06*age)
-    interior = np.clip(edge/3.3,0,1)
-    holes = .88-.29*age+.69*fold-interior*aperture
-    signed = np.minimum(np.minimum(edge, 5*holes),data[:,8]+.32)
+    # Even a thin island retains individual caps. The low end of the
+    # height distribution breaks through first as its liquid drains.
+    edge = data[:,8]
+    interior = np.clip(edge*2.7,0,1)
+    relief = dome*(.68+.32*body)
+    holes = .99-.47*age+.77*fold-interior*aperture
+    windows = relief+.13+fold-.32*age*(1-body)
+    signed = np.minimum(edge, np.minimum(4*holes,2*windows))
     gap = wall_gap(data)
-    contact = np.minimum((.009-gap)*145,np.minimum(data[:,17]-.055,data[:,2]+.08)*4)
+    contact = np.minimum((.0055-gap)*190,np.minimum(data[:,17]-.055,data[:,2]+.08)*4)
     signed = np.maximum(signed, np.minimum(contact,(gap+.002)*200))
     fold = np.maximum(fold,np.clip(contact*2,0,1))
     ramp = np.sqrt(np.clip(signed*1.65,0,1))
-    thickness = .00004+ramp*(.00052+.0006*body+.003*fold+.00112*interior*dome)
-    opacity = (.025+ramp*(.40+.14*body+.58*fold+.055*dome*interior)).clip(0,1)
+    thickness = .00004+ramp*(.00022+.00038*body+.003*fold+.00142*interior*relief)
+    opacity = (.025+ramp*(.245+.145*body+.67*fold+.14*relief*interior)).clip(0,1)
     data,faces = contour(np.column_stack((data,thickness,opacity)),faces,signed)
     if not len(faces):
         return None
