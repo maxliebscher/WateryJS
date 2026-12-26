@@ -6,6 +6,7 @@ export interface WetFoamOptions {
   sample(x:number,z:number,time:number,out:FoamFlow):void
   source(parameter:number,time:number,out:FoamPoint):void
   seed?:number
+  maxAirFraction?:number
   capacity?:number
   quality?:'film'|'realtime'
   stiffness?:number
@@ -16,6 +17,8 @@ export interface WetFoamOptions {
 export interface WetFoam {
   advance(seconds:number):void
   readonly count:number
+  readonly linkCount:number
+  links:Int32Array
   x:Float32Array
   z:Float32Array
   u:Float32Array

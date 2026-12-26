@@ -69,6 +69,8 @@ const exposure=new T.BufferAttribute(new Float32Array(rp.count),1)
 rock.geometry.setAttribute('exposure',exposure)
 const line=new T.BufferAttribute(new Float32Array(rp.count),1)
 rock.geometry.setAttribute('line',line)
+const stain=new T.BufferAttribute(new Float32Array(rp.count),1)
+rock.geometry.setAttribute('stain',stain)
 for(let i=0;i<rp.count;i++)rp.setZ(i,face(rp.getX(i),rp.getY(i)))
 rock.geometry.computeVertexNormals()
 for(let i=0;i<rp.count;i++){
@@ -83,13 +85,13 @@ for(let i=0;i<rp.count;i++){
 const stone=p.xy.add(p.z.mul(.37))
 const grit=texture(grain,stone.mul(.53)).xyz.sub(.5)
 const chips=texture(grain,stone.mul(.162)).xyz.sub(.5)
-const drain=texture(grain,p.xy.mul(vec2(.28,.014)).add(vec2(0,clock.mul(.004)))).x
+const drain=texture(grain,p.xy.mul(vec2(.28,.014)).add(vec2(0,clock.mul(.0018)))).x
 const dy=p.y.sub(attribute('line','float'))
-const wet=float(1).sub(smoothstep(.01,.13,dy.sub(drain.mul(drain).mul(.113))))
+const wet=float(1).sub(smoothstep(.01,.105,p.y.sub(attribute('stain','float')).sub(drain.mul(drain).mul(.067))))
 const rn=normalize(normalWorld.add(grit.mul(.53)).add(chips.mul(.39)))
 const light=max(0,dot(rn,sun)).mul(attribute('exposure','float').mul(.82).add(.18))
-const glitter=pow(max(0,dot(rn,normalize(sun.add(eye)))),60).mul(wet).mul(.9).mul(drain)
-const shade=smoothstep(-.31,.23,p.x.add(p.y.mul(.54))).mul(smoothstep(-.11,.19,p.y).mul(.81).add(.19))
+const glitter=pow(max(0,dot(rn,normalize(sun.add(eye)))),60).mul(wet).mul(1.7).mul(drain)
+const shade=smoothstep(-.31,.23,p.x.add(p.y.mul(.54))).mul(smoothstep(-.11,.19,p.y).mul(.73).add(.27))
 const granite=vec3(.62,.57,.53).mul(light.mul(1.31).add(.067)).mul(float(1).sub(wet.mul(.68)))
   .add(glitter).mul(shade.mul(.91).add(.09)).add(vec3(.002,.005,.009))
 rock.material.colorNode=mask?vec3(.003):clay?vec3(light.mul(.6).add(.18)):granite.add(vec3(.29,.41,.49).mul(float(1).sub(smoothstep(.001,.006,abs(dy)))))
@@ -106,22 +108,23 @@ const cast=texture(field,uv.add(vec2(-.006,.003))).r
 const ripples=texture(bed,uv.mul(.82).add(vec2(.07,.08))).xyz.sub(.5).add(texture(grain,p.xz.mul(vec2(.043,.115)).add(vec2(clock.mul(.005),clock.mul(.024)))).xyz.sub(.5).mul(.34))
 const n=normalize(normalWorld.add(ripples.mul(.37)))
 const ray=reflect(eye.negate(),n)
-const fresnel=pow(float(1).sub(max(0,dot(n,eye))),4).mul(.84).add(.03)
-const sky=smoothstep(.17,.32,ray.y.sub(ray.x.mul(.37)))
+const fresnel=pow(float(1).sub(max(0,dot(n,eye))),4).mul(.87).add(.023)
+const sky=smoothstep(.13,.25,ray.y.sub(ray.x.mul(.37)))
 const reflection=mix(vec3(.005,.009,.014),vec3(.32,.54,.67),sky)
   .add(vec3(.47,.41,.36).mul(smoothstep(.02,.23,ray.y)).mul(smoothstep(.11,.29,p.x.add(ray.x))))
 const bottom=texture(bed,uv.add(n.xz.mul(.062))).xyz
 const refracted=uv.add(n.xz.mul(.048)).add(bottom.xy.mul(.024))
-const gravel=texture(stones,refracted).r
+const pebble=texture(stones,refracted.add(ripples.xy.mul(.012))).r
+const gravel=pebble.mul(texture(grain,p.xz.mul(.14)).r.mul(.39).add(.77))
 const pool=float(1).sub(smoothstep(.07,.59,abs(p.x.add(.29))))
 const caustic=pow(bottom.r,3).mul(gravel).mul(pool).mul(2.4)
 const water=vec3(.001,.019,.025).add(vec3(.002,.54,.35).mul(caustic)).mul(float(1).sub(cast.mul(.7)))
 const glint=pow(max(0,dot(ray,sun)),130).mul(1.7)
 const base=mix(water,reflection,fresnel).add(glint)
-const coverage=smoothstep(.08,.54,raft)
+const coverage=smoothstep(.07,.57,raft)
 const fresh=texture(field,uv).g
 const foamColor=mix(vec3(.115,.23,.29),vec3(.81,.88,.92),fresh).mul(raft.mul(.48).add(.45))
-ocean.material.colorNode=mask?vec3(coverage):clay?vec3(n.y.mul(.52).add(coverage.mul(.19))):mix(base,foamColor,coverage)
+ocean.material.colorNode=mask?vec3(coverage):clay?vec3(dot(n,sun).mul(.43).add(.21).add(coverage.mul(.17))):mix(base,foamColor,coverage)
 
 const foam=createWetFoam({seed,quality:film?'film':'realtime',source,sample})
 const layers=film?15:5
@@ -132,9 +135,9 @@ scene.add(spheres)
 const rim=pow(float(1).sub(max(0,dot(normalWorld,eye))),2)
 const spec=pow(max(0,dot(normalWorld,normalize(eye.add(sun)))),32)
 bubble.transparent=true
-bubble.opacityNode=clay||mask?float(1):rim.mul(.5).add(.38)
-bubble.colorNode=clay?vec3(dot(normalWorld,sun).mul(.28).add(.52)):
-  vec3(.055,.13,.18).mul(dot(normalWorld,sun).mul(.39).add(.62)).add(rim.mul(.56)).add(spec.mul(.79))
+bubble.opacityNode=clay||mask?float(1):rim.mul(.51).add(.48)
+bubble.colorNode=mask?vec3(rim.mul(.44).add(.48)):clay?vec3(dot(normalWorld,sun).mul(.28).add(.52)):
+  vec3(.019,.065,.09).mul(dot(normalWorld,sun).mul(.39).add(.62)).add(rim.mul(.63)).add(spec.mul(.79))
 const matrix=new T.Matrix4()
 // Match the diagonal of PlaneGeometry, even on a steep face.
 function surface(x,z){
@@ -160,17 +163,45 @@ function update(t){
   normals.needsUpdate=true
   for(let i=0;i<421;i++){
     const x=rp.getX(i),y=height(x,contact(x,t),t)
-    for(let j=i;j<rp.count;j+=421)line.array[j]=y
+    let high=y
+    for(let s=1;s<=16;s++){
+      const earlier=t-s*.08
+      high=Math.max(high,height(x,face(x,0),earlier)-s*.006)
+    }
+    for(let j=i;j<rp.count;j+=421){
+      line.array[j]=y
+      stain.array[j]=high
+    }
   }
-  line.needsUpdate=true
+  line.needsUpdate=stain.needsUpdate=true
   const data=field.image.data
   data.fill(0)
+  // Narrow films span tensile contacts. Their opacity goes to zero
+  // before the neighbour leaves the compact support of the pair force.
+  for(let k=0;k<foam.linkCount;k+=2){
+    const i=foam.links[k],j=foam.links[k+1]
+    const x=foam.x[i],z=foam.z[i],dx=foam.x[j]-x,dz=foam.z[j]-z
+    const d=Math.sqrt(dx*dx+dz*dz)
+    const fade=Math.min(1,foam.age[i]*10,foam.age[j]*10,
+      (foam.life[i]-foam.age[i])*2,(foam.life[j]-foam.age[j])*2)
+    const ink=122*fade*Math.max(0,1-d/.04)
+    const steps=Math.ceil(d*res/4)
+    for(let s=1;s<steps;s++){
+      const u=(x+dx*s/steps+2)*res/4-.5,v=(z+dz*s/steps+1)*res/4-.5
+      const a=Math.floor(u),b=Math.floor(v)
+      if(a<0||b<0||a>=res-1||b>=res-1)continue
+      for(let h=b;h<=b+1;h++)for(let g=a;g<=a+1;g++){
+        const index=4*(h*res+g)
+        data[index]=Math.min(255,data[index]+ink*(1-Math.abs(g-u))*(1-Math.abs(h-v)))
+      }
+    }
+  }
   let count=0
   for(let i=0;i<foam.count;i++){
     if(!foam.life[i])continue
     const x=foam.x[i],z=foam.z[i],age=foam.age[i],a=age/foam.life[i]
     const fade=Math.min(1,age*10,(1-a)*5)
-    const cx=(x+2)*res/4-.5,cz=(z+1)*res/4-.5,r=foam.radius[i]*res*.59
+    const cx=(x+2)*res/4-.5,cz=(z+1)*res/4-.5,r=foam.radius[i]*res*.53
     for(let j=Math.max(0,Math.ceil(cz-r));j<=cz+r&&j<res;j++)
       for(let k=Math.max(0,Math.ceil(cx-r));k<=cx+r&&k<res;k++){
         const w=1-((j-cz)**2+(k-cx)**2)/(r*r)
@@ -182,8 +213,8 @@ function update(t){
     for(let j=0;j<layers;j++){
       const angle=foam.key[i]*71+j*2.4,dr=.012*Math.sqrt(j/layers)
       const bx=x+dr*Math.cos(angle),bz=z+dr*Math.sin(angle)
-      const radius=fade*(.0005+.0095*((foam.key[i]+j*.618)%1)**3*(.22+.78*a))
-      matrix.makeScale(radius,radius,radius).setPosition(bx,surface(bx,bz)+radius*.18,bz)
+      const radius=fade*(.0005+.0095*((foam.key[i]+j*.618)%1)**3*(.39+.61*Math.sqrt(a)))
+      matrix.makeScale(radius,radius,radius).setPosition(bx,surface(bx,bz)+radius*.27,bz)
       spheres.setMatrixAt(count++,matrix)
     }
   }

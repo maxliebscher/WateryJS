@@ -5,13 +5,15 @@ const cell=.04, stride=160
 // Surface in metres. sample writes the horizontal water velocity, the
 // impact intensity and the signed clearance to the nearest solid.
 export function createWetFoam({seed=1,quality='realtime',sample,source,stiffness=.5,
-  viscosity=.5,cohesion=80,drag=.5,capacity=6000}={}){
+  viscosity=.5,cohesion=80,drag=.5,maxAirFraction=.5,capacity=6000}={}){
   if(typeof sample!=='function'||typeof source!=='function'||!['film','realtime'].includes(quality)||
-    !Number.isInteger(capacity)||capacity<1||![stiffness,viscosity,cohesion,drag].every(v=>Number.isFinite(v)&&v>=0))
+    !(maxAirFraction>=0&&maxAirFraction<=1)||!Number.isInteger(capacity)||capacity<1||![stiffness,viscosity,cohesion,drag].every(v=>Number.isFinite(v)&&v>=0))
     throw new RangeError('Invalid wet foam configuration')
   const film=quality==='film', steps=film?9:1, dt=1/(50*steps)
   const field=()=>new Float32Array(capacity)
   const x=field(),z=field(),u=field(),v=field(),age=field(),life=field(),radius=field(),key=field()
+  const links=new Int32Array(capacity*6)
+  let linkCount=0
   const ax=field(),az=field(),next=new Int32Array(capacity),head=new Int32Array(stride*stride)
   const flow={u:0,v:0,air:0,distance:0,nx:0,nz:0},point={x:0,z:0}
   let tick=0,cursor=0,count=0,rand=random(seed)
@@ -21,7 +23,8 @@ export function createWetFoam({seed=1,quality='realtime',sample,source,stiffness
     for(let k=0;k<32;k++){
       source((k+rand())/32,t,point)
       sample(point.x,point.z,t,flow)
-      if(rand()>=clamp((flow.air-.025)/9.975))continue
+      const fraction=maxAirFraction*clamp((flow.air-.025)/9.975)
+      if(rand()>=Math.min(1,2*fraction))continue
       const n=2+Math.floor(rand()*6)
       for(let j=0;j<n;j++){
         let tries=0
@@ -44,7 +47,8 @@ export function createWetFoam({seed=1,quality='realtime',sample,source,stiffness
   function bucket(a,b){
     return ((a%stride+stride)%stride)+stride*((b%stride+stride)%stride)
   }
-  function integrate(t){
+  function integrate(t,connect){
+    linkCount=0
     head.fill(-1)
     for(let i=0;i<count;i++){
       if(!life[i])continue
@@ -62,6 +66,10 @@ export function createWetFoam({seed=1,quality='realtime',sample,source,stiffness
           const dx=x[j]-x[i],dz=z[j]-z[i],d2=dx*dx+dz*dz
           if(d2>=cell*cell||d2<1e-12)continue
           const d=Math.sqrt(d2),w=1-d/cell,gap=d-radius[i]-radius[j]
+          if(connect&&gap>0&&linkCount<links.length){
+            links[linkCount++]=i
+            links[linkCount++]=j
+          }
           const force=w*gap*(gap<0?stiffness*1250:cohesion)/d
           const fx=dx*force+(u[j]-u[i])*viscosity*w*6
           const fz=dz*force+(v[j]-v[i])*viscosity*w*6
@@ -85,16 +93,17 @@ export function createWetFoam({seed=1,quality='realtime',sample,source,stiffness
   function advance(time){
     if(!Number.isFinite(time)||time<0)throw new RangeError('Invalid foam time')
     const end=Math.floor(time*50+1e-8)
+    if(!Number.isSafeInteger(end))throw new RangeError('Outside foam clock')
     if(end<tick){
-      tick=cursor=count=0
+      tick=cursor=count=linkCount=0
       life.fill(0)
       rand=random(seed)
     }
     while(tick<end){
       emit(tick/50)
-      for(let s=0;s<steps;s++)integrate(tick/50+s*dt)
+      for(let s=0;s<steps;s++)integrate(tick/50+s*dt,tick===end-1&&s===steps-1)
       tick++
     }
   }
-  return {advance,get count(){return count},x,z,u,v,age,life,radius,key}
+  return {advance,links,get linkCount(){return linkCount},get count(){return count},x,z,u,v,age,life,radius,key}
 }
