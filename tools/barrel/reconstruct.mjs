@@ -1,3 +1,4 @@
+import {airPockets} from './pockets.mjs'
 // Reconstruct in a translating 20 x 8 x 12 m band around the crest.
 // Each frame also advances the separate population of entrained particles.
 export function reconstruction(r,seed,width=16){
@@ -5,8 +6,11 @@ export function reconstruction(r,seed,width=16){
   const grid=()=>new Float32Array(n)
   const mass=grid(),u=grid(),v=grid(),w=grid(),grain=grid(),white=grid(),tmp=grid()
   const offsets=[0,1,nx,nx+1,plane,plane+1,plane+nx,plane+nx+1]
-  const samples=r>=5?2:1
-  const capacity=Math.min(1200000,2000*r*r*r)
+  const pockets=airPockets(r,width)
+  const samples=Math.min(1.4,90/(r*r))
+  const capacityScale=Math.min(1,6/r)
+
+  const capacity=Math.min(2600000,7000*r*r*r)
   const cloud=new Float32Array(capacity*8)
   const bytes=new Uint8Array(4*n)
   const drops=new Uint8Array(6*Math.min(65535,Math.ceil(capacity/100)))
@@ -79,18 +83,34 @@ export function reconstruction(r,seed,width=16){
       if(m<.13||m>.83)continue
       const bend=6*m-mass[i-1]-mass[i+1]-mass[i-nx]-mass[i+nx]-mass[i-plane]-mass[i+plane]
       const energy=u[i]**2+v[i]**2+w[i]**2
-      const air=mass[i-nx]<.34&&mass[i+nx]>.56
-      const impact=Math.max(0,v[i-nx]-v[i+nx]-1.5)
-      const rate=Math.max(0,energy-18)*(.009*Math.max(0,bend-.14)+.023*air+.016*impact)
-      const amount=Math.min(60*samples,Math.floor(rate*4*samples+random()))
+      const k=Math.floor(i/plane),y=Math.floor(i/nx)%ny
+      const exposed=mass[i+nx]<.23
+      const falling=mass[i-nx]<.34&&mass[i+nx]>.44
+      const impact=Math.max(0,v[i-nx]-v[i+nx]-1.2)
+      const wind=exposed&&y>3.7*r&&u[i]>4
+      const drop=falling?Math.max(0,-v[i]):0
+      const compression=pockets.vent[k]
+      const contact=Math.min(1,Math.max(0,(3.4*r-y)/r))
+      const jet=Math.min(1.45,contact*(drop*.45+impact*.42+compression*Math.min(1,energy/50))*Math.min(1,energy/18))
+      const rate=Math.max(0,energy-14)*(.012*Math.max(0,bend-.1)+.032*falling+
+        .023*impact+.003*wind)+jet*8
+      const amount=Math.floor(Math.min(140,rate*3)*samples*capacityScale+random())
+      if(!amount)continue
+      // Neighbours leave as correlated parcels. A closing pocket adds
+      // upward momentum and a component along the pressure gradient.
+      const kick=1+Math.min(6,impact+jet*4)
+      const launch=jet*(4.4+random()*2)+compression*1.6
+      const side=3*((pockets.vent[k-1]||0)-(pockets.vent[k+1]||0))
+      const roll=(random()-.5)*kick
+      const fan=(random()-.5)*kick
       for(let j=0;j<amount&&active<capacity;j++){
-        const a=8*active++,kick=1+Math.min(5,impact)
+        const a=8*active++
         cloud[a]=origin+i%nx+random()
-        cloud[a+1]=3*r+Math.floor(i/nx)%ny+random()
-        cloud[a+2]=lateral+Math.floor(i/plane)+random()
-        cloud[a+3]=u[i]+kick*(random()-.5)
-        cloud[a+4]=v[i]+kick*random()
-        cloud[a+5]=w[i]+kick*(random()-.5)
+        cloud[a+1]=3*r+y+random()
+        cloud[a+2]=lateral+k+random()
+        cloud[a+3]=u[i]+roll+kick*(random()-.5)-(wind?3:0)
+        cloud[a+4]=v[i]+launch+kick*random()*.66+(wind?random()*3:0)
+        cloud[a+5]=w[i]+side+fan+kick*(random()-.5)
         cloud[a+6]=.3+1.6*random()
         cloud[a+7]=0
       }
@@ -103,10 +123,11 @@ export function reconstruction(r,seed,width=16){
       if(i<0||cloud[a+6]<=0)continue
       const age=Math.min(1,cloud[a+6]*5)
       const type=mass[i]<.23?0:mass[i]<.69?1:2
-      const drag=type===0?.025:type===1?.36:.68
+      const drag=type===0?.034:type===1?.31:.62
       cloud[a+3]+=drag*(u[i]-cloud[a+3])
       cloud[a+4]+=drag*(v[i]+(type===2?.75:0)-cloud[a+4])-(type===0?9.81/24:0)
       cloud[a+5]+=drag*(w[i]-cloud[a+5])
+      if(type===0)cloud[a+3]-=.045
       cloud[a+6]-=(type===0?1.5:1)/24
       cloud[a+7]=type
       white[i]+=age*(type===0?.32:type===1?1:.48)
@@ -121,20 +142,21 @@ export function reconstruction(r,seed,width=16){
       count++
     }
     active=count
-    blur(white)
+    for(let b=0;b<Math.max(1,Math.round((r*.17)**2));b++)blur(white)
     return drops.subarray(0,length)
   }
   function frame(p,f){
     origin=Math.round((.355*f-3)*r)
     lateral=width<12?Math.round((width-12)*r/2):Math.round(Math.min(4,Math.max(0,2+(52-f)*.12))*r)
     deposit(p)
+    pockets.measure(mass,lateral)
     emit()
     const spray=advect()
     for(let z=0;z<nz;z++)for(let x=0;x<nx;x++){
       let tau=0
       for(let y=ny-1;y>=0;y--){
         const i=x+nx*y+plane*z,b=i*4
-        const fog=1-Math.exp(-white[i]*.026/samples)
+        const fog=1-Math.exp(-white[i]*.021*Math.max(1,r/5)/(samples*capacityScale))
         bytes[b]=Math.min(255,mass[i]*200)
         bytes[b+1]=Math.max(0,Math.min(255,24+grain[i]*10))
         bytes[b+2]=Math.round(255*fog)

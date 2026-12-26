@@ -28,7 +28,11 @@ export function waterMaterial(map,film,r,clock,lateral){
         a.mulAssign(detail.mul(.67).add(.9).clamp(.24,1.35))
       })
       const sun=ray.dot(vec3(-.6,.65,.46)).max(0).pow(6)
-      const lit=mix(vec3(.42,.64,.85),vec3(1,.99,.96),s.a).add(sun.mul(.42))
+      // Single forward lobe plus a broad second scattering term
+      // from the optical depth of the enclosing column.
+      const diffuse=s.a.sqrt().mul(.48).add(.52)
+      const lit=mix(vec3(.27,.53,.78),vec3(1,.995,.98),diffuse)
+        .add(sun.mul(.34)).add(s.b.mul(.085))
       scatter.addAssign(lit.mul(a))
       alpha.addAssign(a)
       If(s.r.greaterThan(.193),()=>{
@@ -41,7 +45,7 @@ export function waterMaterial(map,film,r,clock,lateral){
     })
     const color=mix(vec3(.025,.25,.32),sky(ray),ray.y.smoothstep(-.06,.01)).toVar()
     If(found.greaterThan(0),()=>{
-      const h=.55/r
+      const h=1.18/r
       const diff=d=>sample(p.sub(d)).r.sub(sample(p.add(d)).r)
       const normal=vec3(diff(vec3(h,0,0)),diff(vec3(0,h,0)),diff(vec3(0,0,h))).normalize().toVar()
       const field=sample(p).toVar()
@@ -50,28 +54,27 @@ export function waterMaterial(map,film,r,clock,lateral){
       const ripple=noise(q.mul(vec3(11,5,4))).mul(.085).add(noise(q.mul(vec3(35,21,14))).mul(.035))
       normal.assign(normal.add(vec3(ripple,0,ripple.mul(-.69))).normalize())
       const path=refract(ray,normal,1/1.333).toVar()
-      const thickness=float(0).toVar()
-      const probe=p.toVar()
-      Loop(film?40:18,()=>{
-        probe.addAssign(path.mul(film?.11:.23))
-        const s=sample(probe).toVar()
-        If(s.r.lessThan(.175),()=>{
-          thickness.addAssign(s.r.div(.175).mul(film?.11:.23))
-          Break()
-        })
-        thickness.addAssign(film?.11:.23)
+      // Integrate partial cells and attenuate across a gap continuously.
+      // This avoids a binary switch to a distant wall when the lip thins.
+      const thickness=float(0).toVar(),sunDepth=float(0).toVar()
+      const probe=p.toVar(),lightProbe=p.sub(normal.mul(.045)).toVar()
+      const connected=float(1).toVar(),litPath=float(1).toVar()
+      const ds=film?.068:.136
+      Loop(film?62:31,()=>{
+        probe.addAssign(path.mul(ds))
+        lightProbe.addAssign(vec3(-.72,.64,.27).mul(ds))
+        const liquid=sample(probe).r.smoothstep(.095,.32).toVar()
+        const cover=sample(lightProbe).r.smoothstep(.095,.32).toVar()
+        thickness.addAssign(liquid.mul(connected).mul(ds))
+        sunDepth.addAssign(cover.mul(litPath).mul(ds))
+        connected.mulAssign(liquid.oneMinus().mul(-8*ds).exp())
+        litPath.mulAssign(cover.oneMinus().mul(-8*ds).exp())
       })
-      const trans=vec3(-2.2,-.8,-.91).mul(thickness).exp()
-      const exit=sky(path).mul(vec3(.13,.96,.68))
-      const sunDepth=float(0).toVar()
-      const lightProbe=p.sub(normal.mul(.09)).toVar()
-      Loop(film?22:11,()=>{
-        lightProbe.addAssign(vec3(-.57,.79,.22).mul(film?.135:.27))
-        If(sample(lightProbe).r.lessThan(.19),()=>{Break()})
-        sunDepth.addAssign(film?.135:.27)
-      })
-      const glow=sunDepth.mul(-1.35).exp().mul(normal.y.oneMinus().clamp()).mul(p.y.smoothstep(2,3.9))
-      const face=mix(vec3(.001,.044,.061),exit,trans).add(vec3(.032,.35,.235).mul(glow))
+      const trans=vec3(-2.15,-.74,-.87).mul(thickness).exp()
+      const exit=sky(path).mul(vec3(.11,.68,.58))
+      const glow=sunDepth.mul(-3.1).exp().mul(thickness.mul(-.91).exp())
+        .mul(normal.y.oneMinus().clamp()).mul(p.y.smoothstep(2.4,3.8))
+      const face=mix(vec3(.001,.062,.07),exit,trans).add(vec3(.05,.69,.22).mul(glow))
       const fresnel=normal.dot(ray.negate()).clamp().oneMinus().pow(5).mul(.98).add(.02)
       const reflected=reflect(ray,normal)
       const reflectedLight=sky(reflected).toVar()
@@ -83,7 +86,7 @@ export function waterMaterial(map,film,r,clock,lateral){
           reflectedLight.assign(mix(reflectedLight,vec3(.82,.93,1),mist.mul(.48)))
         })
       })
-      const water=mix(face,reflectedLight,fresnel.mul(.73))
+      const water=mix(face,reflectedLight,fresnel.mul(.61))
       const cells=noise(q.mul(vec3(6,10,7))).add(noise(q.mul(24)).mul(.39))
       const foam=field.b.mul(1.6).add(cells.mul(.18).mul(field.b.smoothstep(.01,.25))).smoothstep(.19,.89)
       color.assign(mix(water,vec3(.88,.97,1).mul(field.a.mul(.42).add(.58)),foam))
