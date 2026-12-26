@@ -14,6 +14,7 @@ from mathutils import Vector
 directory, view, first, last, output, samples = sys.argv[sys.argv.index("--") + 1:]
 directory, output = Path(directory), Path(output)
 meta = json.loads((directory / "scene.json").read_text())
+mesh_res = meta.get("mesh")
 output.mkdir(exist_ok=True, parents=True)
 rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 preview = int(os.getenv("WATERY_WIDTH", "1280"))
@@ -61,12 +62,12 @@ if scene.cycles.use_denoising:
             print("OpenImageDenoise unavailable, rendering without denoising")
             scene.cycles.use_denoising = False
 scene.view_settings.view_transform = "AgX"
-scene.view_settings.exposure = .55
+scene.view_settings.exposure = 1.12 if mesh_res else .55
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
 background.inputs[0].default_value = (.24, .425, .68, 1)
-background.inputs[1].default_value = .64
+background.inputs[1].default_value = .95 if mesh_res else .64
 
 def obj(name, data):
     ob = bpy.data.objects.new(name, data)
@@ -82,7 +83,13 @@ camera.data.lens = 39
 camera.data.clip_start = .008
 camera.location = (-.168, -1.33, .408)
 aim(camera, (-.279, -.265, .082))
-if view == "raft-close":
+if view in ("gap","lee","cove"):
+    if not mesh_res:
+        raise ValueError("These cameras need a mesh bake")
+    camera.data.lens = 35 if view!="lee" else 40
+    camera.data.dof.use_dof = True
+    camera.data.dof.aperture_fstop = 9
+elif view == "raft-close":
     camera.location = (-.495, -.785, .41)
     aim(camera, (-.50, -.217, .075))
 elif view in ("eye", "far"):
@@ -95,10 +102,10 @@ if view in ("rock","raft-close"):
     camera.data.dof.focus_distance = 1.07 if view=="rock" else .62
     camera.data.dof.aperture_fstop = 6.3 if view=="rock" else 11
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
-sun.location = (-3.5, -1.6, 1.65)
+sun.location = (-4, -1.32, 1.82) if mesh_res else (-3.5, -1.6, 1.65)
 aim(sun, (0, 0, 0))
 sun.data.energy = 3.6
-sun.data.color = (1, .84, .66)
+sun.data.color = (1,.74,.47) if mesh_res else (1, .84, .66)
 sun.data.angle = .055
 
 def shader(name, kind, color, rough):
@@ -211,7 +218,7 @@ def ramp(attr, low, high, socket):
     node.color_ramp.elements[1].color = (*high, 1)
     tree.links.new(attr.outputs["Fac"], node.inputs[0])
     tree.links.new(node.outputs[0], rock_bsdf.inputs[socket])
-ramp(wet, (.315, .248, .187), (.018, .021, .025), "Base Color")
+ramp(wet, (.122,.122,.129) if mesh_res else (.315, .248, .187), (.018, .021, .025), "Base Color")
 # Coarse mineral flecks vary diffuse reflectance even on dry faces.
 mineral = tree.nodes.new("ShaderNodeValToRGB")
 mineral.color_ramp.elements[0].position = .396
@@ -236,14 +243,20 @@ opacity.attribute_name = "opacity"
 foam.node_tree.links.new(opacity.outputs["Fac"],milky.inputs["Alpha"])
 milk = foam.node_tree.nodes.new("ShaderNodeValToRGB")
 milk.color_ramp.elements[0].color = (.19,.34,.44,1)
-milk.color_ramp.elements[1].position = .77
-milk.color_ramp.elements[1].color = (.91,.967,1,1)
+milk.color_ramp.elements.new(.47).color = (.42,.615,.59,1)
+milk.color_ramp.elements[2].position = .77
+milk.color_ramp.elements[2].color = (.91,.967,1,1)
 foam.node_tree.links.new(opacity.outputs["Fac"],milk.inputs[0])
 foam.node_tree.links.new(milk.outputs[0],milky.inputs["Base Color"])
 milky.inputs["Coat Weight"].default_value = .33
 milky.inputs["Coat Roughness"].default_value = .047
 drop = shader("Spray", "Glass", (1, 1, 1), .028)
 drop[1].inputs["IOR"].default_value = 1.33
+
+cap_material, cap_shader, _ = shader("Air film","Principled",(.48,.69,.68),.044)
+cap_shader.inputs["IOR"].default_value = 1.33
+cap_shader.inputs["Transmission Weight"].default_value = .68
+cap_shader.inputs["Coat Weight"].default_value = .42
 
 def geometry(name, xyz, triangles, material, smooth=True):
     mesh = bpy.data.meshes.new(name)
@@ -304,7 +317,7 @@ def stones(name, count, scale, color):
     grain(mat, s, 144, .0014)
     geometry(name, xyz.reshape(-1,3), copies(tris, len(base), count), mat, True)
 
-if view not in ("foam-only", "clay"):
+if not mesh_res and view not in ("foam-only", "clay"):
     stones("Gravel", 5200, .027, (.18,.16,.13))
     stones("Cobble", 740, .083, (.14,.136,.112))
     y, x = np.mgrid[-1.6:.6:111j, -1.3:1.3:131j]
@@ -328,7 +341,7 @@ if view not in ("foam-only", "clay"):
     geometry("Wrack", blades, faces, shader("Kelp", "Principled", (.045,.086,.016),.4)[0])
 
 rng = np.random.default_rng((meta["seed"] ^ 0x71B9) & 0xffffffff)
-profile = np.fromfile(directory/"profile.f32", "<f4").reshape(161,421)
+profile = None if mesh_res else np.fromfile(directory/"profile.f32", "<f4").reshape(161,421)
 dark, basalt, _ = shader("Shadow stone", "Principled", (.022,.025,.031), .48)
 grain(dark,basalt,68,.004)
 grain(dark,basalt,345,.0006)
@@ -365,7 +378,7 @@ def chipped(name, center, scale, material, level=5):
 sx,sz = 280,200
 wall_grid = np.full((321,841),1.6,np.float32)
 rock_objects = []
-for left, right in ((0,294),(303,672),(680,840)):
+for left, right in () if mesh_res else ((0,294),(303,672),(680,840)):
     v,u = np.mgrid[0:321,left:right+1]
     u = u/sx-1.5
     v = v/sz-.6
@@ -439,14 +452,99 @@ for left, right in ((0,294),(303,672),(680,840)):
         base,tris = templates[2]
         xyz = pins[:,None,:]+base[None]*beads*[1,.82,1.34]
         geometry("Pinned drops",xyz.reshape(-1,3),copies(tris,len(base),len(pins)),drop[0])
-if view!="foam-only":
+if not mesh_res and view!="foam-only":
     for x,y,z,radius in ((-.386,.184,.128,.097),(-.397,.182,.264,.082),(-.459,.172,.39,.115)):
         chipped("Wedge",(x,y,z),(radius,radius*1.35,radius*1.12),clay if view=="clay" else dark)
-if view=="rock":
+if not mesh_res and view=="rock":
     chipped("Near rock",(-.515,-.76,-.028),(.224,.155,.171),dark,6)
 
 
+mesh_objects = []
+if mesh_res:
+    import gzip
+    with gzip.open(directory/"scene.wgm") as source:
+        bodies = json.load(source)["bodies"]
+    size = 2*mesh_res+1
+    sdf = np.fromfile(directory/"distance.f32","<f4").reshape(size,mesh_res+1,size)
+    # Add a second grain scale to catch the grazing side light.
+    grain(stone,rock_bsdf,19,.012)
+    sand_mat = shader("Sand", "Diffuse", (.29,.218,.14), .7)[0]
+    shell_mat = shader("Shell", "Principled", (.49,.394,.261), .54)[0]
+    offset = 0
+    for body in bodies:
+        xyz = np.asarray(body["positions"],np.float32).reshape(-1,3)[:,[0,2,1]]
+        xyz[:,1] *= -1
+        faces = np.asarray(body["indices"],np.int32).reshape(-1,3)
+        bed_body = body["kind"]=="bed"
+        material = sand_mat if bed_body else stone
+        ob = geometry(body["kind"],xyz,faces,black if view=="foam-only" else clay if view=="clay" else material)
+        ob.data.attributes.new("film","FLOAT","POINT")
+        mesh_objects.append((ob,offset,len(xyz)))
+        offset += len(xyz)
+        if view in ("foam-only","clay"):
+            continue
+        if bed_body:
+            # Sample by triangle area, including sloping sand patches.
+            a,b,c = xyz[faces.T]
+            weights = np.maximum(0,np.cross(b-a,c-a)[:,2])
+            if weights.sum()>0:
+                ids = rng.choice(len(a),4200,p=weights/weights.sum())
+                u,v = rng.random((2,len(ids),1))
+                centers = a[ids]*(1-np.sqrt(u))+np.sqrt(u)*(b[ids]*(1-v)+c[ids]*v)
+                base,tris = templates[2]
+                radius = .004+.05*rng.random((len(ids),1,1))**6
+                stones_xyz = centers[:,None,:]+base[None]*radius*[1,.82,.59]
+                geometry("Shingle",stones_xyz.reshape(-1,3),copies(tris,len(base),len(ids)),dark)
+            continue
+        normals = np.zeros_like(xyz)
+        a,b,c = xyz[faces.T]
+        for corner in faces.T:
+            np.add.at(normals,corner,np.cross(b-a,c-a))
+        normals /= np.maximum(1e-8,np.linalg.norm(normals,axis=1,keepdims=True))
+        zone = xyz[:,2]-.145-.021*np.sin(19*xyz[:,0]+9*xyz[:,1])
+        ids = np.flatnonzero((abs(zone)<.032)&(rng.random(len(xyz))<.32))
+        if len(ids):
+            # Tapered calcareous shells with an open central vent.
+            theta = np.arange(7)*math.tau/7
+            rings = np.array([[r*math.cos(t),r*math.sin(t),h]
+                              for r,h in ((1,-.28),(.56,.84),(.3,.72),(.18,.05)) for t in theta])
+            tris = []
+            for j in range(21):
+                k = j+1 if j%7!=6 else j-6
+                tris.extend([(j,k,j+7),(k,k+7,j+7)])
+            nrm = normals[ids]
+            axis = np.cross(nrm,[0,0,1])
+            axis /= np.maximum(1e-8,np.linalg.norm(axis,axis=1,keepdims=True))
+            basis = np.stack((axis,np.cross(nrm,axis),nrm),1)
+            cluster = xyz[ids,None,:]+(rings@basis)*rng.uniform(.002,.0075,(len(ids),1,1))
+            geometry("Barnacles",cluster.reshape(-1,3),copies(np.asarray(tris),28,len(ids)),shell_mat,False)
+        ids = np.flatnonzero((xyz[:,2]>.065)&(xyz[:,2]<.19)&(rng.random(len(xyz))<.27))
+        if len(ids):
+            base,tris = templates[2]
+            pins = xyz[ids,None,:]+base[None]*rng.uniform(.001,.0035,(len(ids),1,1))*[1,1,1.4]
+            geometry("Dew",pins.reshape(-1,3),copies(tris,len(base),len(ids)),drop[0])
+
+
+def solid_distance(xyz):
+    # XYZ in the solver is X, Z, -Y in Blender. Interpolate in batches.
+    result = np.empty(len(xyz),np.float32)
+    for start in range(0,len(xyz),65536):
+        part = slice(start,start+65536)
+        x,y,z = xyz[part,:3].T
+        a = ((x+1)*mesh_res).clip(0,2*mesh_res-.001)
+        b = ((z+.4)*mesh_res).clip(0,mesh_res-.001)
+        c = ((.5-y)*mesh_res).clip(0,2*mesh_res-.001)
+        i,j,k = a.astype(int),b.astype(int),c.astype(int)
+        a,b,c = a-i,b-j,c-k
+        result[part] = sum(sdf[k+w,j+v,i+u]*(a if u else 1-a)*(b if v else 1-b)*(c if w else 1-c)
+                           for u in range(2) for v in range(2) for w in range(2))
+    return result
+
+
+
 def wall_gap(xyz):
+    if mesh_res:
+        return solid_distance(xyz)
     x = xyz[:,0]-split(xyz[:,2])
     u = np.clip((x+1.5)*sx,0,839.99)
     v = np.clip((xyz[:,2]-fault(x)+.6)*sz,0,319.99)
@@ -575,7 +673,8 @@ def sheet(index, vertices, triangles):
         return None
     ids, inverse = np.unique(active,return_inverse=True)
     data, faces = data[ids],inverse.reshape(-1,3).astype(np.int32)
-    levels = max(0,round(math.log2(1/(2*meta["res"]*(.0025 if preview<400 else .00185 if preview<720 else .0012)))))
+    spacing = .0045 if preview<240 else .0025 if preview<400 else .00185 if preview<720 else .0012
+    levels = max(0,round(math.log2(1/(2*meta["res"]*spacing))))
     for _ in range(levels):
         data,faces = refine(data,faces)
     rho = data[:,6]
@@ -585,6 +684,8 @@ def sheet(index, vertices, triangles):
     # parcels open even when a later wave lifts them above still water.
     crest = np.clip((data[:,2]-.065)*12,0,1)*np.clip((rho-2)/6,0,1)
     crest *= np.clip(1.3-age+.9*data[:,5],.12,1)
+    if mesh_res:
+        crest *= np.clip(1.25-age*1.35,0,1)
     fold = np.maximum(crest,np.clip((1-age)*1.2,0,1)*np.clip(rho/6,0,1))
     blend = math.sin(math.pi*(index%24)/24)**2
     aperture = dome = 0
@@ -593,6 +694,9 @@ def sheet(index, vertices, triangles):
             continue
         x,y,z = data[:,start:start+3].T
         u,v = x+.31*z,y-.52*z
+        if mesh_res:
+            # Reduce foreshortening of cells where a crest rolls up.
+            u,v = x+.13*z,y+.12*z
         cap,hole = cells(u,v)
         dome += weight*cap
         aperture += weight*hole
@@ -606,11 +710,18 @@ def sheet(index, vertices, triangles):
     signed = np.minimum(edge, np.minimum(4*holes,2*windows))
     gap = wall_gap(data)
     contact = np.minimum((.0055-gap)*190,np.minimum(data[:,17]-.055,data[:,2]+.08)*4)
+    if mesh_res:
+        contact = np.minimum((.24/meta["res"]-gap)*120,np.minimum(data[:,17]-.18,data[:,2]+.06)*4)
+        signed = np.minimum(signed,gap*180)
     signed = np.maximum(signed, np.minimum(contact,(gap+.002)*200))
     fold = np.maximum(fold,np.clip(contact*2,0,1))
     ramp = np.sqrt(np.clip(signed*1.65,0,1))
     thickness = .00004+ramp*(.00022+.00038*body+.003*fold+.00142*interior*relief)
     opacity = (.025+ramp*(.245+.145*body+.67*fold+.14*relief*interior)).clip(0,1)
+    # Short caps at the perimeter have a steeper wet meniscus.
+    lip = np.clip(1-interior,0,1)*ramp
+    thickness += lip*dome*.00155
+    opacity = np.clip(opacity+.19*lip*dome-.14*body*(1-fold)*np.clip(1-dome,0,1),0,1)
     data,faces = contour(np.column_stack((data,thickness,opacity)),faces,signed)
     if not len(faces):
         return None
@@ -639,6 +750,23 @@ def sheet(index, vertices, triangles):
 
 for index in range(int(first),int(last)+1):
     vertices, triangles, points, film = read_frame(index)
+    if mesh_res:
+        wet = np.fromfile(directory/f"{index:05}.wet",np.uint8).astype(np.float32)/255
+        if len(wet)!=offset:
+            raise ValueError("Wrong mesh wetness size")
+        for rock,start,length in mesh_objects:
+            rock.data.attributes["film"].data.foreach_set("value",wet[start:start+length])
+            rock.data.update()
+        if view in ("cove","gap","lee"):
+            push = min(1,index/143)
+            if view=="lee":
+                camera.location = (-.073,-.33+.072*push,.345)
+                target = (.21,-.117,.102)
+            else:
+                camera.location = (-.052,-1.39+.13*push,.395)
+                target = (.043,-.42,.155)
+            aim(camera,target)
+            camera.data.dof.focus_distance = (Vector(target)-camera.location).length
     for phase,omega in trains:
         phase.default_value = omega*index/24
     # Feather moisture across neighbouring texels before it reaches
@@ -663,6 +791,9 @@ for index in range(int(first),int(last)+1):
         rafts = sheet(index,vertices,triangles)
         if rafts:
             objects.append(rafts)
+        single = points[points[:,8]==1]
+        if len(single):
+            objects.append(spheres("Caps",single,cap_material,2))
         spray = points[points[:,8]==2]
         if len(spray) and view!="foam-only":
             objects.append(spheres("Spray",spray,drop[0],2))
