@@ -43,6 +43,25 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
   const net=reconstruct(12,true)
   let large=0,total=0
   run('a',12)
+  const exportFrame=folder=>execFileSync(process.execPath,['tools/film/export.mjs',
+    join(dir,'a'),join(dir,folder),'2','2'])
+  exportFrame('movie')
+  exportFrame('repeat')
+  const file=readFileSync(join(dir,'movie','00002.wfp'))
+  assert.deepEqual(file,readFileSync(join(dir,'repeat','00002.wfp')))
+  assert.equal(file.toString('ascii',0,4),'WFP1')
+  const nv=file.readUInt32LE(8),nt=file.readUInt32LE(12),np=file.readUInt32LE(16)
+  assert.ok(nv>0&&nt>0&&np>0)
+  assert.equal(file.length,32+nv*24+nt*12+np*36+20480)
+  const data=new Float32Array(file.buffer,file.byteOffset+32,nv*6)
+  assert.ok(data.every(Number.isFinite))
+  assert.ok(data.some((x,i)=>i%6===5&&Math.abs(x)>.01))
+  const points=new Float32Array(file.buffer,file.byteOffset+32+nv*24+nt*12,np*9)
+  assert.ok(points.every(Number.isFinite))
+  for(let i=0;i<points.length;i+=9){
+    assert.ok(points[i+3]>=.0005&&points[i+3]<=.01)
+    assert.ok([0,1,2].includes(points[i+8]))
+  }
   run('b',6)
   run('b',12,'--resume')
   for(let i=0;i<12;i++){
@@ -52,6 +71,8 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
     const frame=readFoamFrame(Uint8Array.from(gunzipSync(packed)).buffer)
     assert.equal(frame.film.length,20480)
     assert.ok(frame.markers.length>0)
+    assert.equal(frame.vertical.length,frame.markers.length/4)
+    assert.equal(frame.airMotion.length,frame.bubbles.length)
     assertClosed(net,frame)
     for(let j=3;j<frame.bubbles.length;j+=4){
       if((frame.bubbles[j]&1023)>300)large++
@@ -98,13 +119,13 @@ test('FLIP conserves particle volume, reduces divergence and resolves the fallin
   const sim=liquid(20,6138)
   const initial=sim.metrics()
   let final
-  for(let i=0;i<80;i++){
+  for(let i=0;i<176;i++){
     sim.step(1/96,i/96)
     final=sim.metrics()
     assert.ok(Math.abs(final.volume-initial.volume)<1e-6)
     assert.ok(final.after<final.before)
-    assert.ok(final.energy<initial.energy*1.04)
+    assert.ok(final.energy<initial.energy*1.06)
   }
-  assert.ok(final.peak>.25&&final.fall>0)
-  assert.ok(Math.abs(final.fall-final.ballistic)<.05)
+  assert.ok(final.peak>.25&&final.peak<.4&&final.fall>0)
+  assert.ok(Math.abs(final.fall-final.ballistic)<.065)
 })

@@ -35,7 +35,7 @@ if(isMainThread){
   const high=new Float32Array(211)
   const film=rockFilm()
   const arrays=[film.height,high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
-  const version=6,markers=markerWriter(sim,res)
+  const version=7,markers=markerWriter(sim,res)
   const warmup=128
   let start=-warmup
   if(resume){

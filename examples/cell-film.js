@@ -70,15 +70,18 @@ export function cellFilm(size){
       }
       // Fine interstitial bubbles ride the parent tangent plane. Their
       // scattering fades first, leaving the resolved air cell and gaps.
-      const grains=16
+      const birth=frame.frame-(frame.airMotion?.[i+3]??frame.frame)
+      let state=Math.imul(birth,0x535f)^Math.imul(data[i+3]&1023,0x7331)
+      const grains=Math.ceil(22*fresh)
       for(let t=0;t<=grains;t++){
-        const angle=t*2.39996+radius*2711
-        const reachFilm=.0065*focal/d*Math.sqrt(t/grains)
+        state=(Math.imul(state,1664525)+1013904223)>>>0
+        const angle=state*1.46291808e-9
+        const reachFilm=t?(.008+.015*fresh)*focal/d*Math.sqrt((state&65535)/65536):0
         const cx=u+reachFilm*Math.sin(angle)/camera.aspect
         const cy=v+reachFilm*Math.cos(angle)
-        const projected=t?(.001+.0015*((t*.618)%1))*focal/d:reach
+        const projected=t?(.00055+.00175*((state>>16)&255)/255)*focal/d:reach
         const width=Math.max(.62,projected/camera.aspect),height=Math.max(.62,projected)
-        const density=t?fresh**2*Math.min(1,projected*projected):fresh
+        const density=t?fresh*Math.min(1,projected*projected):fresh
         if(density<.03)continue
         for(let j=Math.max(0,Math.ceil(cy-height));j<=cy+height&&j<size;j++){
           for(let k=Math.max(0,Math.ceil(cx-width));k<=cx+width&&k<size;k++){

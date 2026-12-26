@@ -42,7 +42,7 @@ for(let i=0;i<rp.count;i++){
 rock.computeVertexNormals()
 const cliff=new T.Mesh(rock,new T.MeshStandardMaterial({color:0xbababa}))
 scene.add(cliff)
-const film=params.get('quality')==='film'
+const film=['preview','film'].includes(params.get('quality'))
 // Resolve four deterministic subpixels from this exact simulation time.
 // Bound the intermediate target for large captures.
 const capture=film&&params.has('frame')&&params.get('samples')!=='1'

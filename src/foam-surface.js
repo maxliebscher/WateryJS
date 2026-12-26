@@ -60,7 +60,8 @@ export function reconstruct(res,film){
         }
         continue
       }
-      const radius=.49*scale
+      // Taper the correction towards the spray threshold.
+      const radius=scale*(.24+.25*Math.min(1,(coarse[q]-26)/42))
       for(let k=Math.max(1,Math.floor(w-2));k<=w+2&&k<N-1;k++)
         for(let j=Math.max(1,Math.floor(v-2));j<=v+2&&j<M-1;j++)
           for(let l=Math.max(1,Math.floor(u-2));l<=u+2&&l<N-1;l++){

@@ -95,7 +95,7 @@ export function liquid(res,seed){
   function step(dt,time){
     occupancy()
     const phase=2*Math.PI*time/(64/24)
-    const push=8.6*Math.max(0,Math.sin(phase+.15))**4
+    const push=8.6*Math.max(.78,Math.min(1,Math.sqrt(20/res)))*Math.max(0,Math.sin(phase+.15))**4
     for(let axis=0;axis<3;axis++){
       transfer(axis,true)
       const vel=velocity[axis],d=offsets[axis]
