@@ -391,6 +391,8 @@ for index in range(int(first), int(last)+1):
     blur(liquid, vertices[:,:3], vertices[:,3:6])
     objects = [liquid]
     if len(spray):
+        spray = spray[np.isfinite(spray).all(axis=1) & (spray[:,3] > 0)]
+        np.clip(spray[:,3], 0, .008, out=spray[:,3])
         distance = np.linalg.norm(spray[:,:3]-np.array(camera.location), axis=1)
         near = 1.05 if view == "tube" else .42
         spray[:,3] *= np.clip((distance-near)*.65, 0, .68)

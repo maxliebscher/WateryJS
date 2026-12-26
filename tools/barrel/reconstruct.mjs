@@ -113,7 +113,11 @@ export function reconstruction(r,seed,width=16,film=false){
       const along=(k+lateral)/r,across=(i%nx+origin)/r-f*.32
       const billow=eddies(along*1.25,across*.9+y/r*.4)
       const breakup=Math.max(.06,1+1.35*billow)
-      const amount=Math.floor(Math.min(140,rate*2.7*breakup)*samples*capacityScale+random())
+      // Near the trough a collapsing overhang redirects momentum out
+      // into air. Keep a coherent sheet of parcels across each eddy.
+      const rebound=film&&y/r<2.96&&y/r>1.92&&energy>12&&
+        (drop>1.45||impact>1.2||compression>.33)&&jet>.23
+      const amount=Math.floor(Math.min(rebound?180:140,rate*(rebound?8.5:2.7)*breakup)*samples*capacityScale+random())
       if(!amount)continue
       // Neighbours leave as correlated parcels. A closing pocket adds
       // upward momentum and a component along the pressure gradient.
@@ -132,6 +136,18 @@ export function reconstruction(r,seed,width=16,film=false){
         cloud[a+5]=w[i]+side+fan+kick*(random()-.5)
         cloud[a+6]=film?.22+random()*(.38+.82*Math.min(1,jet+impact)):.3+1.6*random()
         cloud[a+7]=0
+        if(rebound&&j%3!==0){
+          const outward=j%5===1?-1:1
+          // The inner fan is weaker. 5–7 m/s vertical release before
+          // drag gives a roughly metre-scale ballistic curtain.
+          const lift=Math.min(7.5,4.9+jet+billow+1.6*random())
+          cloud[a]+=outward*.11*r
+          cloud[a+3]=u[i]*.78+outward*(2+random()*2.2)+roll*.42
+          cloud[a+4]=lift*(outward<0?.74:1)
+          cloud[a+5]+=fan*.42
+          cloud[a+6]=1.05+random()*.72
+          cloud[a+7]=3
+        }
       }
     }
   }
@@ -141,7 +157,10 @@ export function reconstruction(r,seed,width=16,film=false){
       const i=cell(cloud[a],cloud[a+1],cloud[a+2])
       if(i<0||cloud[a+6]<=0)continue
       const age=Math.min(1,cloud[a+6]*5)
-      const type=mass[i]<.23?0:mass[i]<.69?1:2
+      // Allow the pressure impulse to clear the landing cell before
+      // applying the usual liquid drag and reclassifying the parcel.
+      const impulse=film&&cloud[a+7]>=3&&cloud[a+7]<6
+      const type=impulse?0:mass[i]<.23?0:mass[i]<.69?1:2
       const drag=type===0?.034:type===1?.31:.62
       cloud[a+3]+=drag*(u[i]-cloud[a+3])
       cloud[a+4]+=drag*(v[i]+(type===2?.75:0)-cloud[a+4])-(type===0?9.81/24:0)
@@ -154,10 +173,10 @@ export function reconstruction(r,seed,width=16,film=false){
         cloud[a+5]+=.16*spin
       }
       cloud[a+6]-=(type===0?1.5:1)/24
-      cloud[a+7]=type
+      cloud[a+7]=impulse?cloud[a+7]+1:type
       // Splat continuously through cell boundaries. Weight the denser
       // part of the rising jet more strongly than dispersed spray.
-      const strength=film?age*(type===0?.025:type===1?.7:.85):age*(type===0?.27:type===1?1:.54)
+      const strength=film?age*(impulse?1.8:type===0?.025:type===1?.86:.95):age*(type===0?.27:type===1?1:.54)
       const x=cloud[a]-.5,y=cloud[a+1]-.5,z=cloud[a+2]-.5
       const dx=x-Math.floor(x),dy=y-Math.floor(y),dz=z-Math.floor(z)
       const base=Math.floor(x)-origin+nx*(Math.floor(y)-3*r)+plane*(Math.floor(z)-lateral)

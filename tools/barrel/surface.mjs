@@ -82,6 +82,28 @@ export function fineSurface(r,width,film=false){
         }
       }
     }
+    if(film&&r>=5){
+      // Reuse the deposit grid. A separable binomial pass has a zero at
+      // the solver frequency on this doubled lattice. Keep the original
+      // shoulder of the kernel at low-support threads and droplets.
+      for(let i=0;i<density.length;i++)density[i]=bytes[4*i]
+      function line(start,step,count){
+        let left=density[start]
+        for(let j=1,i=start+step;j<count-1;j++,i+=step){
+          const value=density[i]
+          density[i]=(left+2*value+density[i+step])*.25
+          left=value
+        }
+      }
+      for(let i=0;i<density.length;i+=sx)line(i,1,sx)
+      for(let k=0;k<sz;k++)for(let i=0;i<sx;i++)line(k*stride+i,sx,sy)
+      for(let i=0;i<stride;i++)line(i,stride,sz)
+      for(let i=0;i<density.length;i++){
+        const d=density[i],a=bytes[4*i]
+        const weight=Math.min(1,d/48)
+        bytes[4*i]=Math.round(a+weight*(d-a))
+      }
+    }
     return bytes
   }
   return frame

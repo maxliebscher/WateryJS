@@ -1,4 +1,5 @@
 import test from 'node:test'
+import {spectrum} from '../tools/film/spectrum.mjs'
 import assert from 'node:assert/strict'
 import {readFileSync,mkdtempSync,rmSync} from 'node:fs'
 import {execFileSync} from 'node:child_process'
@@ -117,6 +118,11 @@ test('film surface is closed, consistently oriented and retains velocities',()=>
     assert.ok(vertices.every(Number.isFinite))
     assert.ok(vertices.some((v,i)=>i%8===3&&v>0))
     const faces=new Uint32Array(data.buffer,data.byteOffset+64+32*n,3*t)
+    const {energy,count}=spectrum(vertices,faces,2)
+    assert.ok(count>=12)
+    for(const power of energy)assert.ok(power<.002, String(power))
+    const spray=new Float32Array(data.buffer,data.byteOffset+64+32*n+12*t,8*p)
+    assert.ok(spray.every((v,i)=>Number.isFinite(v)&&(i%8!==3||v>0)))
     const edges=new Float64Array(3*t)
     for(let i=0;i<faces.length;i++){
       const a=faces[i],b=faces[i%3===2?i-2:i+1]
@@ -175,4 +181,20 @@ test('film shoulders reflect interior samples and interpolate earlier foam and s
   assert.ok(points.length>=16)
   assert.ok(points.every(Number.isFinite))
   assert.ok(points.some((x,i)=>i%8===5&&x===-1))
+})
+
+test('facet spectrum detects grid-aligned ripple at each of three harmonics',()=>{
+  const r=3,N=48*r
+  const vertices=new Float32Array(16*(N+1)),indices=new Uint32Array(6*N)
+  for(let k=0;k<N;k++){
+    const a=2*k
+    indices.set([a,a+1,a+2,a+2,a+1,a+3],k*6)
+  }
+  for(let f=1;f<=3;f++){
+    for(let k=0;k<=N;k++)for(let j=0;j<2;j++)
+      vertices.set([4+j*4,-4-k/(12*r),2+.008*Math.sin(2*Math.PI*k*f/12)],8*(k*2+j))
+    const {energy}=spectrum(vertices,indices,r)
+    assert.ok(energy[f-1]>.002)
+    assert.equal(energy.indexOf(Math.max(...energy)),f-1)
+  }
 })
