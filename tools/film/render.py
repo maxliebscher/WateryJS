@@ -194,7 +194,7 @@ clay = shader("Clay", "Principled", (.49, .49, .49), .46)[0]
 black = shader("Isolation", "Diffuse", (0, 0, 0), 1)[0]
 link(glint.inputs["Normal"].links[0].from_socket,fresnel.inputs["Normal"])
 stone, rock_bsdf, _ = shader("Granite", "Principled", (.32, .29, .26), .76)
-grain(stone, rock_bsdf, 57, .006)
+matrix = grain(stone, rock_bsdf, 68, .006)
 pits = grain(stone, rock_bsdf, 232, .0019)
 crystal = stone.node_tree.nodes.new("ShaderNodeValToRGB")
 crystal.color_ramp.elements[0].position = .58
@@ -211,7 +211,19 @@ def ramp(attr, low, high, socket):
     node.color_ramp.elements[1].color = (*high, 1)
     tree.links.new(attr.outputs["Fac"], node.inputs[0])
     tree.links.new(node.outputs[0], rock_bsdf.inputs[socket])
-ramp(wet, (.36, .299, .24), (.025, .026, .028), "Base Color")
+ramp(wet, (.315, .248, .187), (.018, .021, .025), "Base Color")
+# Coarse mineral flecks vary diffuse reflectance even on dry faces.
+mineral = tree.nodes.new("ShaderNodeValToRGB")
+mineral.color_ramp.elements[0].position = .396
+mineral.color_ramp.elements[0].color = (.19,.21,.23,1)
+mineral.color_ramp.elements[1].position = .565
+tree.links.new(matrix.outputs["Fac"],mineral.inputs[0])
+tint = tree.nodes.new("ShaderNodeMixRGB")
+tint.blend_type = "MULTIPLY"
+tint.inputs[0].default_value = .58
+tree.links.new(rock_bsdf.inputs["Base Color"].links[0].from_socket,tint.inputs[1])
+tree.links.new(mineral.outputs[0],tint.inputs[2])
+tree.links.new(tint.outputs[0],rock_bsdf.inputs["Base Color"])
 ramp(wet, (.47,)*3, (.073,)*3, "Roughness")
 foam, milky, _ = shader("Fine air", "Principled", (.61, .75, .82), .31)
 milky.inputs["Subsurface Weight"].default_value = .34
@@ -370,7 +382,7 @@ for left, right in ((0,294),(303,672),(680,840)):
     y -= .037
     y += exposed*np.maximum.reduce((.38*x-.145,-.31*x-.035,.72*z-.29-.28*x))
     y -= exposed*.18*np.maximum(0,.35-abs(x+.08+.37*z))
-    y += .035*np.exp(-abs(v-.215)*146)*np.clip(.85+.6*np.sin(x*6),.2,1)
+    y += .018*np.exp(-abs(v-.215)*146)*np.clip(.85+.6*np.sin(x*6),.2,1)
     y += .012*np.exp(-abs(v-.225)*230)
     y += .013*np.exp(-abs(v-.32)*180)*np.clip(1-abs(x-.24)*5,0,1)
     for length,count in ((.108,30),(.037,100),(.014,170)):
@@ -382,6 +394,22 @@ for left, right in ((0,294),(303,672),(680,840)):
             tilt = rng.uniform(-1,1)
             chip = np.maximum(abs(dx+tilt*dz),abs(1.63*dz-tilt*dx))
             y[sl] += rng.uniform(-.26,.48)*np.maximum(0,length*.75-chip)
+    if left==303:
+        # Project intersecting fracture planes onto the contact grid.
+        # Keep each cut local to preserve the larger collision profile.
+        cuts = np.random.default_rng(meta["seed"] ^ 0x4abc)
+        for radius,count in ((.22,17),(.093,62),(.032,240)):
+            for _ in range(count):
+                col,row = cuts.integers([0,105],[width,230])
+                r = int(radius*sx)
+                sl = np.s_[row-r:row+r,max(0,col-r):col+r]
+                dx,dz = x[sl]-x[row,col],z[sl]-z[row,col]
+                hull = np.full_like(dx,radius)
+                for angle in np.arange(6)*math.pi/3+cuts.uniform(0,math.pi):
+                    plane = math.sin(angle)*dx+math.cos(angle)*dz
+                    hull = np.minimum(hull,cuts.uniform(.37,.84)*radius-plane)
+                hull = np.minimum(hull,radius*.32+.14*dx-.09*dz)
+                y[sl] += cuts.uniform(-.72,.88)*np.maximum(0,hull)*np.clip((z[sl]-.04)*9,0,1)
     y += rng.normal(0,.0013,x.shape)
     edge = np.abs(np.linspace(-1,1,width))[None,:]
     y += .07*edge**15+.64*np.maximum(0,(z-.46)/.6)**3
@@ -401,6 +429,16 @@ for left, right in ((0,294),(303,672),(680,840)):
     attr = ob.data.attributes.new("film","FLOAT","POINT")
     uv = np.clip(((front[:,0]+1)*128).astype(int),0,255)+256*np.clip(((.6-front[:,2])/.0075).astype(int),0,79)
     rock_objects.append((ob,uv,front[:,2]))
+    if left==303 and view in ("rock","raft-close"):
+        # Pinned drops on the splash band. Embed the back of each drop
+        # in its sampled face so it remains attached on tilted planes.
+        rand = np.random.default_rng(meta["seed"] ^ 0x317)
+        sites = np.flatnonzero((front[:,2]>.065)&(front[:,2]<.215))
+        pins = front[rand.choice(sites,680,replace=False)]
+        beads = rand.uniform(.0006,.0029,(len(pins),1,1))
+        base,tris = templates[2]
+        xyz = pins[:,None,:]+base[None]*beads*[1,.82,1.34]
+        geometry("Pinned drops",xyz.reshape(-1,3),copies(tris,len(base),len(pins)),drop[0])
 if view!="foam-only":
     for x,y,z,radius in ((-.386,.184,.128,.097),(-.397,.182,.264,.082),(-.459,.172,.39,.115)):
         chipped("Wedge",(x,y,z),(radius,radius*1.35,radius*1.12),clay if view=="clay" else dark)
@@ -614,8 +652,8 @@ for index in range(int(first),int(last)+1):
             left[:,0],right[:,-1] = moisture[:,0],moisture[:,-1]
         moisture = (left+right+2*moisture)*.25
     for rock,uv,z in rock_objects:
-        wetness = np.maximum(np.clip((.145-z)*8,0,1),
-                             np.where(z>.6,0,1-np.exp(-moisture.ravel()[uv]/21)))
+        wetness = np.maximum(np.clip((.219-z)*8.4,0,1),
+                             np.where(z>.6,0,1-np.exp(-moisture.ravel()[uv]/13)))
         rock.data.attributes["film"].data.foreach_set("value",np.tile(wetness.astype(np.float32),2))
         rock.data.update()
     liquid = geometry("Liquid",vertices[:,:3],triangles,black if view=="foam-only" else clay if view=="clay" else water)
