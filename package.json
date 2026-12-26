@@ -62,7 +62,7 @@
     "shader": "node tools/shader.mjs"
   },
   "peerDependencies": {
-    "three": ">=0.185.1 <0.188"
+    "three": ">=0.185.1 <0.189"
   },
   "devDependencies": {
     "three": "0.185.1",
