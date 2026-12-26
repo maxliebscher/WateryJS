@@ -385,9 +385,20 @@ for group in range(8):
         ob.rotation_euler.z = x
     bpy.data.objects.remove(source, do_unlink=True)
 
+def complete_png(path):
+    # Reject interrupted outputs from earlier runs before skipping a frame.
+    if not path.is_file() or path.stat().st_size < 20:
+        return False
+    with path.open("rb") as stream:
+        if stream.read(8) != b"\x89PNG\r\n\x1a\n":
+            return False
+        stream.seek(-12, 2)
+        return stream.read() == bytes.fromhex("0000000049454e44ae426082")
+
+
 for index in range(int(first), int(last)+1):
     path = output.resolve()/f"{index:05}.png"
-    if os.getenv("WATERY_RESUME") == "1" and path.exists():
+    if os.getenv("WATERY_RESUME") == "1" and complete_png(path):
         continue
     emission.fill(2.4)
     hits = meta["sparkles"][view][index]
@@ -395,5 +406,9 @@ for index in range(int(first), int(last)+1):
         emission[chip] += intensity*.42
     highlights.data.foreach_set("value", emission.ravel())
     scene.frame_set(index)
-    scene.render.filepath = str(path)
-    bpy.ops.render.render(write_still=True)
+    pending = path.with_suffix(".part.png")
+    scene.render.filepath = str(pending)
+    result = bpy.ops.render.render(write_still=True)
+    if "FINISHED" not in result or not complete_png(pending):
+        raise RuntimeError(f"Incomplete frame {index}")
+    pending.replace(path)

@@ -46,7 +46,8 @@ The six arguments are cache, view, first and last frame inclusive, image
 directory and samples. Use frame 0 for down, trunks, shore and far. Glide
 runs at 24 fps for six seconds. Use one output directory per shot and
 settings. Set `WATERY_RESUME=1` to skip existing five-digit PNG files.
-Delete any incomplete final PNG before resuming.
+Frames are published by renaming a completed .part.png file. Resume
+checks the PNG signature and end marker and rerenders truncated files.
 For a CPU framing check set `WATERY_WIDTH=240 WATERY_DENOISE=0` and use
 8 samples. Default output is 1280 × 720. The script prints selected
 OptiX devices and falls back to CPU. Test one full frame before a sequence.
