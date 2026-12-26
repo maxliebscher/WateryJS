@@ -50,6 +50,16 @@ try:
             print("OptiX", device.name)
 except (TypeError, RuntimeError):
     print("OptiX unavailable, using CPU")
+# Some Linux builds return a blank render and retain the error in
+# persistent data if the requested denoiser was compiled out.
+if scene.cycles.use_denoising:
+    import _cycles
+    if not getattr(_cycles, "with_openimagedenoise", True):
+        if scene.cycles.device == "GPU":
+            scene.cycles.denoiser = "OPTIX"
+        else:
+            print("OpenImageDenoise unavailable, rendering without denoising")
+            scene.cycles.use_denoising = False
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.exposure = .35
 scene.world = bpy.data.worlds.new("Sky")
@@ -325,14 +335,7 @@ for index in range(int(first),int(last)+1):
     scene.frame_set(1)
     assert abs(liquid.data.shape_keys.key_blocks[1].value - .5) < .0001
     scene.render.filepath = str((output/f"{index:05}.png").resolve())
-    try:
-        bpy.ops.render.render(write_still=True)
-    except RuntimeError as error:
-        if not scene.cycles.use_denoising or "denois" not in str(error).lower():
-            raise
-        print("Denoising unavailable in this build", error)
-        scene.cycles.use_denoising = False
-        bpy.ops.render.render(write_still=True)
+    bpy.ops.render.render(write_still=True)
     for ob in objects:
         mesh = ob.data
         bpy.data.objects.remove(ob,do_unlink=True)
