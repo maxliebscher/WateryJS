@@ -3,7 +3,10 @@ import {gzipSync} from 'node:zlib'
 import {reconstruction} from './reconstruct.mjs'
 
 const [directory,file,first='30',last='78']=process.argv.slice(2)
-const {r,seed}=JSON.parse(readFileSync(directory+'/config.json'))
+if(!file||!Number.isInteger(+first)||!Number.isInteger(+last)||+first<24||+last<+first)
+  throw Error("Usage: node tools/barrel/pack.mjs directory output.wbc firstFrame lastFrame")
+const {r,seed,version}=JSON.parse(readFileSync(directory+'/config.json'))
+if(version!==2)throw Error("Incompatible checkpoint version")
 const reconstruct=reconstruction(r,seed)
 const temp=file+'.part'
 const header=Buffer.alloc(16)

@@ -5,6 +5,7 @@ export function reconstruction(r,seed){
   const grid=()=>new Float32Array(n)
   const mass=grid(),u=grid(),v=grid(),w=grid(),grain=grid(),white=grid(),tmp=grid()
   const offsets=[0,1,nx,nx+1,plane,plane+1,plane+nx,plane+nx+1]
+  const samples=r>=5?2:1
   const capacity=Math.min(1200000,2000*r*r*r)
   const cloud=new Float32Array(capacity*8)
   const bytes=new Uint8Array(4*n)
@@ -81,7 +82,7 @@ export function reconstruction(r,seed){
       const air=mass[i-nx]<.34&&mass[i+nx]>.56
       const impact=Math.max(0,v[i-nx]-v[i+nx]-1.5)
       const rate=Math.max(0,energy-18)*(.009*Math.max(0,bend-.14)+.023*air+.016*impact)
-      const amount=Math.min(60,Math.floor(rate*4+random()))
+      const amount=Math.min(60*samples,Math.floor(rate*4*samples+random()))
       for(let j=0;j<amount&&active<capacity;j++){
         const a=8*active++,kick=1+Math.min(5,impact)
         cloud[a]=origin+i%nx+random()
@@ -133,7 +134,7 @@ export function reconstruction(r,seed){
       let tau=0
       for(let y=ny-1;y>=0;y--){
         const i=x+nx*y+plane*z,b=i*4
-        const fog=1-Math.exp(-white[i]*.026)
+        const fog=1-Math.exp(-white[i]*.026/samples)
         bytes[b]=Math.min(255,mass[i]*200)
         bytes[b+1]=Math.max(0,Math.min(255,24+grain[i]*10))
         bytes[b+2]=Math.round(255*fog)

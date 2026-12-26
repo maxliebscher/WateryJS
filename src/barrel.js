@@ -7,7 +7,7 @@ export function indexBarrel(buffer){
   const data=new DataView(buffer)
   if(data.getUint32(0)!==0x57424331)throw Error('Invalid WBC1 signature')
   const r=data.getUint32(4,true),first=data.getUint32(8,true),count=data.getUint32(12,true)
-  if(r<2||r>20||!count||count>(buffer.byteLength-16)/8)throw Error('Invalid barrel dimensions')
+  if(r<2||r>12||!count||count>(buffer.byteLength-16)/8)throw Error('Invalid barrel dimensions')
   let pos=16
   const frames=[]
   for(let i=0;i<count;i++){
@@ -23,7 +23,7 @@ export async function decodeBarrel(frame,r){
   const stream=new Blob([frame.chunk]).stream().pipeThrough(new DecompressionStream('gzip'))
   const bytes=new Uint8Array(await new Response(stream).arrayBuffer())
   const n=20*8*12*r**3*4
-  if(bytes.length<n||(bytes.length-n)%6)throw Error('Invalid volume payload')
+  if(bytes.length<n||(bytes.length-n)%6||bytes.length>n+6*65535)throw Error('Invalid volume payload')
   return {volume:bytes.subarray(0,n),drops:bytes.subarray(n),origin:frame.origin,lateral:frame.lateral}
 }
 

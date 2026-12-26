@@ -18,13 +18,13 @@ function resize(){
 }
 resize()
 addEventListener('resize',resize)
-const start={outside:47,tube:52,collapse:57,sheet:61}[view]??39
+const start={outside:47,tube:52,collapse:60,sheet:68}[view]??39
 if(view==='tube'){
   camera.position.set(2.34,2.85,8.9)
   camera.lookAt(2.45,3.05,1)
 }else if(view==='sheet'){
-  camera.position.set(7.55,3.25,9.3)
-  camera.lookAt(2,2.8,8)
+  camera.position.set(5.5,2.7,9.3)
+  camera.lookAt(3.2,2.39,7.8)
 }else{
   camera.position.set(9.2,3.65,7.85)
   camera.lookAt(1.25,3.84,6.5)

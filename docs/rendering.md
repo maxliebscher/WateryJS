@@ -212,20 +212,20 @@ With `runout: true`, `createWater({renderer, sheet: surf})` prepares the solver 
 
 ### Travelling barrel
 
-Open `examples/barrel.html?view=outside` with the dev server. Choose `tube`, `collapse` or `sheet` for the other cameras. Add `&quality=film` for the finer grid, `&gl` to force WebGL 2 or `&frame=0.5` to hold half a second into that view.
+See [offline baking and playback](barrel.md) for the worker commands, frame cache, cameras and limits. Keep the group at the origin and the camera inside the volume from (−10, 0, 0) to (10, 8, 12). Use Three’s WebGPURenderer with its WebGL 2 fallback.
 
 ```js
 import {createBarrel} from 'wateryjs/barrel'
 
-const wave=createBarrel({seed:6138,quality:'realtime'})
+const cache=await (await fetch('/examples/barrel.wbc')).arrayBuffer()
+const wave=createBarrel({cache,quality:'film'})
 scene.add(wave.group)
-wave.update(seconds)
+const frame=await wave.decode(0)
+wave.update(frame)
 renderer.render(scene,camera)
 ```
 
-Use Three's WebGPURenderer with its WebGL 2 fallback. Keep the group at the origin. Distances are metres in a frame following the peel along +X at 5.4 m/s, with +Z toward shore. Call update with absolute seconds before rendering. The first collapse starts at 1.42 s and the fan launches at 2.45 s. Those events run once. The wall continues moving. Remove the group and call `wave.dispose()` at teardown.
-
-This standalone study prescribes the wall and launch velocities. It uses a thickness estimate for transmission, a projected landing band for reflected foam, overlapping density kernels for spray and a screen-space sample for the fan. Off-screen objects cannot refract through the fan. The film setting raises tessellation and spray sampling for offline rendering. Both levels share the same kinematics and lighting model.
+Decode ahead of display when possible. Indices start at zero within the cache. Update binds a decoded volume and reuses the spray buffers. Remove the group and call wave.dispose() at teardown.
 
 ### Water queries and contact
 

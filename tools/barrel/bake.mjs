@@ -39,7 +39,7 @@ if(isMainThread){
       header.writeUInt32LE(f)
       header.writeDoubleLE(stats.peak,4)
       atomic(checkpoint,Buffer.concat([header,Buffer.from(particles.buffer),Buffer.from(pressure.buffer)]))
-      console.log(f,process.uptime().toFixed(2),process.memoryUsage().rss,stats)
+      console.log(f,process.uptime().toFixed(2),process.memoryUsage().rss,f?stats:{particles:particles.length/6})
     }
   }
 }

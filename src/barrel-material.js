@@ -22,13 +22,13 @@ export function waterMaterial(map,film,r,clock,lateral){
     Loop(Math.ceil(25/step),({i})=>{
       If(float(i).mul(step).greaterThan(distance),()=>{Break()})
       const s=sample(p).toVar()
-      const a=s.b.mul(step*2.35).min(.95).mul(alpha.oneMinus()).toVar()
+      const a=s.b.mul(step*3.1).min(.95).mul(alpha.oneMinus()).toVar()
       If(s.b.greaterThan(.025),()=>{
         const detail=p.x.mul(41).add(p.z.mul(33)).add(s.g.mul(8)).add(p.y.mul(6).sin()).sin().mul(p.y.mul(51).add(s.g).sin())
         a.mulAssign(detail.mul(.67).add(.9).clamp(.24,1.35))
       })
       const sun=ray.dot(vec3(-.6,.65,.46)).max(0).pow(6)
-      const lit=mix(vec3(.37,.6,.81),vec3(1,.99,.96),s.a).add(sun.mul(.42))
+      const lit=mix(vec3(.42,.64,.85),vec3(1,.99,.96),s.a).add(sun.mul(.42))
       scatter.addAssign(lit.mul(a))
       alpha.addAssign(a)
       If(s.r.greaterThan(.193),()=>{
@@ -85,7 +85,7 @@ export function waterMaterial(map,film,r,clock,lateral){
       })
       const water=mix(face,reflectedLight,fresnel.mul(.73))
       const cells=noise(q.mul(vec3(6,10,7))).add(noise(q.mul(24)).mul(.39))
-      const foam=field.b.mul(1.25).add(cells.mul(.22).mul(field.b.smoothstep(.01,.25))).smoothstep(.19,.89)
+      const foam=field.b.mul(1.6).add(cells.mul(.18).mul(field.b.smoothstep(.01,.25))).smoothstep(.19,.89)
       color.assign(mix(water,vec3(.88,.97,1).mul(field.a.mul(.42).add(.58)),foam))
     })
     return color.mul(alpha.oneMinus()).add(scatter)
