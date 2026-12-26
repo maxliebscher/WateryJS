@@ -4,6 +4,10 @@ import math
 import os
 from pathlib import Path
 import sys
+import shutil
+import subprocess
+import threading
+import time
 
 import bpy
 import numpy as np
@@ -16,6 +20,7 @@ if meta["format"] != "WIC2" or not 0 <= int(first) <= int(last) < len(meta["view
     raise ValueError("Invalid cache or frame range")
 output.mkdir(exist_ok=True, parents=True)
 rng = np.random.default_rng(meta["seed"] & 0xffffffff)
+bounds = json.loads(Path(__file__).with_name("lake.json").read_text())
 preview = int(os.getenv("WATERY_WIDTH", "1280"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -32,8 +37,10 @@ scene.render.image_settings.file_format = "PNG"
 scene.cycles.samples = int(samples)
 scene.cycles.seed = meta["seed"] & 0x7fffffff
 scene.cycles.use_animated_seed = False
-scene.cycles.max_bounces = 10
-scene.cycles.transmission_bounces = 8
+scene.cycles.max_bounces = 8
+scene.cycles.diffuse_bounces = 2
+scene.cycles.glossy_bounces = 3
+scene.cycles.transmission_bounces = 6
 scene.cycles.transparent_max_bounces = 12
 scene.cycles.sample_clamp_indirect = 5
 scene.cycles.use_denoising = os.getenv("WATERY_DENOISE", "1") != "0"
@@ -78,7 +85,7 @@ def aim(ob, at):
 
 camera = obj("Camera", bpy.data.cameras.new("Camera"))
 scene.camera = camera
-camera.data.lens = 21
+camera.data.lens = bounds["lens"]
 camera.data.clip_start = .008
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3.5, -1.6, 1.65)
@@ -185,7 +192,7 @@ def veil(mat, out, surface, opacity):
 
 h = meta["marks"]["thickness"]
 ice, glass, out = shader("Black ice", "Glass", (1, 1, 1), .004)
-glass.inputs["IOR"].default_value = 1.31
+glass.inputs["IOR"].default_value = bounds["iceIOR"]
 # Use world metres rather than normalized box coordinates.
 waves = node(ice, "TexNoise")
 waves.inputs["Scale"].default_value = .78
@@ -195,11 +202,12 @@ ripple = node(ice, "Bump")
 ripple.inputs["Distance"].default_value = .0026
 connect(ice, waves.outputs["Fac"], ripple.inputs["Height"])
 connect(ice, ripple.outputs[0], glass.inputs["Normal"])
-# The lower boundary is ice to water, not ice to air. On exit Cycles
-# inverts this ratio. Keep refraction out of direct-light visibility.
+# Keep dielectric and volume events on distinct planes. Coplanar faces
+# can lose the second hit when Cycles offsets the transmitted ray.
+extent = bounds["sheet"]
 base, lower, _ = shader("Submerged face", "Glass", (1, 1, 1), .21)
-lower.inputs["IOR"].default_value = 1.31/1.333
-slab = box("Sheet", (0, 0, -h/2), (180, 180, h), ice)
+lower.inputs["IOR"].default_value = bounds["iceIOR"]/bounds["waterIOR"]
+slab = box("Sheet", (0, 0, -h/2), (2*extent, 2*extent, h), ice)
 slab.data.materials.append(base)
 for poly in slab.data.polygons:
     if poly.normal.z < 0:
@@ -250,7 +258,18 @@ sum_shader = node(mist, "AddShader")
 connect(mist, add.outputs[0], sum_shader.inputs[0])
 connect(mist, glow.outputs[0], sum_shader.inputs[1])
 connect(mist, sum_shader.outputs[0], out.inputs["Volume"])
-box("Lake", (0, 0, -9-h), (178, 178, 18), mist)
+width = 2*bounds["water"]
+depth = bounds["depth"]
+top = -h + bounds["overlap"]
+lake = box("Lake", (0, 0, top-depth/2), (width, width, depth), mist)
+assert -h < lake.location.z+lake.scale.z/2 < 0
+# Cycles 5.2 defaults to null scattering. Ray marching is substantially
+# faster on this smoothly varying medium and honours the step budget.
+if hasattr(scene.cycles, "volume_biased"):
+    scene.cycles.volume_biased = os.getenv("WATERY_MARCH", "1") != "0"
+scene.cycles.use_adaptive_sampling = True
+scene.cycles.adaptive_threshold = float(os.getenv("WATERY_NOISE", ".021"))
+scene.cycles.adaptive_min_samples = min(24, int(samples))
 scene.cycles.volume_bounces = 2
 scene.cycles.volume_step_rate = 1.5
 scene.cycles.volume_max_steps = 96
@@ -339,8 +358,11 @@ def bottom(x, y):
 sand, mud, _ = shader("Lake sediment", "Principled", (.085, .116, .056), .94)
 grain(sand, mud, 5, .024)
 bed_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
-bx, by = np.meshgrid(np.linspace(-40, 40, 401), np.linspace(-40, 40, 401))
-bz = bottom(bx, by) + bed_rng.normal(0, .018, bx.shape)
+# Stretch only the apron. The central 76 metres retain 20 cm spacing.
+grid = np.linspace(-40, 40, 401)
+grid += np.sign(grid)*np.maximum(0, np.abs(grid)-38)*(bounds["bed"]-40)/2
+bx, by = np.meshgrid(grid, grid)
+bz = bottom(bx, by) + np.clip(bed_rng.normal(0, .018, bx.shape), -.08, .08)
 idx = np.arange(bx.size).reshape(bx.shape)[:-1, :-1].ravel()
 triangles = np.stack((idx, idx+1, idx+401, idx+401, idx+1, idx+402), axis=1)
 geometry("Bed", np.stack((bx, by, bz), axis=2).reshape(-1, 3), triangles.reshape(-1, 3), sand)
@@ -643,6 +665,27 @@ for material in (wood, white, cut):
     material.cycles.emission_sampling = "NONE"
 
 
+def diagnostic(mode):
+    # Keep both glass interfaces. A standard camera Z pass stops at the ice.
+    if mode not in ("clay", "depth"):
+        raise ValueError("Expected clay or depth")
+    plain, _, target = shader("Diagnostic", "Principled", (.48, .48, .48), .82)
+    for material in list(bpy.data.materials):
+        if material.name.startswith(("Silt", "Lake sediment", "Stone", "Needles", "Snow")):
+            material.user_remap(plain)
+    if mode == "depth":
+        lake.hide_render = True
+        z = node(plain, "SeparateXYZ")
+        connect(plain, node(plain, "NewGeometry").outputs["Position"], z.inputs[0])
+        value = node(plain, "Emission")
+        connect(plain, remap(plain, z.outputs[2], 0, -12, .01, 1), value.inputs[0])
+        connect(plain, value.outputs[0], target.inputs[0])
+
+
+if os.getenv("WATERY_PASS"):
+    diagnostic(os.environ["WATERY_PASS"])
+
+
 def complete_png(path):
     # Reject interrupted outputs from earlier runs before skipping a frame.
     if not path.is_file() or path.stat().st_size < 20:
@@ -652,6 +695,52 @@ def complete_png(path):
             return False
         stream.seek(-12, 2)
         return stream.read() == bytes.fromhex("0000000049454e44ae426082")
+
+
+def memory_monitor(stop, peaks):
+    # This thread only reads OS counters. Never call Blender off the main thread.
+    smi = shutil.which("nvidia-smi")
+    proc = Path("/proc/self/status")
+    while not stop.is_set():
+        if proc.exists():
+            for line in proc.read_text().splitlines():
+                if line.startswith("VmRSS:"):
+                    peaks["RSS"] = max(peaks.get("RSS", 0), int(line.split()[1])/1024)
+        if smi:
+            try:
+                data = subprocess.check_output(
+                    [smi, "--query-compute-apps=pid,gpu_uuid,used_memory",
+                     "--format=csv,noheader,nounits"], text=True, timeout=2,
+                    stderr=subprocess.DEVNULL)
+                for row in data.splitlines():
+                    pid, device, memory = (v.strip() for v in row.split(","))
+                    if pid == str(os.getpid()) and memory.isdigit():
+                        peaks[device] = max(peaks.get(device, 0), int(memory))
+            except (OSError, ValueError, subprocess.SubprocessError):
+                smi = None
+        stop.wait(.5 if smi else .1)
+
+
+def render_frame(index):
+    peaks = {}
+    stop = threading.Event()
+    sampler = threading.Thread(target=memory_monitor, args=(stop, peaks))
+    sampler.start()
+    start = time.perf_counter()
+    try:
+        return bpy.ops.render.render(write_still=True)
+    finally:
+        elapsed = time.perf_counter()-start
+        stop.set()
+        sampler.join()
+        if "RSS" not in peaks and os.name == "posix":
+            import resource
+            unit = 1048576 if sys.platform == "darwin" else 1024
+            peaks["process high water"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss/unit
+        report = ", ".join(f"{key} {value:.0f} MiB" for key,value in peaks.items())
+        if not any(k.startswith("GPU-") for k in peaks):
+            report += " VRAM unavailable"
+        print(f"Frame {index:05} {elapsed:.2f} s, sampled peak {report}", flush=True)
 
 
 for index in range(int(first), int(last)+1):
@@ -666,7 +755,7 @@ for index in range(int(first), int(last)+1):
     scene.frame_set(index)
     pending = path.with_suffix(".part.png")
     scene.render.filepath = str(pending)
-    result = bpy.ops.render.render(write_still=True)
+    result = render_frame(index)
     if "FINISHED" not in result or not complete_png(pending):
         raise RuntimeError(f"Incomplete frame {index}")
     pending.replace(path)

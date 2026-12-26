@@ -88,3 +88,42 @@ test('groove widths, adjacent tracks and directional crumbs survive the cache',(
   assert.deepEqual(a.chips,b.chips)
   assert.notDeepEqual(a.cuts,iceMarks({seed:78}).cuts)
 })
+
+test('all views enter water on the lower interface and reach the bed before a side wall',()=>{
+  const {lens,sheet,water,depth,bed,iceIOR,waterIOR,overlap}=JSON.parse(
+    readFileSync(new URL('../tools/film/lake.json',import.meta.url)))
+  // sin(theta_air) <= 1 bounds the lateral path even at the horizon.
+  // The maximum bed depth follows from the three bounded harmonics and jitter.
+  const floor=10.3+.94+.57+.13+.08,h=meta.marks.thickness
+  const top=Math.fround(-h+overlap-depth/2)+depth/2
+  assert.ok(top> -h+.001&&top<0&&top-depth< -floor)
+  const spread=(d,n)=>d/Math.sqrt(n*n-1)
+  const reach=sheet+spread(h,iceIOR)+spread(floor-h,waterIOR)
+  assert.ok(reach<bed&&bed<water&&depth>floor)
+  const projected=new Set()
+  for(const [name,frames] of Object.entries(meta.views)){
+    for(const [x,y,z,yaw,pitch] of frames){
+      // Check the principal ray and a 16:9 frustum including all four corners.
+      let entered=0
+      for(let j=-9;j<=9;j++)for(let i=-16;i<=16;i++){
+        const u=i*18/(16*lens),v=j*18/(16*lens)
+        const f=Math.cos(pitch)-v*Math.sin(pitch)
+        const dy=Math.sin(pitch)+v*Math.cos(pitch)
+        if(dy>=0)continue
+        const dx=u*Math.cos(yaw)+f*Math.sin(yaw),dz=u*Math.sin(yaw)-f*Math.cos(yaw)
+        let a=x-y*dx/dy,b=z-y*dz/dy
+        if(Math.max(Math.abs(a),Math.abs(b))>sheet)continue
+        const norm2=u*u+v*v+1
+        for(const [path,n,limit] of [[h,iceIOR,water],[floor-h,waterIOR,bed]]){
+          const k=path/Math.sqrt(n*n*norm2-dx*dx-dz*dz)
+          a+=dx*k;b+=dz*k
+          assert.ok(Math.max(Math.abs(a),Math.abs(b))<limit)
+        }
+        entered++
+      }
+      assert.ok(entered>0,name)
+      projected.add(name)
+    }
+  }
+  assert.equal(projected.size,5)
+})
