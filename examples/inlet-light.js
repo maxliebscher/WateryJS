@@ -10,8 +10,16 @@ import {face} from './inlet.js'
 export function inletLight({cliff,ocean,meta,film,mask,net}){
   const rand=random(meta.seed),clock=uniform(0)
   const flow=surfaceFlow(meta.res)
-  const bed=new T.Scene(),target=new T.RenderTarget(1,1)
-  bed.background=new T.Color(.002,.021,.022)
+  const bed=new T.Scene(),target=new T.RenderTarget(film?1536:768,film?1536:768)
+  const survey=new T.OrthographicCamera(-1.3,1.3,1.3,-1.3,.01,3)
+  survey.position.set(0,1,.4)
+  survey.up.set(0,0,-1)
+  survey.lookAt(0,0,.4)
+  const sand=new T.Mesh(new T.PlaneGeometry(3,3),new T.MeshBasicMaterial({color:0x07282a,
+    transparent:true,blending:T.NoBlending,opacity:.14}))
+  sand.rotation.x=-Math.PI/2
+  sand.position.set(0,-.38,.4)
+  bed.add(sand)
   const p=positionWorld,eye=normalize(cameraPosition.sub(p))
   const sun=normalize(vec3(-.84,.49,.21))
   const pixels=new Uint8Array(256*256*4)
@@ -28,7 +36,7 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   const m=new T.Matrix4(),q=new T.Quaternion(),pos=new T.Vector3(),scale=new T.Vector3()
   const euler=new T.Euler()
   for(let i=0;i<pebbles.count;i++){
-    const r=.008+rand()**6*.069
+    const r=.008+rand()**6*.09
     scale.set(r,.45*r,.67*r)
     pos.set(rand()*2.6-1.3,-.36+.5*r,rand()*2.2-.5)
     q.setFromEuler(euler.set(.6*rand(),rand()*6,.47*rand()))
@@ -42,7 +50,7 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
     .mul(float(1).sub(smoothstep(-.26,.45,p.x)))
   const lit=max(0,dot(normalWorld,sun)).mul(caustic.mul(.87).add(.67)).mul(pool)
     .mul(float(1).sub(shade.mul(.91)))
-  pebbles.material.colorNode=vec3(.001,.014,.017).add(vec3(.021,.34,.23).mul(lit))
+  pebbles.material.colorNode=vec3(.001,.014,.017).add(vec3(.014,.62,.39).mul(lit))
   bed.add(pebbles)
   const kelp=[]
   for(let i=0;i<105;i++){
@@ -62,6 +70,11 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   const weed=new T.MeshBasicNodeMaterial({side:T.DoubleSide})
   weed.colorNode=vec3(.003,.035,.026).mul(float(1).sub(shade.mul(.7)))
   bed.add(new T.Mesh(blades,weed))
+  for(const material of [weed,pebbles.material]){
+    material.transparent=true
+    material.blending=T.NoBlending
+    material.opacityNode=p.y.add(.45).mul(2)
+  }
 
   // Three world-space projections keep the grain scale on sloping faces.
   const g=cliff.geometry,rp=g.attributes.position
@@ -90,9 +103,9 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   const wet=smoothstep(.003,.14,depth).mul(float(1).sub(smoothstep(.57,.61,p.y)))
   const rockNormal=normalize(normalWorld.add(grit.mul(mix(.93,.38,wet))))
   const facet=max(0,dot(rockNormal,normalize(eye.add(sun))))
-  const glint=pow(facet,110).mul(wet).mul(1.65)
+  const glint=pow(facet,110).mul(wet).mul(.88)
   const light=attribute('exposure','float').mul(.82).add(.18)
-  const stone=vec3(.56,.47,.39).mul(max(0,dot(rockNormal,sun)).add(.08))
+  const stone=vec3(.41,.37,.31).mul(max(0,dot(rockNormal,sun)).add(.08))
     .mul(float(1).sub(wet.mul(.88))).add(glint).mul(light)
   cliff.material=new T.MeshBasicNodeMaterial()
   cliff.material.colorNode=stone.add(vec3(.004,.008,.012))
@@ -109,9 +122,11 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   const coordWave=p.xz.add(p.y.mul(vec2(.32,.68)))
   const slope=mix(waves(coordWave.sub(speed.mul(phase.sub(.5).div(3)))),
     waves(coordWave.sub(speed.mul(other.sub(.5).div(3)))),abs(phase.mul(2).sub(1)))
-  const n=normalize(normalWorld.add(slope))
+  const wavelet=sin(p.z.mul(182).add(p.x.mul(41)).add(clock.mul(29)).add(slope.x.mul(6)))
+    .mul(sin(p.x.mul(21).sub(clock.mul(4))).mul(.047))
+  const n=normalize(normalWorld.add(slope).add(vec3(wavelet.mul(.36),0,wavelet)))
   const ray=reflect(eye.negate(),n)
-  const sky=smoothstep(.048,.23,ray.y.sub(ray.x.mul(.35)))
+  const sky=smoothstep(-.19,.67,ray.y.add(ray.x.mul(.13)))
   // Trace short reflected rays against a depth atlas of the chipped face.
   const profile=new T.DataTexture(new Uint8Array(421*241*4),421,241)
   for(let i=0;i<rp.count;i++){
@@ -130,23 +145,37 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
   }
   const hit=p.add(ray.mul(t))
   const reflected=texture(profile,hit.xy.mul(vec2(1/3,-.5)).add(.5)).g
-  const mirror=mix(vec3(.006,.013,.017).add(vec3(.71,.61,.53).mul(reflected)
-    .mul(smoothstep(.02,.24,hit.y))),vec3(.45,.63,.77),sky.mul(smoothstep(.085,.35,hit.y)))
+  const visible=smoothstep(.12,.62,ray.z.negate()).mul(float(1).sub(smoothstep(.55,1.08,hit.y)))
+    .mul(float(1).sub(smoothstep(1,1.46,abs(hit.x))))
+  const horizon=mix(vec3(.065,.13,.16),vec3(.62,.85,.98),sky)
+  const mirror=mix(horizon,vec3(.01,.024,.027).add(vec3(.73,.65,.56).mul(reflected)
+    .mul(smoothstep(.04,.31,hit.y))),visible)
   const bent=refract(eye.negate(),n,1/1.333)
-  const path=p.y.add(.345).max(.01).div(bent.y.negate().max(.18))
-  const bottom=texture(target.texture,screenUV.add(bent.xz.add(eye.xz).mul(vec2(.104,.168)))).rgb
-  const transmission=mix(vec3(.001,.021,.022),bottom,exp(vec3(-4.3,-1.47,-1.26).mul(path)))
-  const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.88).add(.024)
+  // The orthographic bed pass stores metric relief in alpha. Refine
+  // the refracted hit against the pebbles and blades instead of reading
+  // a displaced image in camera space.
+  const down=bent.y.negate().max(.36)
+  let path=p.y.add(.36).max(.01).div(down)
+  const bedUV=t=>p.xz.add(bent.xz.mul(t)).add(vec2(1.3,.9)).div(2.6)
+  for(let i=0;i<(film?4:1);i++){
+    const elevation=texture(target.texture,bedUV(path)).a.min(.72)
+    const ground=elevation.mul(.5).sub(.45)
+    path=mix(path,p.y.sub(ground).max(.01).div(down),.61)
+  }
+  const bottom=texture(target.texture,bedUV(path)).rgb
+  const transmission=mix(vec3(.001,.014,.017),bottom,exp(vec3(-4.3,-1.47,-1.26).mul(path)))
+  const fresnel=pow(float(1).sub(max(0,dot(n,eye))),5).mul(.56).add(.042)
   const spec=pow(max(0,dot(ray,sun)),225).mul(.81)
   const skyLight=pow(max(0,dot(ray,normalize(vec3(-.4,.74,-.45)))),12)
-  const sheet=mix(transmission,mirror,fresnel).add(spec)
-    .add(vec3(.033,.14,.16).mul(skyLight).mul(float(1).sub(n.y.mul(.68))))
+  const streak=pow(max(0,dot(ray,normalize(vec3(-.72,.46,-.54)))),43)
+  const sheet=mix(transmission,mirror,fresnel).add(spec).add(vec3(.29,.41,.49).mul(streak))
+    .add(vec3(.046,.16,.19).mul(skyLight).mul(float(1).sub(n.y.mul(.68))))
   const cells=cellFilm(film?1536:768)
   const raft=texture(cells.map,screenUV)
   const gap=abs(positionView.z.add(raft.a.mul(255/32).div(max(.02,raft.r))))
   const coverage=raft.r.mul(float(1).sub(smoothstep(.026,.068,gap)))
-  const scatter=raft.b.mul(.87).add(raft.g.mul(.55)).min(1)
-  const white=mix(vec3(.065,.17,.19),vec3(.72,.88,.92),scatter)
+  const scatter=raft.b.mul(.96).add(raft.g.mul(.87)).min(1)
+  const white=mix(vec3(.065,.17,.19),vec3(.72,.85,.89),scatter)
   water.colorNode=mask?vec3(coverage.mul(scatter)):mix(sheet,white,coverage.mul(scatter.mul(.75).add(.21)))
   if(mask)cliff.material=new T.MeshBasicMaterial({color:0})
   ocean.material=water
@@ -165,9 +194,8 @@ export function inletLight({cliff,ocean,meta,film,mask,net}){
       fallback.write(wetMap.image.data)
     }
     wetMap.needsUpdate=true
-    target.setSize(renderer.domElement.width,renderer.domElement.height)
     renderer.setRenderTarget(target)
-    renderer.render(bed,camera)
+    renderer.render(bed,survey)
     renderer.setRenderTarget(null)
   }
   return render

@@ -55,12 +55,12 @@ export function cellFilm(size){
       const stored=(data[i+3]&1023)*.00001
       // Convert the older radius distribution by matching its quantiles.
       const radius=frame.film?stored:.0005+.0095*((stored-.0005)/.0095)**2.8
-      const reach=(radius+.0054*fresh)*focal/d
+      const reach=(radius+.00075*fresh)*focal/d
       const basis=camera.matrixWorld.elements
       const sx=nx*basis[0]+ny*basis[1]+nz*basis[2]
       const sy=-nx*basis[4]-ny*basis[5]-nz*basis[6]
       const tilt=1/Math.max(.39,1-sx*sx-sy*sy)
-      const width=Math.max(.65,reach/camera.aspect),height=Math.max(.65,reach)
+
       if(shadow){
         const sx=data[i]>>8,sz=data[i+2]>>8
         for(let j=Math.max(0,sz-2);j<=sz+2&&j<256;j++)for(let k=Math.max(0,sx-2);k<=sx+2&&k<256;k++){
@@ -68,30 +68,43 @@ export function cellFilm(size){
           shadow[index]=Math.min(255,shadow[index]+32*fresh)
         }
       }
-      for(let j=Math.max(0,Math.ceil(v-height));j<=v+height&&j<size;j++){
-        for(let k=Math.max(0,Math.ceil(u-width));k<=u+width&&k<size;k++){
-          const du=(k-u)/width,dv=(j-v)/height
-          const q=du*du+dv*dv+tilt*(du*sx+dv*sy)**2
-          if(q>=1)continue
-          const index=k+j*size
-          if(depth[index]<d-.045)continue
-          if(depth[index]>d+.045){
-            layers[index]=0
-            nearest[index]=second[index]=2
+      // Fine interstitial bubbles ride the parent tangent plane. Their
+      // scattering fades first, leaving the resolved air cell and gaps.
+      const grains=16
+      for(let t=0;t<=grains;t++){
+        const angle=t*2.39996+radius*2711
+        const reachFilm=.0065*focal/d*Math.sqrt(t/grains)
+        const cx=u+reachFilm*Math.sin(angle)/camera.aspect
+        const cy=v+reachFilm*Math.cos(angle)
+        const projected=t?(.001+.0015*((t*.618)%1))*focal/d:reach
+        const width=Math.max(.62,projected/camera.aspect),height=Math.max(.62,projected)
+        const density=t?fresh**2*Math.min(1,projected*projected):fresh
+        if(density<.03)continue
+        for(let j=Math.max(0,Math.ceil(cy-height));j<=cy+height&&j<size;j++){
+          for(let k=Math.max(0,Math.ceil(cx-width));k<=cx+width&&k<size;k++){
+            const du=(k-cx)/width,dv=(j-cy)/height
+            const q=du*du+dv*dv+tilt*(du*sx+dv*sy)**2
+            if(q>=1)continue
+            const index=k+j*size
+            if(depth[index]<d-.045)continue
+            if(depth[index]>d+.045){
+              layers[index]=0
+              nearest[index]=second[index]=2
+            }
+            depth[index]=Math.min(depth[index],d)
+            layers[index]+=(1-q)*density*(t?1.5:.53)
+            if(q<nearest[index]){second[index]=nearest[index];nearest[index]=q}
+            else if(q<second[index])second[index]=q
           }
-          depth[index]=Math.min(depth[index],d)
-          layers[index]+=(1-q)*fresh*1.09
-          if(q<nearest[index]){second[index]=nearest[index];nearest[index]=q}
-          else if(q<second[index])second[index]=q
         }
       }
     }
     for(let i=0;i<nearest.length;i++){
       const d=nearest[i]
-      if(d>1)continue
-      const coverage=Math.min(1,(1-d)*4)
+      if(d>1&&layers[i]<.04)continue
+      const coverage=Math.min(1,Math.max((1-d)*4,layers[i]*1.3))
       pixels[i*4]=Math.round(coverage*255)
-      pixels[i*4+1]=255*Math.max(0,1-4*Math.min(1-d,second[i]-d))
+      pixels[i*4+1]=d>1?0:255*Math.max(0,1-4*Math.min(1-d,second[i]-d))
       pixels[i*4+2]=255*(1-Math.exp(-layers[i]))
       pixels[i*4+3]=Math.min(255,Math.round(depth[i]*32*coverage))
     }

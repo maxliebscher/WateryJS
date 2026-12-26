@@ -56,7 +56,7 @@ export function reconstruct(res,film){
       if(coarse[q]<26){
         if(dropCount<4096&&y>0){
           const d=dropCount++*4
-          drops[d]=x;drops[d+1]=y;drops[d+2]=z;drops[d+3]=Math.min(.003,.084/res)
+          drops[d]=x;drops[d+1]=y;drops[d+2]=z;drops[d+3]=Math.min(.00135,.06/res)
         }
         continue
       }

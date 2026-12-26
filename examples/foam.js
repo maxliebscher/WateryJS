@@ -1,3 +1,4 @@
+import {texture,screenUV} from 'three/tsl'
 import {reconstruct} from '../src/foam-surface.js'
 import {inletLight} from './inlet-light.js'
 import * as T from 'three/webgpu'
@@ -36,12 +37,18 @@ for(let i=0;i<rp.count;i++){
   const x=rp.getX(i),y=rp.getY(i),z=face(x,y)
   const chip=fbm(44,x*19+z*13,y*21-z*8,3)
   const seam=Math.abs(y-.46*x+.075+.017*Math.sin(x*23)+chip*.015)
-  rp.setZ(i,z+.017*(chip-.5)-.013*Math.exp(-seam*162))
+  rp.setZ(i,z+.023*(chip-.5)-.019*Math.exp(-seam*162))
 }
 rock.computeVertexNormals()
 const cliff=new T.Mesh(rock,new T.MeshStandardMaterial({color:0xbababa}))
 scene.add(cliff)
 const film=params.get('quality')==='film'
+// Resolve four deterministic subpixels from this exact simulation time.
+// Bound the intermediate target for large captures.
+const capture=film&&params.has('frame')&&params.get('samples')!=='1'
+const output=capture?new T.RenderTarget(1,1,{type:T.HalfFloatType}):null
+const resolve=capture?new T.QuadMesh(new T.MeshBasicNodeMaterial()):null
+if(capture)resolve.material.colorNode=texture(output.texture,screenUV)
 const net=reconstruct(meta.res,film),g=new T.BufferGeometry()
 g.setAttribute('position',new T.BufferAttribute(net.position,3))
 g.setAttribute('normal',new T.BufferAttribute(net.normal,3))
@@ -49,7 +56,7 @@ g.setIndex(new T.BufferAttribute(net.indices,1))
 const ocean=new T.Mesh(g,new T.MeshStandardMaterial({color:0xababab,roughness:.26,side:T.DoubleSide}))
 ocean.frustumCulled=false
 scene.add(ocean)
-const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:0x72969e,roughness:.12}),4096)
+const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:0xb9d7df,roughness:.12}),4096)
 spray.frustumCulled=false
 spray.visible=view!=="foam-only"
 scene.add(spray)
@@ -71,11 +78,20 @@ function draw(frame){
   spray.count=net.dropCount
   for(let i=0;i<spray.count;i++){
     const p=i*4,d=net.drops,r=d[p+3]
-    spray.setMatrixAt(i,matrix.makeScale(r,1.3*r,r).setPosition(d[p],d[p+1],d[p+2]))
+    spray.setMatrixAt(i,matrix.makeScale(r,1.65*r,r).setPosition(d[p],d[p+1],d[p+2]))
   }
   spray.instanceMatrix.needsUpdate=true
   g.attributes.position.needsUpdate=g.attributes.normal.needsUpdate=g.index.needsUpdate=true
+  const supersample=capture&&innerWidth<=4096&&innerHeight<=2160
+  if(supersample){
+    output.setSize(innerWidth*2,innerHeight*2)
+    renderer.setRenderTarget(output)
+  }
   renderer.render(scene,camera)
+  if(supersample){
+    renderer.setRenderTarget(null)
+    resolve.render(renderer)
+  }
 }
 // Keep a bounded lookahead on long bakes. A fixed frame seek never
 // depends on completing playback or retaining the whole simulation.

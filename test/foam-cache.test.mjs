@@ -6,6 +6,8 @@ import {tmpdir} from 'node:os'
 import {join} from 'node:path'
 import {gunzipSync} from 'node:zlib'
 import {readFoamFrame,surfaceNet} from '../src/foam-cache.js'
+import {reconstruct} from '../src/foam-surface.js'
+import {rockFilm} from '../examples/rock-film.js'
 import {liquid} from '../tools/foam/liquid.mjs'
 
 test('sample cache is bounded, valid and has a changing 3D surface',()=>{
@@ -38,12 +40,57 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
   t.after(()=>rmSync(dir,{recursive:true,force:true}))
   const run=(folder,frames,...extra)=>execFileSync(process.execPath,['tools/foam/bake.mjs',
     '--out',join(dir,folder),'--frames',String(frames),'--seed','198','--res','12',...extra])
+  const net=reconstruct(12,true)
+  let large=0,total=0
   run('a',12)
   run('b',6)
   run('b',12,'--resume')
   for(let i=0;i<12;i++){
     const name=String(i).padStart(5,'0')+'.wfc'
-    assert.deepEqual(readFileSync(join(dir,'a',name)),readFileSync(join(dir,'b',name)))
+    const packed=readFileSync(join(dir,'a',name))
+    assert.deepEqual(packed,readFileSync(join(dir,'b',name)))
+    const frame=readFoamFrame(Uint8Array.from(gunzipSync(packed)).buffer)
+    assert.equal(frame.film.length,20480)
+    assert.ok(frame.markers.length>0)
+    assertClosed(net,frame)
+    for(let j=3;j<frame.bubbles.length;j+=4){
+      if((frame.bubbles[j]&1023)>300)large++
+      total++
+    }
+  }
+  assert.ok(total>0&&large/total<.3)
+})
+
+function assertClosed(net,frame){
+  const count=net.build(frame),edges=new Map()
+  assert.ok(count>0)
+  for(let i=0;i<count;i++){
+    const a=net.indices[i],b=net.indices[i%3===2?i-2:i+1]
+    const key=Math.min(a,b)*net.vertices+Math.max(a,b)
+    edges.set(key,(edges.get(key)||0)+1)
+  }
+  for(const uses of edges.values())assert.equal(uses,2)
+}
+
+test('legacy volume reconstructs as a closed film surface',()=>{
+  const net=reconstruct(20,true)
+  for(const name of ['00000','00013','00022','00039']){
+    const data=gunzipSync(readFileSync('public/wet-foam/'+name+'.wfc'))
+    const frame=readFoamFrame(Uint8Array.from(data).buffer)
+    assert.equal(frame.film,null)
+    assertClosed(net,frame)
+  }
+})
+
+test('rock film drains downhill and evaporates without a source',()=>{
+  const film=rockFilm(),dry=new Uint8Array(42*42*22)
+  film.height[128]=.8
+  film.step(dry,20)
+  assert.ok(film.height[384]>0)
+  assert.ok(film.height.reduce((a,b)=>a+b,0)<.8)
+  for(let i=0;i<6;i++){
+    film.step(dry,20)
+    assert.ok(film.height.every(x=>Number.isFinite(x)&&x>=0))
   }
 })
 
