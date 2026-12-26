@@ -309,7 +309,10 @@ def droplets():
     else:
         raster.inputs["Resolution Mode"].default_value = "Size"
     raster.inputs["Voxel Size"].default_value = .042
-    raster.inputs["Radius"].default_value = .085
+    extent = group.nodes.new("GeometryNodeInputNamedAttribute")
+    extent.data_type = "FLOAT"
+    extent.inputs["Name"].default_value = "mist_radius"
+    group.links.new(extent.outputs["Attribute"], raster.inputs["Radius"])
     raster.inputs["Density"].default_value = .044 if view == "tube" else .135
     coat = group.nodes.new("GeometryNodeSetMaterial")
     coat.inputs["Material"].default_value = haze
@@ -359,8 +362,8 @@ def place(index, eye, origin, lateral, vertices):
         aim(camera, (3.68+shift-.9*closing,-1-side,3.22-.42*closing))
     elif view == "sheet":
         target = sheet_target(vertices, shift, side)
-        camera.location = target + (2.18, -.85, -.47)
-        aim(camera, target)
+        camera.location = target + (1.81, -1.6, -.68)
+        aim(camera, target + (0, 0, .14))
     elif view == "collapse":
         camera.location = (8.35+shift,-5.7-side,2.85)
         aim(camera, (2.9+shift,-7.5-side,3.35))
@@ -395,6 +398,10 @@ for index in range(int(first), int(last)+1):
     if len(spray):
         cloud = geometry("Spray", spray[:,:3], None, mist)
         attribute(cloud.data, "radius_m", spray[:,3])
+        # Kernel volume scales with projected drop area. Large surface
+        # foam particles contribute less airborne mist than ejecta.
+        radius = np.minimum(.112, .091*(spray[:,3]/.0016)**(2/3))
+        attribute(cloud.data, "mist_radius", radius*np.where(spray[:,7] == 1, .41, 1))
         blur(cloud, spray[:,:3], spray[:,4:7])
         cloud.modifiers.new("Suspension", "NODES").node_group = points
         objects.append(cloud)

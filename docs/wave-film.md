@@ -1,6 +1,6 @@
 # Rendering a breaking wave in Cycles
 
-Run from the repository root with Node 24 and Blender. The target is Blender 5.2 with an OptiX device. The CPU smoke tests used Blender 4.3.2. Check the console for the OptiX device name. If no OptiX device is available the script uses CPU Cycles. The four views share an export. All paths below are local and disposable except the original solver checkpoints.
+Run from the repository root with Node 24 and Blender. The target is Blender 5.2 with an OptiX device. The CPU smoke tests used Blender 4.3.2. Check the console for the OptiX device name. If no OptiX device is available the script uses CPU Cycles. The four views share an export. Re-export from raw data to update the crest continuation, aeration and tube track. Older WWF1 files remain readable but retain their original mesh, particles and eye position. Blender 5 uses the Resolution Mode menu on Points to Volume. Blender 4 uses the node property. All paths below are local and disposable except the original solver checkpoints.
 
 ## Existing runs
 
@@ -11,7 +11,16 @@ node tools/film/wave-export.mjs .barrel-cache/g14 .barrel-cache/film14 47 76
 node tools/film/wave-export.mjs .barrel-cache/g16 .barrel-cache/film16 47 76
 ```
 
-For a first check, render frame 52 alone by passing 52 twice. Each command below writes five-digit PNG files at 1280 × 720. Play at 24 fps. Use separate output folders because the cameras share frame numbers.
+For a first check on the 14 cells/m run, use these single frames after export.
+
+```sh
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film14 tube 55 55 .barrel-cache/png14/tube 96
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film14 outside 52 52 .barrel-cache/png14/outside 96
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film14 collapse 64 64 .barrel-cache/png14/collapse 96
+blender -b --factory-startup --python tools/film/wave.py -- .barrel-cache/film14 sheet 70 70 .barrel-cache/png14/sheet 96
+```
+
+Each command below writes five-digit PNG files at 1280 × 720. Play at 24 fps. Use separate output folders because the cameras share frame numbers.
 
 ```sh
 for r in 14 16; do
@@ -30,11 +39,17 @@ Decimal GB. Raw disk counts frames 24–80 only. Allow extra for earlier checkpo
 
 | Cells/m × crest | Raw GB | Extra export GB | Host GB export / Blender | VRAM GB | CPU export | OptiX per PNG |
 | --- | ---: | ---: | --- | ---: | --- | --- |
-| 5 × 16 m | 2.32 | 1.5 | 1 / 4 | 3 | 1–3 min | 5–60 s |
-| 14 × 16 m | 51.91 | 10 | 6 / 14 | 10 | 12–35 min | 20–180 s |
-| 16 × 6 m | 28.59 | 12 | 6 / 14 | 12 | 15–40 min | 20–180 s |
+| 5 × 16 m | 2.32 | 2.5 | 2 / 5 | 4 | 1–4 min | 10–70 s |
+| 14 × 16 m | 51.91 | 13 | 6 / 14 | 12 | 10–30 min | 55–170 s |
+| 16 × 6 m | 28.59 | 15 | 6 / 14 | 14 | 10–35 min | 60–180 s |
 
-On a Xeon Platinum 8573C with four CPU cores available, single-frame export stress tests used the actual full initial particle distributions in the frame-24 input slot. These exercise file I/O and memory sizing only. The 14 run read 910,629,696 bytes, peaked at 0.99 GB RSS and produced 6,076,776 triangles in 21 s. The 16 run read 501,433,536 bytes, peaked at 1.24 GB and produced 7,667,792 triangles in 41 s. Concurrent CPU work affected both timings. Blender 4.3.2 CPU rendered the initial 14 mesh at 96 × 54 and two samples in 41 s with sampled peak process RSS of 6.17 GB. Breaking high-resolution frames and Blender 5.2 memory use remain unmeasured. At 5 cells/m the CPU bake at frame 52 produced 1,091,908 triangles and 88,674 points.
+On a Xeon Platinum 8573C with four CPU cores available, single-frame export stress tests used the actual full initial particle distributions in the frame-24 input slot. These exercise file I/O and memory sizing only. The 14 run read 910,629,696 bytes, peaked at 1.04 GB RSS and produced 7,340,364 triangles in 24 s. The 16 run read 501,433,536 bytes, peaked at 1.24 GB and produced 9,048,092 triangles in 47 s. Concurrent CPU work affected both timings. History adds up to 17 pilot grids and point sets, about 650 MB at 16 cells/m. At 5 cells/m the CPU bake at frame 52 produced 1,633,996 triangles and 75,946 points. The previous 16 cells/m exporter took about eight minutes for 30 frames and the previous renderer took 41–57 s per frame on a laptop RTX 3080. The ranges above allow for more triangles, mirrored spray and finer mist. Neither the updated peak memory during impact nor the three-minute target has been verified on that hardware.
+
+## Crest and spray
+
+The outer cross sections reflect into the interior of the simulated region. Over 2.35 m they transition from the fine surface to trilinear pilot samples at fractional delays of up to 16 frames. A slower phase change on the breaking side keeps the impact pile beside the falling lip. The open side merges into swell earlier. Matching delays, mirrored velocity and area weights extend the spray. The exported continuation is a visual extrapolation. It does not increase the simulated crest length or carry pressure back into the domain.
+
+The film exporter tests for liquid on both sides before emitting compression spray. Wind and collision sources have different lifetimes. Foam coverage uses entrained density plus broken cell edges in low water. Cycles uses a sparse scattering grid with smaller mist kernels for surface foam. The sheet camera follows a weighted band of descending vertices. In fully broken water it can find only fragments.
 
 ## Browser packing
 
