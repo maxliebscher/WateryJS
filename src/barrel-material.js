@@ -1,0 +1,28 @@
+import {DataTexture,RedFormat,DoubleSide,LinearFilter,RepeatWrapping,MeshBasicNodeMaterial} from 'three/webgpu'
+import {attribute,texture,vec2,vec3,mix,positionWorld,cameraPosition} from 'three/tsl'
+
+export function waterMaterial(noise,film){
+  const map=new DataTexture(Uint8Array.from(noise.lattice,x=>127.5+127*x),256,256)
+  map.format=RedFormat
+  map.wrapS=map.wrapT=RepeatWrapping
+  map.magFilter=map.minFilter=LinearFilter
+  map.needsUpdate=true
+  const mat=new MeshBasicNodeMaterial({side:DoubleSide})
+  mat.userData.grain=map
+  const f=attribute('flow','vec4'),p=f.xy
+  const n=(x,y)=>texture(map,p.mul(vec2(x,y)).div(256)).r
+  const swell=n(1,2),lines=n(28,1.3),fine=n(72,7)
+  const grain=film?fine.add(n(134,11)).mul(.5):fine
+  const sea=positionWorld.y.smoothstep(.04,.65).oneMinus()
+  const wind=n(4,21).mul(.55).add(n(11,70).mul(.29)).add(n(29,120).mul(.16))
+  const transmission=f.z.mul(-.91).exp()
+  const view=cameraPosition.sub(positionWorld).normalize()
+  const reflection=view.y.abs().mul(-3).exp().mul(wind.sub(.27)).mul(sea)
+  const streak=lines.mul(.24).add(grain.mul(.15)).add(swell.mul(.61))
+  const foam=streak.add(f.w.mul(.34)).smoothstep(.88,1.09)
+  const base=mix(vec3(.002,.067,.082),vec3(.008,.31,.36),sea)
+  const light=mix(base,vec3(.19,.89,.76),transmission)
+  const color=light.mul(streak.mul(.57).add(.69)).add(reflection.mul(.68))
+  mat.colorNode=mix(color,vec3(.91,.97,1),foam)
+  return mat
+}

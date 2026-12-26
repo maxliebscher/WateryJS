@@ -28,11 +28,11 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
     for(let i=0;i<=nx;i++){
       const u=2*i/nx-1,x=17*u+82*u**9,X=x+peel
       const phase=x+.65*noise(X*.53,t)
-      const close=ramp((3-phase)/5+burst)
+      const close=ramp((2-phase)/4+burst)
       const lift=ramp((13-phase)/9)
-      const radius=1.72+.15*noise(X*.26,t*.38)-.74*burst
-      const end=2.35+1.3*lift+1.45*close+.05*noise(X*4,t*3)
-      const tipZ=radius*(1-Math.sin(end)),tipY=radius*(1-Math.cos(end))
+      const radius=1.72+.15*noise(X*.26,t*.38)-.22*burst
+      const end=2.35+1.3*lift+1.05*close+.05*noise(X*4,t*3)
+      const tipZ=radius*(1-Math.sin(end)),tipY=radius*(1-Math.cos(end))-close*1.78*ramp((end-3.4)/1.25)
       for(let j=0;j<=ny;j++){
         const k=j*(nx+1)+i,v=j/ny
         let z,y,s,depth
@@ -45,13 +45,13 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
         }else if(v<=.75){
           const a=(v-.25)*2*end
           z=radius*(1-Math.sin(a))
-          y=radius*(1-Math.cos(a))
+          y=radius*(1-Math.cos(a))-close*1.78*ramp((a-3.4)/1.25)
           s=a*radius
           depth=.055+4*(1-ramp((a-1.5)/2.8))
         }else{
           const q=(v-.75)*4
           z=tipZ+.55*Math.sin(Math.PI*q)-5*q*q-87*q**7
-          y=tipY+(2*radius+.48-tipY)*ramp(q*3.1)
+          y=tipY+(3.95-tipY)*ramp(q*3.1)
           y*=Math.exp(-(Math.max(0,-z)**2)/43)
           s=end*radius+q*7
           depth=.08+q*2
@@ -67,7 +67,7 @@ export function createBarrel({seed=6138,quality='realtime'}={}){
     }
     position.needsUpdate=flow.needsUpdate=true
   }
-  function dispose(){grid.dispose();material.map.dispose();material.dispose()}
+  function dispose(){grid.dispose();material.userData.grain.dispose();material.dispose()}
   update(0)
   return {group,update,dispose}
 }
