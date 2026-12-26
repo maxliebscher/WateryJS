@@ -4,11 +4,12 @@ import {existsSync,readFileSync,writeFileSync,renameSync,mkdirSync,createReadStr
 import {simulation} from './flip.mjs'
 import {prepare} from './device.mjs'
 
-const [directory,resolution='3',seed='6138',last='80',crest='16']=process.argv.slice(2)
+const [directory,resolution='3',seed='6138',last='80',crest='16']=process.argv.slice(2).filter(arg=>arg!=='--software')
 const r=+resolution,width=+crest,end=+last
 const software=process.argv.includes('--software')
 if(!directory||![r,width,end,+seed].every(Number.isInteger)||r<2||r>24||width<3||width>16||end<0||end>80)
   throw Error('Usage: node tools/barrel/gpu.mjs directory cellsPerMetre seed lastFrame width [--software]')
+if(r**3*width>52000)throw Error('Shorten the crest to keep the particle binding below 1 GiB')
 const config=JSON.stringify({r,seed:+seed,width,version:2,solver:'gpu2'})
 mkdirSync(directory,{recursive:true})
 const manifest=directory+'/config.json'
@@ -20,6 +21,8 @@ const {nx,ny,nz,particles,bottom}=simulation(r,+seed,false,{width,initialOnly:tr
 const np=particles.length/6
 const capacity=Math.min(nx*ny*nz+1,Math.ceil(np/8*(1.85+5/r))+1024)
 const temp=directory+'/output.part'
+if(state.frame&&statSync(directory+'/'+state.frame+'.raw').size!==particles.byteLength)
+  throw Error('Invalid GPU checkpoint length')
 let writing=false
 const server=createServer((req,res)=>{
   if(req.headers.host!=='127.0.0.1:'+server.address().port){res.writeHead(403).end();return}
@@ -42,6 +45,7 @@ const origin='http://127.0.0.1:'+server.address().port
 let browser
 try{
   const args=['--enable-unsafe-webgpu','--ignore-gpu-blocklist']
+  if(process.platform==='linux'&&!software)args.push('--enable-features=Vulkan','--use-angle=vulkan','--disable-vulkan-surface')
   if(software)args.push('--enable-features=Vulkan','--use-angle=swiftshader','--use-vulkan=swiftshader','--disable-vulkan-surface','--use-webgpu-adapter=swiftshader')
   browser=await chromium.launch({executablePath:process.env.CHROMIUM||(existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args})
   const page=await browser.newPage()

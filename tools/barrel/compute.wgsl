@@ -73,7 +73,7 @@ fn subtotal(@builtin(global_invocation_id) g:vec3u){
 fn schedule(){
   var total=0u;
   for(var i=0u;i<batches;i++){
-    let count=u32(sums[tiles+i]);sums[tiles+i]=bitcast<f32>(total);total+=count;
+    let count=u32(sums[tiles+i]);sums[tiles+i]=f32(total%65536u);sums[tiles+batches+i]=f32(total/65536u);total+=count;
   }
   if(total>=capacity){atomicStore(&ctrl.overflow,1u);total=0u;}
   ctrl.count=total;
@@ -86,7 +86,7 @@ fn schedule(){
 fn compact(@builtin(global_invocation_id) g:vec3u){
   let t=g.x;
   if(t>=tiles || ctrl.count==0u){return;}
-  var offset=bitcast<u32>(sums[tiles+t/block])+u32(sums[t]);
+  var offset=u32(sums[tiles+batches+t/block])*65536u+u32(sums[tiles+t/block])+u32(sums[t]);
   for(var i=t*block;i<min(n,(t+1u)*block);i++){
     let tag=slot(i);
     if(tag!=0u){

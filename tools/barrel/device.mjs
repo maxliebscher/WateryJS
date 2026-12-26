@@ -2,9 +2,9 @@
 export async function prepare({nx,ny,nz,r,np,capacity,source,software}){
   const adapter=await navigator.gpu?.requestAdapter({powerPreference:'high-performance'})
   if(!adapter)throw Error('No WebGPU adapter available')
-  if(!software&&adapter.info.isFallbackAdapter)throw Error('Software adapter detected. Pass --software to opt in.')
+  if(!software&&(adapter.info.isFallbackAdapter||adapter.info.vendor==="google"||/swiftshader|llvmpipe/i.test(adapter.info.description)))throw Error('Software adapter detected. Pass --software to opt in.')
   const n=nx*ny*nz,tiles=Math.ceil(n/256)
-  const sizes=[24*np,4*n,48*capacity,28*capacity,4*(tiles+Math.ceil(tiles/256)),36,4*nx*nz,12,4]
+  const sizes=[24*np,4*n,48*capacity,28*capacity,4*(tiles+2*Math.ceil(tiles/256)),36,4*nx*nz,12,4]
   const max=Math.max(...sizes)
   if(max>adapter.limits.maxStorageBufferBindingSize||max>adapter.limits.maxBufferSize)
     throw Error('Largest binding '+max+' bytes, adapter supports '+adapter.limits.maxStorageBufferBindingSize+'. Reduce crest width.')

@@ -58,3 +58,45 @@ test('sample seeks independently and shares density between quality levels',asyn
   a.dispose()
   b.dispose()
 })
+
+test('WebGPU initialization uses identical CPU markers and supports a shortened crest',()=>{
+  const cpu=simulation(3,6138,false)
+  const gpu=simulation(3,6138,false,{initialOnly:true})
+  assert.deepEqual(cpu.particles,gpu.particles)
+  const short=simulation(3,6138,false,{initialOnly:true,width:4})
+  assert.equal(short.nz,12)
+  assert.ok(short.particles.length<gpu.particles.length)
+})
+
+test('moving windows do not compress stationary air pockets',async()=>{
+  const {airPockets}=await import('../tools/barrel/pockets.mjs')
+  const {measure,vent}=airPockets(3,16)
+  const m=new Float32Array(60*24*36)
+  const at=(z,y)=>z*60*24+y*60+32
+  m[at(12,5)]=m[at(12,10)]=1
+  measure(m,3)
+  m.fill(0)
+  m[at(13,5)]=m[at(13,10)]=1
+  measure(m,2)
+  assert.equal(vent[13],0)
+  m[at(13,10)]=0
+  m[at(13,7)]=1
+  measure(m,2)
+  assert.ok(vent[13]>0)
+})
+
+test('offline packing doubles resolution and yields a valid independent gzip member',async()=>{
+  const root=mkdtempSync(join(tmpdir(),'watery-'))
+  try{
+    const out=join(root,'wave.wbc')
+    execFileSync(process.execPath,['tools/barrel/bake.mjs',root,'2','22','24'])
+    execFileSync(process.execPath,['tools/barrel/pack.mjs',root,out,'24','24'])
+    const cache=readFileSync(out)
+    const a=createBarrel({cache:cache.buffer.slice(cache.byteOffset,cache.byteOffset+cache.byteLength)})
+    assert.equal(a.resolution,4)
+    const frame=await a.decode(0)
+    assert.equal(frame.volume.length,4*20*8*12*4**3)
+    assert.ok(frame.volume.some((x,i)=>i%4===0&&x>110))
+    a.dispose()
+  }finally{rmSync(root,{recursive:true,force:true})}
+})
