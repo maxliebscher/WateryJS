@@ -12,6 +12,8 @@ from mathutils import Vector
 directory, view, first, last, output, samples = sys.argv[sys.argv.index("--") + 1:]
 directory, output = Path(directory), Path(output)
 meta = json.loads((directory / "scene.json").read_text())
+if meta["format"] != "WIC1" or not 0 <= int(first) <= int(last) < len(meta["views"][view]):
+    raise ValueError("Invalid cache or frame range")
 output.mkdir(exist_ok=True, parents=True)
 rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 preview = int(os.getenv("WATERY_WIDTH", "1280"))
@@ -59,12 +61,12 @@ if scene.cycles.use_denoising:
             print("OpenImageDenoise unavailable, rendering without denoising")
             scene.cycles.use_denoising = False
 scene.view_settings.view_transform = "AgX"
-scene.view_settings.exposure = .55
+scene.view_settings.exposure = .56
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
-background.inputs[0].default_value = (.24, .425, .68, 1)
-background.inputs[1].default_value = .64
+background.inputs[0].default_value = (.024, .17, .79, 1)
+background.inputs[1].default_value = .85
 
 def obj(name, data):
     ob = bpy.data.objects.new(name, data)
@@ -76,12 +78,12 @@ def aim(ob, at):
 
 camera = obj("Camera", bpy.data.cameras.new("Camera"))
 scene.camera = camera
-camera.data.lens = 39
+camera.data.lens = 21
 camera.data.clip_start = .008
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3.5, -1.6, 1.65)
 aim(sun, (0, 0, 0))
-sun.data.energy = 3.6
+sun.data.energy = 7
 sun.data.color = (1, .84, .66)
 sun.data.angle = .055
 
@@ -129,17 +131,13 @@ def geometry(name, xyz, triangles, material, smooth=True):
     mesh.materials.append(material)
     return obj(name, mesh)
 
-camera.data.lens = 21
+
 for i, (x, y, z, yaw, pitch) in enumerate(meta["views"][view]):
     camera.location = (x, -z, y)
     camera.rotation_euler = (math.pi/2 + pitch, 0, -yaw)
     for prop in ("location", "rotation_euler"):
         camera.keyframe_insert(data_path=prop, frame=i)
 
-scene.view_settings.exposure = .56
-sun.data.energy = 5
-background.inputs[0].default_value = (.035, .23, .95, 1)
-background.inputs[1].default_value = .85
 
 def box(name, at, size, material):
     bpy.ops.mesh.primitive_cube_add(size=1, location=at)
@@ -207,10 +205,10 @@ scene.cycles.volume_bounces = 1
 wood, bark, _ = shader("Silt", "Principled", (.49, .57, .15), .92)
 noise = grain(wood, bark, 28, .006)
 dye = node(wood, "ValToRGB")
-dye.color_ramp.elements[0].position = .26
-dye.color_ramp.elements[0].color = (.12, .17, .044, 1)
+dye.color_ramp.elements[0].position = .36
+dye.color_ramp.elements[0].color = (.033, .096, .012, 1)
 dye.color_ramp.elements[1].position = .72
-dye.color_ramp.elements[1].color = (.95, .92, .32, 1)
+dye.color_ramp.elements[1].color = (.73, .84, .19, 1)
 connect(wood, noise.outputs[0], dye.inputs[0])
 n = meta["n"]
 light = np.fromfile(directory/"light.bin", dtype=np.uint8).reshape(3, n, n)
@@ -251,7 +249,7 @@ for k, (near, far) in enumerate(((1, 3), (3, 7))):
 tint = blend(dye.outputs[0], flux, .55, "MULTIPLY")
 connect(wood, tint, bark.inputs[0])
 connect(wood, tint, bark.inputs["Emission Color"])
-bark.inputs["Emission Strength"].default_value = .25
+bark.inputs["Emission Strength"].default_value = .39
 
 def rod(name, rows, sides, material, taper=.68):
     rows = np.array(rows)
@@ -312,7 +310,9 @@ for v in variants:
     bpy.data.objects.remove(v, do_unlink=True)
 rod("Roots", twigs, 6, wood)
 
-white, _, _ = shader("Rime", "Principled", (.96, .99, 1), .31)
+white, white_bs, _ = shader("Rime", "Principled", (.96, .99, 1), .31)
+white_bs.inputs["Emission Color"].default_value = (.61, .8, 1, 1)
+white_bs.inputs["Emission Strength"].default_value = 2.4
 bubble, air, out = shader("Air", "Glass", (1, 1, 1), .04)
 air.inputs["IOR"].default_value = 1/1.31
 for mat, data in ((white, [(x, .00015, z, r, r*.52) for x,z,r in meta["marks"]["chips"]]),
@@ -328,7 +328,7 @@ for mat, data in ((white, [(x, .00015, z, r, r*.52) for x,z,r in meta["marks"]["
     geometry(mat.name, points.reshape(-1, 3), ids.reshape(-1, 3), mat).visible_shadow = False
 
 cut, bs, out = shader("Score", "Principled", (.92, 1, 1), .26)
-veil(cut, out, bs, .5)
+veil(cut, out, bs, .29)
 rod("Scratches", [(x,-z,.0002,u,-v,.0002,.00052) for x,z,u,v in meta["marks"]["cuts"]], 3, cut, 1)
 fault, bs, out = shader("Cleavage", "Principled", (.72, .94, 1), .11)
 back = node(fault, "NewGeometry").outputs["Backfacing"]
@@ -344,16 +344,18 @@ for x,z,u,v in meta["marks"]["faults"]:
     faces.extend(((i,i+1,i+2),(i+1,i+3,i+2)))
 geometry("Faults", verts, faces, fault, False).visible_shadow = False
 
-snow = box("Bank", (0, 56, -2.6), (160, 52, 6), white)
-snow.rotation_euler.x = .012
-bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
-drift = bpy.context.object
-drift.data.materials.append(white)
-for i in range(260):
-    ob = obj("Drift", drift.data)
-    ob.location = (rng.uniform(-60,60), rng.uniform(29,35), -.13)
-    ob.scale = (rng.uniform(.4,3), rng.uniform(.7,3), rng.uniform(.24,1.1))
-bpy.data.objects.remove(drift, do_unlink=True)
+# Wind-packed apron, rising inland. Keep tree bases inside the snow.
+xs, ys = np.meshgrid(np.linspace(-90, 90, 721), np.linspace(-1, 1, 90))
+edge = 29 + 1.15*np.sin(xs*.19) + .36*np.sin(xs*.77)
+shore = edge + np.where(ys < 0, ys*1.1, ys*32)
+relief = (.24 + .13*np.sin(xs*.48+ys*9) + .08*np.cos(xs*2.7+ys*21)
+          + .04*rng.normal(size=xs.shape))
+height = relief + np.minimum(ys, 0)*.59 + np.maximum(ys, 0)*3.1
+grid = np.arange(xs.size).reshape(xs.shape)[:-1, :-1].ravel()
+w = xs.shape[1]
+tri = np.stack((grid, grid+1, grid+w, grid+w, grid+1, grid+w+1), axis=1)
+snow, _, _ = shader("Snow", "Principled", (.93, .97, 1), .88)
+geometry("Snow", np.stack((xs, shore, height), axis=2).reshape(-1,3), tri.reshape(-1,3), snow)
 fir, _, _ = shader("Needles", "Principled", (.089, .081, .025), .94)
 for group in range(8):
     rows = [(0,0,0,0,0,1,.009)]
@@ -368,12 +370,15 @@ for group in range(8):
     source = rod("Fir", rows, 4, fir, .13)
     for x,y,z,height in meta["trees"][group::8]:
         ob = obj("Pine", source.data)
-        ob.location = (x,-z,min(y, .23))
+        ob.location = (x,-z,max(0, (-z-32)*.093)-.44)
         ob.scale = (height,)*3
         ob.rotation_euler.z = x
     bpy.data.objects.remove(source, do_unlink=True)
 
 for index in range(int(first), int(last)+1):
+    path = output.resolve()/f"{index:05}.png"
+    if os.getenv("WATERY_RESUME") == "1" and path.exists():
+        continue
     scene.frame_set(index)
-    scene.render.filepath = str(output.resolve()/f"{index:05}.png")
+    scene.render.filepath = str(path)
     bpy.ops.render.render(write_still=True)

@@ -42,9 +42,8 @@ for(const thick of [true,false]){
   logs.frustumCulled=false
   scene.add(logs)
 }
-const floor=new T.Mesh(new T.PlaneGeometry(170,170),new T.MeshBasicMaterial({color:new T.Color(...meta.fog)}))
-floor.rotation.x=-Math.PI/2
-floor.position.y=-16
+const floor=new T.Mesh(new T.BoxGeometry(150,16,150),new T.MeshBasicMaterial({color:new T.Color(...meta.fog),side:T.BackSide}))
+floor.position.y=-8.01
 scene.add(floor)
 const bank=new T.Mesh(new T.BoxGeometry(160,.64,50),new T.MeshStandardMaterial())
 bank.position.z=-55
@@ -74,7 +73,7 @@ resize()
 addEventListener('resize',resize)
 const build=performance.now()-start,frames=meta.views[view]
 let begin
-renderer.setAnimationLoop(time=>{
+function draw(time){
   begin??=time
   const frame=params.has('frame')?Number(params.get('frame')):Math.floor((time-begin)*.024)
   const f=frames[frame%frames.length]
@@ -82,6 +81,11 @@ renderer.setAnimationLoop(time=>{
   camera.rotation.set(f[4],-f[3],0,'YXZ')
   renderer.render(scene,camera)
   if(!document.body.dataset.ready){
-    document.body.dataset.ready=JSON.stringify([build,renderer.info.render.triangles,renderer.info.render.drawCalls])
+    document.body.dataset.ready=JSON.stringify([renderer.backend.isWebGPUBackend?"gpu":"gl",build,renderer.info.render.triangles,renderer.info.render.drawCalls])
   }
-})
+}
+if(view==='glide'&&!params.has('frame'))renderer.setAnimationLoop(draw)
+else{
+  draw(0)
+  addEventListener('resize',()=>draw(0))
+}

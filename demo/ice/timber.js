@@ -35,7 +35,7 @@ export function timber(seed){
 
 export function shot(view,t){
   if(view==='trunks')return [0,.83,.14,.12,-.97]
-  if(view==='shore')return [-1,1.7,-7,.14,-.024]
+  if(view==='shore')return [-1,.74,-7,.14,-.024]
   if(view==='far')return [0,6,9,0,-.32]
   if(view==='down')return [.5,1.7,.81,-.09,-1.32]
   if(view!=='glide')throw RangeError(view)

@@ -57,14 +57,15 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     const p=refract(material),d=p.y.negate().max(0)
     const uv=p.xz.mul(.125)
     const transmission=d.mul(vec3(...loss)).negate().exp()
-    const base=material.colorNode??vec3(material.color)
+    const base=material.colorNode??vec3(...material.color.toArray())
     let lit=base
     if(atlas){
       const f=texture(atlas,uv).rgb.mul(255/96)
       lit=base.mul(mix(mix(f.x,f.y,d.sub(1).div(2).clamp()),f.z,d.sub(3).div(4).clamp()).mul(.5).add(.5))
     }
     material.colorNode=lit.mul(transmission)
-    material.emissiveNode=vec3(...fog).mul(transmission.oneMinus())
+    const fill=lit.mul(transmission).mul(.34)
+    material.emissiveNode=vec3(...fog).mul(transmission.oneMinus()).add(fill)
     return material
   }
 
