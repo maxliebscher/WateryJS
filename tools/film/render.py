@@ -742,23 +742,40 @@ emission = np.empty((len(data), len(xyz)), dtype=np.float32)
 
 
 def gas_lenses(rows):
-    # The upper skin traps frost. The underside transmits the forest.
-    bubble, air, out = shader("Air","Glass",(1,1,1),.093)
-    air.inputs["IOR"].default_value = 1/1.31
+    # Parallel ice/gas faces have almost no net angular deflection.
+    # Integrate the thin film as transmitted radiance plus a frosted
+    # return. Both are evaluated on a hit, without a random glass path.
+    bubble = bpy.data.materials.new("Air")
+    bubble.use_nodes = True
+    bubble.node_tree.nodes.clear()
+    bubble.cycles.emission_sampling = "NONE"
+    out = node(bubble,"OutputMaterial")
+    air = node(bubble,"BsdfTransparent")
     skin = node(bubble,"Attribute")
     skin.attribute_name = "film"
-    frost = node(bubble,"BsdfDiffuse")
-    frost.inputs[0].default_value = (.86,.96,1,1)
-    edge = node(bubble,"MixShader")
-    connect(bubble,remap(bubble,skin.outputs["Fac"],0,.9,.03,.87),edge.inputs[0])
-    connect(bubble,air.outputs[0],edge.inputs[1])
-    connect(bubble,frost.outputs[0],edge.inputs[2])
-    grain = field(bubble,node(bubble,"NewGeometry").outputs["Position"],122)
-    opacity = product(bubble,remap(bubble,grain,.22,.73,.68,1),
-                      remap(bubble,skin.outputs["Fac"],0,1,.045,1))
-    veil(bubble,out,edge,opacity)
+    frost = node(bubble,"Emission")
+    blend = node(bubble,"AddShader")
+    connect(bubble,skin.outputs["Alpha"],air.inputs[0])
+    connect(bubble,skin.outputs["Color"],frost.inputs[0])
+    connect(bubble,air.outputs[0],blend.inputs[0])
+    connect(bubble,frost.outputs[0],blend.inputs[1])
+    connect(bubble,blend.outputs[0],out.inputs[0])
+    splits = []
+    # Small satellite pockets follow the parent depth. A separate stream
+    # keeps the old outline phases stable when changing their density.
+    satellites = []
+    mist_rng = stream(0,618)
+    for x,y,z,r,b in rows:
+        if r < .018:
+            continue
+        a = mist_rng.uniform(0,math.tau)
+        for _ in range(mist_rng.integers(6,16)):
+            angle = a+mist_rng.normal(0,.61)
+            d = r*mist_rng.uniform(1,1.52)
+            size = min(.0018,r*.045)*mist_rng.uniform(.18,1)
+            satellites.append((x+d*math.cos(angle),y,z+d*math.sin(angle),size,size*.06))
     for large,sides in ((False,16),(True,96)):
-        cloud = np.array([a for a in rows if (a[3]>=.005)==large])
+        cloud = np.array([a for a in rows+satellites if (a[3]>=.005)==large])
         if not len(cloud):
             continue
         rng = stream(sides,617)
@@ -766,7 +783,12 @@ def gas_lenses(rows):
         phase = rng.uniform(0,math.tau,(len(cloud),1))
         ring = .935+.033*np.sin(3*angle+phase)+.022*np.cos(5*angle-phase)
         ring += .01*np.cos(11*angle+phase)
-        latitude = np.linspace(-math.pi/2,math.pi/2,13)[1:-1]
+        # Coalescence leaves a second rounded lobe on some rims.
+        if large:
+            lobe = np.maximum(0,np.cos(angle+phase))**10
+            ring += .32*lobe*(rng.random(phase.shape)<.61)
+        cloud[:,4] = np.minimum(cloud[:,4],.063*cloud[:,3])
+        latitude = np.linspace(-math.pi/2,math.pi/2,25 if large else 9)[1:-1]
         radii = np.cos(latitude)
         stride = len(latitude)*sides+2
         pts = np.zeros((len(cloud),stride,3))
@@ -775,6 +797,7 @@ def gas_lenses(rows):
         band[:,:,:,1] = radii[None,:,None]*(ring*np.sin(angle))[:,None,:]
         band[:,:,:,2] = np.sin(latitude)[None,:,None]
         pts[:,0,2],pts[:,-1,2] = -1,1
+        plane = band[:,:,:,:2].copy()
         pts *= cloud[:,None,[3,3,4]]
         pts += cloud[:,None,[0,2,1]]*[1,-1,1]
         faces = []
@@ -788,25 +811,54 @@ def gas_lenses(rows):
         ids = np.array(faces)[None]+np.arange(len(cloud))[:,None,None]*stride
         ob = geometry("Lenses",pts.reshape(-1,3),ids.reshape(-1,3),bubble)
         ob.visible_shadow = False
-        # Concentrate the crescent just inside the sunward edge. Use
-        # physical latitude for the cap rather than a view-space rim.
+        # RGB holds the returned light, alpha the clear fraction.
         light = sun.location.normalized()
-        facing = np.maximum(0,light.x*np.cos(angle)+light.y*np.sin(angle))
-        crescent = np.exp(-((radii-.865)/.135)**2)[:,None]*facing**3
-        milk = .09+.79*rng.random((len(cloud),1,1))**2.5
-        milk[::5] = .94
-        milk[1::5] = .17
-        # Thick pockets trap a cloudy lid, with clear ice between layers.
-        pockets = np.flatnonzero(cloud[:,4] > .0024)
-        milk[pockets,0,0] = np.where(cloud[pockets,1] > -.04,.72,
-                                      np.where(cloud[pockets,1] < -.11,.45,.24))
-        film = np.zeros((len(cloud),stride),dtype=np.float32)
-        band = film[:,1:-1].reshape(len(cloud),-1,sides)
-        mask = np.clip(np.sin(latitude)*2.5+.09,0,1)
-        band[:] = (milk+.91*crescent)*mask[:,None]
-        film[:,-1] = milk[:,0,0]
-        attr = ob.data.attributes.new("film","FLOAT","POINT")
-        attr.data.foreach_set("value",film.ravel())
+        facing = light.x*np.cos(angle)+light.y*np.sin(angle)
+        depth = -cloud[:,1,None,None]/h
+        tint = np.stack((.94-.56*depth,1-.16*depth,1.08-.09*depth),axis=-1)
+        radius = radii[None,:,None]
+        top = np.clip(np.sin(latitude)[None,:,None]*5+.28,0,1)
+        rim = np.exp(-((radius-.971)/.026)**2)
+        # Work in Cartesian coordinates to avoid radial spokes at the pole.
+        u,v = plane[:,:,:,0],plane[:,:,:,1]
+        seed = phase[:,None]
+        patch = .48+.22*np.sin(7*u+4*v+seed)+.18*np.cos(14*v-5*u)
+        patch += .13*np.sin(22*u+17*v+seed)+.12*rng.normal(size=patch.shape)
+        patch = np.clip(patch,0,1)
+        milk = (.032+(.038+.39*patch**2)*radius**3)*top
+        bright = rim*np.maximum(0,facing)**2*top*(.25+1.24*patch)*(1-.68*depth)
+        dark = rim*np.maximum(0,-facing)**2*top
+        milk *= (1-.81*dark)*(1-.32*depth*radius)
+        # Tiny satellite pockets have a higher fraction of frozen-in rime.
+        if not large:
+            milk += .14*top*radius
+        film = np.zeros((len(cloud),stride,4),dtype=np.float32)
+        band = film[:,1:-1].reshape(len(cloud),-1,sides,4)
+        band[:,:,:,:3] = (milk*.78+bright*1.65)[:,:,:,None]*tint
+        band[:,:,:,3] = np.clip(1-milk-.42*bright-.86*dark,0,1)
+        film[:,0,3] = 1
+        film[:,-1,:3] = .032*.78*tint[:,0,0]
+        film[:,-1,3] = .968
+        attr = ob.data.color_attributes.new("film","FLOAT_COLOR","POINT")
+        attr.data.foreach_set("color",film.ravel())
+        if large:
+            for i,(x,y,z,r,b) in enumerate(cloud):
+                if r < .018:
+                    continue
+                for _ in range(rng.integers(1,4)):
+                    j = rng.integers(sides)
+                    a = angle[j]
+                    u,v = pts[i,1+len(latitude)//2*sides+j,:2]
+                    for k in range(5):
+                        a += rng.normal(0,.35)
+                        d = r*rng.uniform(.04,.19)
+                        q,w = u+d*math.cos(a),v+d*math.sin(a)
+                        splits.append((u,v,y,q,w,y,min(.00023,r*.0045)*(1-k*.17)))
+                        u,v = q,w
+    if splits:
+        mist, crystal, out = shader("Rime","Diffuse",(.54,.84,1),.6)
+        veil(mist,out,crystal,.27)
+        rod("Radial fissures",splits,3,mist,.72).visible_shadow = False
 
 
 gas_lenses(meta["marks"]["air"])
@@ -818,16 +870,30 @@ if meta.get("crust"):
     patches = field(powder, node(powder, "NewGeometry").outputs["Position"], 106)
     veil(powder,out,dust,remap(powder,patches,.32,.61,.07,.87))
     flakes = []
+
+    def feather(x, y, length, angle, width):
+        # Taper the rachis and grow paired barbs at sixty degrees.
+        u,v = length*math.cos(angle),length*math.sin(angle)
+        z = width*.55
+        flakes.append((x,y,z,x+u,y+v,z+length*.08,width))
+        for j in range(1,5):
+            t = j*.18
+            a,b,c = x+t*u,y+t*v,z+length*.08*t
+            for sign in (-1,1):
+                f = .22*(1-t)
+                flakes.append((a,b,c,a+f*(u-sign*1.73*v),b+f*(v+sign*1.73*u),
+                               c+length*f*.24,width*.71))
+
     for i,(x,z,size) in enumerate(meta["crust"]):
         wind = stream(i,18)
-        for _ in range(2200):
+        for _ in range(1720):
             a,b = wind.normal(0,.52,2)
             rho = math.hypot(a,b)
             if rho > 1.65 or abs(b+.15*math.sin(6*a)) > .84:
                 continue
             u,v = x+size*(a+.42*b), -z+size*b*.54
-            r = size*wind.uniform(.009,.058)*max(.23,1-rho*.61)
-            flakes.append((u,v,.00008,u+r*(1.9+rho),v+r*.47,r*.62,r))
+            r = size*wind.uniform(.056,.204)*max(.22,1-rho*.61)
+            feather(u,v,r,.24+.48*math.sin(5*b)+wind.normal(0,.23),r*.022)
     if own:
         # Wind picks up powder from the sheltered side of each hummock.
         wind = stream(0,252)
@@ -835,8 +901,11 @@ if meta.get("crust"):
             for _ in range(620):
                 t = wind.random()**1.18
                 u,v = x+t*length,y+.19*t*length+.12*math.sin(9*t+x)+wind.normal(0,.08+.26*t)
-                r = wind.uniform(.002,.015)*(1-.61*t)
-                flakes.append((u,v,.0002,u+r*3,v+r*.47,r*.48,r))
+                # Longer, finer interlocking fans bridge the open patches.
+                r = wind.uniform(.042,.132)*(1-.61*t)
+                a = .19+.31*math.sin(300*v)
+                feather(u,v,r,a,r*.006)
+                feather(u,v,r*.74,a+.48*math.cos(300*u),r*.005)
         # Branching frost flowers grow in patches near the cold margin.
         flowers = []
         for i in range(34):
@@ -856,7 +925,7 @@ if meta.get("crust"):
                                         u+dx*.79+sign*dy*.26,v+dy*.79-sign*dx*.26,size*.38,.004))
         rod("Frost flowers",flowers,3,powder,.1)
     if flakes:
-        rod("Snow dust", flakes, 4, powder, .31)
+        rod("Snow dust", flakes, 3, powder, .09)
 
 cut, bs, out = shader("Score", "Principled", (.92, 1, 1), .26)
 cut_noise = field(cut, node(cut, "NewGeometry").outputs["Position"], 112)
