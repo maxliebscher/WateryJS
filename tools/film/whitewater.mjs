@@ -29,7 +29,7 @@ export function whitewater({r,width=16,seed,bed},capacity){
       const phase=data[j+9]>0||wet<.16?0:wet<.73?1:2
       if(phase===0){
         const drag=.006+.015/(.6+radius*1000)
-        vx+=(-3.2-vx)*drag
+        vx+=(-3.2-4*Math.min(1,Math.max(0,y-6.8))-vx)*drag
         vy-=(9.81/24+vy*drag)
         vz+=(1.2-vz)*drag
       }else{
@@ -86,17 +86,20 @@ export function whitewater({r,width=16,seed,bed},capacity){
       const lip=Math.sqrt(u[i]**2+v[i]**2+w[i]**2)
       const curl=Math.sin(z*4.3+frame*.16+Math.sin(x*2.7))*.6+Math.sin(z*9.3-frame*.24)*.4
       const jet=impact&&random()<.69
+      // Neighbouring launch sites share a fan direction for several frames.
+      const rope=Math.sin(13*z+frame*.12+curl*2)
+      const spread=.32+.68*(1-Math.max(0,rope))
       const side=random()<.19?-1:1
       const crest=!impact&&y>6.85
       const d=n++*10
       data[d]=x;data[d+1]=y;data[d+2]=z
-      data[d+3]=jet?.96*u[i]+side*(2.6+1.9*curl+random()*1.45):u[i]+(random()-.5)*2-(crest?5:0)
+      data[d+3]=jet?.96*u[i]+side*(2.6+1.9*curl+random()*1.45*spread):u[i]+(random()-.5)*2-(crest?5:0)
       data[d+4]=jet?lip*(.8+.14*curl+.12*(random()-.5)):v[i]+(crest?random()*3.6:random()*1.25)
-      data[d+5]=w[i]+(jet?curl*2+1.7*(random()-.5)+2*((vent[k-1]||0)-(vent[k+1]||0)):random()-.5)
+      data[d+5]=w[i]+(jet?curl*2+1.7*spread*(random()-.5)+2*((vent[k-1]||0)-(vent[k+1]||0)):random()-.5)
       data[d+6]=radius
       data[d+7]=impact?.95+random()*.92:.18+random()*.43
       data[d+8]=jet||mass[i]<.26?0:mass[i]<.7?1:2
-      data[d+9]=jet?5:0
+      data[d+9]=jet?(rope>.62?11:5):0
     }
     const expired=count-survivors
     count=n

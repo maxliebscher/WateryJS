@@ -266,10 +266,26 @@ test('impact conserves the population across restart and respects the reef',()=>
 test('impact checkpoint restores the exact sidecar and rejects a different budget',()=>{
   const root=mkdtempSync(join(tmpdir(),'watery-'))
   try{
-    execFileSync(process.execPath,['tools/barrel/bake.mjs',root,'2','22','26'])
+    writeFileSync(join(root,'config.json'),JSON.stringify({r:2,seed:22,version:2}))
+    // A plunging patch with both airborne ejecta and entrained liquid.
+    const markers=[]
+    for(let k=10;k<26;k++)for(let i=32;i<39;i++)for(let j=10;j<13;j++)
+      for(let q=0;q<5;q++)markers.push(i+.5,j+.5,k+.5,7,-4,0)
+    for(let f=24;f<=26;f++)writeFileSync(join(root,f+'.raw'),new Float32Array(markers))
     const run=(name,last,cap='10000')=>execFileSync(process.execPath,
       ['tools/film/impact.mjs',root,join(root,name),'24',last,cap],{stdio:'pipe'})
     run('full','26')
+    const frame=readFileSync(join(root,'full','00026.wwa'))
+    assert.equal(frame.toString('ascii',0,4),'WWA2')
+    const bins=frame.readUInt32LE(8),drops=frame.readUInt32LE(12)
+    assert.ok(bins>0&&drops>0)
+    assert.equal(frame.length,64+12*bins+32*drops)
+    let mist=0,foam=0
+    for(let i=64;i<64+12*bins;i+=12){
+      mist+=frame.readFloatLE(i+4)
+      foam+=frame.readFloatLE(i+8)
+    }
+    assert.ok(mist>0&&foam>0)
     run('split','25')
     run('split','26')
     for(const file of ['00026.wwa','impact.state']){

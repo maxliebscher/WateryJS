@@ -13,7 +13,7 @@ const {r,width=16,seed}=meta
 if(meta.version!==2||!Number.isInteger(r)||r<2||r>24)throw Error('Invalid raw config')
 mkdirSync(out,{recursive:true})
 const manifest=join(out,'impact.json')
-const identity=JSON.stringify({...meta,capacity,pass:1})
+const identity=JSON.stringify({...meta,capacity,pass:2})
 if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==identity)throw Error('Different impact run in directory')
 writeFileSync(manifest,identity)
 const pilot=reconstruction(r,seed,width,false,true)
@@ -52,11 +52,12 @@ if(existsSync(checkpoint)){
 // Reduce the full population into sparse 6.25 cm optical mass samples.
 // Retain a stable subset of large drops for explicit motion-blurred geometry.
 const bins=new Float32Array(320*160*192)
+const dense=new Float32Array(bins.length)
 const drops=new Float32Array(8*240000)
-const voxels=new Float32Array(2*bins.length)
+const voxels=new Float32Array(3*bins.length)
 function exportFrame(f,field){
   const p=spray.particles,counts=new Uint32Array(3)
-  bins.fill(0)
+  bins.fill(0);dense.fill(0)
   let n=0,seen=0,rng=seed>>>0
   for(let i=0;i<p.length;i+=10){
     const x=p[i]-field.origin/r,y=p[i+1]-3,z=p[i+2]-field.lateral/r
@@ -67,7 +68,13 @@ function exportFrame(f,field){
     const radius=p[i+6]
     const id=(x*16|0)+320*((y*16|0)+160*(z*16|0))
     const optical=Math.min(4,radius*1000)
-    bins[id]+=fade*optical*(type===2?.37:type===1?1.3:1)
+    // Keep entrained liquid and short-lived ejected ropes separate from
+    // dilute airborne spray. Only the former displaces the glass surface.
+    const weight=fade*optical
+    const jet=Math.min(1,p[i+9]/3)
+    const core=type===2?.56:type===1?1:jet
+    dense[id]+=weight*core
+    bins[id]+=weight*(1-core)
     if(type!==0||radius<.0014)continue
     let slot=seen++
     if(slot>=drops.length/8){
@@ -81,13 +88,14 @@ function exportFrame(f,field){
     n=Math.max(n,j+8)
   }
   let m=0
-  for(let i=0;i<bins.length;i++)if(bins[i]>0){
+  for(let i=0;i<bins.length;i++)if(bins[i]+dense[i]>0){
     voxels[m++]=i
     voxels[m++]=bins[i]*8000000/capacity
+    voxels[m++]=dense[i]*8000000/capacity
   }
   const header=Buffer.alloc(64)
-  header.write('WWA1')
-  for(const [i,x] of [f,m/2,n/8,...counts,r,capacity,seed>>>0].entries())header.writeUInt32LE(x,4+i*4)
+  header.write('WWA2')
+  for(const [i,x] of [f,m/3,n/8,...counts,r,capacity,seed>>>0].entries())header.writeUInt32LE(x,4+i*4)
   header.writeInt32LE(field.origin,40);header.writeInt32LE(field.lateral,44)
   atomic(join(out,String(f).padStart(5,'0')+'.wwa'),[header,voxels.subarray(0,m),drops.subarray(0,n)])
   return Array.from(counts)
