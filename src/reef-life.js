@@ -143,10 +143,13 @@ function patch(coarse=false,preview=false){
     if(shadeBed){
       const shadow=sunlight(positions,index,atlas)
       const size=1400,top=new Float32Array(size*700).fill(-2)
-      const offsets=[]
+      const offsets=[],incline=[]
       for(let j=0;j<8;j++){
         const a=j*PI/4
-        for(let l=1;l<=11;l+=2)offsets.push(Math.round(cos(a)*l)+size*Math.round(sin(a)*l))
+        for(let l=1;l<=11;l+=2){
+          offsets.push(Math.round(cos(a)*l)+size*Math.round(sin(a)*l))
+          incline.push(.65/(.02*l))
+        }
       }
       function cell(i){
         return Math.floor((positions[i]+7)*50)+size*Math.floor((positions[i+2]+11)*50)
@@ -161,13 +164,16 @@ function patch(coarse=false,preview=false){
         if(k<12*size||k>=688*size)continue
         let shade=0,contact=0
         for(let j=0;j<8;j++){
-          let offset=j*6,peak=0
-          for(let l=1;l<=11;l+=2){
-            const h=top[k+offsets[offset++]]-y
-            if(l===1&&h>.005&&h<.12)contact+=Math.min(1,h*24)*(1-h/.12)
-            peak=Math.max(peak,h/(.02*l))
+          const first=j*6
+          const h=top[k+offsets[first]]-y
+          if(h>.005&&h<.12)contact+=Math.min(1,h*24)*(1-h/.12)
+          // Once a direction is fully occluded, farther samples cannot
+          // darken it. This is frequent under stacked coral shelves.
+          let peak=Math.max(0,h*incline[first])
+          for(let offset=first+1;peak<1&&offset<first+6;offset++){
+            peak=Math.max(peak,(top[k+offsets[offset]]-y)*incline[offset])
           }
-          shade+=Math.min(1,peak*.65)
+          shade+=Math.min(1,peak)
         }
         // The canopy already casts directional shadows. Its high cells
         // should not also block diffuse light from the open channel.
@@ -384,7 +390,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
   // random draws stay in the same order as in the complete dive.
   const grid=focus===null?terrain.grid:(n,m,c,point,loop,poles)=>{
     const p=point(0,0)[0]
-    if(Math.abs(p.x-focus)>2.65||p.z< -2.35||p.z>2.1)return
+    if(Math.abs(p.x-focus)>2.55||p.z< -2.35||p.z>2.1)return
     terrain.grid(n,m,c,point,loop,poles)
   }
   const colonies=[],boulders=[],reefFaces=[],outcrops=[],shelves=[]

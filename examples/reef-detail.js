@@ -2,7 +2,7 @@ import {createReefLife} from '../src/reef-life.js'
 
 // Cache just the last regional build. Change the key when the planting
 // rules or the transferable layout changes. Storage is optional.
-const revision='reef-1'
+const revision='reef-2'
 function openCache(){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('wateryjs-reef',1)
