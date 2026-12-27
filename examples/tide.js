@@ -34,10 +34,18 @@ export function tide(scene, height, low) {
   // displacements, so torn holes still reveal the underlying sea.
   const froth=paint(low?512:1024)
   pixels(froth,(u,v,d,i)=>{
-    const x=u*65+1.5*noise(31*u,26*v), z=v*123+noise(24*u,29*v)
-    const f=noise(x,z)+.35*noise(x*3,z*3)+.21*noise(x*7,z*7)
-    d[i]=221; d[i+1]=243; d[i+2]=239
-    d[i+3]=255*Math.min(1,Math.max(0,(f-.57)*6))
+    // Split the foam into long filaments and open cells within
+    // them. The displacement varies across the breaking wave.
+    const warp=noise(u*23,v*19)
+    const x=78*u+1.24*warp+.46*noise(53*u,49*v)
+    const z=127*v+1.82*warp+.73*noise(72*u,56*v)
+    const fold=noise(x*.23,z*.83)+.39*noise(x*.51,z*2)
+    const membrane=Math.exp(-21*Math.abs(noise(x*1.41,z*1.46)-.53))
+    const grain=noise(x*4.5,z*4.5)
+    const fill=Math.max(0,Math.min(1,(fold+.26*grain-.84)*5))
+    const white=196+41*grain+17*membrane
+    d[i]=white; d[i+1]=white+15; d[i+2]=white+13
+    d[i+3]=255*Math.min(1,fill+membrane*(.44+fold))
   })
   const lace=surfaceLayer(froth.canvas,8,cells)
   const skin=lace.mesh.geometry
@@ -60,15 +68,15 @@ export function tide(scene, height, low) {
       const sx=.093*Math.cos(a)+.176*Math.cos(b)+.06*Math.cos(c)
       const sz=.232*Math.cos(a)-.132*Math.cos(b)+.192*Math.cos(c)
       const gap=y-shore[i]
-      const contact=Math.max(0,1-Math.abs(gap)*6)
-      const dx=.22*sx+.15*Math.sin(a), dz=-.34+.14*sz
+      const contact=Math.max(0,1-Math.abs(gap)*8)
+      const dx=.27*sx+.22*Math.sin(a), dz=-.44+.29*sz
       const u=Math.min(1,Math.abs(dx)*dt*cells/8), v=Math.min(1,-dz*dt*cells/8)
       const j=i+(dx<0?1:-1)
       const carried=i%side && i%side<cells && i+side<p.count?
         (1-v)*((1-u)*air[i]+u*air[j])+v*((1-u)*air[i+side]+u*air[j+side]):0
       const birth=contact*Math.max(0,foam[i]+.37*Math.cos(a)-.19)
       next[i]=Math.min(1,carried*(1-1.17*dt)+dt*birth*17)
-      tint.setW(i,Math.sqrt(next[i]))
+      tint.setW(i,Math.sqrt(next[i])*(.8+.2*foam[i]))
       film.setXY(i,.5+.13*x+.017*dx,.5-.13*z+.013*sz+.006*Math.sin(a+b))
       const sky=Math.max(0,.29-.74*sz-.36*sx)**3
       const glint=Math.max(0,1-26*((sx-.12)**2+(sz+.31)**2))**8
