@@ -135,9 +135,10 @@ test('swash rejects runaway replays before touching state and can prime a long h
   await assert.rejects(createSwashSimulation({...options,backend:'webgpu'}),RangeError)
   await assert.rejects(createSwashSimulation({...options,signal:AbortSignal.abort()}),{name:'AbortError'})
 })
-const started = performance.now()
+const started = process.threadCpuUsage()
 const sim = createSwash({ beach, waves: train() })
-const warmMs = performance.now() - started
+const cpu = process.threadCpuUsage(started)
+const warmMs = (cpu.user + cpu.system) / 1000
 const series = []
 for (let t = 0; t <= 9; t += 1 / 30) {
   sim.advance(t)

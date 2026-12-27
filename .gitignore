@@ -7,9 +7,10 @@ test-results/
 .env
 .env.*
 *.tgz
+
+/public/bakes/
+__pycache__/
 .barrel-cache/
 *.wbc
 *.wbc.part
 !test/fixtures/barrel.wbc
-
-tools/film/__pycache__/
