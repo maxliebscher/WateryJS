@@ -13,19 +13,21 @@ export function tide(scene, height, low, washAt) {
     data[i]=l; data[i+1]=l; data[i+2]=l; data[i+3]=255
   })
   const cells=low?96:156, side=cells+1
-  const sea=surfaceLayer(texture.canvas,8,cells,false)
+  const sea=surfaceLayer(texture.canvas,8,cells,true)
   // Beyond the inner eight metres a clamped border becomes a long
   // streak. Fold the fine ripples back and shear their offshore phase.
   const map=sea.mesh.material.map
   map.wrapS=map.wrapT=MirroredRepeatWrapping
   const geo=sea.mesh.geometry, p=geo.attributes.position, uv=geo.attributes.uv
-  const colors=new BufferAttribute(new Float32Array(p.count*3),3)
+  const colors=new BufferAttribute(new Float32Array(p.count*4),4)
   const shore=new Float32Array(p.count), foam=shore.slice()
   // Separate spatial phase from frame phase. Only the wave distorted
   // by its neighbour needs per-vertex trigonometry.
   const sinA=shore.slice(), cosA=shore.slice(), sinB=shore.slice(), cosB=shore.slice()
   geo.setAttribute('color',colors)
   sea.mesh.material.vertexColors=true
+  sea.mesh.material.depthWrite=true
+  sea.mesh.renderOrder=-3
   // Concentrate the same number of samples in the surf zone. The
   // grid spacing changes offshore, so advection must use local metres.
   function stretch(x){
@@ -142,7 +144,10 @@ export function tide(scene, height, low, washAt) {
       const fourth=glint*glint*glint*glint
       const l=(sky*sky*.21+fourth*fourth*.45)*(1-.68*shelf)
       const light=.97+.18*a+.13*b+.8*swell
-      colors.setXYZ(i,.009+l,.103*light+l,.143*light+l)
+      // Resolve the actual bed through the near shelf. Deep extinction
+      // and the reflected sky close the window farther offshore.
+      const opacity=Math.min(1,.21+1.53*Math.max(0,gap)+1.9*l)
+      colors.setXYZW(i,.009+l,.147*light+l,.181*light+l,opacity)
       p.setY(i,inland?Math.min(y,shore[i]-.07):y)
       uv.setXY(i,.5+x*.124+.007*sx+.043*z*(1-band),.5+z*.124+.009*sz)
     }
