@@ -181,7 +181,13 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
   float basinLevel=playa+.16*rinse.x;
   float stepHeight=.068*sin(11.*basinLevel+2.*rinse.z);
   float gullies=smoothstep(.04,.33,rinse.w+.44*f.z);
-  return playa+shore*(stepHeight+.47*incision+.26*gullies-.11);
+  // A hard cap preserves two uneven scarps above the runoff fan.
+  // Leave the active waterline intact where the fan cuts the cap.
+  float exposure=smoothstep(-.23,.26,n.y-.63*rinse.z+.17);
+  float lower=smoothstep(.86,1.52,-playa+.63*n.x);
+  float upper=smoothstep(3.2,4.1,-playa+1.36*n.w);
+  float scarp=(.81*lower+1.67*upper)*exposure*(1.-.7*gullies);
+  return playa-scarp+shore*(stepHeight+.47*incision+.26*gullies-.11);
 }
 // Approximate the boundary of each drying polygon by the distance gap
 // between its nearest and second nearest nucleation sites.
@@ -986,7 +992,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float drainage=abs(n.y+.12*f.x+.025*g.w);
     float terrace=rim+6.*n.x+1.3*f.w+6.*n.z;
     float fan=smoothstep(.015,.115,drainage)*smoothstep(-52.,552.,-p.x+365.*n.w);
-    float crust=smoothstep(.15,.43,rim)*(1.-smoothstep(2.,11.,terrace));
+    float evaporite=smoothstep(-.27,.14,n.y+.49*n.z+.34*f.w);
+    float crust=smoothstep(.15,.63,rim)*(1.-smoothstep(1.7,5.+8.*evaporite,terrace));
+    crust*=.31+.69*evaporite;
     // Two former high stands. The older shelf retains dark fines,
     // interrupted where runoff breaks through its raised rim.
     float strand=rim+2.6*fan+.76*noiseAt(p/286.).y;
@@ -1009,10 +1017,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     // Porous salt rafts and wet gypsum collect on exposed ledges.
     vec4 brash=noiseAt((p+4.*f.xy+1.6*g.zw)/vec2(26.,39.));
     float ledges=1.-smoothstep(.19,1.48,abs(d+.56+.31*minerals.w));
-    float gypsum=smoothstep(-.27,.34,brash.w+.64*f.z+.32*g.z);
+    float fineSalt=1.-smoothstep(.17,1.94,footprint);
+    float gypsum=smoothstep(-.27,.34,brash.w*fineSalt+.64*f.z+.32*g.z*fineSalt);
     float ridge=ledges*(.37+.63*smoothstep(-.16,.19,minerals.x+.36*f.y));
     vec3 crystals=mix(vec3(.441,.395,.323),vec3(.946,.922,.786),gypsum);
-    land=mix(land,crystals,ridge*.68);
+    float scarpShade=smoothstep(.84,1.24,rim)*(1.-smoothstep(1.32,2.4,rim));
+    land*=1.-.29*scarpShade*evaporite;
+    land=mix(land,crystals,ridge*(.31+.37*fineSalt));
     water=mix(water,crystals,ridge*gypsum*(1.-smoothstep(.02,.29,d)));
     float fines=smoothstep(-.19,.21,minerals.x+.57*n.z+.34*f.w);
     vec3 panMud=mix(vec3(.443,.417,.374),vec3(.632,.556,.422),fines);

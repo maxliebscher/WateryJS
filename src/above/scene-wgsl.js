@@ -262,7 +262,15 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 	let stepHeight: f32 = .068 * sin( ( 11. * basinLevel ) + ( 2. * rinse.z ) );
 	let gullies: f32 = smoothstep( .04, .33, rinse.w + ( .44 * f.z ) );
 
-	return playa + ( shore * ( ( ( stepHeight + ( .47 * incision ) ) + ( .26 * gullies ) ) - .11 ) );
+	// A hard cap preserves two uneven scarps above the runoff fan.
+	// Leave the active waterline intact where the fan cuts the cap.
+
+	let exposure: f32 = smoothstep( -.23, .26, ( n.y - ( .63 * rinse.z ) ) + .17 );
+	let lower: f32 = smoothstep( .86, 1.52, -playa + ( .63 * n.x ) );
+	let upper: f32 = smoothstep( 3.2, 4.1, -playa + ( 1.36 * n.w ) );
+	let scarp: f32 = ( ( ( .81 * lower ) + ( 1.67 * upper ) ) * exposure ) * ( 1. - ( .7 * gullies ) );
+
+	return ( playa - scarp ) + ( shore * ( ( ( stepHeight + ( .47 * incision ) ) + ( .26 * gullies ) ) - .11 ) );
 
 }
 
@@ -1329,7 +1337,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let drainage: f32 = abs( ( n.y + ( .12 * f.x ) ) + ( .025 * g.w ) );
 		let terrace: f32 = ( ( rim + ( 6. * n.x ) ) + ( 1.3 * f.w ) ) + ( 6. * n.z );
 		let fan: f32 = smoothstep( .015, .115, drainage ) * smoothstep( -52., 552., -p.x + ( 365. * n.w ) );
-		let crust: f32 = smoothstep( .15, .43, rim ) * ( 1. - smoothstep( 2., 11., terrace ) );
+		let evaporite: f32 = smoothstep( -.27, .14, ( n.y + ( .49 * n.z ) ) + ( .34 * f.w ) );
+		var crust: f32 = smoothstep( .15, .63, rim ) * ( 1. - smoothstep( 1.7, 5. + ( 8. * evaporite ), terrace ) );
+		crust *= .31 + ( .69 * evaporite );
 
 		// Two former high stands. The older shelf retains dark fines,
 		// interrupted where runoff breaks through its raised rim.
@@ -1359,10 +1369,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 		let brash: vec4f = noiseAt( ( ( p + ( 4. * f.xy ) ) + ( 1.6 * g.zw ) ) / vec2f( 26., 39. ) );
 		let ledges: f32 = 1. - smoothstep( .19, 1.48, abs( ( d + .56 ) + ( .31 * minerals.w ) ) );
-		let gypsum: f32 = smoothstep( -.27, .34, ( brash.w + ( .64 * f.z ) ) + ( .32 * g.z ) );
+		let fineSalt: f32 = 1. - smoothstep( .17, 1.94, footprint );
+		let gypsum: f32 = smoothstep( -.27, .34, ( ( brash.w * fineSalt ) + ( .64 * f.z ) ) + ( ( .32 * g.z ) * fineSalt ) );
 		let ridge: f32 = ledges * ( .37 + ( .63 * smoothstep( -.16, .19, minerals.x + ( .36 * f.y ) ) ) );
 		let crystals: vec3f = mix( vec3f( .441, .395, .323 ), vec3f( .946, .922, .786 ), gypsum );
-		land = mix( land, crystals, ridge * .68 );
+		let scarpShade: f32 = smoothstep( .84, 1.24, rim ) * ( 1. - smoothstep( 1.32, 2.4, rim ) );
+		land *= 1. - ( ( .29 * scarpShade ) * evaporite );
+		land = mix( land, crystals, ridge * ( .31 + ( .37 * fineSalt ) ) );
 		water = mix( water, crystals, ( ridge * gypsum ) * ( 1. - smoothstep( .02, .29, d ) ) );
 		let fines: f32 = smoothstep( -.19, .21, ( minerals.x + ( .57 * n.z ) ) + ( .34 * f.w ) );
 		let panMud: vec3f = mix( vec3f( .443, .417, .374 ), vec3f( .632, .556, .422 ), fines );

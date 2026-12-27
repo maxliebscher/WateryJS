@@ -303,3 +303,4 @@ Fresh surveys, two-metre views and enlarged crops of all five sites at 9 s. Cut 
 9. Spit trees form pointed lumps against the sky.
 10. Bright salt and foam speckles compete with larger forms.
 125. Salt survey, southwest enlargement and divide. Round pools, empty western flats and uninterrupted brine. Added resistant cross-faults, a flooded inlet and satellite pan. A forked margin and a narrow island now break up the lower lake. Bright rims remain noisy.
+126. Salt survey, enlarged basin and 160 m sill. Even chalk halo, ground without steps and sparkling crystal noise. Cut runoff through two uneven cap layers and filtered gypsum by footprint. The dark lower bench is legible under the crust and older plates persist at the sill.
