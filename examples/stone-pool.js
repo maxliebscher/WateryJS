@@ -148,10 +148,13 @@ function shelter(geometry){
     }
     const light=Math.max(0,.69*normal.getY(i)-.61*normal.getX(i)-.39*normal.getZ(i))
     const sun=Math.min(1,Math.max(0,(.98-horizon)*4))*light
-    const wet=Math.min(1,Math.max(0,(p.getY(i)-.087)*17))
+    const wet=Math.min(1,Math.max(0,(p.getY(i)-.116)*15))
     const sky=.19+.26*Math.max(0,normal.getY(i))
-    const diffuse=(sky+1.7*sun)*(.24+.76*wet)
-    rgb.setXYZ(i,diffuse*1.13,diffuse,diffuse*(1.12-.22*wet))
+    const diffuse=(sky+1.7*sun)*(.14+.86*wet)
+    // The thin water skin reflects a high, narrow strip of sky.
+    const facing=.977*normal.getY(i)-.176*normal.getX(i)+.119*normal.getZ(i)
+    const glint=(1-wet)*Math.max(0,facing)**228*(1.2+3*sun)
+    rgb.setXYZ(i,diffuse*1.13+glint,diffuse+1.13*glint,diffuse*(1.12-.22*wet)+1.38*glint)
   }
   geometry.setAttribute('color',rgb)
 }
