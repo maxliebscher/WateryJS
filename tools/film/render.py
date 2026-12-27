@@ -21,6 +21,7 @@ if meta["format"] != "WIC2" or not 0 <= int(first) <= int(last) < len(meta["view
 output.mkdir(exist_ok=True, parents=True)
 rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 bounds = json.loads(Path(__file__).with_name("lake.json").read_text())
+own = view == "own"
 preview = int(os.getenv("WATERY_WIDTH", "1280"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -72,7 +73,7 @@ scene.view_settings.exposure = .56
 scene.world = bpy.data.worlds.new("Sky")
 scene.world.use_nodes = True
 background = scene.world.node_tree.nodes.get("Background")
-background.inputs[0].default_value = (.018, .22, .93, 1)
+background.inputs[0].default_value = (.009, .154, .82, 1)
 background.inputs[1].default_value = .85
 
 def obj(name, data):
@@ -93,6 +94,12 @@ aim(sun, (0, 0, 0))
 sun.data.energy = 9.5
 sun.data.color = (1, .79, .53)
 sun.data.angle = .014
+if own:
+    sun.location = (-5,-1.7,1.42)
+    aim(sun,(0,0,0))
+    sun.data.energy = 11
+    sun.data.color = (1,.56,.27)
+    background.inputs[0].default_value = (.17,.36,.78,1)
 
 # Limit the halo to overexposed ice chips. Blender 5 uses a compositor
 # node group and exposes glare controls as sockets.
@@ -199,7 +206,7 @@ waves.inputs["Scale"].default_value = .78
 waves.inputs["Detail"].default_value = 2
 connect(ice, node(ice, "NewGeometry").outputs["Position"], waves.inputs[0])
 ripple = node(ice, "Bump")
-ripple.inputs["Distance"].default_value = .0038
+ripple.inputs["Distance"].default_value = .0046
 connect(ice, waves.outputs["Fac"], ripple.inputs["Height"])
 connect(ice, ripple.outputs[0], glass.inputs["Normal"])
 # Keep dielectric and volume events on distinct planes. Coplanar faces
@@ -257,7 +264,18 @@ layers = node(ice, "MixShader")
 connect(ice, remap(ice, film, .55, .81, 0, .075), layers.inputs[0])
 connect(ice, glass.outputs[0], layers.inputs[1])
 connect(ice, glaze.outputs[0], layers.inputs[2])
-connect(ice, layers.outputs[0], ice_out.inputs[0])
+
+
+# Wind polish changes the reflection more than the transmitted image.
+facing = node(ice, "LayerWeight")
+gloss = node(ice, "BsdfGlossy")
+gloss.inputs["Roughness"].default_value = .046
+connect(ice, ripple.outputs[0], gloss.inputs["Normal"])
+mirror = node(ice, "MixShader")
+connect(ice, remap(ice,facing.outputs["Facing"],.65,1,0,.19), mirror.inputs[0])
+connect(ice,layers.outputs[0],mirror.inputs[1])
+connect(ice,gloss.outputs[0],mirror.inputs[2])
+connect(ice,mirror.outputs[0],ice_out.inputs[0])
 
 point = node(mist, "NewGeometry").outputs["Position"]
 stretch = node(mist, "VectorMath")
@@ -451,21 +469,28 @@ def snag(kind):
             f, g = u-col, v-row
             lo, hi = knots[row:row+2, col:col+2] @ (1-f, f)
             radius = (1-(.36 if broken else .82)*t)*(1+lo*(1-g)+hi*g+rng.normal(0,.019))
-            radius *= 1+.43*math.exp(-t*48)
+            radius *= 1+.047*math.exp(-t*48)
             bend = math.sin(math.pi*t)
             x = radius*math.cos(a)+bend*.42*math.cos(kind)
             y = radius*math.sin(a)+bend*.56*math.sin(kind)
             # Fractured ends recede into the stem, including at the ice.
             cutback = (.044 if broken else .005)*rng.random()**3*max(0, 1-18*(1-t))
+            # Split the butt along the grain, tapering displacement to
+            # zero over the first rings. Every third butt is a saw cut.
+            split = .001 if kind%3 == 0 else .024
+            recess = split*(.52+.32*math.sin(9*k+kind)+.16*math.cos(3*k))
             jitter = rng.uniform(-.0014, .0014) if 0 < j < count-1 else 0
-            verts.append((x, y, t + jitter - cutback))
+            verts.append((x, y, t + jitter - cutback + recess*max(0,1-t*27)))
             if j:
                 i = j*m+k
                 b = j*m+(k+1)%m
                 faces.extend(((i-m, b-m, i), (b-m, b, i)))
-    for k in range(1, m-1):
-        a = (count-1)*m
-        faces.extend(((0, k+1, k), (a, a+k, a+k+1)))
+    for start,end in ((0,.009),((count-1)*m,.978)):
+        centre = len(verts)
+        verts.append((0,0,end if kind%3 else (1 if start else 0)))
+        for k in range(m):
+            i, j = start+k, start+(k+1)%m
+            faces.append((centre,i,j) if start else (centre,j,i))
     # Thin lifted strips start on the actual bark and curl out at one end.
     peel = np.random.default_rng((meta["seed"] & 0xffffffff) ^ (kind+401))
     for index in peel.integers(0, m*(count-6), 480):
@@ -497,7 +522,7 @@ def root_plate(a, rotation, radius, phase):
     for side in (-1, 1):
         for j in range(18):
             angle = j*math.tau/18
-            spread = 1.94+.55*math.sin(3*angle+phase)+.4*math.cos(7*angle)+.43*math.sin(angle)
+            spread = 1.47+.66*math.sin(3*angle+phase)+.4*math.cos(7*angle)+.43*math.sin(angle)
             point = Vector((spread*math.cos(angle), spread*math.sin(angle),
                             .51*side+.39*math.sin(angle*3)))
             plates.append(tuple(a+rotation @ point*radius))
@@ -559,7 +584,7 @@ for i, row in enumerate(meta["wood"]):
         continue
     axis = b-a
     rotation = ob.rotation_euler.to_matrix()
-    if i%7 == 0:
+    if i%7 == 0 or i in (0,57):
         root_plate(a, rotation, r, i)
         # Thick buttresses split along a few preferred directions.
         # Shorten some axes abruptly, leaving a broken thick end.
@@ -593,7 +618,7 @@ for i, row in enumerate(meta["wood"]):
     if max(a.z,b.z) > -2.6 and min(abs(a.x),abs(b.x)) < 5:
         # Sample the actual displaced silhouette. Lengths are in world
         # metres, independent of the stretch of a shared stem mesh.
-        for k in nap_rng.integers(0, 192*32, 8400 if i < 65 else 610):
+        for k in nap_rng.integers(0, 192*32, 11200 if i < 65 else 710):
             p = ob.data.vertices[k].co
             p = a + rotation @ Vector((p.x*r,p.y*r,p.z*axis.length))
             if math.sin(p.x*18+p.y*8)+math.cos(p.z*31+p.x*5) < -.22:
@@ -635,7 +660,7 @@ frost = node(bubble, "BsdfDiffuse")
 frost.inputs["Color"].default_value = (.78, .96, 1, 1)
 edge = node(bubble, "MixShader")
 gas = field(bubble, node(bubble, "NewGeometry").outputs["Position"], 46)
-connect(bubble, remap(bubble, gas, .28,.67,.16,.74), edge.inputs[0])
+connect(bubble, remap(bubble, gas, .28,.67,.08,.51), edge.inputs[0])
 connect(bubble, air.outputs[0], edge.inputs[1])
 connect(bubble, frost.outputs[0], edge.inputs[2])
 connect(bubble, edge.outputs[0], out.inputs[0])
@@ -682,7 +707,7 @@ for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"]
         points = xyz[None]*cloud[:, None, [3,3,4]]
         phase = np.random.default_rng((meta["seed"] & 0xffffffff) ^ 617).uniform(0,math.tau,(len(data),1))
         angle = np.arctan2(xyz[:,1],xyz[:,0])
-        lobes = .72+.13*np.sin(3*angle+phase)+.075*np.cos(5*angle-phase)
+        lobes = .83+.045*np.sin(3*angle+phase)+.035*np.cos(7*angle-phase)
         points[:,:,:2] *= lobes[:,:,None]
         points[:,:,1] *= .83
         points += cloud[:, None, [0,2,1]]*[1,-1,1]
@@ -692,6 +717,26 @@ for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"]
     if mat == white:
         highlights = ob.data.attributes.new("glint", "FLOAT", "POINT")
         emission = np.empty((len(data), len(xyz)), dtype=np.float32)
+
+# Porous snow skins follow a wind streak. The gaps at the trailing
+# edge cast broken shadows independently of the gas below.
+if meta.get("crust"):
+    powder, dust, out = shader("Wind crust", "Principled", (.93,.97,1), .8)
+    patches = field(powder, node(powder, "NewGeometry").outputs["Position"], 106)
+    veil(powder,out,dust,remap(powder,patches,.32,.61,.07,.87))
+    flakes = []
+    for i,(x,z,size) in enumerate(meta["crust"]):
+        wind = stream(i,18)
+        for _ in range(2200):
+            a,b = wind.normal(0,.52,2)
+            rho = math.hypot(a,b)
+            if rho > 1.65 or abs(b+.15*math.sin(6*a)) > .84:
+                continue
+            u,v = x+size*(a+.42*b), -z+size*b*.54
+            r = size*wind.uniform(.009,.058)*max(.23,1-rho*.61)
+            flakes.append((u,v,.00008,u+r*(1.9+rho),v+r*.47,r*.62,r))
+    if flakes:
+        rod("Snow dust", flakes, 4, powder, .31)
 
 cut, bs, out = shader("Score", "Principled", (.92, 1, 1), .26)
 cut_noise = field(cut, node(cut, "NewGeometry").outputs["Position"], 112)
@@ -725,7 +770,7 @@ geometry("Scores", verts, faces, cut, False)
 scratch, polish, out = shader("Scuff", "Glossy", (.86,.95,1), .16)
 scuff = node(scratch, "NewGeometry")
 rough = field(scratch, scuff.outputs["Position"], 23)
-veil(scratch, out, polish, remap(scratch, rough, .29, .72, .03, .76))
+veil(scratch, out, polish, remap(scratch, rough, .29, .72, .07, .88))
 scratches = []
 scuffs = np.random.default_rng((meta["seed"] & 0xffffffff) ^ 381)
 for k in range(1360):
@@ -733,7 +778,7 @@ for k in range(1360):
     a = scuffs.uniform(0, math.tau)
     length = scuffs.uniform(.06, .83)
     turn = scuffs.uniform(-.92,.92)*length/9
-    radius = scuffs.uniform(.00009,.00046)
+    radius = scuffs.uniform(.00014,.00064)
     for j in range(9):
         a += turn
         u,v = x+length*math.cos(a)/9, y+length*math.sin(a)/9
@@ -747,7 +792,9 @@ rod("Hairlines", scratches, 3, scratch, .84).visible_shadow = False
 fault, facet, out = shader("Cleavage", "Glossy", (.83, .96, 1), .045)
 geom = node(fault, "NewGeometry")
 islands = field(fault, geom.outputs["Position"], 19, 3)
-open_area = remap(fault, islands, .51, .76, .001, .58)
+pockets = field(fault, geom.outputs["Position"], 1.36)
+open_area = product(fault,remap(fault,islands,.36,.71,.04,.8),
+                    remap(fault,pockets,.38,.65,.1,1))
 face = remap(fault, geom.outputs["Backfacing"], 0, 1, .14, 1)
 fresnel = node(fault, "Fresnel")
 fresnel.inputs["IOR"].default_value = 1/1.31
@@ -765,7 +812,7 @@ for x,z,u,v in meta["marks"]["faults"]:
     length = math.hypot(u-x,v-z)
     nx, ny = (v-z)/length, (u-x)/length
     for px, pz, drop in ((x,z,a),(u,v,b)):
-        radius = .00022+.00055*(.5+.5*math.sin(48*px+18*pz))
+        radius = .00022+.00088*(.5+.5*math.sin(48*px+18*pz))
         for side, depth, taper in ((-1,-drop,1),(1,-drop,1),(1,.006-h,.22),(-1,.006-h,.22)):
             shift = side*radius*taper + (.006 if taper < 1 else 0)
             verts.append((px+nx*shift,-pz+ny*shift,depth))
@@ -777,88 +824,126 @@ for x,z,u,v in meta["marks"]["faults"]:
 geometry("Faults", verts, faces, fault, False).visible_shadow = False
 rod("Trapped air", seams, 3, cut, .5).visible_shadow = False
 
-# Wind-packed apron, rising inland. Keep tree bases inside the snow.
-xs, ys = np.meshgrid(np.linspace(-90, 90, 721), np.linspace(-1, 1, 90))
-def shoreline(x):
-    return 29+1.84*np.sin(x*.19)+.65*np.sin(x*.77)+.17*np.sin(2.42*x)
+if own:
+    # The bay terrain is sampled in the bake, including planting elevations.
+    land = meta["land"]
+    xs,ys = np.meshgrid(land["xs"],-np.array(land["zs"]))
+    heights = np.array(land["cm"]).reshape(xs.shape)*.01
+    grid = np.arange(xs.size).reshape(xs.shape)[:-1,:-1].ravel()
+    w = xs.shape[1]
+    faces = np.stack((grid,grid+1,grid+w,grid+w,grid+1,grid+w+1),axis=1)
+    snow, snow_bs, _ = shader("High snow","Principled",(.86,.91,1),.87)
+    geom = node(snow,"NewGeometry")
+    slope = node(snow,"SeparateXYZ")
+    connect(snow,geom.outputs["Normal"],slope.inputs[0])
+    drift = field(snow,geom.outputs["Position"],.37,5)
+    limit = node(snow,"Math")
+    limit.operation = "ADD"
+    connect(snow,slope.outputs[2],limit.inputs[0])
+    connect(snow,drift,limit.inputs[1])
+    mix = node(snow,"MixRGB")
+    mix.inputs[1].default_value = (.052,.048,.067,1)
+    mix.inputs[2].default_value = (.94,.96,1,1)
+    connect(snow,remap(snow,limit.outputs[0],1.09,1.25,0,1),mix.inputs[0])
+    connect(snow,mix.outputs[0],snow_bs.inputs[0])
+    geometry("Cirque",np.stack((xs,ys,heights),axis=2).reshape(-1,3),
+             faces.reshape(-1,3),snow,False)
+    stone, rock, _ = shader("Granite","Principled",(.14,.126,.112),.86)
+    grain(stone,rock,38,.012)
+    blocks = []
+    for shape in meta["rocks"]:
+        xyz = np.array(shape["positions"]).reshape(-1,3)[:,[0,2,1]]*[1,-1,1]
+        blocks.append(geometry("Block",xyz,np.array(shape["indices"]).reshape(-1,3),stone,False))
+    for k,x,z,y,w,hgt,d,yaw in meta["blocks"]:
+        ob = obj("Talus",blocks[k].data)
+        ob.location = (x,-z,y)
+        ob.scale = (w,d,hgt)
+        ob.rotation_euler.z = yaw
+    for ob in blocks:
+        bpy.data.objects.remove(ob,do_unlink=True)
+else:
+    # Wind-packed apron, rising inland. Keep tree bases inside the snow.
+    xs, ys = np.meshgrid(np.linspace(-90, 90, 721), np.linspace(-1, 1, 90))
+    def shoreline(x):
+        return 29+1.84*np.sin(x*.19)+.65*np.sin(x*.77)+.17*np.sin(2.42*x)
 
 
-def bank(x,y):
-    slope = .21+.105*np.sin(x*.18+y*.12)+.048*np.cos(.36*x)
-    return np.maximum(y-shoreline(x),0)*slope
+    def bank(x,y):
+        slope = .21+.105*np.sin(x*.18+y*.12)+.048*np.cos(.36*x)
+        return np.maximum(y-shoreline(x),0)*slope
 
 
-edge = shoreline(xs)
-shore = edge + np.where(ys < 0, ys*1.1, ys*32)
-relief = (.24 + .13*np.sin(xs*.48+ys*9) + .08*np.cos(xs*2.7+ys*21)
-          + .04*rng.normal(size=xs.shape))
-height = relief + np.minimum(ys, 0)*.59 + bank(xs,shore)
-grid = np.arange(xs.size).reshape(xs.shape)[:-1, :-1].ravel()
-w = xs.shape[1]
-tri = np.stack((grid, grid+1, grid+w, grid+w, grid+1, grid+w+1), axis=1)
-snow, snow_bs, _ = shader("Snow", "Principled", (.93, .97, 1), .88)
-snow_bs.inputs["Emission Color"].default_value = (.31,.54,1,1)
-snow_bs.inputs["Emission Strength"].default_value = .18
-geometry("Snow", np.stack((xs, shore, height), axis=2).reshape(-1,3), tri.reshape(-1,3), snow)
-# Sample the actual snow grid so rushes root in the irregular apron.
-shore_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
-stone, rock, _ = shader("Stone", "Principled", (.106,.077,.068), .83)
-grass, _, _ = shader("Rush", "Principled", (.4,.19,.04), .88)
-bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
-pebble = bpy.context.object
-pebble.data.materials.append(stone)
-for vertex in pebble.data.vertices:
-    vertex.co *= shore_rng.uniform(.72,1.28)
-    vertex.co.z = min(.55,vertex.co.z)
-brush = []
-logs = []
+    edge = shoreline(xs)
+    shore = edge + np.where(ys < 0, ys*1.1, ys*32)
+    relief = (.24 + .13*np.sin(xs*.48+ys*9) + .08*np.cos(xs*2.7+ys*21)
+              + .04*rng.normal(size=xs.shape))
+    height = relief + np.minimum(ys, 0)*.59 + bank(xs,shore)
+    grid = np.arange(xs.size).reshape(xs.shape)[:-1, :-1].ravel()
+    w = xs.shape[1]
+    tri = np.stack((grid, grid+1, grid+w, grid+w, grid+1, grid+w+1), axis=1)
+    snow, snow_bs, _ = shader("Snow", "Principled", (.93, .97, 1), .88)
+    snow_bs.inputs["Emission Color"].default_value = (.31,.54,1,1)
+    snow_bs.inputs["Emission Strength"].default_value = .18
+    geometry("Snow", np.stack((xs, shore, height), axis=2).reshape(-1,3), tri.reshape(-1,3), snow)
+    # Sample the actual snow grid so rushes root in the irregular apron.
+    shore_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
+    stone, rock, _ = shader("Stone", "Principled", (.106,.077,.068), .83)
+    grass, _, _ = shader("Rush", "Principled", (.4,.19,.04), .88)
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=2)
+    pebble = bpy.context.object
+    pebble.data.materials.append(stone)
+    for vertex in pebble.data.vertices:
+        vertex.co *= shore_rng.uniform(.72,1.28)
+        vertex.co.z = min(.55,vertex.co.z)
+    brush = []
+    logs = []
 
-rushes = []
-for k in range(430):
-    i = shore_rng.integers(20,700)
-    j = np.argmax(height[:,i] > .025)+shore_rng.integers(0,8)
-    x,y,z = xs[j,i], shore[j,i], height[j,i]
-    if k%3 == 0:
-        ob = obj("Shingle", pebble.data)
-        ob.location = (x,y,z-.035)
-        size = .06+.38*shore_rng.random()**3
-        ob.scale = (size*shore_rng.uniform(1,2.4),size,size*.68)
-        ob.rotation_euler.z = x
-        ob.rotation_euler.y = .043*math.sin(3*x)
-    else:
-        for _ in range(20):
-            dx,dy = shore_rng.normal(0,.085,2)
-            rushes.append((x+dx,y+dy,z-.09,x+2*dx,y+2*dy,z+shore_rng.uniform(.1,.49),.009))
-# Group woody debris and dormant bushes in the lee of snow ridges.
-for k in range(121):
-    i = shore_rng.integers(30,690)
-    j = 44+shore_rng.integers(0,5)
-    x,y,z = xs[j,i], shore[j,i], height[j,i]
-    if k%4 == 0:
-        l = shore_rng.uniform(.52,2.8)
-        logs.append((x,y,z-.09,x+l,y+shore_rng.uniform(-.42,.42),z+.12,.105))
-        continue
-    size = shore_rng.uniform(.28,1.18)
-    for _ in range(19):
-        p = Vector((x,y,z-.11))
-        tilt = Vector((*shore_rng.normal(0,.54,2),shore_rng.uniform(.55,1.2)))
-        for j in range(4):
-            q = p+tilt*size*.25
-            brush.append((*p,*q,.019*(1-.23*j)))
-            tilt += Vector(shore_rng.normal(0,.22,3))
-            p = q
-rod("Willow", brush, 4, stone, .62)
-rod("Driftwood", logs, 8, stone, .55)
-bpy.data.objects.remove(pebble, do_unlink=True)
-rod("Winter rushes", rushes, 3, grass, .08)
+    rushes = []
+    for k in range(430):
+        i = shore_rng.integers(20,700)
+        j = np.argmax(height[:,i] > .025)+shore_rng.integers(0,8)
+        x,y,z = xs[j,i], shore[j,i], height[j,i]
+        if k%3 == 0:
+            ob = obj("Shingle", pebble.data)
+            ob.location = (x,y,z-.035)
+            size = .06+.38*shore_rng.random()**3
+            ob.scale = (size*shore_rng.uniform(1,2.4),size,size*.68)
+            ob.rotation_euler.z = x
+            ob.rotation_euler.y = .043*math.sin(3*x)
+        else:
+            for _ in range(20):
+                dx,dy = shore_rng.normal(0,.085,2)
+                rushes.append((x+dx,y+dy,z-.09,x+2*dx,y+2*dy,z+shore_rng.uniform(.1,.49),.009))
+    # Group woody debris and dormant bushes in the lee of snow ridges.
+    for k in range(121):
+        i = shore_rng.integers(30,690)
+        j = 44+shore_rng.integers(0,5)
+        x,y,z = xs[j,i], shore[j,i], height[j,i]
+        if k%4 == 0:
+            l = shore_rng.uniform(.52,2.8)
+            logs.append((x,y,z-.09,x+l,y+shore_rng.uniform(-.42,.42),z+.12,.105))
+            continue
+        size = shore_rng.uniform(.28,1.18)
+        for _ in range(19):
+            p = Vector((x,y,z-.11))
+            tilt = Vector((*shore_rng.normal(0,.54,2),shore_rng.uniform(.55,1.2)))
+            for j in range(4):
+                q = p+tilt*size*.25
+                brush.append((*p,*q,.019*(1-.23*j)))
+                tilt += Vector(shore_rng.normal(0,.22,3))
+                p = q
+    rod("Willow", brush, 4, stone, .62)
+    rod("Driftwood", logs, 8, stone, .55)
+    bpy.data.objects.remove(pebble, do_unlink=True)
+    rod("Winter rushes", rushes, 3, grass, .08)
 
 # Clustered, descending boughs carry finer upturned sprays. Templates
 # are shared across the bank, with a separate stream for the treeline.
 spruce_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 def spruce(kind):
     dead = kind == 12
-    tint = spruce_rng.uniform(.77,1.14)
-    color = (.32,.3,.28) if dead else (.132*tint,.111*tint,.031*tint)
+    tint = spruce_rng.uniform(.54,1.28)
+    color = (.4,.4,.39) if dead else ((.057,.091,.049) if kind%3==0 else (.142*tint,.108*tint,.027*tint))
     fir, needles, _ = shader("Needles", "Principled", color, .86)
     mottling = field(fir, node(fir, "NewGeometry").outputs["Position"], 16, 2)
     variation = node(fir, "ValToRGB")
@@ -867,11 +952,13 @@ def spruce(kind):
     connect(fir, mottling, variation.inputs[0])
     connect(fir, variation.outputs[0], needles.inputs[0])
     rows = [(0,0,0,0,0,1,.009)]
-    skirt = spruce_rng.uniform(.055,.25)
+    skirt = spruce_rng.uniform(.05,.46)
+    profile = .44+kind%4*.17
+    snow_tips = []
     for j in range(32 if dead else 196):
         a = j*2.4+spruce_rng.normal(0,.27)
         z = spruce_rng.uniform(skirt,.992)
-        length = spruce_rng.uniform(.037,.116)*(1-z)**.68
+        length = spruce_rng.uniform(.037,.116)*(1-z)**profile
         if dead:
             length *= spruce_rng.uniform(.17,.77)
         x,y = math.cos(a)*length, math.sin(a)*length
@@ -886,11 +973,18 @@ def spruce(kind):
             dx,dy = math.cos(angle)*spread,math.sin(angle)*spread
             dz = -spruce_rng.uniform(.38,1.85)*spread
             rows.append((*p,p[0]+dx,p[1]+dy,p[2]+dz,.0047))
+            if kind%3 != 1 and (j*31+kind)%23 < 3 and t > .4:
+                snow_tips.append((p[0],p[1],p[2]+.002,p[0]+dx,p[1]+dy,p[2]+dz+.002,.0036))
             for m in (.24,.47,.74,1):
                 u,v,w = p[0]+dx*m,p[1]+dy*m,p[2]+dz*m
                 ex,ey = spruce_rng.normal(0,.007,2)
                 rows.append((u,v,w,u+ex,v+ey,w+spruce_rng.uniform(-.016,.009),.0032))
-    return rod("Spruce", rows, 3, fir, .12)
+    tree = rod("Spruce", rows+snow_tips, 3, fir, .12)
+    if snow_tips:
+        tree.data.materials.append(snow)
+        for face in tree.data.polygons[len(rows)*6:]:
+            face.material_index = 1
+    return tree
 
 sources = [spruce(i) for i in range(13)]
 def plant(x, y, z, height, kind):
@@ -901,26 +995,30 @@ def plant(x, y, z, height, kind):
     ob.rotation_euler.z = x
     ob.rotation_euler.y = .043*math.sin(3*x)
 
-for i,(x,y,z,height) in enumerate(meta["trees"]):
-    kind = 12 if i%16 == 0 else i%12
-    plant(x,-z,bank(x,-z)-.37,height,kind)
-# Extend the snowy bank into a rolling wooded ridge. Place rear trees
-# from the same height function as the mesh and bury their bases.
-def ridge(x, y):
-    rise = np.maximum(0, y-56)
-    slope = .24+.095*np.sin(.07*x+.056*y)+.06*np.cos(.14*x-.028*y)
-    return 2.24+rise*slope+.7*np.sin(.11*x+.1*y)
+if own:
+    for i,(x,y,z,height) in enumerate(meta["trees"]):
+        plant(x,-z,y-.31,height,12 if i%17 == 0 else i%12)
+else:
+    for i,(x,y,z,height) in enumerate(meta["trees"]):
+        kind = 12 if i%19 == 0 else i%12
+        plant(x,-z,bank(x,-z)-.37,height*(.9+.2*math.cos(1.7*x)),kind)
+    # Extend the snowy bank into a rolling wooded ridge. Place rear trees
+    # from the same height function as the mesh and bury their bases.
+    def ridge(x, y):
+        rise = np.maximum(0, y-56)
+        slope = .24+.095*np.sin(.07*x+.056*y)+.06*np.cos(.14*x-.028*y)
+        return 2.24+rise*slope+.7*np.sin(.11*x+.1*y)
 
-rx, ry = np.meshgrid(np.linspace(-122,122,245), np.linspace(55,128,74))
-rz = ridge(rx,ry)
-idx = np.arange(rx.size).reshape(rx.shape)[:-1,:-1].ravel()
-hill_faces = np.stack((idx,idx+1,idx+245,idx+245,idx+1,idx+246), axis=1)
-geometry("Ridge", np.stack((rx,ry,rz),axis=2).reshape(-1,3), hill_faces.reshape(-1,3), snow)
-for start, count in ((56,460),(73,630)):
-    for i in range(count):
-        x,y = spruce_rng.uniform((-98,start),(98,start+25))
-        height = spruce_rng.uniform(5,14)
-        plant(x,y,ridge(x,y)-.38,height,i%12)
+    rx, ry = np.meshgrid(np.linspace(-122,122,245), np.linspace(55,128,74))
+    rz = ridge(rx,ry)
+    idx = np.arange(rx.size).reshape(rx.shape)[:-1,:-1].ravel()
+    hill_faces = np.stack((idx,idx+1,idx+245,idx+245,idx+1,idx+246), axis=1)
+    geometry("Ridge", np.stack((rx,ry,rz),axis=2).reshape(-1,3), hill_faces.reshape(-1,3), snow)
+    for start, count in ((56,460),(73,630)):
+        for i in range(count):
+            x,y = spruce_rng.uniform((-98,start),(98,start+25))
+            height = spruce_rng.uniform(5,14)
+            plant(x,y,ridge(x,y)-.38,height,i%12)
 
 haze = bpy.data.materials.new("Winter air")
 haze.use_nodes = True
@@ -928,7 +1026,7 @@ haze.node_tree.nodes.clear()
 haze_out = node(haze, "OutputMaterial")
 aerosol = node(haze, "VolumeScatter")
 aerosol.inputs["Color"].default_value = (.61,.76,1,1)
-aerosol.inputs["Density"].default_value = .0017
+aerosol.inputs["Density"].default_value = .003 if own else .0017
 aerosol.inputs["Anisotropy"].default_value = .32
 connect(haze, aerosol.outputs[0], haze_out.inputs["Volume"])
 box("Hillside air", (0,87,25.5), (250,92,50), haze)
