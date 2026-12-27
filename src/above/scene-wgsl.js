@@ -512,6 +512,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	}
 
+	// Profile samples are accumulated premultiplied. Both the material
+	// reprojection and the final blend require unweighted hit attributes.
+
+	if ( occlusionWeight > .0001 ) {
+
+		groundHit /= occlusionWeight;
+		bankColor /= occlusionWeight;
+
+	}
+
 	if ( ray.z > 0. ) {
 
 		let bearing: vec2f = normalize( ray.xy );
@@ -560,11 +570,33 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	}
 
-	let n: vec4f = noiseAt( ( p / 2540. ) + ( noiseAt( p / 9256. ).xy * .39 ) );
-	let f: vec4f = noiseAt( p / 174. );
-	let g: vec4f = noiseAt( vec2f( ( .82 * p.x ) + ( .57 * p.y ), ( .82 * p.y ) - ( .57 * p.x ) ) / 27.3 );
+	var n: vec4f = noiseAt( ( p / 2540. ) + ( noiseAt( p / 9256. ).xy * .39 ) );
+	var f: vec4f = noiseAt( p / 174. );
+	var g: vec4f = noiseAt( vec2f( ( .82 * p.x ) + ( .57 * p.y ), ( .82 * p.y ) - ( .57 * p.x ) ) / 27.3 );
 	let groundSpan: f32 = ( dist * 1.12 ) / env.w;
 	var d: f32 = bed( p, place, n, f, groundSpan ) + ( .038 * g.r );
+
+	// Intersect the exposed playa above the water plane. Two relaxed
+	// steps resolve the sloping crust between coarse profile samples.
+
+	if ( ( ( ( place > 3.5 ) && ( d < 0. ) ) && ( ray.z < -.12 ) ) && ( cam.z < 410. ) ) {
+
+		let plane: vec2f = p;
+		var weight: f32 = smoothstep( .12, .38, -ray.z ) * ( 1. - smoothstep( 230., 410., cam.z ) );
+		weight *= 1. - ( ( roof * occlusionWeight ) * trust );
+
+		for ( var j: i32 = 0; j < 2; j = j + 1 ) {
+
+			let lift: f32 = clamp( -d, .0, min( .62 * cam.z, 12. ) );
+			p = mix( p, plane + ( ( ray.xy * ( lift / ray.z ) ) * weight ), .71 );
+			n = noiseAt( ( p / 2540. ) + ( noiseAt( p / 9256. ).xy * .39 ) );
+			f = noiseAt( p / 174. );
+			g = noiseAt( vec2f( ( .82 * p.x ) + ( .57 * p.y ), ( .82 * p.y ) - ( .57 * p.x ) ) / 27.3 );
+			d = bed( p, place, n, f, groundSpan ) + ( .038 * g.r );
+
+		}
+
+	}
 
 	// Tilted strata break into ledges and isolated stacks at the waterline.
 

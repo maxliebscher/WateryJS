@@ -350,6 +350,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       last=reach;
     }
   }
+  // Profile samples are accumulated premultiplied. Both the material
+  // reprojection and the final blend require unweighted hit attributes.
+  if(occlusionWeight>.0001){
+    groundHit/=occlusionWeight;
+    bankColor/=occlusionWeight;
+  }
   if(ray.z>0.){
     vec2 bearing=normalize(ray.xy);
     vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
@@ -388,6 +394,21 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   vec4 g=noiseAt(vec2(.82*p.x+.57*p.y,.82*p.y-.57*p.x)/27.3);
   float groundSpan=dist*1.12/env.w;
   float d=bed(p,place,n,f,groundSpan)+.038*g.r;
+  // Intersect the exposed playa above the water plane. Two relaxed
+  // steps resolve the sloping crust between coarse profile samples.
+  if(place>3.5 && d<0. && ray.z<-.12 && cam.z<410.){
+    vec2 plane=p;
+    float weight=smoothstep(.12,.38,-ray.z)*(1.-smoothstep(230.,410.,cam.z));
+    weight*=1.-roof*occlusionWeight*trust;
+    for(int j=0;j<2;j++){
+      float lift=clamp(-d,.0,min(.62*cam.z,12.));
+      p=mix(p,plane+ray.xy*(lift/ray.z)*weight,.71);
+      n=noiseAt(p/2540.+noiseAt(p/9256.).xy*.39);
+      f=noiseAt(p/174.);
+      g=noiseAt(vec2(.82*p.x+.57*p.y,.82*p.y-.57*p.x)/27.3);
+      d=bed(p,place,n,f,groundSpan)+.038*g.r;
+    }
+  }
   // Tilted strata break into ledges and isolated stacks at the waterline.
   float cliff=marine*(1.-smoothstep(-592.,-487.,p.x));
   vec2 strataUV=vec2(.81*p.x+.58*p.y,.81*p.y-.58*p.x);
