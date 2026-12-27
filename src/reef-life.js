@@ -280,10 +280,11 @@ export function createReefLife({seed=423,light=false}={}){
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
   const {grid,finish}=patch(light)
-  const colonies=[],boulders=[]
+  const colonies=[],boulders=[],reefFaces=[]
   function mound(p,r,h,c,n=10){
     const s=rand()*6
     if(p.z>.5&&p.z<1.6&&Math.abs(p.x-5)<1.55&&r>.12&&n<=16)boulders.push({p,r,h,s})
+    if(r>.115&&p.z>-.47&&p.z<1.58&&Math.abs(p.x-10)<1.9)reefFaces.push({p,r,h,s})
     const sides=r<.035?Math.min(n,6):p.z < -2?Math.min(10,n):n
     grid(sides,sides/2,c,(u,t)=>{
       const a=u*tau,b=(t-.5)*PI
@@ -295,6 +296,7 @@ export function createReefLife({seed=423,light=false}={}){
   // broad rubble low enough to expose the next tier of living colonies.
   function ledge(o,r,h,c){
     const s=rand()*tau
+    if(o.z>-.35&&o.z<1.46&&Math.abs(o.x-10)<1.9)reefFaces.push({p:o,r,h,s,shelf:true})
     grid(light?10:16,6,c,(u,t)=>{
       const a=tau*u
       const w=r*(1+.19*sin(3*a+s)+.12*sin(7*a-s)+.07*cos(13*t+4*a))
@@ -667,6 +669,31 @@ export function createReefLife({seed=423,light=false}={}){
     const o=V(x,bed(x,z)+.24+.09*sin(8*x+4*z),z)
     lettuce(o,.065+rand()*.16,pick([0xeab573,0xbd863e,0xffdb94,0x927547]))
   }
+  // Crusting colonies spread as contiguous patches on the exposed
+  // face of each boulder. Reuse its deformation so the bases stay buried.
+  const afterSlope=seed
+  for(const {p,r,h,s,shelf} of reefFaces){
+    const c=pick([0xe5a179,0xc57850,0xe6ceb5,0xb7878d,0xc89864])
+    const bearing=.5+rand()*2.2
+    for(let i=0;i<(light?22:57);i++){
+      const d=sqrt(i/(light?22:57))
+      const a=bearing+1.15*d*cos(2.4*i),b=.64+.68*d*sin(2.4*i)
+      const w=r*(1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b)))
+      const q=p.clone().add(radial(a,w*cos(b),h*(w/r)*sin(b)))
+      if(shelf){
+        const t=.52+.31*b
+        const reach=r*(1+.19*sin(3*a+s)+.12*sin(7*a-s)+.07*cos(13*t+4*a))
+        q.copy(p).add(radial(a,reach*sin(t*PI)**.46,
+          h*(t*1.35-.57+.18*sin(3*a+5*t+s)*sin(t*PI))))
+        q.x+=.45*r*(t-.5)
+        q.z+=.24*r*sin(a+s)*sin(t*PI)
+      }
+      const l=.012+.029*rand()
+      if(i%5===0)lettuce(q,l*1.72,c)
+      else mound(q,l,l*(.48+rand()),c,6)
+    }
+  }
+  seed=afterSlope
   const foliage=new DataTexture(leaves,canopySize,canopySize)
   foliage.magFilter=LinearFilter
   foliage.minFilter=LinearMipmapLinearFilter
