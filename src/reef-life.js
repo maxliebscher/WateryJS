@@ -492,13 +492,41 @@ export function createReefLife({seed=423,light=false}={}){
       limb(fork,.039,10)
     }
     // The sponge crust follows the last curved section of wet wood.
-    const start=.64+.11*cos(phase)
+    const hero=o.z> -1
+    const start=(hero?.48:.64)+.092*cos(phase)
     const crust=(b,v)=>{
       const t=start+(.985-start)*v
-      const w=(.063+.069*sin(PI*v)**.52)*(.91+.14*sin(5*b+11*v)+.095*cos(9*b-13*v))
-      return at(t).add(radial(b,w))
+      const w=(.042+(hero?.108:.07)*sin(PI*v)**.53)*(.98+.11*sin(5*b+11*v)+.095*cos(9*b-13*v))
+      const q=at(t)
+      const axis=at(t+.001).sub(q).normalize()
+      const side=axis.clone().cross(radial(a+1.57,1)).normalize()
+      return q.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
     }
-    grid(20,22,pick(earth),(u,v)=>[crust(tau*u,v),.6+.32*sin(u*43+v*37)+.19*cos(v*58)])
+    const bark=pick(earth)
+    if(hero)bark.lerp(new Color(0xc39570),.62)
+    grid(hero?32:16,26,bark,(u,v)=>[crust(tau*u,v),.93+.26*sin(u*43+v*37)+.19*cos(v*58),0,-1])
+    if(hero){
+      const saved=seed
+      // Thin overlapping lips form shelves perpendicular to the light.
+      for(let j=0;j<7;j++){
+        const b=2.4*j+phase,h=.22+.47*rand()
+        const q=crust(b,h)
+        const r=.027+.061*rand()
+        const c=pick([0xdfc79a,0xc28350,0x956456,0xe9aa5d])
+        grid(14,4,c,(u,t)=>{
+          const a=tau*u
+          const flare=r*t*(.86+.12*cos(5*a))
+          const p=q.clone().add(radial(a,flare,flare*(.18+.15*sin(3*a+b))))
+          return [p,.44+1.64*t**4,0,.72]
+        })
+      }
+      for(let j=0;j<(light?48:155);j++){
+        const q=crust(j*2.4,.08+.75*rand())
+        const w=.007+.013*rand()
+        mound(q,w,w*1.14,pick([0x8c5841,0xc6a481,0xe2ceb3,0xba9069]),6)
+      }
+      seed=saved
+    }
     for(let i=0;i<(light?12:34);i++){
       const q=crust(i*2.4,rand())
       if(i===2)plates(q,.085,pick(rose))
