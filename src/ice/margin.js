@@ -40,7 +40,8 @@ export function iceMargin(cover,size,seed,light,puddle=false){
     const corners=[[-.023,.014],[-.008,.031],[.008,.028],[.015,.009],
       [.026,-.003],[.017,-.021],[.005,-.026],[-.018,-.015]]
     const cx=.268,cy=-.094
-    anchor=surface(cx/spacing,cy/spacing)
+    // A unit bias distinguishes fixed shelf vertices from impact pieces.
+    anchor=1+surface(cx/spacing,cy/spacing)
     const cap=vertex(cx,cy,.008,2)
     for(const [x,y] of corners){
       const h=.008-.21*y+.08*x

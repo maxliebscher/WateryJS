@@ -36,6 +36,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     fracture.needsUpdate=true
     owned.push(fracture)
   }
+  const controls={thickness:uniform(lake?.18:vessel?.005:puddle?.014:.43),age:uniform(.65),
+    bubbles:uniform(1),cracks:uniform(1),snow:uniform(.35)}
+  const {thickness,age,bubbles,cracks,snow}=controls
   // Local XY plane rotated onto XZ by the host. Sample a fixed mip
   // level in the vertex stage to avoid screen-dependent terrain heights.
   if(relief){
@@ -50,7 +53,15 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     // Preserve the full resolution seam only in the fragment stage.
     const drop=puddle?texture(fracture,local).level(light?3:2).b.smoothstep(.001,.08).mul(damage).mul(.023)
       .mul(texture(cover,uv).level(0).r):0
-    const ground=mix(height.sub(drop),meshUV().y,meshUV().x.smoothstep(1.2,1.5))
+    let anchor=meshUV().y
+    if(puddle){
+      const fixed=meshUV().x.smoothstep(3,3.8).mul(anchor.smoothstep(.5,.8))
+      const emergence=age.smoothstep(.16,.59)
+      const dislodged=local.sub(.5).length().smoothstep(.15,.23).oneMinus().mul(damage)
+      const sink=emergence.oneMinus().mul(.026).add(drop).add(dislodged.mul(.072))
+      anchor=anchor.sub(fixed.mul(sink.add(1)))
+    }
+    const ground=mix(height.sub(drop),anchor,meshUV().x.smoothstep(1.2,1.5))
     material.positionNode=vec3(positionLocal.xy,ground.add(positionLocal.z))
   }
   if(vessel){
@@ -65,9 +76,6 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const xy=positionLocal.xy.mul(radius.div(d.max(.0001)))
     material.positionNode=vec3(xy,rise.sub(roll).sub(drop.mul(.18)).mul(size))
   }
-  const controls={thickness:uniform(lake?.18:vessel?.005:puddle?.014:.43),age:uniform(.65),
-    bubbles:uniform(1),cracks:uniform(1),snow:uniform(.35)}
-  const {thickness,age,bubbles,cracks,snow}=controls
   const p=positionWorld.xz.div(size).add(.5),v=cameraPosition.sub(positionWorld).normalize()
   const noise=q=>texture(grain,q).b.sub(.5)
   const micro=texture(grain,p.mul(7)),wind=noise(p.mul(vec2(.6,4)))
