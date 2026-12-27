@@ -60,8 +60,8 @@ export function tide(scene, height, low) {
       const sx=.093*Math.cos(a)+.176*Math.cos(b)+.06*Math.cos(c)
       const sz=.232*Math.cos(a)-.132*Math.cos(b)+.192*Math.cos(c)
       const gap=y-shore[i]
-      const contact=Math.max(0,1-Math.abs(gap)*11)
-      const dx=.22*sx+.15*Math.sin(a), dz=-.23+.14*sz
+      const contact=Math.max(0,1-Math.abs(gap)*7)
+      const dx=.22*sx+.15*Math.sin(a), dz=-.34+.14*sz
       const u=Math.min(1,Math.abs(dx)*dt*cells/8), v=Math.min(1,-dz*dt*cells/8)
       const j=i+(dx<0?1:-1)
       const carried=i%side && i%side<cells && i+side<p.count?

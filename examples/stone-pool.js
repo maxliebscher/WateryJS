@@ -1,3 +1,4 @@
+import { rills } from './rills.js'
 import { tide } from './tide.js'
 import * as T from 'three'
 import { noiseField, paint, pixels, randomStream } from '../src/living/field.js'
@@ -108,8 +109,11 @@ export function rock(scene,quality,dry){
   else for(let i=0;i<102;i++) foam.update(.033)
   if(water){
     const advance=foam.update
+    const trickle=rills(foam.mesh,p,quality==='low')
+    for(let i=0;i<12;i++) water(.065)
     foam.update=dt=>{
       advance(dt)
+      trickle(dt)
       water(dt)
     }
   }
