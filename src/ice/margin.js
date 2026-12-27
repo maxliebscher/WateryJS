@@ -96,6 +96,7 @@ export function iceMargin(cover,size,seed,light,puddle=false){
         }
       }
     }
+    const feather=randomStream(seed+105)
     // Cross the last wet contour with fans of tapered crystals.
     // The local gradient aims each fan towards the liquid.
     for(let i=0;i<(light?34000:98000);i++){
@@ -118,8 +119,24 @@ export function iceMargin(cover,size,seed,light,puddle=false){
         const h=.0004+l*(.05+.19*r())
         const bx=x+c*l*.58,by=y+s*l*.58
         vertex(bx,by,h,-.14)
-        vertex(x+c*l,y+s*l,h*(.45+r()),-.07)
+        const tip=h*(.45+r())
+        vertex(x+c*l,y+s*l,tip,-.07)
         ids.push(root,root+1,root+2,root+2,root+1,root+3)
+        // Taper side arms along both sides of the larger shafts.
+        if(l>.009&&feather()<.47){
+          const arms=light?4:9
+          for(let m=0;m<arms;m++){
+            const t=.24+.64*(m+feather())/arms
+            const side=m%2?1:-1
+            const reach=l*(1-t)*(.26+.36*feather())
+            const a=angle+side*(.35+.47*feather())
+            const u=x+c*l*t,v=y+s*l*t,e=t<.58?h*t/.58:h+(tip-h)*(t-.58)/.42
+            const arm=vertex(u+s*w*.57,v-c*w*.57,e,-.39)
+            vertex(u-s*w*.57,v+c*w*.57,e,-.26)
+            vertex(u+Math.cos(a)*reach,v+Math.sin(a)*reach,e+reach*.12,-.14)
+            ids.push(arm,arm+1,arm+2,arm+2,arm+1,arm)
+          }
+        }
         if(l>.007&&r()<.52){
           const fork=angle+(r()<.5?1:-1)*(.22+.59*r())
           const base=vertex(bx+s*w,by-c*w,h*.82,-.34)
