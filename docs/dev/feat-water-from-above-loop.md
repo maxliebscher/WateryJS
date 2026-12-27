@@ -75,3 +75,4 @@ Ranked defects
 10. The five flight paths lose lateral motion during the last approach.
 
 33. Inland eyes at 384, bend and salt WebGPU at 320. Two flat shells, missed headlands and no intervening cover. Sampled 48 nonlinear ranges by bearing and cached the strip until the camera moves. Near banks obscure distant ones. The closest canopy now looks like a wall.
+34. Marsh, delta and bend eye views at 480, follow-up at 352. Continuous treetop wall, green mud line and vertical smearing. Split reed and tree heights, shaded exposed toes and anchored the face texture to world coordinates. The marsh reads low and opens up. Vertical reflection streaks persist.

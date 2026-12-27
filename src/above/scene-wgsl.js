@@ -184,12 +184,16 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let salt: f32 = smoothstep( 3., 4., place );
 	let forest: f32 = smoothstep( .45, 1.52, ground ) * ( 1. - salt );
 	let top: vec4f = noiseAt( shore / 29. );
-	let trees: f32 = forest * ( ( ( 6.3 + ( 4. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 1.7 * top.w ) );
-	let bluff: f32 = min( ground * ( 1. + salt ), 9. + ( coarse.y * 6. ) );
+	let marsh: f32 = 1. - smoothstep( .15, .83, abs( place - 1. ) );
+	let grove: f32 = smoothstep( -.19, .14, ( scrub.y + coarse.w ) + ( .44 * top.z ) );
+	let crowns: f32 = ( ( 1. - marsh ) * grove ) * ( ( ( 5.8 + ( 3. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 3.4 * top.w ) );
+	let trees: f32 = forest * ( ( .84 + ( .7 * top.y ) ) + crowns );
+	let bluff: f32 = min( ground * ( 1. + salt ), 9. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
 	let height: f32 = exposed * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
-	bank *= ( .89 + ( .44 * scrub.x ) ) + ( .42 * top.w );
+	bank = mix( bank, vec3f( .31, .342, .167 ), forest * marsh );
+	bank *= ( .94 + ( .37 * scrub.x ) ) + ( .37 * top.w );
 
 	return vec4f( mix( bank, vec3f( .71, .79, .832 ), 1. - exp( -reach * .00145 ) ), height );
 
@@ -227,6 +231,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( ( ( ray.z > -.35 ) && ( ray.z < .39 ) ) && ( cam.z < 80. ) ) {
 
 		let angle: f32 = ray.z / length( ray.xy );
+		let bearing: vec2f = normalize( ray.xy );
 		let column: f32 = .5 + ( asin( clamp( ray.x / length( ray.xy ), -1., 1. ) ) / 3.14159265 );
 		let visibility: f32 = ( smoothstep( -.35, -.18, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) ) ) * ( 1. - smoothstep( 42., 80., cam.z ) );
 
@@ -240,7 +245,21 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 			let elevation: f32 = cam.z + ( angle * reach );
 			let aa: f32 = .08 + ( ( reach * .82 ) / env.w );
 			let cover: f32 = ( onLand * smoothstep( -aa, aa, elevation ) ) * ( 1. - smoothstep( relief - aa, relief + aa, elevation ) );
-			bankColor = mix( bankColor, bank.xyz, cover );
+
+			if ( cover > .001 ) {
+
+				let above: f32 = sat( elevation / max( .08, relief ) );
+				let textureScale: f32 = 1. - smoothstep( 80., 415., reach );
+				let facade: vec2f = ( cam.xy + ( bearing * reach ) ) + ( vec2f( .17, 1. ) * elevation );
+				let fleck: vec4f = noiseAt( facade / vec2f( 8., 14. ) );
+				let crownLight: f32 = smoothstep( .28, .92, above + ( .57 * fleck.y ) );
+				var face: vec3f = bank.xyz * ( ( ( .73 + ( .46 * crownLight ) ) + ( .49 * fleck.w ) ) + ( .25 * fleck.z ) );
+				let ledge: f32 = 1. - smoothstep( .14, .55, elevation + ( .31 * fleck.z ) );
+				face = mix( face, vec3f( .37, .308, .21 ) * ( .91 + fleck.x ), ledge );
+				bankColor = mix( bankColor, mix( bank.xyz, face, textureScale ), cover );
+
+			}
+
 			occlusionWeight = max( occlusionWeight, cover );
 			horizon = mix( horizon, vec4f( bank.xyz, relief / reach ), onLand );
 

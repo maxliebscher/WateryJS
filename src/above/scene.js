@@ -132,12 +132,16 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float salt=smoothstep(3.,4.,place);
   float forest=smoothstep(.45,1.52,ground)*(1.-salt);
   vec4 top=noiseAt(shore/29.);
-  float trees=forest*(6.3+4.*coarse.x+3.1*scrub.w+1.7*top.w);
-  float bluff=min(ground*(1.+salt),9.+coarse.y*6.);
+  float marsh=1.-smoothstep(.15,.83,abs(place-1.));
+  float grove=smoothstep(-.19,.14,scrub.y+coarse.w+.44*top.z);
+  float crowns=(1.-marsh)*grove*(5.8+3.*coarse.x+3.1*scrub.w+3.4*top.w);
+  float trees=forest*(.84+.7*top.y+crowns);
+  float bluff=min(ground*(1.+salt),9.+coarse.y*6.)*(1.-.61*marsh);
   float height=exposed*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
-  bank*=.89+.44*scrub.x+.42*top.w;
+  bank=mix(bank,vec3(.31,.342,.167),forest*marsh);
+  bank*=.94+.37*scrub.x+.37*top.w;
   return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00145)),height);
 }
 // Dense near the camera, with increasing sample spacing out to 1.2 km.
@@ -161,6 +165,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 bankColor=sky;
   if(ray.z>-.35 && ray.z<.39 && cam.z<80.){
     float angle=ray.z/length(ray.xy);
+    vec2 bearing=normalize(ray.xy);
     float column=.5+asin(clamp(ray.x/length(ray.xy),-1.,1.))/3.14159265;
     float visibility=smoothstep(-.35,-.18,ray.z)*(1.-smoothstep(.24,.39,ray.z))*(1.-smoothstep(42.,80.,cam.z));
     for(int j=47;j>=0;j--){
@@ -172,7 +177,17 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
       float elevation=cam.z+angle*reach;
       float aa=.08+reach*.82/env.w;
       float cover=onLand*smoothstep(-aa,aa,elevation)*(1.-smoothstep(relief-aa,relief+aa,elevation));
-      bankColor=mix(bankColor,bank.xyz,cover);
+      if(cover>.001){
+        float above=sat(elevation/max(.08,relief));
+        float textureScale=1.-smoothstep(80.,415.,reach);
+        vec2 facade=cam.xy+bearing*reach+vec2(.17,1.)*elevation;
+        vec4 fleck=noiseAt(facade/vec2(8.,14.));
+        float crownLight=smoothstep(.28,.92,above+.57*fleck.y);
+        vec3 face=bank.xyz*(.73+.46*crownLight+.49*fleck.w+.25*fleck.z);
+        float ledge=1.-smoothstep(.14,.55,elevation+.31*fleck.z);
+        face=mix(face,vec3(.37,.308,.21)*(.91+fleck.x),ledge);
+        bankColor=mix(bankColor,mix(bank.xyz,face,textureScale),cover);
+      }
       occlusionWeight=max(occlusionWeight,cover);
       horizon=mix(horizon,vec4(bank.xyz,relief/reach),onLand);
     }
