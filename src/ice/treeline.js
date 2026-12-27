@@ -13,7 +13,11 @@ export function winterSkyline(seed,width=4096){
       centre:r(),width:.002+.017*r()**2,exposure:r()
     }))
     const ground=a=>.5+.24*Math.sin(a*7+layer)+.18*Math.cos(23*a+layer*7)
-    const elevation=a=>Math.floor(height*(2-layer)*(.03+.14*ground(a)))
+    // Uneven snow shelves at the front of the nearest grove also
+    // support the roots. Keep a continuous base across the wrap seam.
+    const elevation=a=>Math.floor(height*(layer===2
+      ?.038+.069*ground(a)+.019*Math.sin(a*83)+.013*Math.sin(a*177)+.009*Math.cos(347*a)
+      :(2-layer)*(.03+.14*ground(a))))
     for(let x=0;x<width;x++){
       const foot=elevation(x*2*Math.PI/width)
       for(let j=0;j<foot;j++)data[(j*width+x)*4+layer]=232
@@ -24,7 +28,7 @@ export function winterSkyline(seed,width=4096){
       const x=width*(scattered?r():(1+grove.centre+(r()-r())*grove.width)%1)
       const a=x*2*Math.PI/width
       const ridge=ground(a)
-      const foot=elevation(a)
+      const foot=Math.max(0,elevation(Math.floor(x)*2*Math.PI/width)-1)
       // Exposed patches grow scrub, while the sheltered pockets retain
       // tall spires. Break up both canopy height and local density.
       const shelter=.5+.3*Math.cos(a*15+layer)+.2*Math.sin(a*41-layer)
@@ -32,17 +36,17 @@ export function winterSkyline(seed,width=4096){
       const scale=scrub?.22+.39*r():.69+.38*shelter
       const crown=Math.min(height-foot-1,height*(.18+.32*r())*(.44+ridge)*scale)
       const lean=(r()-.5)*crown*.12
-      const spread=scrub?.28+.36*r():.065+.225*r()**1.6
-      const trunk=.07+.31*r()
+      const spread=scrub?.31+.36*r():.142+.203*r()**1.6
+      const trunk=.035+.116*r()
       const shade=.61+.39*r()
       const tiers=5+9*r(),phase=r()*6.28,loss=r()**4*.62
       const bend=(r()-.5)*crown*.073
       for(let j=foot;j<foot+crown;j++){
         const t=Math.max(0,(j-foot)/crown)
-        const shape=scrub?Math.sqrt(t*(1-t)):Math.pow(1-t,.87)
+        const shape=scrub?Math.sqrt(t*(1-t)):Math.pow(1-t,.73)
         const whorl=.76+.23*Math.sin(t*tiers*6.28+phase)
         const branch=shape*crown*spread*(.53+.67*r())*whorl
-        const radius=t<trunk?.5:branch
+        const radius=t<trunk?.76:Math.max(.63*(1-t),branch)
         for(let dx=-Math.ceil(radius);dx<=Math.ceil(radius);dx++){
           const pixel=Math.floor(x+lean*t+bend*t*t+dx+width)%width
           const k=(j*width+pixel)*4+layer
