@@ -54,11 +54,28 @@ if(existsSync(checkpoint)){
 const bins=new Float32Array(320*160*192)
 const dense=new Float32Array(bins.length)
 const drops=new Float32Array(8*240000)
+const histogram=new Uint32Array(4096)
 const voxels=new Float32Array(3*bins.length)
 function exportFrame(f,field){
   const p=spray.particles,counts=new Uint32Array(3)
   bins.fill(0);dense.fill(0)
-  let n=0,seen=0,rng=seed>>>0
+  // Radius is invariant through compaction and exact after checkpoint I/O.
+  // Stable thinning avoids resampling distant drops on every frame.
+  const bits=new Uint32Array(p.buffer,p.byteOffset,p.length)
+  // Choose an order-independent threshold before packing. Filling the
+  // buffer in birth order alone would exclude the newest impact jets.
+  histogram.fill(0)
+  function priority(i){
+    const hash=Math.imul(bits[i+6]^seed,0x9e3779b1)>>>0
+    return (hash>>>20)/(1+Math.min(1,p[i+9]/3))|0
+  }
+  for(let i=0;i<p.length;i+=10){
+    if(p[i+8]===0&&p[i+6]>=.0014)histogram[priority(i)]++
+  }
+  let threshold=0,available=drops.length/8
+  while(threshold<histogram.length&&histogram[threshold]<=available)
+    available-=histogram[threshold++]
+  let n=0
   for(let i=0;i<p.length;i+=10){
     const x=p[i]-field.origin/r,y=p[i+1]-3,z=p[i+2]-field.lateral/r
     if(x<0||x>=20||y<0||y>=10||z<0||z>=12)continue
@@ -74,18 +91,13 @@ function exportFrame(f,field){
     const jet=Math.min(1,p[i+9]/3)
     const core=type===2?.56:type===1?1:jet
     dense[id]+=weight*core
-    bins[id]+=weight*(1-core)
+    if(type===0)bins[id]+=weight*(1-core)
     if(type!==0||radius<.0014)continue
-    let slot=seen++
-    if(slot>=drops.length/8){
-      rng=(Math.imul(rng,1664525)+1013904223)>>>0
-      slot=Math.floor(seen*rng/4294967296)
-      if(slot>=drops.length/8)continue
-    }
-    const j=slot*8
+    if(priority(i)>=threshold)continue
+    const j=n
     drops[j]=x-10;drops[j+1]=-z;drops[j+2]=y;drops[j+3]=radius*Math.sqrt(fade)
     drops[j+4]=p[i+3];drops[j+5]=-p[i+5];drops[j+6]=p[i+4];drops[j+7]=0
-    n=Math.max(n,j+8)
+    n+=8
   }
   let m=0
   for(let i=0;i<bins.length;i++)if(bins[i]+dense[i]>0){
