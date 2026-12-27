@@ -588,6 +588,35 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	}
 
+	// Terrace silhouettes beyond the polar strip. Sample each range
+	// in world space so the ridges retain parallax through the approach.
+
+	if ( ( ( ray.z >= 0. ) && ( ray.z < .15 ) ) && ( cam.z < 190. ) ) {
+
+		let bearing: vec2f = normalize( ray.xy );
+		let salt: f32 = smoothstep( 3., 4., place );
+		let relief: f32 = .27 + ( .73 * salt );
+
+		for ( var k: i32 = 0; k < 3; k = k + 1 ) {
+
+			let layer: f32 = f32( k );
+			let range: f32 = 4700. - ( 1470. * layer );
+			let ridgeUV: vec2f = cam.xy + ( bearing * range );
+			let massif: vec4f = noiseAt( ( ridgeUV / 5847. ) + vec2f( .17 * place, .23 * layer ) );
+			let scree: vec4f = noiseAt( ( ridgeUV + ( 82. * massif.zw ) ) / 1024. );
+			let height: f32 = ( range * relief ) * ( ( ( ( .047 - ( .011 * layer ) ) + ( .059 * massif.x ) ) + ( .023 * massif.z ) ) + ( .012 * scree.w ) );
+			let angle: f32 = ( height - cam.z ) / range;
+			let aa: f32 = .00087 + ( 1. / env.w );
+			let cover: f32 = 1. - smoothstep( angle - aa, angle + aa, ray.z );
+			var strata: vec3f = mix( vec3f( .182, .231, .202 ), vec3f( .513, .382, .279 ), salt );
+			strata *= ( .89 + ( .48 * massif.w ) ) + ( .17 * scree.x );
+			let clarity: f32 = ( .21 + ( .115 * layer ) ) * ( 1. - smoothstep( 42., 190., cam.z ) );
+			sky = mix( sky, strata, cover * clarity );
+
+		}
+
+	}
+
 	if ( ray.z >= 0. ) {
 
 		let facing: f32 = sat( dot( ray, sun ) );
