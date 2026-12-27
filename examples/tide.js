@@ -1,3 +1,4 @@
+import { createWaterSpray } from '../src/spray.js'
 import { createWaveTrain } from '../src/swash/waves.js'
 import { BufferAttribute, MirroredRepeatWrapping } from 'three'
 import { surfaceLayer } from '../src/living/layers.js'
@@ -88,10 +89,13 @@ export function tide(scene, height, low, washAt) {
   const step=6, width=Math.ceil(cells/step)+1
   const samples=new Float32Array(width*width)
   const blocked=new Uint8Array(side)
-  let time=-1.24
+  const spray=createWaterSpray({seed:321,budget:144,families:true,blend:true})
+  scene.add(spray.object)
+  let time=-1.24, lastHit=-Infinity
   return dt=>{
     time+=dt
     blocked.fill(0)
+    let hit=-1, impulse=0
     for(let j=0;j<width;j++) for(let k=0;k<width;k++){
       const i=Math.min(cells,j*step)*side+Math.min(cells,k*step)
       const x=p.getX(i),z=p.getZ(i)
@@ -125,7 +129,15 @@ export function tide(scene, height, low, washAt) {
       const inland=blocked[col]
       const contact=inland?0:Math.max(0,1-Math.abs(gap)*5.4)
       if(gap<0) blocked[col]=1
-      if(contact>0 && gap>-.022 && da<0) washAt(x,z,y-.028*da)
+      const speed=(y-p.getY(i))/Math.max(.001,dt)
+      if(contact>0 && gap>-.022 && speed>0){
+        washAt(x,z,y+Math.min(.03,.047*speed))
+        const force=contact*speed*foam[i]
+        if(force>impulse && Math.abs(x)<1.9 && z> -1.6){
+          hit=i
+          impulse=force
+        }
+      }
 
       const dx=.27*sx+.22*a, dz=-.44+.29*sz
       const u=Math.min(1,Math.abs(dx)*dt*spacing[i%side]), v=Math.min(1,-dz*dt*spacing[Math.floor(i/side)])
@@ -152,6 +164,11 @@ export function tide(scene, height, low, washAt) {
       p.setY(i,inland?Math.min(y,shore[i]-.07):y)
       uv.setXY(i,.5+x*.124+.007*sx+.043*z*(1-band),.5+z*.124+.009*sz)
     }
+    if(hit>=0 && impulse>.14 && time-lastHit>.092){
+      spray.impact(p.getX(hit),p.getY(hit),p.getZ(hit),time,Math.min(.82,impulse))
+      lastHit=time
+    }
+    spray.update(time)
     const previous=air
     air=next
     next=previous
