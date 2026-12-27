@@ -13,28 +13,28 @@ node tools/film/wave-export.mjs .barrel-cache/g16 .barrel-cache/film16 47 76
 
 ## Peel and impact previews
 
-Keep existing WWF1 and WWA2 files. No export or solve is needed for these views. Use frame numbers from the original 24 fps cache. The open section shrinks as the sheet lands. Start early to see the pocket, then follow the impact. Later frames show the spent bore.
+Reuse WWF1 and the original liquid solve. Build WWA3 below before rendering the body or film. Use frame numbers from the original 24 fps cache. The open section shrinks as the sheet lands. Start early to see the pocket, then follow the impact. Later frames show the spent bore.
 
 ```sh
-export WATERY_IMPACT=.barrel-cache/impact14
+export WATERY_IMPACT=.barrel-cache/impact14-v3
 WATERY_PASS=clay WATERY_WIDTH=384 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 47 55 .barrel-cache/profiles 1
 WATERY_PASS=coverage WATERY_WIDTH=384 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 47 55 .barrel-cache/masks 1
-WATERY_PASS=body WATERY_WIDTH=384 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 collapse 55 56 .barrel-cache/billows 32
+WATERY_PASS=body WATERY_WIDTH=384 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 collapse 51 51 .barrel-cache/billows 32
 unset WATERY_IMPACT
 ```
 
-Clay shades geometric normals without spray. Coverage prints the fraction of visible surface above 2.36 m in local height and at least 45 cm ahead of the detected landing line, excluding the far field beyond X = 4.9 m. It measures projected area before spray, including some sloping water at the foot. The body pass isolates the particle-derived foam and dense medium from a tracking camera. The default film pass uses the selected view and includes the water, coast, foam, mist and drops.
+Clay shades geometric normals without spray. Coverage prints the fraction of visible surface above 2.36 m in local height and at least 45 cm ahead of the detected landing line, excluding the far field beyond X = 4.9 m. It measures projected area before spray, including some sloping water at the foot. The body pass isolates the particle-derived foam and dense medium in the left third of the selected camera. The default film pass uses the selected view and includes the water, coast, foam, mist and drops.
 
-The renderer estimates contact from downward-moving lip vertices in 25 cm crest strips. A smooth gate around this line restricts particles to the broken end and the low landing strip. Dense samples generate opaque overlapping lobes at three scales. Smaller drops are reconstructed in groups along the cached velocities. These are render details, with no change to the water solve. The water material combines surface foam and roof tint in one diffuse closure and approximates in-water scatter with a height-dependent return.
+The renderer estimates contact from downward-moving lip vertices in 25 cm crest strips. A smooth gate around this line restricts particles to the broken end and the low landing strip. The broken region fades into a scattering volume. Only individual drops have a surface. A projected near-surface mass field drives spreading wash. These are render details, with no change to the water solve. The water material combines surface foam and roof tint in one diffuse closure and approximates in-water scatter with a height-dependent return.
 
 ## Two-phase impact replay
 
-Keep the existing liquid exports and run this pass once per raw directory. Use a fresh impact directory for WWA2 to preserve older checkpoints. No primary simulation changes are required. Run the exporter above first if there are no WWF1 frames. Keep frames 24 through the last requested frame available.
+Keep the existing liquid exports and run this pass once per raw directory. Use a fresh impact directory for WWA3 to preserve older checkpoints. No primary simulation changes are required. Run the exporter above first if there are no WWF1 frames. Keep frames 24 through the last requested frame available.
 
 ```sh
-node tools/film/impact.mjs .barrel-cache/g14 .barrel-cache/impact14 47 76 8000000
-node tools/film/impact.mjs .barrel-cache/g16 .barrel-cache/impact16 47 76 8000000
-export WATERY_IMPACT=.barrel-cache/impact14
+node tools/film/impact.mjs .barrel-cache/g14 .barrel-cache/impact14-v3 47 76 8000000
+node tools/film/impact.mjs .barrel-cache/g16 .barrel-cache/impact16-v3 47 76 8000000
+export WATERY_IMPACT=.barrel-cache/impact14-v3
 for shot in outside:49 outside:50 headland:48 headland:52 collapse:51 tube:55; do
   view=${shot%:*}
   frame=${shot#*:}
@@ -45,15 +45,15 @@ unset WATERY_IMPACT
 
 Repeat the same command after interruption. The pass replaces impact.state atomically every eight frames and at the end. Use a separate export directory for a different configuration, raw history or particle limit. Set WATERY_IMPACT to the matching directory for each render. A missing sidecar there is an error. When unset, Blender searches alongside WWF1 and falls back to the older spray path. WWA1 files can only approximate the phase split by mass. Do not mix sidecar coverage within a shot.
 
-The final number limits live particles to at most 20 million. Births depend on local energy, compression of air pockets, curvature and falling velocity. The pass integrates drag, gravity and phase changes at 24 Hz. It uses one-way coupling. The plume does not exert pressure on the primary mesh. Spray radii follow a truncated inverse-square distribution from 0.3 to 15 mm. The dense part uses all in-window particles, while only up to 240,000 large airborne samples become separate moving points. The air mask estimates optical coverage, not a measured gas fraction. Sheet openings are shader transparency based on falling speed, estimated front depth and advected noise. They do not change mesh topology.
+The final number limits live particles to at most 20 million. Births depend on local energy, compression of air pockets, curvature and falling velocity. The pass integrates drag, gravity and phase changes at 24 Hz. It uses one-way coupling. The plume does not exert pressure on the primary mesh. Spray radii follow a truncated inverse-square distribution from 0.3 to 15 mm. The dense part uses all in-window particles, while only up to four million airborne samples become separate moving points. The air mask estimates optical coverage, not a measured gas fraction. Sheet openings are shader transparency based on falling speed, estimated front depth and advected noise. They do not change mesh topology.
 
-The mist raster uses density 0.0575. Foam, bubbles and young ballistic clusters form a second, shorter-path medium with scattering albedo near 0.95. A local fill term approximates later scattering orders. The mesh transitions to diffuse foam and then transparency as entrainment rises. Explicit drops are selected from particle radii so array compaction preserves their identity.
+Particles deposit mass along a 1/48 second segment of their trajectory. Two noise scales sampled at birth travel with the particles and erode the fringe. Cycles rasterizes the dense and airborne populations separately. The dense ramp reaches 35 per metre (about 3% unscattered transmission through 10 cm), with scatter colour 0.99, anisotropy 0.18 and ten volume bounces. Mist raster density is 0.03833. Older WWA2 sidecars lack the transported erosion field. Their checkpoints cannot resume the new pass.
 
 ### Extra files and cost
 
-- impact.json identifies the input configuration and population cap. WWS1 stores frame, random state and count as little-endian uint32 after the magic, then two float32 pocket histories and ten float32 values per particle.
-- Each five-digit WWA2 sidecar begins with a 64-byte little-endian header. After the magic come nine uint32 values for frame, occupied bins, explicit drops, spray, foam, bubbles, cells/m, cap and seed, then two signed int32 window offsets in cells. Each occupied bin stores a float32 linear index followed by airborne and dense optical masses as two float32 values. Grid dimensions are 320 × 160 × 192 in solver order with X fastest, at 16 bins/m. Drop records use WWF1 point layout.
-- On a Xeon Platinum 8573C with a four-core quota the 5 cells/m pass through 70 took about 64 seconds with competing jobs, peaked at 476 MiB RSS and wrote about 294 MiB of sidecars for 47–70 during development plus a 320 MB checkpoint. Allow space for a second checkpoint during replacement. For 30 frames the format bounds sidecars plus two checkpoints at 4.42 GB with the default cap. This excludes raw data, WWF1 and PNGs.
+- impact.json identifies the input configuration and population cap. WWS2 stores frame, random state and count as little-endian uint32 after the magic, then two float32 pocket histories and eleven float32 values per particle including a carried erosion value.
+- Each five-digit WWA3 sidecar begins with a 64-byte little-endian header. After the magic come nine uint32 values for frame, occupied bins, explicit drops, spray, foam, bubbles, cells/m, cap and seed, then two signed int32 window offsets in cells. Each occupied bin stores a uint32 linear index followed by three float32 values for airborne mass, dense mass and dense mass weighted mean noise. Dimensions are 400 × 200 × 240 in solver order with X fastest, at 20 bins/m. Each drop has seven uint16 fields. Decode XYZ in metres by dividing by 3000 and subtracting 10 from X. Radius is in micrometres. Subtract 32768 from each velocity component and divide by 512 for m/s.
+- A 5 cells/m pass through 55 on a Xeon Platinum 8573C with a four-core quota and competing jobs took 30 seconds, peaked at 657 MiB RSS and wrote 475 MiB of sidecars for 48–55. Allow 352 MB per full checkpoint and room for atomic replacement. For 30 frames the format bounds sidecars plus two checkpoints at 11.61 GB with eight million slots, excluding raw data, WWF1 and PNGs.
 - Planning estimates for the extra CPU pass only, running one job at a time with eight million slots and local SSD storage. Reserve 2 GB and 1–3 minutes at 5 cells/m, 6 GB and 4–15 minutes at 14 cells/m over 16 m, or 6 GB and 4–15 minutes at 16 cells/m over 6 m. Only the initial raw frame was timed at the two higher resolutions. Full OptiX memory and render times need measurement on the destination machine.
 
 ## Preview frames
