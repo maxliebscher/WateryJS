@@ -288,3 +288,20 @@ structure reads as a single cage and smooth sleeves hide most of the wood.
 110. Grass, foreground animal. Flat backs, scattered points and weak marginal rows. Built paired chains of ossicles and a larger median row on the same curved surface as each ray. Three raised bands follow each arm, with some bright highlights near the disc.
 111. Thorns and Garden, three lane trials. Intersecting turns, overlapping silhouettes and a solitary route close to the cyan school. Separated their depth envelopes and tested clearance at maximum radii. Lowering the rear school barely changed the overlap because it climbs the reef. Staggered its turn phase instead. The orange group now extends past the stripes at 2.7 s.
 112. Grass at 720p, enlarged arm tips. Last plates ran past the tip, giving nonfinite positions and corrupt bounds. Centred every footprint in its interval. The light tile test passed, all High and preview vertex attributes were finite, and the paired rows end inside the tip.
+
+### Verification after pass 112
+
+All 445 tests passed. Repeated the four fixed views at 2.7 s and Dive
+at 13.6 s in 1280 × 720 WebGL 2 with enlarged crops. Also checked Roots
+offscreen on WebGPU and Light strips of Thorns and Grass at 1.500,
+1.51667, 1.53333 and 2.100 s before the arm correction. Roots still
+ranks last for similar prop widths and repeated shell groups. The star
+margins are too regular and small fins shimmer in Light. Held expansion.
+
+Correct bounds removed five off-camera sections from Garden on High.
+Across 1800 samples per quality at 30 Hz, centres in the three adjusted
+lane pairs stayed at least 0.49 m apart. Screen silhouettes can overlap.
+On SwiftShader the first animated Roots frame took 8.45 s and the refined
+frame took 47.67 s from navigation. Garden medians were 11232.0 ms at
+640 × 360 High and 1971.2 ms at 480 × 270 Light. Three frames per setting
+cannot establish a speedup. Hardware timing remains open.

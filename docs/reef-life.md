@@ -66,9 +66,12 @@ and patches of worn skeleton. The shared swell drives ribbons and fans.
 A second current travels diagonally through the meadow. Short blades sprout in pairs
 on the runners between mature shoots. Channels through the meadow expose
 shell sand and gravel around the stars. Jointed green algae and branching
-red algae grow along the edges. Mangrove props share branching knees
+red algae grow along the edges. Paired marginal plates follow the sea star rays over the gravel.
+Mangrove props share branching knees
 and take separate paths down to the local bed. A coverage field around each
-root leaves channels in its sponge crust. Barnacles grow from the local
+root leaves channels in its sponge crust. Daughter roots start along the
+parent tangent. Raised vents follow the thicker sponge lobes, and crowded
+coral colonies form nested upright scrolls on the slope. Barnacles grow from the local
 wood and sponge surfaces. Clusters of ribbed oyster shells follow the props
 down to the bed. Meadow star arms follow nearby gravel heights.
 
@@ -98,7 +101,11 @@ distance to the closest existing swimmer at the narrow end of the circuit.
 Schools shift sideways to avoid tall obstacles. Each adult samples the grid
 at 128 points and starts climbing before it reaches cover. Climbs preserve
 some height separation within the school, subject to surface clearance.
-Independent schools can still cross and there is no runtime collision solver.
+Adjacent turns between Thorns and Garden use separate depth ranges.
+With the default seed the closest centre separation across the three
+adjusted pairs was 0.49 m on High and 0.59 m on Light in a 60-second
+sample at 30 Hz. Other seeds can shift lanes when avoiding obstacles.
+There is no runtime collision solver.
 
 Terrain sections share vertex attributes and have separate index buffers
 and bounding spheres. Foreground sections span one metre and the distant
@@ -109,20 +116,20 @@ surfaces can require a second pass.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 2.75 M | 0.86 M |
-| Garden | 4.39 M | 1.56 M |
-| Roots | 4.84 M | 1.70 M |
-| Grass | 2.63 M | 1.01 M |
+| Thorns | 2.78 M | 0.88 M |
+| Garden | 4.51 M | 1.58 M |
+| Roots | 5.25 M | 1.74 M |
+| Grass | 2.55 M | 1.05 M |
 
 ### Software timing
 
-Timing used revision `d405738`.
+Timing used revision `9db18ab`.
 A cold navigation to animated Roots on High at 640 × 360 used local modules
 and a synchronous one-pixel WebGL readback in headless Chromium on SwiftShader.
 The earlier synchronous build at `84b106b` reached its first image at 19.75 s.
-The progressive build reached its first animated image at 8.02 s, including
-3.63 s constructing the coarse geometry. With rendering continuing during
-construction, the first refined readback completed at 50.14 s. This saves
+The progressive build reached its first animated image at 8.45 s, including
+3.72 s constructing the coarse geometry. With rendering continuing during
+construction, the first refined readback completed at 47.67 s. This saves
 time to first interaction at the expense of additional work before full detail.
 The single-run comparison includes shader compilation and software rendering.
 
@@ -134,8 +141,8 @@ rendering and a synchronous one-pixel WebGL readback. It excludes setup.
 
 | Setting | Drawing buffer | Samples (ms) | Median (ms) |
 | --- | --- | --- | ---: |
-| High | 640 × 360 | 12670.2, 12348.5, 10347.1 | 12348.5 |
-| Light | 480 × 270 | 2082.7, 1527.4, 2022.7 | 2022.7 |
+| High | 640 × 360 | 11232.0, 10412.9, 12478.5 | 11232.0 |
+| Light | 480 × 270 | 1971.2, 2035.3, 1571.3 | 1971.2 |
 
 The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU
