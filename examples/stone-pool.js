@@ -9,7 +9,7 @@ export function rock(scene,quality,dry){
     const fissure=.11*n(3*x,4*z)+.045*n(11*x,11*z)+.017*n(32*x,32*z)
     const strata=.06*Math.tanh(7*Math.sin(5*x+8*z+n(x*3,z*3)*2))
     const rock=.13*n(2*x,z)+fissure+.47*strata-.03*z
-    if(dry) return rock
+    if(dry) return .145+.064*n(x*.9,z)+.17*fissure+.009*n(54*x,54*z)
     const u=x+.46*z+.45*n(x*2,z*2),v=z-.26*x+.31*n(x*3,z*2)
     const ledge=Math.hypot(u*.51,v*.74)+.35*n(x*1.6,z*2)+.18*n(x*6,z*5)
     const undercut=Math.tanh(9*(ledge-1.37))
@@ -17,16 +17,46 @@ export function rock(scene,quality,dry){
   }
   pixels(ctx,(u,v,d,i)=>{
     const x=6*u-3,z=6*v-3
+    if(dry){
+      const oxide=n(x*1.6,z*1.4)+.38*n(x*6,z*6)+.14*n(x*31,z*31)
+      const pit=Math.min(1,Math.max(0,(oxide-.91)*12))
+      const l=19+rand()*39+55*n(x*3,z*3)+2900*(height(x,z)-height(x-.005,z-.005))
+      d[i]=l+43*pit
+      d[i+1]=l+12-9*pit
+      d[i+2]=l+25-27*pit
+      d[i+3]=255
+      return
+    }
     const l=13+90*n(5*x,6*z)+rand()*74+9400*(height(x,z)-height(x-.008,z-.008))
-    d[i]=l; d[i+1]=l*(dry?1.06:.89); d[i+2]=l*(dry?1.12:.77); d[i+3]=255
+    d[i]=l; d[i+1]=l*.89; d[i+2]=l*.77; d[i+3]=255
   })
   if(dry){
-    for(let i=0;i<165000;i++){
-      const x=rand(),y=rand(), band=n(6*x,4*y)+.23*n(22*x,22*y)
-      if(rand()>band**5) continue
-      ctx.fillStyle=rand()<.4?'#d8ffffb0':'#a4e7e399'
-      const radius=.5+rand()**7*3
-      ctx.fillRect(x*1024,y*1024,radius,radius*1.35)
+    // Wind packs spray along a rough evaporation front. Larger grains
+    // nucleate branches with smaller crystals at the tips.
+    function crystal(x,y,length,angle,depth){
+      const dx=length*Math.cos(angle), dy=length*Math.sin(angle)
+      ctx.strokeStyle=depth>1?'#eaffffae':'#a0e3e1a1'
+      ctx.lineWidth=.36+depth*.34
+      ctx.beginPath()
+      ctx.moveTo(x,y)
+      ctx.lineTo(x+dx,y+dy)
+      ctx.stroke()
+      if(!depth) return
+      for(let j=0;j<3;j++){
+        const f=.28+j*.32
+        crystal(x+dx*f,y+dy*f,length*(.38+.28*rand()),angle+(j===2?0:j?1:-1)*.86,depth-1)
+      }
+    }
+    for(let i=0;i<340000;i++){
+      const x=rand(),y=rand()
+      const band=n(5*x+1.6*n(3*x,4*y),3*y)+.26*n(19*x,16*y)+.11*n(x*74,y*62)
+      if(rand()>Math.max(0,band-.39)**2*1.6) continue
+      const radius=.28+rand()**5*1.7
+      ctx.fillStyle=rand()<.4?'#d8ffffdc':'#83d3d5bb'
+      ctx.beginPath()
+      ctx.ellipse(x*1024,y*1024,radius,radius*1.36,-.5,0,Math.PI*2)
+      ctx.fill()
+      if(rand()<.022) crystal(x*1024,y*1024,3+rand()*12,rand()*6.28,3)
     }
   }
   const stone=surfaceLayer(ctx.canvas,6,quality==='low'?160:320,false)
