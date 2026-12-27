@@ -98,11 +98,12 @@ function patch(coarse=false){
       for(let i=0;i<positions.length;i+=3){
         const k=cell(i),y=positions[i+1]
         if(k<12*size||k>=688*size)continue
-        let shade=0
+        let shade=0,contact=0
         for(let j=0;j<8;j++){
           let offset=j*6,peak=0
           for(let l=1;l<=11;l+=2){
             const h=top[k+offsets[offset++]]-y
+            if(l===1&&h>.005&&h<.12)contact+=Math.min(1,h*24)*(1-h/.12)
             peak=Math.max(peak,h/(.02*l))
           }
           shade+=Math.min(1,peak*.65)
@@ -111,7 +112,7 @@ function patch(coarse=false){
         // should not also block diffuse light from the open channel.
         const inlet=Math.max(0,1-Math.abs(positions[i]-9.7)*.46)
         const wet=Math.min(1,Math.max(0,(y-.56)*2.5))*inlet
-        const gain=.23+1.23*(1-shade/8)**1.62+wet*.38*shade/8
+        const gain=(.23+1.23*(1-shade/8)**1.62+wet*.38*shade/8)*(1-.073*contact)
         const loss=shadow(i)
         colors[i]*=gain*(1-.79*loss)
         colors[i+1]*=gain*(1-.62*loss)
@@ -171,19 +172,24 @@ function waterColour(ray){
 // Integrate moving bands of sunlight along the visible segment, clipped
 // at the receiver. The average of cos over the segment is cos(mid) * sinc.
 function scatter(ray,time){
-  const distance=ray.length().min(7)
+  const waterPath=cameraPosition.y.negate().add(2.14).max(0).div(ray.normalize().y.max(.0001))
+  const distance=ray.length().min(7).min(waterPath)
   const segment=ray.normalize().mul(distance)
-  const axis=vec3(.87,-.42,.3)
+  const axis=vec3(.87,-.418,.3)
   const half=segment.dot(axis).mul(.5)
   const center=cameraPosition.dot(axis).add(half)
   function band(f,s){
     const width=half.mul(f).abs().max(.001)
     return center.mul(f).add(time.mul(s)).cos().mul(width.sin().div(width))
   }
-  const beam=band(4.3,.49).add(band(8.7,-.37).mul(.66)).add(band(19,.85).mul(.44))
+  // The transverse component gives the light curtains a finite
+  // width along the wave crest instead of striping the whole scene.
+  const gate=cameraPosition.add(segment.mul(.5)).dot(vec3(-.3,-.2,.88))
+    .mul(3.1).add(time.mul(.37)).cos().mul(.27).add(.73)
+  const beam=band(4.3,.49).add(band(8.7,-.37).mul(.66)).add(band(19,.85).mul(.44)).mul(gate)
   const sun=ray.normalize().dot(vec3(.33,.79,-.51)).max(0).pow(4)
   const extinction=distance.mul(-.36).exp().oneMinus()
-  return vec3(.34,.91,1).mul(beam.add(.53).max(0).pow(2).mul(.019).add(sun.mul(.14))).mul(extinction)
+  return vec3(.34,.91,1).mul(beam.add(.34).max(0).pow(2).mul(.064).add(sun.mul(.14))).mul(extinction)
 }
 
 function tissue(time,lightLevel){

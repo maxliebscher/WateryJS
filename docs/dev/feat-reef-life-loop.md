@@ -164,3 +164,4 @@ over pass 58. Hardware performance remains unknown.
 
 70. Roots and enlarged surface. Coiled bands, bright pinholes, no coherent reflected trunk. Matched displacement and slopes, filtered two scales by footprint and sampled mipmapped reflection with water to air Fresnel. The root arch is visible in dark reflection. Escaping rays still use a canopy proxy.
 71. Garden and Grass, enlarged. Sliding uniform light, equally bright crests on shadow faces, distant red. Interfered two refracted fields and weighted their focus by depth and incident angle. Broken highlights cross the star and the far bank loses warmth. Shaft contrast is still low.
+72. Roots and Thorns, enlarged. Weak beams, broad flat light, shallow joins. Clipped scattering to submerged ray length and modulated it across the crest. Added near contact weighting over the first two centimetres. A bright shaft crosses the open channel. The near arch remains readable.
