@@ -5,6 +5,11 @@ float line(vec2 p,vec2 a,vec2 b){
   vec2 d=b-a;
   return length(p-a-d*sat(dot(p-a,d)/dot(d,d)));
 }
+// Smooth union of channel distances over a finite junction length.
+float confluence(float a,float b,float span){
+  float weight=sat(.5+.5*(b-a)/span);
+  return mix(b,a,weight)-span*weight*(1.-weight);
+}
 float mole(vec2 p){
   return min(line(p,vec2(-636.,-338.),vec2(-418.,-186.)),
              line(p,vec2(-418.,-186.),vec2(-332.,-196.)));
@@ -93,18 +98,21 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     vec2 slip=q+vec2(247.+.23*y,28.-.13*x)+n.zy*55.;
     float ring=length(slip*vec2(.59,1.));
     float oldBend=length((slip+vec2(75.,-.24*x))*vec2(.51,1.19));
-    float spacing=mix(oldBend,ring,smoothstep(83.,412.,ring))*.121+.008*y+.6*f.w+2.*n.w;
+    float migration=mix(oldBend,ring,smoothstep(83.,412.,ring));
+    float spacing=.083*migration+.000073*migration*migration+.008*y+.51*f.w+2.*n.w;
+    spacing+=1.55*sin(.018*y+.006*x)+1.2*n.x;
     float scroll=sin(spacing)*smoothstep(68.,201.,ring)*(1.-smoothstep(323.,443.,r));
     float swale=sin(.53*spacing+2.7*n.w)*smoothstep(-425.,92.,x)*(1.-smoothstep(324.,411.,r));
     vec2 cut=q+vec2(96.*n.z,106.*n.y)+14.*f.xy;
-    vec2 backwater=cut+vec2(68.*sin(.016*cut.y+1.4*n.x),27.*sin(.018*cut.x));
-    float west=line(backwater,vec2(-501.,142.),vec2(-344.,-114.));
-    float relic=min(line(backwater,vec2(-340.,-114.),vec2(-212.,-76.)),west);
-    float cutoff=abs(length((cut+vec2(263.,-37.))*vec2(.89,1.12))-132.);
-    float sill=max(0.,-cut.x-267.+54.*n.y);
-    float lake=min(relic+8.+34.*n.w,cutoff+sill+9.+36.*n.x);
+    vec2 meander=cut+vec2(355.,17.)+vec2(37.*n.w,56.*n.z);
+    float arc=length((meander+vec2(-.37*meander.y,0.))*vec2(.72,1.08));
+    float gap=max(0.,cut.y-12.+.66*(cut.x+330.));
+    float western=abs(arc-166.)+gap;
+    float eastern=abs(length((cut+vec2(258.,-28.))*vec2(.89,1.1))-139.);
+    float sill=max(0.,-cut.x-264.+55.*n.y);
+    float lake=confluence(western+11.+45.*n.w,eastern+sill+9.+39.*n.x,32.);
     float pool=line(cut,vec2(-117.,-172.),vec2(53.,-155.));
-    lake=min(lake,pool+14.+22.*n.z);
+    lake=confluence(lake,pool+14.+22.*n.z,18.);
     float inner=smoothstep(-225.,170.,x)*(1.-smoothstep(362.,405.,r));
     float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
     float shelf=smoothstep(5.,62.,-crossStream)*smoothstep(-.19,.25,n.z+.36*f.y+.09);

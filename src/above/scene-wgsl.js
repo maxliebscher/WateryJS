@@ -19,6 +19,16 @@ fn line( p: vec2f, a: vec2f, b: vec2f ) -> f32 {
 
 }
 
+// Smooth union of channel distances over a finite junction length.
+
+fn confluence( a: f32, b: f32, span: f32 ) -> f32 {
+
+	let weight: f32 = sat( .5 + ( ( .5 * ( b - a ) ) / span ) );
+
+	return mix( b, a, weight ) - ( ( span * weight ) * ( 1. - weight ) );
+
+}
+
 fn mole( p: vec2f ) -> f32 {
 
 	return min( line( p, vec2f( -636., -338. ), vec2f( -418., -186. ) ), line( p, vec2f( -418., -186. ), vec2f( -332., -196. ) ) );
@@ -133,18 +143,21 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let slip: vec2f = ( q + vec2f( 247. + ( .23 * y ), 28. - ( .13 * x ) ) ) + ( n.zy * 55. );
 		let ring: f32 = length( slip * vec2f( .59, 1. ) );
 		let oldBend: f32 = length( ( slip + vec2f( 75., -.24 * x ) ) * vec2f( .51, 1.19 ) );
-		let spacing: f32 = ( ( ( mix( oldBend, ring, smoothstep( 83., 412., ring ) ) * .121 ) + ( .008 * y ) ) + ( .6 * f.w ) ) + ( 2. * n.w );
+		let migration: f32 = mix( oldBend, ring, smoothstep( 83., 412., ring ) );
+		var spacing: f32 = ( ( ( ( .083 * migration ) + ( ( .000073 * migration ) * migration ) ) + ( .008 * y ) ) + ( .51 * f.w ) ) + ( 2. * n.w );
+		spacing += ( 1.55 * sin( ( .018 * y ) + ( .006 * x ) ) ) + ( 1.2 * n.x );
 		let scroll: f32 = ( sin( spacing ) * smoothstep( 68., 201., ring ) ) * ( 1. - smoothstep( 323., 443., r ) );
 		let swale: f32 = ( sin( ( .53 * spacing ) + ( 2.7 * n.w ) ) * smoothstep( -425., 92., x ) ) * ( 1. - smoothstep( 324., 411., r ) );
 		let cut: vec2f = ( q + vec2f( 96. * n.z, 106. * n.y ) ) + ( 14. * f.xy );
-		let backwater: vec2f = cut + vec2f( 68. * sin( ( .016 * cut.y ) + ( 1.4 * n.x ) ), 27. * sin( .018 * cut.x ) );
-		let west: f32 = line( backwater, vec2f( -501., 142. ), vec2f( -344., -114. ) );
-		let relic: f32 = min( line( backwater, vec2f( -340., -114. ), vec2f( -212., -76. ) ), west );
-		let cutoff: f32 = abs( length( ( cut + vec2f( 263., -37. ) ) * vec2f( .89, 1.12 ) ) - 132. );
-		let sill: f32 = max( 0., ( -cut.x - 267. ) + ( 54. * n.y ) );
-		var lake: f32 = min( ( relic + 8. ) + ( 34. * n.w ), ( ( cutoff + sill ) + 9. ) + ( 36. * n.x ) );
+		let meander: vec2f = ( cut + vec2f( 355., 17. ) ) + vec2f( 37. * n.w, 56. * n.z );
+		let arc: f32 = length( ( meander + vec2f( -.37 * meander.y, 0. ) ) * vec2f( .72, 1.08 ) );
+		let gap: f32 = max( 0., ( cut.y - 12. ) + ( .66 * ( cut.x + 330. ) ) );
+		let western: f32 = abs( arc - 166. ) + gap;
+		let eastern: f32 = abs( length( ( cut + vec2f( 258., -28. ) ) * vec2f( .89, 1.1 ) ) - 139. );
+		let sill: f32 = max( 0., ( -cut.x - 264. ) + ( 55. * n.y ) );
+		var lake: f32 = confluence( ( western + 11. ) + ( 45. * n.w ), ( ( eastern + sill ) + 9. ) + ( 39. * n.x ), 32. );
 		let pool: f32 = line( cut, vec2f( -117., -172. ), vec2f( 53., -155. ) );
-		lake = min( lake, ( pool + 14. ) + ( 22. * n.z ) );
+		lake = confluence( lake, ( pool + 14. ) + ( 22. * n.z ), 18. );
 		let inner: f32 = smoothstep( -225., 170., x ) * ( 1. - smoothstep( 362., 405., r ) );
 		let bar: f32 = inner * ( ( ( .55 + ( 1.6 * n.y ) ) + ( .6 * f.z ) ) + ( .69 * sin( ( .038 * r ) + ( .009 * y ) ) ) );
 		let shelf: f32 = smoothstep( 5., 62., -crossStream ) * smoothstep( -.19, .25, ( n.z + ( .36 * f.y ) ) + .09 );
