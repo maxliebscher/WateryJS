@@ -19,3 +19,19 @@
 17. Rock, pollen and eye. Elliptical island, soft offshore glints, bright canopy gaps. Added overhanging folded leaves, sea and earlier merges. Eye has foreground depth and fewer rims intersect, but the coastline needs erosion.
 18. Rock reframe and software WebGPU renderer checks of pond, film and rock. Geometric rim, isolated offshore flecks, water too still. Eroded the ledge, increased spray detail and reset the wash periodically. The rock now extends out of frame, offshore water still looks static.
 19. WebGPU rock and four consecutive shoreline crops. Hard waterline, static offshore pattern, bright spray islands. Added crossing swell and chop to the offshore mesh and perturbed refraction coordinates. The shoreline now moves against the ledge. Backend reported webgpu under SwiftShader. Hardware timing and visual parity remain open.
+
+## Portfolio review
+
+Fresh wide, 13 degree detail and grazing renders of all eight views. Cut the spring first. At grazing incidence the basin is a single printed plane and the gas slides across it. The deep pool also fails the close camera.
+
+1. The spring has no cavity, crust relief or submerged floor.
+2. Spring gas slides horizontally and particles ignore the mineral boundary.
+3. The blue pool has no walls or mechanical support. Its lamps float in a grid.
+4. Hard cyan lamp wedges and identical black shafts defeat the depth cue.
+5. The rock has a rectangular footprint and the sea ends against black.
+6. Foam looks like white paint on hills. Holes have noisy soft borders.
+7. Salt reads as grey terrain with square confetti instead of branching deposits.
+8. Both films are broad contour maps without fine folded strands or a vessel.
+9. Bubbles flatten at grazing angles, have identical windows and form an orbital ring.
+10. The pond has a flat fern curtain and soft undifferentiated foreground blades.
+20. Spring wide, detail and eye. Missing cavity, flat water and blank horizon. Displaced an eroded shelf above a submerged floor and separated the milk layer. The rim occludes the water now, but steep slopes stretch and the centre is empty.

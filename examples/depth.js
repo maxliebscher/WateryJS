@@ -1,27 +1,7 @@
 import * as T from 'three'
-import { noiseField, randomStream, paint, pixels } from '../src/living/field.js'
-import { bubbles } from '../src/living/bubbles.js'
-import { surfaceLayer } from '../src/living/layers.js'
+import { randomStream, paint } from '../src/living/field.js'
+import { mineral } from './mineral.js'
 
-function mineral(scene){
-  const n=noiseField(74),r=randomStream(824), ctx=paint(1536)
-  pixels(ctx,(x,y,d,i)=>{
-    const a=2.12*(x-.49), b=3.35*(y-.6)
-    const h=Math.sqrt(a*a+b*b)+.73*n(8*x,8*y)+.29*n(28*x,28*y)+.074*n(104*x,104*y)+.036*r()
-    const l=125*n(x*7,y*7)+65*n(x*25,y*25)+85*n(x*160,y*160)+80*r()
-    const rim=Math.max(0,1-5*Math.abs(h-1.28))
-    const g=h>1.17?l*.47+95*rim+285*(.65-y):24+80*n(x*3,y*3)+125*(.63-y)+62*n(6*x,6*y)+25*n(52*x,52*y)
-    d[i]=g
-    d[i+1]=g+(h>1.17?15:72)
-    d[i+2]=g+(h>1.17?10:73)
-    d[i+3]=255
-  })
-  const floor=surfaceLayer(ctx.canvas,10,1,false)
-  scene.add(floor.mesh)
-  const gas=bubbles(280,10,71,true)
-  scene.add(gas.mesh)
-  return gas.update
-}
 
 export function depth(scene,camera,spring){
   camera.position.set(0,6,.001)
@@ -40,7 +20,7 @@ export function depth(scene,camera,spring){
   scene.add(new T.Points(particles,new T.PointsMaterial({map,size:.038,transparent:true,opacity:.43,depthWrite:false})))
   let rise
   if(spring){
-    rise=mineral(scene)
+    rise=mineral(scene,camera)
   }else{
     scene.background=new T.Color(0x003780)
     camera.position.set(1.25,4.7,2.1)
