@@ -2,73 +2,49 @@ import { BufferAttribute } from 'three'
 import { paint, pixels } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 
-// Unwrap the wall in rings. The rim moves with the azimuth, while the
-// mineral laminations and texture spacing follow the height of the ledge.
+// Steps share world coordinates with the optical depth field. Vary their
+// widths independently so shallow shelves can overtake an older rim.
 export function travertine(noise, random, low){
-  function outline(c,s){
-    return 1+.43*(noise(2*c,2*s)-.5)+.12*(noise(5*c,5*s)-.5)+.035*noise(11*c,11*s)
-  }
-  function deposit(x,z,b){
-    // Local erosion must cross contour lines instead of stretching
-    // every chip from the waterline all the way up the slope.
-    const fault=noise(2*x+z,3*z-x)-.5
-    const cut=.16*fault+.055*(noise(7*x,7*z)-.5)
-    const wall=Math.tanh((b-1+cut)*3.7)
-    const shelf=.013*Math.sin(29*wall+2*noise(4*x,4*z))
-    const mound=Math.max(0,wall)*(.42*noise(x,z)+.1*noise(5*x,5*z))
-    const lip=Math.exp(-44*(wall-.43)**2)
-    const crust=noise(x*16+wall*5,z*13)+.52*noise(x*36,z*32)
-    const raw=-.32+.64*wall+shelf+mound+.073*noise(x*9,z*9)+(.018+.043*lip)*crust
-    // Accrete at successive standing water levels, flattening each shelf.
-    const phase=raw*104+.91*noise(7*x,7*z)
-    return raw-.0087*Math.sin(phase)*Math.exp(-24*raw*raw)
+  function rise(x){
+    const t=Math.max(0,Math.min(1,x))
+    return t*t*(3-2*t)
   }
   function elevation(x,z){
-    const a=Math.atan2((z-.28)*.59,x*.42)
-    const b=Math.hypot(x*.42,(z-.28)*.59)/outline(Math.cos(a),Math.sin(a))
-    return deposit(x,z,b)
+    const fault=noise(1.7*x,1.9*z)-.5
+    const cut=.22*fault+.077*(noise(6*x,6*z)-.5)
+    const b=Math.hypot(.43*x,.56*(z-.22))+cut+.16*(noise(x,z)-.5)
+    const bowl=.72*rise((b-.39+.17*fault)*5)
+    const shelf=.36*rise((b-.66+.09*noise(x*3,z*3))*11)
+    const lip=.21*rise((b-.86)*16)
+    const bank=.18*rise((b-1.04)*16)+.31*rise((b-1.18)*3)*noise(x,z)
+    return -1.285+bowl+shelf+lip+bank+.048*noise(13*x,13*z)+.019*noise(39*x,39*z)
   }
-  function radial(v){return 1+1.26*(v-.5)+2.96*(v-.5)**3}
   const strata=paint(low?768:1536)
   pixels(strata,(u,v,d,i)=>{
-    const a=-u*Math.PI*2,c=Math.cos(a),s=Math.sin(a)
-    const b=radial(v),r=b*outline(c,s),x=r*c/.42,z=.28+r*s/.59
-    const h=deposit(x,z,b)
-    // Bake world-space mineral grain into the one-to-one radial atlas.
-    // The azimuth is undefined at the centre, where the bottom is silt.
-    const grain=noise(x*22+h*9,z*22-h*15)+noise(x*75-z*15,h*69+z*28)
-    const seam=19*Math.sin(99*h+4*noise(4*x,4*z))
-    const lace=noise(37*x+3*h,39*z-6*h)+.44*noise(104*x,97*z)
-    const flange=Math.max(0,Math.cos(104*h+lace*2))**3
-    const rock=124+grain*53+seam+37*random()+Math.exp(-28*h*h)*(56*flange+79*(lace-.72))
-    const silt=167+49*noise(x*2,z*2)
-    const l=silt+(rock-silt)*Math.min(1,Math.max(0,2*(h+.63)))
-    d[i]=l+8
-    d[i+1]=l+5
-    d[i+2]=l
+    const x=8*u-4,z=8*v-4,h=elevation(x,z)
+    const grain=noise(x*32,z*32)+.64*noise(x*94,z*91)
+    const seam=Math.sin(128*h+5*noise(x*6,z*6))
+    const rim=Math.exp(-18*Math.abs(h-.04))
+    const mineral=noise(3*x,4*z)+.23*grain
+    const mat=rise((mineral-.48)*3)*Math.exp(-14*Math.abs(h+.041))
+    const rust=rise((mineral-.53)*4)*Math.exp(-9*Math.abs(h-.13))
+    const l=141+57*grain+23*seam+39*rim+28*random()
+    d[i]=l+17-54*mat
+    d[i+1]=l-13-83*rust-29*mat
+    d[i+2]=l-31-112*rust-119*mat
     d[i+3]=255
   })
-  const steps=low?196:400
-  const layer=surfaceLayer(strata.canvas,10,steps,false)
-  const geo=layer.mesh.geometry, {position:p,uv}=geo.attributes
+  const layer=surfaceLayer(strata.canvas,8,low?156:304,false)
+  const geo=layer.mesh.geometry, p=geo.attributes.position
   const color=new BufferAttribute(new Float32Array(p.count*3),3)
-  for(let i=0;i<p.count;i++){
-    const u=uv.getX(i),v=1-uv.getY(i)
-    const a=-u*Math.PI*2,c=Math.cos(a),s=Math.sin(a)
-    const b=radial(v)
-    const r=b*outline(c,s),x=r*c/.42,z=.28+r*s/.59
-    const h=deposit(x,z,b)
-    p.setXYZ(i,x,h,z)
-  }
+  for(let i=0;i<p.count;i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
   geo.computeVertexNormals()
   const normal=geo.attributes.normal
   for(let i=0;i<p.count;i++){
-    const h=p.getY(i),z=p.getZ(i)
+    const h=p.getY(i), depth=Math.max(0,-h)
     const sun=Math.max(0,.66*normal.getY(i)-.6*normal.getZ(i)-.45*normal.getX(i))
-    const rim=Math.exp(-Math.abs(h-.05)*5.7)
-    const light=(.28+.74*sun)*(.098+1.92*rim)*Math.max(.09,.89-.44*z)
-    const transmit=Math.exp(5.8*Math.min(h,0))
-    color.setXYZ(i,light*transmit,light*transmit+.059*(1-transmit),light*transmit+.073*(1-transmit))
+    const light=(.25+sun)*(.83+.46*Math.exp(-10*Math.abs(h)))*Math.max(.4,1-.23*p.getZ(i))
+    color.setXYZ(i,light*Math.exp(-6*depth),light*Math.exp(-2.2*depth),light*Math.exp(-.96*depth))
   }
   geo.setAttribute('color',color)
   layer.mesh.material.vertexColors=true

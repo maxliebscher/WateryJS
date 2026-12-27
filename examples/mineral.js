@@ -11,17 +11,17 @@ export function mineral(scene, camera, low) {
   scene.add(floor.mesh)
   const milk=paint(768)
   pixels(milk,(u,v,d,i)=>{
-    const fog=n(u*9,v*9)+.34*n(u*30,v*30)
-    const x=10*u-5,z=10*v-5
+    const x=8*u-4,z=8*v-4
     const path=Math.max(0,-elevation(x,z))
-    const scatter=1-Math.exp(-path*(1.2+fog))
-    const light=187*(.78-v)+39*fog+26*scatter
-    d[i]=light+25
-    d[i+1]=light+115
-    d[i+2]=light+118
-    d[i+3]=51+scatter*(129+57*fog)
+    const deep=1-Math.exp(-1.26*path*path)
+    const fleck=n(x*28,z*36)+.41*n(x*93,z*87)
+    const light=14*fleck+9*(random()-.5)
+    d[i]=34-31*deep+light
+    d[i+1]=195-139*deep+light
+    d[i+2]=191-78*deep+light
+    d[i+3]=24+214*(1-Math.exp(-2.1*path))
   })
-  const water=surfaceLayer(milk.canvas,10,low?100:192)
+  const water=surfaceLayer(milk.canvas,8,low?80:144)
   const {position:p}=water.mesh.geometry.attributes
   const tint=new T.BufferAttribute(new Float32Array(p.count*4),4)
   water.mesh.geometry.setAttribute('color',tint)
@@ -50,7 +50,7 @@ export function mineral(scene, camera, low) {
       const ring=Math.sin(29*dist[i]-time*5)/(1+dist[i]*4)
       const dx=.038*Math.cos(a)+.045*ring,dz=.032*Math.sin(b)+.03*ring
       p.setY(i,.003*Math.sin(a)+.002*Math.cos(b)+.006*ring)
-      uv.setXY(i,u+.16*dx,v+.18*dz)
+      uv.setXY(i,u+.072*dx,v+.081*dz)
       const vx=camera.position.x-x, vy=camera.position.y, vz=camera.position.z-z
       const cosine=Math.max(0,Math.min(1,(vy-vx*dx-vz*dz)/Math.sqrt(vx*vx+vy*vy+vz*vz)))
       const fresnel=.022+.978*(1-cosine)**5
