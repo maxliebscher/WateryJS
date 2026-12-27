@@ -24,7 +24,7 @@ def metrics(image):
     luma = image.astype(np.float64)/255
     histogram = np.histogram(luma, bins=10, range=(0,1))[0]/luma.size
     contrast = []
-    for side in (2,8,32):
+    for side in (2,8,32,128):
         h,w = luma.shape
         data = np.pad(luma, ((side//2,side//2),(side//2,side//2)),mode="reflect")
         integral = data.cumsum(0).cumsum(1)
@@ -36,7 +36,7 @@ def metrics(image):
 
 def check():
     samples = np.linspace(0,1,10001)
-    assert np.allclose(radii(samples)[[0,-1]],[.004,.025])
+    assert np.allclose(radii(samples)[[0,-1]],[.0025,.015])
     assert np.all(np.diff(radii(samples))>0)
     spray = np.zeros((8,8),dtype=np.float32)
     spray[:,2:4] = (2.4,.001)
@@ -46,10 +46,17 @@ def check():
     drops = populate(*args,17,512)
     assert len(drops)==512 and np.array_equal(drops,populate(*args,17,512))
     assert not np.array_equal(drops,populate(*args,18,512))
-    assert np.all((drops[:,3]>=.004)&(drops[:,3]<=.025))
+    assert np.all((drops[:,3]>0)&(drops[:,3]<=.015))
+    assert np.all(drops[:,3]<=.001901*np.linalg.norm(drops[:,:3]-args[2],axis=1))
+    spray[:,6] = -4
+    falling = populate(*args,17,512)
+    assert np.all(falling[:,6]<0) and np.all(falling[:,4]==9)
+    spray[:,6] = 3
+    rising = populate(*args,17,512)
+    assert np.mean(rising[:,6])>3 and np.ptp(rising[:,5])>1
     assert np.ptp(drops[:,0])>4*np.ptp(drops[:,1])
     assert not len(populate(spray,np.zeros(8),(0,0,0),17,512))
-    assert not np.any(metrics(np.zeros((64,64)))[1])
+    assert np.array_equal(metrics(np.zeros((64,64)))[1],np.zeros(4))
     assert np.all(metrics(np.indices((64,64)).sum(axis=0)%2*255)[1]>.45)
     noise = np.random.default_rng(42).standard_normal((144,192))
     assert peak(noise,12)<32

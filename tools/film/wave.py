@@ -43,12 +43,17 @@ scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
-scene.render.motion_blur_shutter = .018 if view == "tube" else .5
+shutter = .018 if view == "tube" else float(os.getenv("WATERY_SHUTTER", ".1"))
+if not 0 < shutter <= 1:
+    raise ValueError("WATERY_SHUTTER must be in (0, 1]")
+scene.render.motion_blur_shutter = shutter
 bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 scene.cycles.samples = int(samples)
 scene.cycles.seed = meta["seed"] & 0x7fffffff
 scene.cycles.use_light_tree = False
 scene.cycles.max_bounces = 9
+if view != "tube":
+    scene.cycles.diffuse_bounces = 6
 scene.cycles.transparent_max_bounces = 32
 particle_body = view != "tube"
 scene.cycles.volume_step_rate = .45 if particle_body else 1
@@ -399,6 +404,12 @@ def ocean():
     holes = ramp(tree, fringe, .59, .93, (0,)*3, (1,)*3)
     dissolved = ramp(tree, air, .32, 1.03, (0,)*3, (1,)*3)
     transparent = calc(tree, "MAXIMUM", holes, dissolved)
+    if view == "headland":
+        # Cut back the smooth return on the extrapolated end. A separate
+        # attribute limits perforation to the leading, suspended sheet.
+        tip = node(tree, "Attribute", attribute_name="tip").outputs["Fac"]
+        tears = ramp(tree, strands, .32, .58, (0,)*3, (1,)*3)
+        transparent = calc(tree, "MAXIMUM", transparent, calc(tree, "MULTIPLY", tip, tears))
     shadow = node(tree, "LightPath").outputs["Is Shadow Ray"]
     # Keep a continuous interface underneath the foam. A cutout here
     # exposes the absorbing back wall through a nearly horizontal ray.
@@ -451,7 +462,7 @@ def foam_material():
     plug(tree, through.outputs[0], scatter.inputs[2])
     fill = node(tree, "Emission")
     fill.inputs[0].default_value = (.62,.91,1,1)
-    fill.inputs[1].default_value = .125
+    fill.inputs[1].default_value = .012
     body = node(tree, "AddShader")
     plug(tree, scatter.outputs[0],body.inputs[0])
     plug(tree, fill.outputs[0],body.inputs[1])
@@ -470,7 +481,7 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
     fresnel.inputs["IOR"].default_value = 1.333
     plug(tree, ramp(tree, fresnel.outputs[0], .04, .58, (1,.99,.96), (.11,.23,.29)),
          droplet.inputs["Emission Color"])
-    droplet.inputs["Emission Strength"].default_value = 1.1
+    droplet.inputs["Emission Strength"].default_value = .018 if particle_body else 1.1
     plug(tree, droplet.outputs[0], out.inputs["Surface"])
     group = bpy.data.node_groups.new("Suspension", "GeometryNodeTree")
     for slot in ("INPUT", "OUTPUT"):
@@ -558,6 +569,27 @@ def fair_fringe(vertices, triangles):
         for v in values.T:
             v += gain*np.bincount(a, v[b]-v[a], minlength=len(ids))
     vertices[ids] = values
+
+
+def shoulder_spray(vertices, shift, seed):
+    x,y,z = vertices[:,:3].T
+    tip = np.clip((y+1.45)*.84,0,1)*np.clip((x-2.37-shift)*1.6,0,1)
+    tip *= np.clip((z-2.52)*2,0,1)*np.clip((4.38-z)*2,0,1)
+    # Sample the extension itself, which lies beyond the spray cache.
+    # A staggered descent gives the projected fringe a broken edge.
+    ids = np.flatnonzero(tip>.12)
+    rng = np.random.default_rng(seed)
+    ids = np.repeat(ids, np.ceil(12*tip[ids]).astype(int))
+    points = np.zeros((len(ids),8),dtype='f')
+    t = rng.uniform(0,.19,len(ids)).astype('f')
+    points[:,4:7] = vertices[ids,3:6]+rng.normal(0,.23,(len(ids),3))
+    points[:,6] = np.minimum(points[:,6],-.4)
+    t = np.minimum(t,.55/np.maximum(1,np.linalg.norm(points[:,4:7],axis=1)))
+    points[:,:3] = vertices[ids,:3]+t[:,None]*points[:,4:7]
+    points[:,2] -= 4.905*t*t
+    points[:,6] -= 9.81*t
+    points[:,3] = .00035+.004*rng.random(len(ids))**3
+    return tip, points[points[:,2]>2.14]
 
 
 def curtain(vertices):
@@ -697,7 +729,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     if particle_body:
         # Keep the wash attached to low water in the spent strip.
         foot = broken(*vertices[:,:3].T, contact)*np.clip((2.68-vertices[:,2])*2,0,1)
-        sheet = np.minimum(1, sheet*(1+foot*1.7))
+        sheet = np.minimum(1, sheet*(1+foot*2.7))
     field[cells] = np.log1p(mass)
     for axis in range(3):
         rows = np.moveaxis(field.reshape(nz,ny,nx), axis, 0)
@@ -751,7 +783,8 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         from foam_drops import populate
         body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")))
         # The mist carries only low frequency depth behind the drops.
-        airborne += .11*mass
+        airborne *= .32*np.clip((xyz[:,2]-2.12)*2,0,1)
+        airborne += .036*mass
     if shell:
         spray[:,3] *= np.clip((2.55 if particle_body else 1.95)-local, 0, 1)
     for amount, scale, cap, group in ((mass, .036, .081, density_nodes),
@@ -905,6 +938,10 @@ for index in range(int(first), int(last)+1):
         raise ValueError("Body preview needs impact data")
     if impact is not None:
         air, layers, spray, sheet, body = impact
+        if view == "headland":
+            tip, fringe = shoulder_spray(vertices,.355*index-3-origin,meta["seed"])
+            attribute(liquid.data, "tip", tip)
+            spray = np.concatenate((spray, fringe))
         impact = True
         attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)
