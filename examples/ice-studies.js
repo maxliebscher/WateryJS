@@ -41,7 +41,7 @@ if(grazing)scene.backgroundNode=ice.backgroundNode
 camera.position.set(0,height*s,(grazing?.53:kind==='lake'?.265:kind==='vessel'?.69:.001)*s)
 if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='aerial'?.13:kind==='vessel'?.30:.158)*s)
 if(angle==='close')camera.position.set(0,.188*s,.065*s)
-camera.lookAt(0,0,0)
+camera.lookAt(0,kind==='vessel'&&!grazing&&angle!=='close'?-.049*s:0,0)
 if(kind==='aerial'&&angle==='shore'){
   camera.near=.08
   camera.updateProjectionMatrix()
@@ -94,6 +94,14 @@ if(kind==='puddle'){
     start=performance.now()
     frame=requestAnimationFrame(advance)
   }
+}
+if(kind==='vessel'){
+  const detail=document.createElement('a'),url=new URL(location.href)
+  if(angle==='close')url.searchParams.delete('angle')
+  else url.searchParams.set('angle','close')
+  detail.href=url
+  detail.textContent=angle==='close'?'Show vessel':'Inspect needles'
+  document.querySelector('footer').append(detail)
 }
 if(kind==='lake'){
   document.querySelector('span').textContent='· Drag to tilt'
