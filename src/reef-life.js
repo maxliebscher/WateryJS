@@ -717,40 +717,45 @@ export function createReefLife({seed=423,light=false}={}){
   }
   seed=afterGrass
   function star(x,z,r){
-    const c=new Color(0xe77138)
+    const c=new Color(0xff7429),margin=new Color(0xffcc79)
     const bumps=[]
     // Each arm starts at the same five shared valleys. The back arches
     // above a substrate sampled along the full length of the ray.
     for(let i=0;i<5;i++){
       const a=tau*i/5+x
-      const length=.88+.12*sin(7*x+4*i)
+      const length=1.01+.095*sin(7*x+4*i)
       const sample=(s,t)=>{
         const root=.26*Math.abs(s)
         const along=root*cos(PI/5)*(1-t)+length*t
-        const width=.26*sin(PI/5)*(1-t**1.45)**.71
-        const side=width*s+.052*sin(5*t+i)*t
+        const width=.26*sin(PI/5)*(1-t)**.81*(1+.024*sin(103*t))
+        const side=width*s+.087*sin(4*t+i)*t
         const q=V(x,0,z).add(radial(a,r*along)).add(radial(a+PI/2,r*side))
-        const h=.11*(1-t*t)*sqrt(1-s*s)+.038*(1-t)**3
+        const h=.086*(1-t)**.69*sqrt(1-s*s)+.024*(1-t)**3
         q.y=pavement(q.x,q.z)+.038+r*h
         return q
       }
-      grid(14,24,c,(u,t)=>{
+      grid(16,44,c,(u,t)=>{
         const s=u*2-1
-        const rim=.95+.72*Math.abs(s)**6
-        return [sample(s,t),rim*(1+.14*cos(t*92+s*3))]
+        const rim=1.18+1.23*Math.abs(s)**6
+        return [sample(s,t),rim*(1+.14*cos(t*92+s*3)),0,.51]
       },false)
-      for(const side of [-1,1])grid(1,24,c,(u,t)=>{
+      for(const side of [-1,1])grid(3,44,margin,(u,t)=>{
         const q=sample(side,t)
         q.y-=u*.048
-        return [q,1.52-1.28*u]
+        return [q,(1.98-1.77*u)*(.81+.19*cos(103*t))]
       },false)
-      for(const row of [-1,0,1])for(let j=1;j<16;j++){
-        const t=(j+.26*rand())/17
-        const q=sample(row*.61+.1*sin(j),t)
-        bumps.push([q,r*(row?.009:.017)*(1-t*.54)])
+      for(let j=0;j<175;j++){
+        const t=rand()**1.17*.97,s=rand()*2-1
+        const q=sample(s,t)
+        const size=.004+.011*rand()**2
+        bumps.push([q,r*size*(1-t*.6)])
+      }
+      for(const side of [-1,1])for(let j=1;j<31;j++){
+        const t=j/32
+        bumps.push([sample(.925*side,t),r*.014*(1-.64*t)])
       }
     }
-    for(const [q,w] of bumps)mound(q,w,w*.92,new Color(0xffeda1),6)
+    for(const [q,w] of bumps)mound(q,w,w*.63,margin,6)
   }
   function squirt(o,r){
     const c=pick([0x952953,0xc34c32,0x673f86])
