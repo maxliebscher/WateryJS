@@ -337,3 +337,9 @@ Shader check and 452 tests passed in isolation, including the new point wash bou
 145. Pond fixed, opening and low. Floating crossbar, duplicate highlight and letter-like contact glyphs. Thickened posts and cross rails and removed both sets of insect rings. Rechecked after removing a stale instance update. Only the insects themselves remain.
 146. Pond start, fixed, close and eye. Delayed input, a discarded preview mesh and a heavy first canopy. Retained the real motion grid through progressive atlas batches and deferred the bank. First trial with plants showed touch at 9.77 s. A fresh SwiftShader run at 1280 × 720 reached the interactive surface at 2.53 s, showed the centred touch at 3.52 s by pixel readback and completed detail at 19.56 s. The preview is intentionally sparse.
 147. Integration check. Grouped the public exports, added subpath declarations and linked the seven remaining cameras. Tested both imports from an offline package archive using local Three.js. Confirmed no example or link references the removed route.
+
+### Merge checks
+
+Integrated main at 3a72ae5 and preserved both study entry points in the build configuration. The shader check and all 466 tests passed after integration. The retained pond, spring and salt views rendered on SwiftShader with WebGL 2 high at 1280 × 720 and WebGPU high at 320 × 180. No device performance claim. The shore missed visual acceptance after eight passes and is no longer an example.
+
+The local environment lacked Vite and a TypeScript compiler. Verified configuration syntax, all eight HTML input paths, declaration syntax and the packed module exports with the available Three.js installation. Production bundling and compiler type checking remain unverified.
