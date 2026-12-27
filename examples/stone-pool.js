@@ -66,6 +66,7 @@ export function rock(scene,quality){
     relief.setY(i,bed(x,z)+Math.min(.0025,cleft(x,z)))
   }
   shelter(stone.mesh.geometry)
+  faceGrain(stone.mesh,n,quality==='low')
   const surface=shoreSampler(relief,fine)
   colonies(scene,surface,quality==='low')
   stone.mesh.material.vertexColors=true
@@ -99,6 +100,33 @@ export function shoreSampler(p,segments){
     if(s+t<1) return p.getY(a)*(1-s-t)+p.getY(a+1)*s+p.getY(a+side)*t
     return p.getY(a+side+1)*(s+t-1)+p.getY(a+1)*(1-t)+p.getY(a+side)*(1-s)
   }
+}
+
+// Cross the top grain with a height projection on fractured faces.
+function faceGrain(mesh,noise,low){
+  const c=paint(low?384:768)
+  pixels(c,(u,v,d,i)=>{
+    const x=1.6*u,y=1-v
+    const seam=39*y+1.6*noise(4*x,6*y)+.35*noise(x*32,y*28)
+    const grit=noise(x*109,y*153)+.51*noise(x*211,y*247)
+    const fissure=Math.max(0,1-7*Math.abs(seam-Math.round(seam)))
+    d[i]=81+153*grit-78*fissure
+    d[i+3]=255
+  })
+  const mat=mesh.material
+  mat.aoMap=new T.CanvasTexture(c.canvas)
+  mat.aoMap.channel=1
+  mat.aoMap.wrapS=T.MirroredRepeatWrapping
+  const {position:p,normal,color}=mesh.geometry.attributes
+  const uv=new T.BufferAttribute(new Float32Array(p.count*2),2)
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i),h=p.getY(i)
+    const slope=1-normal.getY(i)
+    uv.setXY(i,.51*x-.44*z,.39+h+.04*noise(x*3,z*3))
+    const lift=1.47+.93*slope
+    color.setXYZ(i,color.getX(i)*lift,color.getY(i)*lift,color.getZ(i)*lift)
+  }
+  mesh.geometry.setAttribute('uv1',uv)
 }
 
 // Sample the actual displaced shore along the light direction. Eroded
