@@ -194,17 +194,30 @@ float saltCracks(vec2 p,float width){
   return 1.-smoothstep(.0,width,sqrt(nextD)-sqrt(nearD));
 }
 // A translating planing hull, divergent wave trains and fading prop wash.
-float wake(vec2 q,float detail){
+// Stationary deep-water wave trains on either side of the Kelvin cusp.
+// Return aerated coverage and a signed light perturbation separately.
+vec2 wake(vec2 q,float speed,float detail,float pixel){
+  if(q.x>7. || q.x< -223. || abs(q.y)>95.){return vec2(0.);}
   float age=max(0.,-q.x);
   float beam=abs(q.y);
-  float train=abs(beam-.31*age+.016*age*detail);
-  float span=1.+.027*age;
-  float tail=(1.-smoothstep(4.,170.,age))*smoothstep(-2.,4.,-q.x);
   float bow=exp(-abs(beam-1.61+.28*q.x)*1.6)*smoothstep(-6.,-1.,q.x)*(1.-smoothstep(3.,6.,q.x));
-  float froth=exp(-beam/(1.+.035*age))*(.8+detail);
-  float ribbon=exp(-train*1.65/span)*(.46+.22*cos(.54*age-2.7*beam+detail));
-  float inner=exp(-abs(beam-.19*age)/span)*(.19+.13*detail);
-  return bow+tail*(froth+ribbon+inner);
+  float tail=smoothstep(0.,6.,age)*(1.-smoothstep(142.,223.,age));
+  float reach=max(1.,age);
+  float spread=1.6+.032*age;
+  float foamAge=age/speed;
+  float wash=exp(-beam*beam/(spread*spread)-.073*foamAge)*sat(.83+1.6*detail);
+  float r=max(.018,beam/reach);
+  float cusp=1.-smoothstep(.336,.372+pixel/reach,r);
+  float root=sqrt(max(0.,1.-8.*r*r));
+  vec2 tangent=vec2(2.*r/(1.+root),(1.+root)/(4.*r));
+  vec2 scale=sqrt(1.+tangent*tangent);
+  vec2 phase=(9.81/(speed*speed))*scale*(age-beam*tangent)+vec2(.785,-.785);
+  vec2 band=1.-smoothstep(vec2(1.2),vec2(3.1),pixel*9.81/(speed*speed)*scale*scale);
+  vec2 crests=cos(phase+.54*detail)*band;
+  float crest=max(crests.x*.83,crests.y);
+  float energy=cusp*tail*exp(-.024*foamAge)*(.47+.53*smoothstep(.09,.32,r));
+  float froth=smoothstep(.51,.97,crest+.42*detail)*energy;
+  return vec2(bow+tail*wash+.49*froth,.098*energy*(crests.x+crests.y));
 }
 // Warp a periodic crown field with the same displacement on both passes.
 vec4 stand(vec2 p,vec4 terrain){
@@ -819,8 +832,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     }
     vec2 outbound=p-vec2(mod(t*5.2+296.,2600.)-480.,-274.);
     vec2 inbound=vec2(1.,-1.)*(vec2(690.-mod(t*4.1,2400.),525.)-p);
-    vessel=mix(outbound,inbound,step(dot(inbound,inbound),dot(outbound,outbound)));
-    foam+=wake(vessel,g.w);
+    float returning=step(dot(inbound,inbound),dot(outbound,outbound));
+    vessel=mix(outbound,inbound,returning);
+    vec2 trail=wake(vessel,mix(5.2,4.1,returning),g.w,footprint);
+    foam+=trail.x;
+    water+=trail.y*vec3(.62,.95,1.);
   }
   vec3 land=mix(sand*.68,sand,smoothstep(.05,.95,-d));
   land=mix(land,vec3(.285,.256,.214)+.22*g.y,stone*(1.-smoothstep(1.,4.,-d)));

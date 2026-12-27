@@ -285,20 +285,38 @@ fn saltCracks( p: vec2f, width: f32 ) -> f32 {
 }
 
 // A translating planing hull, divergent wave trains and fading prop wash.
+// Stationary deep-water wave trains on either side of the Kelvin cusp.
+// Return aerated coverage and a signed light perturbation separately.
 
-fn wake( q: vec2f, detail: f32 ) -> f32 {
+fn wake( q: vec2f, speed: f32, detail: f32, pixel: f32 ) -> vec2f {
+
+	if ( ( ( q.x > 7. ) || ( q.x < -223. ) ) || ( abs( q.y ) > 95. ) ) {
+
+		return vec2f( 0. );
+
+	}
 
 	let age: f32 = max( 0., -q.x );
 	let beam: f32 = abs( q.y );
-	let train: f32 = abs( ( beam - ( .31 * age ) ) + ( ( .016 * age ) * detail ) );
-	let span: f32 = 1. + ( .027 * age );
-	let tail: f32 = ( 1. - smoothstep( 4., 170., age ) ) * smoothstep( -2., 4., -q.x );
 	let bow: f32 = ( exp( -abs( ( beam - 1.61 ) + ( .28 * q.x ) ) * 1.6 ) * smoothstep( -6., -1., q.x ) ) * ( 1. - smoothstep( 3., 6., q.x ) );
-	let froth: f32 = exp( -beam / ( 1. + ( .035 * age ) ) ) * ( .8 + detail );
-	let ribbon: f32 = exp( ( -train * 1.65 ) / span ) * ( .46 + ( .22 * cos( ( ( .54 * age ) - ( 2.7 * beam ) ) + detail ) ) );
-	let inner: f32 = exp( -abs( beam - ( .19 * age ) ) / span ) * ( .19 + ( .13 * detail ) );
+	let tail: f32 = smoothstep( 0., 6., age ) * ( 1. - smoothstep( 142., 223., age ) );
+	let reach: f32 = max( 1., age );
+	let spread: f32 = 1.6 + ( .032 * age );
+	let foamAge: f32 = age / speed;
+	let wash: f32 = exp( ( ( -beam * beam ) / ( spread * spread ) ) - ( .073 * foamAge ) ) * sat( .83 + ( 1.6 * detail ) );
+	let r: f32 = max( .018, beam / reach );
+	let cusp: f32 = 1. - smoothstep( .336, .372 + ( pixel / reach ), r );
+	let root: f32 = sqrt( max( 0., 1. - ( ( 8. * r ) * r ) ) );
+	let tangent: vec2f = vec2f( ( 2. * r ) / ( 1. + root ), ( 1. + root ) / ( 4. * r ) );
+	let scale: vec2f = sqrt( 1. + ( tangent * tangent ) );
+	let phase: vec2f = ( ( ( 9.81 / ( speed * speed ) ) * scale ) * ( age - ( beam * tangent ) ) ) + vec2f( .785, -.785 );
+	let band: vec2f = 1. - smoothstep( vec2f( 1.2 ), vec2f( 3.1 ), ( ( ( pixel * 9.81 ) / ( speed * speed ) ) * scale ) * scale );
+	let crests: vec2f = cos( phase + ( .54 * detail ) ) * band;
+	let crest: f32 = max( crests.x * .83, crests.y );
+	let energy: f32 = ( ( cusp * tail ) * exp( -.024 * foamAge ) ) * ( .47 + ( .53 * smoothstep( .09, .32, r ) ) );
+	let froth: f32 = smoothstep( .51, .97, crest + ( .42 * detail ) ) * energy;
 
-	return bow + ( tail * ( ( froth + ribbon ) + inner ) );
+	return vec2f( ( bow + ( tail * wash ) ) + ( .49 * froth ), ( .098 * energy ) * ( crests.x + crests.y ) );
 
 }
 
@@ -1128,8 +1146,11 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 		let outbound: vec2f = p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. );
 		let inbound: vec2f = vec2f( 1., -1. ) * ( vec2f( 690. - mod_float_float( t * 4.1, 2400. ), 525. ) - p );
-		vessel = mix( outbound, inbound, step( dot( inbound, inbound ), dot( outbound, outbound ) ) );
-		foam += wake( vessel, g.w );
+		let returning: f32 = step( dot( inbound, inbound ), dot( outbound, outbound ) );
+		vessel = mix( outbound, inbound, returning );
+		let trail: vec2f = wake( vessel, mix( 5.2, 4.1, returning ), g.w, footprint );
+		foam += trail.x;
+		water += trail.y * vec3f( .62, .95, 1. );
 
 	}
 
