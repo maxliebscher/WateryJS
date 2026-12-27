@@ -9,8 +9,9 @@ function bubbleMap(){
     const g=c.createRadialGradient(64,64,0,64,64,63)
     g.addColorStop(0,'#2a17084d')
     g.addColorStop(.71,'#110e0d70')
-    g.addColorStop(.88,'#fffada40')
-    g.addColorStop(.94,'#fffbd9df')
+    g.addColorStop(.86,'#fffada22')
+    g.addColorStop(.928,'#fffbd9cf')
+    g.addColorStop(.95,'#45291353')
     g.addColorStop(1,'#eee9cc00')
     c.fillStyle=g
     c.fillRect(0,0,128,128)
@@ -51,14 +52,14 @@ export function bubbles(count,size,seed,warm,advect){
   const uv=new BufferAttribute(new Float32Array(count*stride*2),2)
   const indices=new Uint16Array(count*sides*15)
   const cap=new Float32Array(stride*3)
-  cap[1]=.78
+  cap[1]=.62
   for(let k=0;k<3;k++){
-    const radial=[.48,.86,1][k]
+    const radial=[.56,.946,1][k]
     for(let j=0;j<sides;j++){
       const angle=j*2*Math.PI/sides
       const offset=(1+k*sides+j)*3
       cap[offset]=radial*Math.cos(angle)
-      cap[offset+1]=.78*Math.sqrt(1-radial*radial)
+      cap[offset+1]=.62*Math.sqrt(1-radial*radial)
       cap[offset+2]=radial*Math.sin(angle)
     }
   }

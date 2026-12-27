@@ -40,9 +40,13 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
       const shear=3*y+.58*n(3*x,5*y)+.087*n(22*x,17*y)
       const fold=n(2*u+shear,v*.74)+.33*n(4*u,6*v)
       const lane=shear+.21*fold+.041*n(u*16,v*15)+.012*n(85*x,71*y)
+      // Stretch fine wisps along pigment contours, breaking their
+      // continuity where the local shear changes sign.
+      const fibre=n(18*u,143*lane+3*fold)
+      const wisp=(fibre-.5)*n(9*v,22*lane)
       const thread=n(x*6,lane*31)+.37*n(u*5,lane*102)
-      const density=Math.min(1,Math.max(0,2.1*(.75*fold+.48*bend+.36*thread-.63)))
-      const l=21+100*thread+41*r()+47*n(u*2,v*3)+29*r()
+      const density=Math.min(1,Math.max(0,2.1*(.75*fold+.48*bend+.36*thread+.27*wisp-.63)))
+      const l=21+100*thread+95*wisp+41*r()+47*n(u*2,v*3)+29*r()
       data[i]=l*.89
       data[i+1]=l
       data[i+2]=l*1.04
