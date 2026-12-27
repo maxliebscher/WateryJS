@@ -142,7 +142,7 @@ float wake(vec2 q,float detail){
   float train=abs(beam-.31*age+.016*age*detail);
   float span=1.+.027*age;
   float tail=(1.-smoothstep(4.,170.,age))*smoothstep(-2.,4.,-q.x);
-  float bow=1.-smoothstep(.72,1.42,length(q*vec2(.31,1.)));
+  float bow=exp(-abs(beam-1.61+.28*q.x)*1.6)*smoothstep(-6.,-1.,q.x)*(1.-smoothstep(3.,6.,q.x));
   float froth=exp(-beam/(1.+.035*age))*(.8+detail);
   float ribbon=exp(-train*1.65/span)*(.46+.22*cos(.54*age-2.7*beam+detail));
   float inner=exp(-abs(beam-.19*age)/span)*(.19+.13*detail);
@@ -601,6 +601,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float flash=pow(shine,sharpness*peak)*peak*resolved;
   water+=vec3(1.,.94,.76)*daylight*((1.48+1.35*lost)*flash+pow(shine,72.)*.1);
   float foam=0.;
+  vec2 vessel=vec2(10000.);
   if(place<.5){
     float wash=1.-smoothstep(.1,2.25,d);
     vec2 running=p+vec2(-2.2,.83)*t;
@@ -622,8 +623,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     foam=power*breaking*(crest*(.24+.54*spill+.31*aeration)+decay*aeration*(.72+.65*spill));
     foam+=wash*(.19+.57*aeration+.12*pores)*(.14+.86*sat(exposed));
     foam+=stone*(wash+.32*breaking)*(.21+.69*aeration)*(1.-.42*age);
-    foam+=wake(p-vec2(mod(t*5.2+296.,2600.)-480.,-274.),g.w);
-    foam+=wake(vec2(1.,-1.)*(vec2(690.-mod(t*4.1,2400.),525.)-p),g.w);
+    vec2 outbound=p-vec2(mod(t*5.2+296.,2600.)-480.,-274.);
+    vec2 inbound=vec2(1.,-1.)*(vec2(690.-mod(t*4.1,2400.),525.)-p);
+    vessel=mix(outbound,inbound,step(dot(inbound,inbound),dot(outbound,outbound)));
+    foam+=wake(vessel,g.w);
   }
   vec3 land=mix(sand*.68,sand,smoothstep(.05,.95,-d));
   land=mix(land,vec3(.285,.256,.214)+.22*g.y,stone*(1.-smoothstep(1.,4.,-d)));
@@ -800,6 +803,16 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float inundation=smoothstep(-.36,1.77,d);
     vec3 canopyMean=mix(vec3(.169,.234,.148),vec3(.31,.279,.184),sat(.42+n.x+n.w));
     col=mix(col,mix(canopyMean,water,inundation),distant*.84);
+  }
+  if(place<.5 && length(vessel)<12. && d>.2){
+    float width=1.83*(1.-smoothstep(.48,6.5,vessel.x));
+    float hull=max(abs(vessel.x)-5.8,abs(vessel.y)-width);
+    float aa=clamp(footprint*.61,.065,2.);
+    float cabin=max(abs(vessel.x+.44)-1.96,abs(vessel.y)-1.15);
+    float shade=line(vessel,vec2(-5.3,-1.37),vec2(2.4,-1.37));
+    col*=.51+.49*smoothstep(1.71-aa,1.71+aa,shade);
+    vec3 deck=mix(vec3(.943,.931,.842),vec3(.081,.172,.181),1.-smoothstep(-aa,aa,cabin));
+    col=mix(col,deck,1.-smoothstep(-aa,aa,hull));
   }
   vec3 illumination=mix(vec3(1.05,1.021,.975),vec3(.743,.822,.922),cloud);
   col*=mix(illumination,vec3(1.),fresnel*smoothstep(.0,.35,d));

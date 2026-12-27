@@ -210,7 +210,7 @@ fn wake( q: vec2f, detail: f32 ) -> f32 {
 	let train: f32 = abs( ( beam - ( .31 * age ) ) + ( ( .016 * age ) * detail ) );
 	let span: f32 = 1. + ( .027 * age );
 	let tail: f32 = ( 1. - smoothstep( 4., 170., age ) ) * smoothstep( -2., 4., -q.x );
-	let bow: f32 = 1. - smoothstep( .72, 1.42, length( q * vec2f( .31, 1. ) ) );
+	let bow: f32 = ( exp( -abs( ( beam - 1.61 ) + ( .28 * q.x ) ) * 1.6 ) * smoothstep( -6., -1., q.x ) ) * ( 1. - smoothstep( 3., 6., q.x ) );
 	let froth: f32 = exp( -beam / ( 1. + ( .035 * age ) ) ) * ( .8 + detail );
 	let ribbon: f32 = exp( ( -train * 1.65 ) / span ) * ( .46 + ( .22 * cos( ( ( .54 * age ) - ( 2.7 * beam ) ) + detail ) ) );
 	let inner: f32 = exp( -abs( beam - ( .19 * age ) ) / span ) * ( .19 + ( .13 * detail ) );
@@ -823,6 +823,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let flash: f32 = ( pow( shine, sharpness * peak ) * peak ) * resolved;
 	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( ( 1.48 + ( 1.35 * lost ) ) * flash ) + ( pow( shine, 72. ) * .1 ) );
 	var foam: f32 = 0.;
+	var vessel: vec2f = vec2f( 10000. );
 
 	if ( place < .5 ) {
 
@@ -846,8 +847,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		foam = ( power * breaking ) * ( ( crest * ( ( .24 + ( .54 * spill ) ) + ( .31 * aeration ) ) ) + ( ( decay * aeration ) * ( .72 + ( .65 * spill ) ) ) );
 		foam += ( wash * ( ( .19 + ( .57 * aeration ) ) + ( .12 * pores ) ) ) * ( .14 + ( .86 * sat( exposed ) ) );
 		foam += ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( 1. - ( .42 * age ) );
-		foam += wake( p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. ), g.w );
-		foam += wake( vec2f( 1., -1. ) * ( vec2f( 690. - mod_float_float( t * 4.1, 2400. ), 525. ) - p ), g.w );
+		let outbound: vec2f = p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. );
+		let inbound: vec2f = vec2f( 1., -1. ) * ( vec2f( 690. - mod_float_float( t * 4.1, 2400. ), 525. ) - p );
+		vessel = mix( outbound, inbound, step( dot( inbound, inbound ), dot( outbound, outbound ) ) );
+		foam += wake( vessel, g.w );
 
 	}
 
@@ -1073,6 +1076,19 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let inundation: f32 = smoothstep( -.36, 1.77, d );
 		let canopyMean: vec3f = mix( vec3f( .169, .234, .148 ), vec3f( .31, .279, .184 ), sat( ( .42 + n.x ) + n.w ) );
 		col = mix( col, mix( canopyMean, water, inundation ), distant * .84 );
+
+	}
+
+	if ( ( ( place < .5 ) && ( length( vessel ) < 12. ) ) && ( d > .2 ) ) {
+
+		let width: f32 = 1.83 * ( 1. - smoothstep( .48, 6.5, vessel.x ) );
+		let hull: f32 = max( abs( vessel.x ) - 5.8, abs( vessel.y ) - width );
+		let aa: f32 = clamp( footprint * .61, .065, 2. );
+		let cabin: f32 = max( abs( vessel.x + .44 ) - 1.96, abs( vessel.y ) - 1.15 );
+		let shade: f32 = line( vessel, vec2f( -5.3, -1.37 ), vec2f( 2.4, -1.37 ) );
+		col *= .51 + ( .49 * smoothstep( 1.71 - aa, 1.71 + aa, shade ) );
+		let deck: vec3f = mix( vec3f( .943, .931, .842 ), vec3f( .081, .172, .181 ), 1. - smoothstep( -aa, aa, cabin ) );
+		col = mix( col, deck, 1. - smoothstep( -aa, aa, hull ) );
 
 	}
 
