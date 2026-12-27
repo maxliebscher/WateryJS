@@ -1,4 +1,4 @@
-import { paint, randomStream } from '../src/living/field.js'
+import { paint, randomStream, noiseField } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
@@ -217,4 +217,22 @@ function ferns(scene, low) {
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.setIndex(indices)
   scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
+}
+
+export function pondCover(quality){
+  const n=noiseField(83)
+  return {
+    quality,
+    coverage(x,z){
+      const warp=n(3*x,4*z)-.5
+      const tear=Math.hypot((x+.84+.32*warp)*.74,z-1.11+.18*x+.31*warp)
+      const wake=Math.abs(x-.42*Math.sin(z*3)+.21*warp-.62)
+      return Math.min(1,(tear-.22)*3.9,wake*16+.27+z*z*.4)
+    },
+    sunlight(x,z){
+      const spot=n(1.47*x,2.1*z)+.27*n(6.7*x,7*z)
+      const shade=Math.min(1,Math.max(0,6*(spot-.56)))
+      return (.55+.86*shade)*(.87-.2*z)
+    }
+  }
 }

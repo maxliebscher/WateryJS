@@ -3,7 +3,7 @@ import { vessel } from './vessel.js'
 import { depth } from './depth.js'
 import { rock } from './stone-pool.js'
 import { createSurfaceFilm } from '../src/living/film.js'
-import { glasshouse, litter } from './glasshouse.js'
+import { glasshouse, litter, pondCover } from './glasshouse.js'
 import * as T from 'three'
 import { createDuckweed } from '../src/living/layers.js'
 const params=new URLSearchParams(location.search), view=params.get('view')||'pond'
@@ -32,7 +32,7 @@ if(view==='film'||view==='pollen'){
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
 }else{
   const mirror=glasshouse(scene,quality)
-  layer=createDuckweed({quality})
+  layer=createDuckweed(pondCover(quality))
   litter(scene,layer)
   reflect=pondReflection(renderer,scene,camera,mirror,layer.mesh,quality==='low')
 }

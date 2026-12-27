@@ -45,7 +45,7 @@ function release(layer) {
 }
 ```
 
-Pass elapsed seconds once per simulation tick. Prefer a fixed step near 1/60 s for repeatable runoff. The update paths reuse typed arrays and mesh buffers. The host owns rendering, picking and water shading. Convert world hits to local coordinates before calling `touch(x, z)`. The newest twelve touches deform the carpet for about eight seconds. `dent(x, z, radius, depth)` adds a permanent depression. The carpet combines a baked layer of blades with raised fronds. Each raised blade follows the three vertices of its supporting triangle. The example uses a baked canopy reflection distorted by wave height.
+Pass elapsed seconds once per simulation tick. Prefer a fixed step near 1/60 s for repeatable runoff. The update paths reuse typed arrays and mesh buffers. The host owns rendering, picking and water shading. Convert world hits to local coordinates before calling `touch(x, z)`. The newest twelve touches deform the carpet for about eight seconds. `dent(x, z, radius, depth)` adds a permanent depression. The carpet combines a baked layer of blades with raised fronds. Each raised blade follows the three vertices of its supporting triangle. Optional `coverage(x, z)` sets the local threshold for frond coverage (0 to 1), and `sunlight(x, z)` scales incident light. Both sample local metres during construction. The example captures the reflected bank on camera changes and distorts its projection using wave slopes.
 
 Film UVs follow inverse rotations with radius-dependent angular speed. The time integrals are bounded, so the pigment can unwind without resampling an already filtered frame. Bubble caps share one indexed mesh. Collisions combine projected area. Rafts drift independently of pigment.
 

@@ -12,7 +12,7 @@ export function surfaceLayer(canvas, size, segments, transparent = true) {
   return { mesh, dispose() { map.dispose(); geometry.dispose(); material.dispose() } }
 }
 
-export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
+export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunlight }={}) {
   const low = quality === 'low', n = low ? 1536 : 4096
   const ctx=paint(n), noise=noiseField(seed), rand=randomStream(seed)
   const blades=[]
@@ -39,7 +39,9 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
     const x=rand(), y=rand(), zone=noise(x*6,y*6), detail=noise(x*39,y*39)
     const trail=Math.abs(x-.42-.14*Math.sin(y*8)+.065*(noise(22*y,8)-.5))
     if (zone+.23*detail < .345 || trail<.035*detail**2 || rand()>.65+zone*.6) continue
-    const light=.2+1.94*noise(x*5+9,y*5)**2+.21*detail+.24*noise(17*x,14*y)
+    const worldX=(x-.5)*size, worldZ=(y-.5)*size
+    if(coverage && coverage(worldX,worldZ)<detail) continue
+    const light=(.2+1.94*noise(x*5+9,y*5)**2+.21*detail+.24*noise(17*x,14*y))*(sunlight?sunlight(worldX,worldZ):1)
     const r=(.0007+rand()*.0012)*(1+zone*.35), species=rand()
     const k=Math.min(31,Math.floor(light*(12+rand()*14)))
     if(species<(low?.033:.11)) blades.push(x,y,r*size*1.52,species*791,((35+k*6)/255)**2)

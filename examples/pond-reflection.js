@@ -7,12 +7,12 @@ export function pondReflection(renderer,scene,camera,mirror,cover,low) {
   const target=createWaterMirror(renderer,{filtered:false})
   const point=new Vector3(), last=new Matrix4(), projection=new Matrix4()
   const sky=scene.background.clone()
-  sky.repeat.y=-1
-  sky.offset.y=1
+  sky.repeat.y=.48
+  sky.offset.y=0
   const mesh=mirror.mesh, {position,uv}=mesh.geometry.attributes
   mesh.material.map.dispose()
   mesh.material.map=target.texture
-  mesh.material.color.setRGB(.37,.45,.39)
+  mesh.material.color.setRGB(.49,.54,.5)
   const rest=uv.array.slice(), height=cover.geometry.attributes.position
   const side=Math.sqrt(position.count)
   let time=0
