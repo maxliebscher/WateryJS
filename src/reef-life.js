@@ -1003,11 +1003,11 @@ function growHabitat(seed,light,preview,focus,group,mat){
       // inner wall follows the same folds as the colony margin.
       if(r>.132&&cos(phase*3)>.43){
         const edge=c.clone().lerp(new Color(0xffedc1),.68)
-        for(let j=0;j<2;j++)grid(light?32:56,light?10:16,c,(u,v)=>{
+        for(let j=0;j<2;j++)grid(light?48:84,light?14:20,c,(u,v)=>{
           const a=tau*u,t=sin(PI*v)
           const b=phase+4*a+.67*sin(3*a+phase)+j+t
           const fold=sin(b)+.41*sin(2*b+phase)
-          const w=t*(.77-.37*j+.19*fold*t+.08*cos(3*a+t))+.042*t*cos(PI*v)
+          const w=t*(.77-.37*j+.19*fold*t+.08*cos(3*a+t))+.054*t*Math.tanh(5*cos(PI*v))
           const height=t*(.92+.19*j+.23*fold+.16*sin(a+phase))
           const q=o.clone().add(radial(a,r*w,r*height))
           q.x+=r*t*.21*sin(phase)
@@ -1016,24 +1016,25 @@ function growHabitat(seed,light,preview,focus,group,mat){
         return
       }
       const small=r<.119
-      grid(small?26:light?34:48,small?6:light?8:10,c,(u,v)=>{
+      const ivory=c.clone().lerp(new Color(0xffe6bc),.42)
+      grid(small?36:light?48:76,small?10:light?12:18,c,(u,v)=>{
         const a=tau*u,t=sin(PI*v)
         const lobe=5*a+.78*sin(3*a+phase)+phase+.64*t
         const fold=sin(lobe)+.28*sin(2*lobe+phase)
         const w=r*t*(.83+.18*fold*t+.12*cos(3*a-phase))
         const rise=t*(.24*t+.17*fold*t+.23*cos(2*a+phase)+tilt*sin(a))
-        const q=o.clone().add(radial(a,w,r*(rise+(.094+.028*sin(6*a+phase))*cos(PI*v))))
+        const q=o.clone().add(radial(a,w,r*(rise+(.071+.021*sin(6*a+phase)*t)*Math.tanh(4*cos(PI*v)))))
         const rim=t**34
-        return [q,(.43+.58*t+.49*rim+.095*cos(37*t+fold))*(v>.5?.54:1),0,.91]
+        return [q,(.43+.58*t+.49*rim+.095*cos(37*t+fold))*(v>.5?.54:1),0,.91,rim>.51?ivory:c]
       })
       return
     }
-    grid(14,3,c,(u,t)=>{
-      const a=u*tau
-      const fold=sin(5*a+phase+1.6*t)+.41*sin(11*a-3*t+phase)
+    grid(light?16:24,6,c,(u,v)=>{
+      const a=u*tau,t=sin(PI*v)
+      const fold=sin(5*a+phase+1.6*t)+.18*sin(9*a-3*t+phase)
       const w=r*t*(1+.122*fold+.09*sin(3*a+phase))
-      const q=o.clone().add(radial(a,w,r*(.27*t*t+.105*fold*t+.084*sin(3*a)*t)))
-      return [q,.3+.74*t+1.85*t**14+.11*fold*t,0,.83]
+      const q=o.clone().add(radial(a,w,r*(.27*t*t+.105*fold*t+.084*sin(3*a)*t+.081*cos(PI*v))))
+      return [q,(.3+.74*t+1.07*t**14+.11*fold*t)*(v>.5?.49:1),0,.83]
     })
   }
   for(let i=0;i<430;i++){
