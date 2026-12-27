@@ -326,6 +326,24 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float canopy=1.+(.39*crown-.44*occlusion+.22*leaf.z)*(1.-smoothstep(1.,8.,footprint));
   land*=1.+.15*g.w+.17*f.x+.16*n.y;
   if(place<.5){land*=mix(1.,canopy,max(trees,stone));}
+  // Compare occupied height with the sun ray at a footprint-sized step.
+  // This includes bare banks, low reed beds and the tops of tree crowns.
+  if(d<1.6){
+    float strideM=clamp(footprint*2.,3.8,28.);
+    vec2 lit=p+normalize(sun.xy)*strideM;
+    vec4 litN=noiseAt(lit/2540.+noiseAt(lit/9256.).xy*.39);
+    vec4 litF=noiseAt(lit/174.);
+    float rise=-bed(lit,place,litN,litF);
+    float wood=1.-smoothstep(3.,4.,place);
+    float leafHeight=wood*mix(1.65,7.8,marine);
+    float here=max(0.,-d)+leafHeight*smoothstep(.43,1.56,-d+.51*f.x)*(.83+f.w);
+    float there=max(0.,rise)+leafHeight*smoothstep(.43,1.56,rise+.51*litF.x)*(.83+litF.w);
+    float grade=(here-there)/strideM;
+    float shadeAmount=smoothstep(.06,.68,-grade);
+    land*=1.+.19*clamp(grade*2.,-.8,1.);
+    land=mix(land,land*vec3(.54,.65,.76),shadeAmount);
+    water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
+  }
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
   return mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.052,-ray.z)));
 }

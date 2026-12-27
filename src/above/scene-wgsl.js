@@ -444,6 +444,28 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
+	// Compare occupied height with the sun ray at a footprint-sized step.
+	// This includes bare banks, low reed beds and the tops of tree crowns.
+
+	if ( d < 1.6 ) {
+
+		let strideM: f32 = clamp( footprint * 2., 3.8, 28. );
+		let lit: vec2f = p + ( normalize( sun.xy ) * strideM );
+		let litN: vec4f = noiseAt( ( lit / 2540. ) + ( noiseAt( lit / 9256. ).xy * .39 ) );
+		let litF: vec4f = noiseAt( lit / 174. );
+		let rise: f32 = -bed( lit, place, litN, litF );
+		let wood: f32 = 1. - smoothstep( 3., 4., place );
+		let leafHeight: f32 = wood * mix( 1.65, 7.8, marine );
+		let here: f32 = max( 0., -d ) + ( ( leafHeight * smoothstep( .43, 1.56, -d + ( .51 * f.x ) ) ) * ( .83 + f.w ) );
+		let there: f32 = max( 0., rise ) + ( ( leafHeight * smoothstep( .43, 1.56, rise + ( .51 * litF.x ) ) ) * ( .83 + litF.w ) );
+		let grade: f32 = ( here - there ) / strideM;
+		let shadeAmount: f32 = smoothstep( .06, .68, -grade );
+		land *= 1. + ( .19 * clamp( grade * 2., -.8, 1. ) );
+		land = mix( land, land * vec3f( .54, .65, .76 ), shadeAmount );
+		water *= 1. - ( ( .31 * shadeAmount ) * ( 1. - smoothstep( .0, 1.6, d ) ) );
+
+	}
+
 	let col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
 
 	return mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .052, -ray.z ) ) );
