@@ -217,6 +217,38 @@ export function frostFlowers(grain,size,seed,light){
       for(const k of [0,1,2,0,2,3,1,4,2,2,4,3])ids.push(base+k)
     }
   }
+
+  // Wind packs a rounded windward face and cuts a steep lee edge.
+  // Project the crest onto the ice along the solar direction.
+  const gust=randomStream(seed+314)
+  for(const [x,y,length,width] of [[.032,.298,.137,.018],[-.115,.21,.115,.011],
+    [.127,.057,.183,.015],[-.14,-.066,.093,.017],[.038,-.18,.21,.012]]){
+    const steps=light?24:56
+    for(let ridge=0;ridge<16;ridge++){
+      const wind=randomStream(Math.floor(gust()*1e8))
+      const centre=x+(wind()-.5)*length,offset=y+(wind()-.5)*width*2.7
+      const span=length*(.06+.39*wind()**2),w=width*(.13+.56*wind())
+      const threshold=.08+wind()*.18
+      for(let i=0;i<=steps;i++){
+        const t=i/steps,u=centre+span*(t-.5)
+        const v=offset+.26*(u-x)+w*.31*Math.sin(8*t+ridge)+w*.16*wind()
+        const profile=Math.sin(Math.PI*t)**.73*(.51+.32*Math.sin(t*16+ridge)+.44*wind())
+        const breadth=w*profile,h=breadth*(.23+.12*wind())
+        const base=uv.length/2
+        for(const [across,rise,shade] of [[-1,0,.49],[-.31,.71,.83],[.12,1,1.08],[.36,.74,.57],[.5,0,.24]]){
+          xyz.push(u*size,-(v+across*breadth)*size,h*size*rise+(across===.5?.00002:0))
+          uv.push(2+shade*profile**.19,threshold)
+        }
+        for(let j=0;j<5;j++){
+          const f=j/4
+          xyz.push((u+1.6*h*f)*size,-(v+.12*breadth+6.2*h*f)*size,j*.000022)
+          uv.push(1.2+.49*(1-f),threshold)
+        }
+        if(i)for(const start of [base,base+5])for(let j=start;j<start+4;j++)
+          ids.push(j-10,j+1,j,j-10,j-9,j+1)
+      }
+    }
+  }
   const geo=new BufferGeometry()
   geo.setAttribute('position',new Float32BufferAttribute(xyz,3))
   geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
