@@ -54,3 +54,5 @@ Chromium WebGL 2 with SwiftShader, median wall time over ten frames after four w
 
 Portfolio decision remains open. The mineral wall stretches near steep edges, the canopy reflection is baked, and the chamber bloom still uses layered sprites. No further studies added.
 33. Spring and deep in WebGPU and WebGL 2 plus wide, close and eye views. Missing gas, absent fines and inconsistent particle scale on WebGPU. Replaced point primitives with instanced camera-facing quads with explicit UVs. Plumes and drifting fines render on both backends without missing-attribute warnings. The spring and deep timings above predate this change.
+
+Repeating the same 512 × 288 low benchmark after pass 33 gave 588.2 ms for spring and 278.6 ms for deep. Explicit quads restored visible particles at a significant software cost. The full suite passed 445/445 without concurrent renders. An earlier run during rendering exceeded the existing swash warm-start limit (9498 ms against 9000 ms). No thresholds changed.
