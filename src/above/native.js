@@ -1,6 +1,6 @@
 import {bankProfile} from './profile.js'
 import {scene} from './scene-wgsl.js'
-import {relief} from './fields.js'
+import {relief,crownField} from './fields.js'
 
 const code = `
 struct Controls { camera:vec4f, settings:vec4f }
@@ -9,6 +9,10 @@ struct Controls { camera:vec4f, settings:vec4f }
 @group(0) @binding(2) var field:texture_2d<f32>;
 @group(0) @binding(3) var sea:texture_2d_array<f32>;
 @group(0) @binding(4) var banks:texture_2d<f32>;
+@group(0) @binding(5) var crowns:texture_2d<f32>;
+fn crownAt(uv:vec2f)->vec4f {
+  return textureSampleLevel(crowns,linearRepeat,uv,0.);
+}
 fn readBank(uv:vec2f)->vec4f {
   return textureSampleLevel(banks,linearRepeat,vec2f(clamp(uv.x,.0007,.9993),uv.y),0.);
 }
@@ -58,6 +62,7 @@ export async function native(canvas,atlas,device){
     return texture
   }
   const sea=upload(atlas.size,2*atlas.frames,atlas.data)
+  const crowns=upload(512,1,crownField())
   const field=upload(512,1,relief())
   const sampler=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',magFilter:'linear',minFilter:'linear'})
   const values=new Float32Array(8)
@@ -66,8 +71,8 @@ export async function native(canvas,atlas,device){
     usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
   const view=banks.createView()
   const profilePass={colorAttachments:[{loadOp:'clear',storeOp:'store',view}]}
-  const inputs=[{buffer},sampler,field.createView(),sea.createView(),view].map((resource,binding)=>({binding,resource}))
-  const surveyGroup=device.createBindGroup({layout:survey.getBindGroupLayout(0),entries:inputs.slice(0,3)})
+  const inputs=[{buffer},sampler,field.createView(),sea.createView(),view,crowns.createView()].map((resource,binding)=>({binding,resource}))
+  const surveyGroup=device.createBindGroup({layout:survey.getBindGroupLayout(0),entries:[...inputs.slice(0,3),inputs[5]]})
   const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
     entries:inputs})
   const attachment={loadOp:'clear',storeOp:'store',view:null}
@@ -105,6 +110,7 @@ export async function native(canvas,atlas,device){
       context.unconfigure()
       banks.destroy()
       sea.destroy()
+      crowns.destroy()
       field.destroy()
       buffer.destroy()
     }

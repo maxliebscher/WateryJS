@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {relief,seaAtlas} from '../src/above/fields.js'
+import {relief,seaAtlas,crownField} from '../src/above/fields.js'
 import {bankProfile} from '../src/above/profile.js'
 import {drawFlight} from '../examples/above-flight.js'
 
@@ -61,4 +61,12 @@ test('radial profiles follow the origin and ignore pitch, time and height change
   assert.equal(p.dirty(1,3,2,2),true)
   assert.equal(p.dirty(1,3,8,2),true)
   assert.ok(bankProfile(true).width<p.width)
+})
+
+test('canopy bake is stable and has openings and overlapping crowns',()=>{
+  const data=crownField()
+  assert.equal(data.length,512*512*4)
+  assert.deepEqual(crownField(),data)
+  assert.ok(data.some((x,i)=>i%4===0&&x===0))
+  assert.ok(data.some((x,i)=>i%4===0&&x>190))
 })

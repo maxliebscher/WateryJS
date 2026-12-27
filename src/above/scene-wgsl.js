@@ -266,6 +266,24 @@ fn wake( q: vec2f, detail: f32 ) -> f32 {
 
 }
 
+// Warp a periodic crown field with the same displacement on both passes.
+
+fn stand( p: vec2f, terrain: vec4f ) -> vec4f {
+
+	return crownAt( ( p + ( 31. * terrain.zw ) ) / 192. );
+
+}
+
+fn woodland( site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
+
+	let wooded: f32 = 1. - smoothstep( 3., 4., site );
+	let dry: f32 = smoothstep( .55, 1.52, rise );
+	let opening: f32 = smoothstep( -.21, .19, ( shrub.y + n.w ) + ( .32 * n.z ) );
+
+	return ( ( dry * opening ) * wooded ) * ( 1. - smoothstep( .0, .8, 1. - abs( site - 1. ) ) );
+
+}
+
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 
@@ -280,8 +298,9 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let forest: f32 = smoothstep( .45, 1.52, ground ) * ( 1. - salt );
 	let top: vec4f = noiseAt( shore / 29. );
 	let marsh: f32 = 1. - smoothstep( .15, .83, abs( place - 1. ) );
-	let grove: f32 = smoothstep( -.19, .14, ( scrub.y + coarse.w ) + ( .44 * top.z ) );
-	let crowns: f32 = ( ( ( 1. - marsh ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( ( 5.8 + ( 3. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 3.4 * top.w ) );
+	let tree: vec4f = stand( shore, coarse );
+	let grove: f32 = woodland( place, ground, coarse, scrub );
+	let crowns: f32 = ( ( ( 1. - marsh ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( 1.3 + ( 8.8 * tree.x ) ) + ( 1.6 * top.w ) );
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
 	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 6. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
 	var height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
@@ -289,6 +308,7 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
 	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
 	bank = mix( bank, rush, forest * marsh );
+	bank *= mix( 1., .6 + ( .67 * tree.w ), grove );
 	bank *= ( .94 + ( .37 * scrub.x ) ) + ( .37 * top.w );
 
 	if ( place < .5 ) {
@@ -860,6 +880,22 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( place < .5 ) {
 
 		land *= mix( 1., canopy, max( trees, stone ) );
+
+	}
+
+	if ( ( d < -.25 ) && ( place < 3.5 ) ) {
+
+		let tree: vec4f = stand( p, n );
+		let cover: f32 = woodland( place, -d, n, f );
+		let mask: f32 = cover * smoothstep( .06, .32, tree.x );
+		let crownNormal: vec3f = normalize( vec3f( ( 2. * tree.yz ) - vec2f( 1. ), .67 ) );
+		let diffuse: f32 = sat( dot( crownNormal, sun ) );
+		var foliage: vec3f = mix( vec3f( .065, .139, .085 ), vec3f( .275, .366, .138 ), tree.w );
+		let filtered: f32 = 1. - smoothstep( .52, 3.8, footprint );
+		foliage *= mix( 1., ( .56 + diffuse ) + ( .39 * g.w ), filtered );
+		let caster: vec4f = stand( p + ( sun.xy * 5.4 ), n );
+		let shade: f32 = cover * smoothstep( .14, .41, caster.x - tree.x );
+		land = mix( land, foliage, mask ) * ( 1. - ( .41 * shade ) );
 
 	}
 

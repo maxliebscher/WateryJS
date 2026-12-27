@@ -1,5 +1,5 @@
 import {bankProfile} from './profile.js'
-import {relief,seaAtlas} from './fields.js'
+import {relief,seaAtlas,crownField} from './fields.js'
 import {scene} from './scene.js'
 
 const vertex = `#version 300 es
@@ -7,7 +7,8 @@ void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
 
 const fragment = `#version 300 es
 precision highp float;
-uniform sampler2D field,banks;
+uniform sampler2D field,banks,crowns;
+vec4 crownAt(vec2 uv){return textureLod(crowns,uv,0.);}
 vec4 readBank(vec2 uv){return textureLod(banks,uv,0.);}
 uniform highp sampler2DArray sea;
 uniform vec4 camera,settings;
@@ -61,9 +62,17 @@ function webgl(canvas,atlas){
   gl.bindFramebuffer(gl.FRAMEBUFFER,target)
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,banks,0)
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+  const crowns=gl.createTexture()
+  gl.activeTexture(gl.TEXTURE3)
+  gl.bindTexture(gl.TEXTURE_2D,crowns)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,crownField())
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  gl.useProgram(survey)
+  gl.uniform1i(gl.getUniformLocation(survey,'crowns'),3)
   gl.activeTexture(gl.TEXTURE0)
   const program=link(gl,fragment)
   gl.useProgram(program)
+  gl.uniform1i(gl.getUniformLocation(program,"crowns"),3)
   const field=gl.createTexture(), sea=gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D,field)
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,relief())
@@ -96,6 +105,7 @@ function webgl(canvas,atlas){
       gl.deleteFramebuffer(target)
       gl.deleteTexture(banks)
       gl.deleteProgram(survey)
+      gl.deleteTexture(crowns)
       gl.deleteTexture(field)
       gl.deleteTexture(sea)
       gl.deleteProgram(program)

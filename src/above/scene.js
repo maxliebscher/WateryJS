@@ -192,6 +192,16 @@ float wake(vec2 q,float detail){
   float inner=exp(-abs(beam-.19*age)/span)*(.19+.13*detail);
   return bow+tail*(froth+ribbon+inner);
 }
+// Warp a periodic crown field with the same displacement on both passes.
+vec4 stand(vec2 p,vec4 terrain){
+  return crownAt((p+31.*terrain.zw)/192.);
+}
+float woodland(float site,float rise,vec4 n,vec4 shrub){
+  float wooded=1.-smoothstep(3.,4.,site);
+  float dry=smoothstep(.55,1.52,rise);
+  float opening=smoothstep(-.21,.19,shrub.y+n.w+.32*n.z);
+  return dry*opening*wooded*(1.-smoothstep(.0,.8,1.-abs(site-1.)));
+}
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
@@ -204,8 +214,9 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float forest=smoothstep(.45,1.52,ground)*(1.-salt);
   vec4 top=noiseAt(shore/29.);
   float marsh=1.-smoothstep(.15,.83,abs(place-1.));
-  float grove=smoothstep(-.19,.14,scrub.y+coarse.w+.44*top.z);
-  float crowns=(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(5.8+3.*coarse.x+3.1*scrub.w+3.4*top.w);
+  vec4 tree=stand(shore,coarse);
+  float grove=woodland(place,ground,coarse,scrub);
+  float crowns=(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(1.3+8.8*tree.x+1.6*top.w);
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
   float bluff=min(ground*(1.-.43*salt),6.+coarse.y*6.)*(1.-.61*marsh);
   float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
@@ -213,6 +224,7 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   bank=mix(bank,vec3(.73,.65,.53),salt);
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
   bank=mix(bank,rush,forest*marsh);
+  bank*=mix(1.,.6+.67*tree.w,grove);
   bank*=.94+.37*scrub.x+.37*top.w;
   if(place<.5){
     float wall=1.-smoothstep(7.,10.,mole(shore));
@@ -643,6 +655,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float canopy=1.+(.39*crown-.44*occlusion+.22*leaf.z)*(1.-smoothstep(1.,8.,footprint));
   land*=1.+.15*g.w+.17*f.x+.16*n.y;
   if(place<.5){land*=mix(1.,canopy,max(trees,stone));}
+  if(d<-.25 && place<3.5){
+    vec4 tree=stand(p,n);
+    float cover=woodland(place,-d,n,f);
+    float mask=cover*smoothstep(.06,.32,tree.x);
+    vec3 crownNormal=normalize(vec3(2.*tree.yz-vec2(1.),.67));
+    float diffuse=sat(dot(crownNormal,sun));
+    vec3 foliage=mix(vec3(.065,.139,.085),vec3(.275,.366,.138),tree.w);
+    float filtered=1.-smoothstep(.52,3.8,footprint);
+    foliage*=mix(1.,.56+diffuse+.39*g.w,filtered);
+    vec4 caster=stand(p+sun.xy*5.4,n);
+    float shade=cover*smoothstep(.14,.41,caster.x-tree.x);
+    land=mix(land,foliage,mask)* (1.-.41*shade);
+  }
   // Compare occupied height with the sun ray at a footprint-sized step.
   // This includes bare banks, low reed beds and the tops of tree crowns.
   if(d<1.6){
