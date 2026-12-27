@@ -769,16 +769,24 @@ function growHabitat(seed,light,preview,focus,group,mat){
     }
     function limb(path,r,n){
       const distant=o.z< -1.9
-      grid(distant?Math.ceil(n*.68):n,distant?19:32,c,(u,t)=>{
-        const b=u*tau,p=path(t)
-        const axis=path(Math.min(1,t+.0001)).sub(path(Math.max(t-.0001,0))).normalize()
-        const side=axis.clone().cross(radial(a+1.57,1)).normalize()
+      // Transport a single cross-section frame down the wood. Reusing
+      // the previous lateral axis keeps the flutes from flipping at bends.
+      let side=radial(a+PI/2,1),axis,cross,center
+      grid(distant?Math.ceil(n*.75):n,distant?37:56,c,(u,t)=>{
+        if(u===0){
+          center=path(t)
+          axis=path(Math.min(1,t+.018)).sub(path(Math.max(t-.018,0))).normalize()
+          if(t===0)side=axis.clone().cross(radial(a+PI/2,1)).normalize()
+          else side.addScaledVector(axis,-axis.dot(side)).normalize()
+          cross=axis.clone().cross(side)
+        }
+        const b=u*tau,p=center.clone()
         const grain=7*b+2*t+sin(4*t+phase+2*b)
         const split=Math.max(0,cos(grain))**5
-        const collar=.48*exp(-155*t*t)*(.67+.33*cos(3*b+phase))
-        const w=r*(.54+collar+.92*(1-t)**5+.69*t**8+.09*cos(11*t+a))
+        const collar=.26*exp(-85*t*t)*(.67+.33*cos(3*b+phase))
+        const w=r*(.54+collar+.64*(1-t)**4+.69*t**8+.09*cos(11*t+a))
           *(1+.087*sin(grain)+.08*cos(4*b-t)-.15*split)
-        p.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
+        p.addScaledVector(side,w*cos(b)).addScaledVector(cross,w*sin(b))
         return [p,1.37+.39*sin(grain)+.25*sin(15*b+6*t)-.61*split,0,-.35]
       })
     }
