@@ -25,11 +25,13 @@ document.querySelector('footer').append(tier)
 const ice=await createSeasonalIce({kind,quality,brash:view==='brash'})
 const s=ice.size,camera=new T.PerspectiveCamera(42,1,s*.001,s*100)
 const width=ice.segments>1?1.12*s:s*30
-const sheet=new T.Mesh(new T.PlaneGeometry(width,width,ice.segments,ice.segments),ice.material)
+const geometry=kind==='vessel'?new T.RingGeometry(0,width*.5,ice.segments,ice.segments/2)
+  :new T.PlaneGeometry(width,width,ice.segments,ice.segments)
+const sheet=new T.Mesh(geometry,ice.material)
 sheet.rotation.x=-Math.PI/2
 scene.add(sheet)
 scene.background=new T.Color(.48,.62,.7)
-const grazing=view==='grazing',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.46:.68
+const grazing=view==='grazing',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.515:.68
 if(grazing){
   const dir=positionWorldDirection.normalize(),x=dir.x
   const sun=dir.dot(vec3(-.25,.153,-.956).normalize()).clamp()

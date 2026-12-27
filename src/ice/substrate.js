@@ -15,7 +15,10 @@ export function iceSubstrate(kind,green,quality,seed){
     const grit=noise(x*850,y*850),grain=a*.43+b*.4+c*.46+f*.41+grit*.72
     let slope=1,relief=.25,r,g,h,ice=1,rim=0,water=0
     if(vessel){
-      const light=141-152*x+grain*32+58*ramp(.125,.19,y-.24*x*x)+36*ramp(.26,.32,Math.abs(x))+Math.sin(11*x+4*y)*21
+      const d=Math.hypot(x,y)
+      const caustic=ramp(.066,.008,Math.abs(d-.321))
+      const shade=ramp(.27,.356,d)*ramp(.12,-.14,y)
+      const light=144-135*x+grain*23+78*caustic-99*shade+Math.sin(11*x+4*y)*21
       r=light;g=light-4;h=light-6
     }else{
       const u=x+.16*a+.032*b,v=y+.094*b+.038*c+.046*Math.sin(12*x)

@@ -38,6 +38,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       .mul(texture(cover,uv).level(0).r):0
     material.positionNode=vec3(positionLocal.xy,height.sub(drop))
   }
+  if(vessel){
+    // A wetted meniscus and rolled vessel lip rise above the frozen film.
+    const d=positionLocal.xy.length().div(size)
+    const rise=d.smoothstep(.329,.357).mul(.006).add(d.smoothstep(.356,.371).mul(.047))
+    const roll=d.smoothstep(.371,.398).mul(.077)
+    material.positionNode=vec3(positionLocal.xy,rise.sub(roll).mul(size))
+  }
   const controls={thickness:uniform(lake?.18:vessel?.005:puddle?.014:.43),age:uniform(.65),
     bubbles:uniform(1),cracks:uniform(1),snow:uniform(.35)}
   const {thickness,age,bubbles,cracks,snow}=controls
@@ -128,6 +135,16 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   const result=mix(ground,col,mask.r)
   material.colorNode=kind==='aerial'?mix(result,vec3(.002,.021,.014),mask.b.mul(age.smoothstep(.03,.72).oneMinus())):result
+  if(vessel){
+    const radial=p.sub(.5)
+    const d=radial.length()
+    const stripe=d.sub(.37).abs().smoothstep(.001,.009).oneMinus()
+    const facing=radial.normalize().dot(vec2(-.86,.51))
+    const metal=vec3(.39,.36,.33).mul(facing.mul(.42).add(.73))
+      .add(stripe.mul(.62)).add(micro.b.mul(.038))
+    const rim=mix(metal,vec3(.89,.84,.76),d.smoothstep(.381,.403))
+    material.colorNode=mix(col,rim,d.smoothstep(.354,.357))
+  }
   let release=Infinity
   function reset(){damage.value=0;release=Infinity}
   function step(x,z){
@@ -141,5 +158,5 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     damage.value=ramp(0,.29,seconds-release)
     return damage.value
   }
-  return {material,size,segments:relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
+  return {material,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
 }
