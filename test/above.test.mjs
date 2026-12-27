@@ -39,6 +39,12 @@ test('flight is seekable and descends monotonically to eye height at every site'
     assert.deepEqual(at(50),mid)
     const eye=drawFlight(renderer,100,place,3)
     assert.ok(Math.abs(at(65)[2]-eye[2])>5)
+    if(place===0){
+      const hook=at(39)
+      assert.ok(hook[2]>300 && hook[2]<510)
+      assert.ok(eye[3]<-150 && eye[3]>-270)
+      assert.ok(eye[2]<-120 && eye[2]>-305)
+    }
     assert.ok(Math.hypot(at(100)[2]-eye[2],at(100)[3]-eye[3])<1e-6)
     for(const view of [0,2,3,4,5]){
       assert.deepEqual(drawFlight(renderer,2,place,view).slice(1),drawFlight(renderer,16,place,view).slice(1))

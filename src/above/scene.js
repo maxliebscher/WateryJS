@@ -202,6 +202,11 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
   bank=mix(bank,rush,forest*marsh);
   bank*=.94+.37*scrub.x+.37*top.w;
+  if(place<.5){
+    float wall=1.-smoothstep(7.,10.,mole(shore));
+    height=mix(height,2.4+.68*top.w,wall);
+    bank=mix(bank,vec3(.376,.355,.318)+.22*top.w,wall);
+  }
   return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00145)),height);
 }
 // Dense near the camera, with increasing sample spacing out to 1.2 km.

@@ -267,12 +267,20 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let crowns: f32 = ( ( 1. - marsh ) * grove ) * ( ( ( 5.8 + ( 3. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 3.4 * top.w ) );
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
 	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 9. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
-	let height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
+	var height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
 	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
 	bank = mix( bank, rush, forest * marsh );
 	bank *= ( .94 + ( .37 * scrub.x ) ) + ( .37 * top.w );
+
+	if ( place < .5 ) {
+
+		let wall: f32 = 1. - smoothstep( 7., 10., mole( shore ) );
+		height = mix( height, 2.4 + ( .68 * top.w ), wall );
+		bank = mix( bank, vec3f( .376, .355, .318 ) + ( .22 * top.w ), wall );
+
+	}
 
 	return vec4f( mix( bank, vec3f( .71, .79, .832 ), 1. - exp( -reach * .00145 ) ), height );
 
