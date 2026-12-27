@@ -191,7 +191,12 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         // A common folded front persists through successive freeze
         // depths. Fine seams follow that front, deep gas diffuses out.
         const warp=texture(grain,q.mul(.41).add(depth*.039)).rg.sub(.5)
-        const drift=q.add(warp.mul(.024)).add(vec2(.019,-.041).mul(depth))
+        // A corrugated inclusion front spans part of the gap between
+        // gas planes. Offset its ray intersection independently of the discs.
+        const relief=warp.y.mul(1.34).add(noise(q.mul(.123))).clamp(-1,1)
+        const offset=relief.mul(Math.min(depth,1-depth,.48/(count-1)))
+        const drift=q.add(shift.mul(offset)).add(warp.mul(.024))
+          .add(vec2(.019,-.041).mul(depth))
         const sheet=noise(drift.mul(vec2(.115,.065)).add(vec2(.12,.22)))
         const w=vec2(drift.x.add(drift.y.mul(.54)),drift.y.sub(drift.x.mul(.28)))
           .add(vec2(i*.47,i*.137))
@@ -213,7 +218,12 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         // Keep the shallower planes free to obscure a deeper column.
         const shadow=texture(t,gasUV.sub(vec2(.00068,.0026))).r
           .mul(bubbles).mul(age).mul(.74)
-        const scatter=cloud.mul(age).mul((light?1.19:1)*(.87-.46*depth))
+        // Sunlight travels down and across the folded front. Dense
+        // upstream ice shades the next fold while thin edges stay bright.
+        const upstream=noise(drift.sub(vec2(.25,.956).mul(thickness.div(size)).mul(.38))
+          .mul(vec2(.115,.065)).add(vec2(.12,.22)))
+        const shade=upstream.sub(sheet).smoothstep(-.09,.19)
+        const scatter=cloud.mul(age).mul(shade.mul(-.53).add(1.07)).mul((light?1.19:1)*(.87-.46*depth))
           .mul(shadow.oneMinus())
         col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
         extinction.push({depth,opacity:scatter.oneMinus().mul(lens.x.oneMinus()).oneMinus().toVar()})
