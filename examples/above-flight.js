@@ -7,7 +7,7 @@ const northTravel=[43,-14,19,-9,73]
 
 // Absolute seconds. Both height and horizontal travel ease at the turnaround.
 export function drawFlight(landscape,time,place,view){
-  const north=place===3?487:place===0?-160:place===1?17:place===2?39:128
+  const north=place===3?487:place===0?-160:place===1?17:place===2?10:128
   if(view===5)return landscape.render(time,place,shoreEast[place],shoreNorth[place],160,Math.PI/2)
   if(view===4)return landscape.render(time,place,place===0?-376:place===4?86:place===2?130:0,place===0?-169:place===4?178:place===3?369:0,332,Math.PI/2)
   const descent=.5-.5*Math.cos(time*Math.PI/100)

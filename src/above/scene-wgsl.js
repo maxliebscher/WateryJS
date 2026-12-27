@@ -702,8 +702,25 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let suspendedLoad: vec4f = noiseAt( ( stream + vec2f( 6. * strata.x, 1.12 * t ) ) / vec2f( 83., 880. ) );
 		let sampleUV: vec2f = clamp( .5 + ( fanPoint( p, n, f ) / 2048. ), vec2f( .001 ), vec2f( .999 ) );
 		let carried: vec4f = transportAt( sampleUV );
-		let milk: f32 = smoothstep( .54, .94, ( carried.x + ( .19 * suspendedLoad.y ) ) + ( .12 * runnels.x ) );
+		var milk: f32 = smoothstep( .54, .94, ( carried.x + ( .19 * suspendedLoad.y ) ) + ( .12 * runnels.x ) );
 		bedload = mix( bedload, 1. - carried.w, .38 * carried.z );
+
+		if ( ( footprint < 1.8 ) && ( d > 0. ) ) {
+
+			// Two finite backtraces crossfade to avoid unbounded shearing
+			// between adjacent currents. Each resets only at zero weight.
+
+			let discharge: vec2f = vec2f( .31 + ( ( carried.y - .5 ) * 2.9 ), -1. ) * ( .46 + carried.z );
+			let cycle: f32 = fract( t / 9. );
+			let fine: vec2f = p + ( 1.9 * g.xy );
+			let a: vec4f = noiseAt( ( fine - ( ( 9. * cycle ) * discharge ) ) / vec2f( 26., 55. ) );
+			let b: vec4f = noiseAt( ( fine - ( ( 9. * fract( cycle + .5 ) ) * discharge ) ) / vec2f( 26., 55. ) );
+			let boil: vec4f = mix( b, a, 1. - abs( ( 2. * cycle ) - 1. ) );
+			let clarity: f32 = ( 1. - smoothstep( .19, 1.8, footprint ) ) * smoothstep( .1, 1.17, d );
+			milk = sat( milk + ( clarity * ( ( .56 * boil.w ) + ( .32 * boil.x ) ) ) );
+			slope += ( clarity * carried.z ) * ( ( .07 * boil.xy ) + ( .81 * chop ) );
+
+		}
 
 		// Sample the submerged extensions of the actual distributaries.
 		// Spread their load across the shelf with distance and cross-current.
@@ -833,6 +850,14 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	}
 
 	var radiance: vec3f = mix( vec3f( .79, .86, .89 ), vec3f( .23, .48, .68 ), sat( refl.z ) );
+
+	if ( ( cam.z < 80. ) && ( refl.z > .0 ) ) {
+
+		let reflectedSky: vec2f = p + ( refl.xy * ( 1080. / max( .09, refl.z ) ) );
+		let veil: f32 = cloudCover( reflectedSky, t ) * smoothstep( .04, .31, refl.z );
+		radiance = mix( radiance, vec3f( .957, .948, .903 ), ( veil * .74 ) * ( 1. - smoothstep( 42., 80., cam.z ) ) );
+
+	}
 
 	// Test the reflected ray against the same polar profile. At each
 	// range account for its offset from the observer after the bounce.

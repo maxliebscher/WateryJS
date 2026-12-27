@@ -497,6 +497,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     vec4 carried=transportAt(sampleUV);
     float milk=smoothstep(.54,.94,carried.x+.19*suspendedLoad.y+.12*runnels.x);
     bedload=mix(bedload,1.-carried.w,.38*carried.z);
+    if(footprint<1.8 && d>0.){
+      // Two finite backtraces crossfade to avoid unbounded shearing
+      // between adjacent currents. Each resets only at zero weight.
+      vec2 discharge=vec2(.31+(carried.y-.5)*2.9,-1.)*(.46+carried.z);
+      float cycle=fract(t/9.);
+      vec2 fine=p+1.9*g.xy;
+      vec4 a=noiseAt((fine-9.*cycle*discharge)/vec2(26.,55.));
+      vec4 b=noiseAt((fine-9.*fract(cycle+.5)*discharge)/vec2(26.,55.));
+      vec4 boil=mix(b,a,1.-abs(2.*cycle-1.));
+      float clarity=(1.-smoothstep(.19,1.8,footprint))*smoothstep(.1,1.17,d);
+      milk=sat(milk+clarity*(.56*boil.w+.32*boil.x));
+      slope+=clarity*carried.z*(.07*boil.xy+.81*chop);
+    }
     // Sample the submerged extensions of the actual distributaries.
     // Spread their load across the shelf with distance and cross-current.
     float travel=max(0.,-p.y-308.);
@@ -600,6 +613,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     water+=vec3(.043,.061,.055)*envelope*(primary+scattered);
   }
   vec3 radiance=mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z));
+  if(cam.z<80. && refl.z>.0){
+    vec2 reflectedSky=p+refl.xy*(1080./max(.09,refl.z));
+    float veil=cloudCover(reflectedSky,t)*smoothstep(.04,.31,refl.z);
+    radiance=mix(radiance,vec3(.957,.948,.903),veil*.74*(1.-smoothstep(42.,80.,cam.z)));
+  }
   // Test the reflected ray against the same polar profile. At each
   // range account for its offset from the observer after the bounce.
   if(cam.z<80. && ray.z>-.35 && abs(refl.z)<.38){
