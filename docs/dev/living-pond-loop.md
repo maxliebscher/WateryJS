@@ -190,3 +190,20 @@ At 1280 × 720 high in Chromium WebGL 2 on SwiftShader, the original pond took 2
 Isolated high quality CPU updates in Chromium at a 16.67 ms simulation step, median of 80 after 20 warmups, excluding renderer work. Compared with ff3caff on this machine, rock fell from 25.9 to 9.5 ms and spring from 9.4 to 5.8 ms. These measurements sample ordinary updates, excluding the periodic crest restart. A separate 720p high SwiftShader run with synchronous readback during review gave medians of 2952 ms rock, 1886 ms spring and 1218 ms salt. The rock run overlapped a pond render and preceded the final contact fix. No RTX frame rate verified.
 
 Checked all four views through WebGPU low with four consecutive frames at 50 ms intervals. The carpet opens, vent chains rise, and drying salt stays fixed. The low breaker has angular fragments and the smallest hopper wells lose contrast. The full suite passed 450/450.
+
+## Portfolio review after pass 85
+
+Fresh WebGL 2 high renders at 480 × 270 for all eight cameras, with 13° detail and a grazing inspection lens. Cut rock first. Close inspection breaks the illusion of a connected draining surface. Salt also fails at grazing angles.
+
+1. Broken straight highlights hang above cracks in the rock.
+2. Foam mutes the stone with a continuous grey veil and clings to steep faces.
+3. Isolated identical barnacle rings lack clustered growth and contact shadows.
+4. The wave contact edge tears into angular solid white strips.
+5. The salt basins read as coloured stone with no free liquid surface.
+6. Bright hopper squares appear detached from the crust and ridges have little shadow.
+7. Spring vents rise in ruler-straight lines without surface rings at gas release.
+8. The pond has a thin upright fern curtain and the eye view shows large bare gaps underneath.
+9. Pollen leaves its centre empty and the cold film has the same brown bubble domes.
+10. The deep pool has nine duplicate columns with oversized blank dark silhouettes.
+
+86. Rock wide, eye and detail. Rigid turns, floating ends, persistent white segments. Tapered spline runs along downhill paths, anchored both edges on the actual hydraulic triangles and faded glints with depth. Lines no longer bridge the central hollow, although some highlights are hair thin.

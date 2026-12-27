@@ -1,35 +1,58 @@
-import { BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, DoubleSide } from 'three'
+import { CatmullRomCurve3, Vector3, BufferAttribute, BufferGeometry, Mesh, MeshBasicMaterial, DoubleSide } from 'three'
 import { randomStream } from '../src/living/field.js'
 
 // Trace connected downhill runs once. During drainage, lift their narrow
 // highlights with the hydraulic surface and extinguish them as it dries.
 export function rills(foam, terrain, low){
   const rand=randomStream(75), side=Math.sqrt(terrain.count)
-  const points=[], cells=[], distance=[], indices=[]
+  const points=[], cells=[], distance=[], indices=[], weights=[]
+  const active=new Vector3(), tangent=new Vector3()
+  // Cache the triangle under each edge of the ribbon. A downhill turn
+  // can cross a fault even when its centre stays on the upper block.
+  function anchor(x,z){
+    const u=(x/6+.5)*(side-1), v=(z/6+.5)*(side-1)
+    const col=Math.floor(u), row=Math.floor(v), a=row*side+col
+    const s=u-col, t=v-row
+    points.push(x,0,z)
+    if(s+t<1){
+      cells.push(a,a+1,a+side)
+      weights.push(1-s-t,s,t)
+    }else{
+      cells.push(a+side+1,a+1,a+side)
+      weights.push(s+t-1,1-t,1-s)
+    }
+  }
   const occupied=new Uint8Array(terrain.count)
   for(let k=0;k<(low?340:920);k++){
     let i=Math.floor(rand()*terrain.count)
     if(terrain.getY(i)>.17||terrain.getY(i)<.067) continue
     const width=.001+.004*rand(), phase=rand()*6.28
-    let previous=-1
+    const path=[]
     for(let step=0;step<24;step++){
       if(occupied[i]||terrain.getY(i)<-.03||i<side||i>=terrain.count-side||i%side===0||i%side===side-1) break
       let next=i
       for(const j of [i-1,i+1,i-side,i+side,i-side-1,i-side+1,i+side-1,i+side+1]) if(terrain.getY(j)<terrain.getY(next)) next=j
       if(i===next) break
       occupied[i]=1
-      const x=.71*terrain.getX(i)+.29*terrain.getX(next)
-      const z=.71*terrain.getZ(i)+.29*terrain.getZ(next)
-      const dx=width*Math.sign(terrain.getZ(next)-z), dz=width*Math.sign(x-terrain.getX(next))
-      const base=points.length/3
-      points.push(x+dx,0,z+dz,x-dx,0,z-dz)
-      cells.push(i,next)
-      distance.push(phase+step*1.52)
-      if(previous>=0) indices.push(previous,previous+1,base,base,previous+1,base+1)
-      previous=base
+      path.push(new Vector3(terrain.getX(i),0,terrain.getZ(i)))
       i=next
     }
+    if(path.length<3) continue
+    const curve=new CatmullRomCurve3(path), steps=(low?2:4)*(path.length-1)
+    for(let j=0;j<=steps;j++){
+      const t=j/steps
+      curve.getPoint(t,active)
+      curve.getTangent(t,tangent)
+      const w=width*Math.sin(Math.PI*t)**.54*(.59+.31*Math.cos(11*t+phase))
+      const dx=w*tangent.z, dz=-w*tangent.x
+      const base=points.length/3
+      anchor(active.x+dx,active.z+dz)
+      anchor(active.x-dx,active.z-dz)
+      distance.push(phase+t*path.length*2.35)
+      if(j) indices.push(base-2,base-1,base,base,base-1,base+1)
+    }
   }
+  const anchors=Uint32Array.from(cells), bary=Float32Array.from(weights)
   const geo=new BufferGeometry()
   const p=new BufferAttribute(Float32Array.from(points),3)
   const color=new BufferAttribute(new Float32Array(p.count*4),4)
@@ -44,14 +67,20 @@ export function rills(foam, terrain, low){
   let time=0
   return dt=>{
     time+=dt
-    for(let k=0;k<cells.length/2;k++){
-      const i=cells[2*k], j=cells[2*k+1], y=.71*surface.getY(i)+.29*surface.getY(j)
-      const wet=Math.max(0,Math.min(1,(surface.getY(i)-terrain.getY(i)-.003)*140))
-      const glint=Math.max(0,Math.cos(distance[k]-time*8))
-      p.setY(2*k,y+.002)
-      p.setY(2*k+1,y+.002)
-      color.setXYZW(2*k,.68,.76,.78,wet*(.08+.87*glint))
-      color.setXYZW(2*k+1,.02,.1,.13,wet*.64)
+    for(let k=0;k<p.count;k++){
+      let y=0, head=0
+      for(let j=3*k;j<3*k+3;j++){
+        const i=anchors[j], h=surface.getY(i)
+        y+=h*bary[j]
+        head+=(h-terrain.getY(i))*bary[j]
+      }
+      p.setY(k,y+.0007)
+      const wet=Math.max(0,Math.min(1,(head-.003)*300,1.35-head*31))
+      if(k%2) color.setXYZW(k,.02,.1,.13,wet*.54)
+      else {
+        const glint=Math.max(0,Math.cos(distance[k>>1]-time*8))**3
+        color.setXYZW(k,.82,.91,.94,wet*(.21+.73*glint))
+      }
     }
     color.needsUpdate=p.needsUpdate=true
   }
