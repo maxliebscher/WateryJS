@@ -648,33 +648,63 @@ export function createReefLife({seed=423,light=false}={}){
     const previous=seed
     for(let i=0;i<17;i++){
       const a=i*tau/17+.048*sin(i*11),l=r*(.72+.35*rand())
-      let p=o.clone()
+      function ray(t,b,scale=1){
+        const w=r*(.139-.115*t*t)*scale
+        const heading=a+.126*sin(5*t+i)
+        const center=o.clone().add(radial(heading,t*l,r*(.195-.37*t*t+.052*sin(i+t*7))))
+        return center.add(radial(heading+PI/2,w*sin(b),w*cos(b)))
+      }
+      grid(14,22,skin,(u,t)=>{
+        const b=tau*u
+        return [ray(t,b),.76+.15*cos(b*5)+.22*sin(48*t+i)]
+      })
       for(let j=1;j<=12;j++){
-        const t=j/12,w=r*(.126-.098*t*t)
-        const q=o.clone().add(radial(a+.12*sin(5*t+i),t*l,r*(.195-.37*t*t+.052*sin(i+t*7))))
-        rod(p,q,w*1.1,w,skin,9)
+        const t=j/12
         const count=light?3:5
         for(let k=0;k<count;k++){
           const side=(k+.68*rand())/count*2-1
-          const base=q.clone().lerp(p,.66*rand()).add(radial(a+1.57,side*w,w*sqrt(1-side*side)))
+          const base=ray(t-.055*rand(),side*1.4,.86)
           const dir=radial(a+side*1.8+rand()-.5,.29+t*.55,.95-.39*Math.abs(side)).normalize()
-          const len=r*(.081+.17*rand())*(1-.41*t*t)
+          const len=r*(.114+.19*rand())*(1-.39*t*t)
           const axis=dir.clone().cross(up).normalize(),cross=axis.clone().cross(dir)
           const c=rand()<.26?new Color(0xb8653c):spine
           grid(5,4,c,(u,v)=>{
             const width=r*.014*(1-v*.99)*(1+.52*exp(-v*15))
             const h=base.clone().addScaledVector(dir,len*v)
-            h.addScaledVector(axis,width*cos(tau*u)+.009*v*v*sin(j+a))
+            h.addScaledVector(axis,width*cos(tau*u)+.004*v*v*sin(j+a))
             h.addScaledVector(cross,width*sin(tau*u))
             return [h,v===0?2.9:.54+v*v*2.9]
           })
         }
-        p=q
       }
     }
     seed=previous
   }
-  mound(V(0,.02,.22),.64,.26,pick(earth),32)
+  const feedingSite=seed
+  function spur(u,t){
+    const a=tau*u,d=t*(.96+.12*sin(5*a))
+    const x=d*cos(a),z=.22+d*sin(a)
+    const y=.3-.46*d*d+.04*t*sin(11*a+3*t)+.019*sin(43*x)*cos(51*z)
+    return V(x,y,z)
+  }
+  grid(108,40,new Color(0x756449),(u,t)=>[spur(u,t),.69+.22*sin(t*39),0,.87])
+  for(let i=0;i<(light?340:930);i++){
+    const u=rand(),t=.26+.68*rand()
+    const q=spur(u,t),l=.02+rand()*.044
+    const c=pick([0xdf9451,0x538775,0x5b575c,0x787653])
+    const tip=q.clone().add(radial(tau*u,.43*l,l))
+    rod(q,tip,.012,.008,c,5)
+    mound(tip,.009,.009,c,6)
+  }
+  for(let i=0;i<32;i++){
+    const a=2.4*i,r=.22+.57*sqrt(i/32)
+    const q=V(0,.085,.22).add(radial(a,r,.14-r*.22))
+    const c=pick([0x99805b,0x597c67,0x81764a,0x8c766a])
+    mound(q,.14,.065,c,10)
+    if(i>10&&q.z>.12)antler(q,.12+rand()*.106,c.clone().lerp(new Color(0xa6e1d3),.39))
+  }
+  seed=feedingSite
+  mound(V(0,.02,.22),.36,.23,pick(earth),32)
   crown(V(.02,.31,.25),.46)
   crown(V(-.69,.36,-.17),.37)
   // Budding corallites follow the dome rather than the horizontal bed.
