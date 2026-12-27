@@ -1,3 +1,4 @@
+import { travertine } from './travertine.js'
 import { suspension } from './suspension.js'
 import * as T from 'three'
 import { noiseField, randomStream, paint, pixels } from '../src/living/field.js'
@@ -5,34 +6,8 @@ import { surfaceLayer } from '../src/living/layers.js'
 
 export function mineral(scene, camera, low) {
   const n = noiseField(74), random = randomStream(824)
-  function elevation(x, z) {
-    const radius = Math.hypot(x*.42, (z-.28)*.59)
-    const fault = n(x*.83,z*.83) - .5 + .32*(n(x*3,z*3)-.5)
-    const bank = radius + .61*fault + .086*n(10*x,10*z)
-    const shelf = Math.tanh((bank-1)*3.25)
-    const ledge=.038*Math.sin(29*shelf+1.4*n(x*4,z*4))
-    return -.46 + .77*shelf + ledge + .14*n(x*7,z*7) + .048*n(x*24,z*24)
-  }
-  const strata = paint(1536)
-  pixels(strata,(u,v,d,i)=>{
-    const x=10*u-5,z=10*v-5,h=elevation(x,z)
-    const slope=h-elevation(x-.009,z-.009)
-    const level=h-.066+.065*(n(x*6,z*6)-.5)
-    const crust=Math.exp(-Math.abs(level)*6.8)
-    const seam=.5+.5*Math.cos(level*131+3*n(x*12,z*11))
-    const grainShadow=n(x*76,z*76)-n(x*76+.3,z*76+.4)
-    const grain=.58*n(x*45,z*45)+.42*random()
-    const albedo=22+38*grain+crust*(124+seam*35+85*grainShadow)
-    const l=albedo*(.86-.48*z)+Math.min(43,Math.max(-51,1370*slope))
-    const trans=Math.exp(2.5*Math.min(0,h))
-    d[i]=l*trans+12
-    d[i+1]=l*trans+62*(1-trans)+14
-    d[i+2]=l*trans+73*(1-trans)+9
-    d[i+3]=255
-  })
-  const floor=surfaceLayer(strata.canvas,10,low?160:320,false)
-  const p=floor.mesh.geometry.attributes.position
-  for(let i=0;i<p.count;i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
+  const floor=travertine(n,random,low)
+  const { elevation }=floor
   scene.add(floor.mesh)
   accretions(scene,floor.mesh.geometry,low)
   const milk=paint(768)

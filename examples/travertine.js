@@ -1,0 +1,60 @@
+import { BufferAttribute } from 'three'
+import { paint, pixels } from '../src/living/field.js'
+import { surfaceLayer } from '../src/living/layers.js'
+
+// Unwrap the wall in rings. The rim moves with the azimuth, while the
+// mineral laminations and texture spacing follow the height of the ledge.
+export function travertine(noise, random, low){
+  function outline(c,s){
+    return 1+.43*(noise(2*c,2*s)-.5)+.19*(noise(8*c,8*s)-.5)+.061*noise(31*c,31*s)
+  }
+  function deposit(x,z,b){
+    const wall=Math.tanh((b-1)*3.7)
+    const shelf=.026*Math.sin(29*wall+2*noise(4*x,4*z))
+    const mound=Math.max(0,wall)*(.42*noise(x,z)+.1*noise(5*x,5*z))
+    return -.32+.64*wall+shelf+mound+.09*noise(x*11,z*11)+.038*noise(x*39,z*39)
+  }
+  function elevation(x,z){
+    const a=Math.atan2((z-.28)*.59,x*.42)
+    const b=Math.hypot(x*.42,(z-.28)*.59)/outline(Math.cos(a),Math.sin(a))
+    return deposit(x,z,b)
+  }
+  const strata=paint(low?768:1536)
+  pixels(strata,(u,v,d,i)=>{
+    const a=-u*Math.PI*2,c=Math.cos(a),s=Math.sin(a)
+    const h=(.5-v)*5
+    const l=156+63*noise(c*42+h*6,s*42+h*5)+28*random()
+    const seam=22*Math.sin(94*h+3*noise(23*c,23*s))
+    const grit=43*(noise(124*c+h*48,124*s-h*39)-.5)
+    d[i]=l+seam+grit+8
+    d[i+1]=l+seam+grit+5
+    d[i+2]=l+seam+grit
+    d[i+3]=255
+  })
+  const steps=low?196:400
+  const layer=surfaceLayer(strata.canvas,10,steps,false)
+  const geo=layer.mesh.geometry, {position:p,uv}=geo.attributes
+  const color=new BufferAttribute(new Float32Array(p.count*3),3)
+  for(let i=0;i<p.count;i++){
+    const u=uv.getX(i),v=1-uv.getY(i)
+    const a=-u*Math.PI*2,c=Math.cos(a),s=Math.sin(a)
+    const b=1+1.26*(v-.5)+2.96*(v-.5)**3
+    const r=b*outline(c,s),x=r*c/.42,z=.28+r*s/.59
+    const h=deposit(x,z,b)
+    p.setXYZ(i,x,h,z)
+    uv.setXY(i,u,.5+.18*h+.15*(v-.5))
+  }
+  geo.computeVertexNormals()
+  const normal=geo.attributes.normal
+  for(let i=0;i<p.count;i++){
+    const h=p.getY(i),z=p.getZ(i)
+    const sun=Math.max(0,.66*normal.getY(i)-.6*normal.getZ(i)-.45*normal.getX(i))
+    const rim=Math.exp(-Math.abs(h-.05)*5.7)
+    const light=(.13+.92*sun)*(.14+1.1*rim)*Math.max(.09,.89-.44*z)
+    const transmit=Math.exp(2.8*Math.min(h,0))
+    color.setXYZ(i,light*transmit,light*transmit+.108*(1-transmit),light*transmit+.124*(1-transmit))
+  }
+  geo.setAttribute('color',color)
+  layer.mesh.material.vertexColors=true
+  return {mesh:layer.mesh,elevation}
+}
