@@ -10,11 +10,11 @@ export function reefClearance(positions,indices,bend){
     const ya=positions[3*a+1],yb=positions[3*b+1],yc=positions[3*c+1]
     if(Math.min(ya,yb,yc)>2.14)continue
     const h=Math.max(ya,yb,yc)
-    const w=Math.max(bend[a],bend[b],bend[c])
+    const w=Math.max(bend[a],bend[b],bend[c])*(Math.max(positions[a*3],positions[b*3],positions[c*3])>12?1.86:1)
     const x0=Math.max(0,col(Math.min(positions[a*3],positions[b*3],positions[c*3])-w))
     const x1=Math.min(pitch-1,col(Math.max(positions[a*3],positions[b*3],positions[c*3])+w))
-    const z0=Math.max(0,row(Math.min(positions[a*3+2],positions[b*3+2],positions[c*3+2])-w*.36))
-    const z1=Math.min(rows-1,row(Math.max(positions[a*3+2],positions[b*3+2],positions[c*3+2])+w*.36))
+    const z0=Math.max(0,row(Math.min(positions[a*3+2],positions[b*3+2],positions[c*3+2])-w*.4))
+    const z1=Math.min(rows-1,row(Math.max(positions[a*3+2],positions[b*3+2],positions[c*3+2])+w*.4))
     for(let z=z0;z<=z1;z++)for(let x=x0;x<=x1;x++){
       const k=z*pitch+x
       if(top[k]<h)top[k]=h

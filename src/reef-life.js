@@ -151,9 +151,12 @@ function patch(coarse=false){
           max.max(v)
         }
         const center=min.lerp(max,.5)
-        let radius=0
-        for(const i of indices)radius=Math.max(radius,center.distanceToSquared(v.fromArray(positions,3*i)))
-        part.boundingSphere=new Sphere(center,sqrt(radius)+.25)
+        let radius=0,excursion=0
+        for(const i of indices){
+          radius=Math.max(radius,center.distanceToSquared(v.fromArray(positions,3*i)))
+          excursion=Math.max(excursion,(v.x>12?2.02:1.07)*Math.abs(flow[i]))
+        }
+        part.boundingSphere=new Sphere(center,sqrt(radius)+excursion+.001)
         tiles.add(new Mesh(part,material))
       }
       return reefClearance(positions,index,flow)
@@ -224,7 +227,15 @@ function tissue(time,lightLevel){
   const mat=new MeshBasicNodeMaterial({side:DoubleSide})
   mat.addEventListener('dispose',()=>map.dispose())
   const p=positionLocal
-  mat.positionNode=p.add(vec3(time.mul(1.6).add(p.x).add(p.z.mul(.7)).sin(),0,time.add(p.z).cos().mul(.36)).mul(attribute('bend','float')))
+  const sway=attribute('bend','float')
+  const surge=time.mul(1.6).add(p.x).add(p.z.mul(.7))
+  const meadow=p.x.smoothstep(12,13.2)
+  const pulse=p.x.mul(4.6).add(p.z.mul(2.9)).sub(time.mul(3.2))
+    .add(p.z.mul(3.6).sub(time).sin().mul(.78))
+  const current=pulse.sin().mul(meadow).mul(.86)
+  const driftX=surge.sin().add(current)
+  const driftZ=time.add(p.z).cos().mul(.36).add(current.mul(.43))
+  mat.positionNode=p.add(vec3(driftX,current.mul(current).mul(-.16),driftZ).mul(sway))
   mat.colorNode=Fn(()=>{
     const w=positionWorld, ray=w.sub(cameraPosition), d=ray.length()
     const uv=p.xz.add(p.y.mul(vec3(.35,0,.81).xz))
@@ -966,7 +977,7 @@ export function createReefLife({seed=423,light=false}={}){
       const ring=(b,t)=>{
         const folds=cos((bulb?8:4)*b+direction)
         const drift=h*tilt*t*t
-        const flare=bulb?1+.64*sin(PI*t*1.39)-.24*t:1-.26*t
+        const flare=bulb?1+(.53+.33*sin(direction))*sin(PI*t*1.39)-.24*t:1-.26*t
         const width=w*(flare+.28*t**6)*(1+.076*cos(5*b+8*t)+.09*folds*t*t)
         const p=origin.clone().add(radial(a,drift,h*t))
         return p.add(radial(b,width,.095*w*folds*t**5))
@@ -994,6 +1005,27 @@ export function createReefLife({seed=423,light=false}={}){
   star(15,.27,.39)
   star(15.56,-.44,.27)
   star(14.36,-.59,.23)
+  // Low folding vase sponges and small clonal tube banks occupy
+  // separate patches between the taller, paired ascidian siphons.
+  const afterSquirts=seed
+  for(let i=0;i<60;i++){
+    const x=13+rand()*4,z=rand()*2.75-1.95
+    if(Math.hypot(x-15,z-.25)<.52)continue
+    const base=V(x,pavement(x,z),z),r=.056+.087*rand()
+    if(i%3===0)sponge(base,r,pick([0xb36132,0xc17e34,0x905848]))
+    else{
+      const c=pick([0x953932,0xb06842,0x915074,0x8c6632])
+      grid(24,16,c,(u,t)=>{
+        const a=tau*u,y=sin(t*PI)
+        const lobes=sin(4*a+3*y+i)+.5*sin(7*a-i)
+        const w=r*(.18+.32*y*y+.09*y*lobes+.104*cos(t*PI))
+        const q=base.clone().add(radial(a,w,r*y*(.92+.19*lobes)))
+        q.x+=r*.34*y*sin(i)
+        return [q,t>.5?.14+.7*y**7:.48+y*y,0,-1]
+      })
+    }
+  }
+  seed=afterSquirts
   // Flexible gorgonians fork in a fan. Keep the bend weight continuous
   // through every junction, including the terminal polyp whorls.
   function fan(base,h,c){

@@ -22,7 +22,7 @@ test('reef sections share finite buffers and shoals rewind without rebuilding ge
     const {position,bend}=attributes
     for(const i of g.index.array){
       const distance2=(position.getX(i)-center.x)**2+(position.getY(i)-center.y)**2+(position.getZ(i)-center.z)**2
-      assert.ok(distance2<=(radius-1.07*Math.abs(bend.getX(i)))**2)
+      assert.ok(distance2<=(radius-(position.getX(i)>12?2.02:1.07)*Math.abs(bend.getX(i)))**2)
     }
   }
   const state=()=>meshes.map(m=>m.position.toArray())
