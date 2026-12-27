@@ -319,6 +319,19 @@ vec3 gravelFace(vec3 base,vec2 point,float level,float pixel){
   float broken=smoothstep(-.28,.27,gravelRuns.z+.84*fines.x+.52*seed.y);
   return mix(base,gravel*(1.-.29*wet)+.16*fines.y,broken*(1.-smoothstep(.069,.43,pixel)));
 }
+// Estimate the long axis of a pixel on the bank from the relative
+// slope of the ray and the sampled surface. Integrate along that axis.
+vec3 filteredGravel(vec3 base,vec2 point,float level,float pixel,vec2 forward,float incidence){
+  float span=pixel/max(.064,abs(incidence));
+  float width=max(pixel,.33*span);
+  if(width>=.43){return base;}
+  vec3 center=gravelFace(base,point,level,width);
+  if(span<=.067){return center;}
+  vec2 stepUV=forward*(.319*span);
+  vec3 nearStone=gravelFace(base,point-stepUV,level,width);
+  vec3 farStone=gravelFace(base,point+stepUV,level,width);
+  return mix(center,.5*(nearStone+farStone),.63*smoothstep(.067,.16,span));
+}
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
@@ -542,7 +555,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
         float opacity=mix(smoothstep(.04,.38,height),smoothstep(.003,.084,height),lowBar);
         surfaceColor=mix(surfaceColor,tone*(.93+.26*fleck.y),lowBar*.76);
         if(lowBar>.0){
-          surfaceColor=gravelFace(surfaceColor,point,height,distanceHit/env.w);
+          surfaceColor=filteredGravel(surfaceColor,point,height,distanceHit/env.w,
+            bearing,angle+reliefLight);
         }
         if(place>3.5 && distanceHit<235.){
           float level=height+.12*fleck.w+.07*fleck.y;
@@ -1182,7 +1196,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec3 willow=mix(vec3(.214,.297,.133),vec3(.417,.35,.209),sat(.42+n.z+f.x));
     land=mix(land,willow,damp);
     if(footprint<.43 && abs(d)<1.8){
-      pebbles=gravelFace(pebbles,p,-d,footprint);
+      pebbles=filteredGravel(pebbles,p,-d,footprint,ray.xy,ray.z);
     }
     land=mix(land,pebbles,max(gravel,1.-smoothstep(.0,.49,-d)));
   }

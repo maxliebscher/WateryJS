@@ -462,6 +462,36 @@ fn gravelFace( base: vec3f, point: vec2f, level: f32, pixel: f32 ) -> vec3f {
 
 }
 
+// Estimate the long axis of a pixel on the bank from the relative
+// slope of the ray and the sampled surface. Integrate along that axis.
+
+fn filteredGravel( base: vec3f, point: vec2f, level: f32, pixel: f32, forward: vec2f, incidence: f32 ) -> vec3f {
+
+	let span: f32 = pixel / max( .064, abs( incidence ) );
+	let width: f32 = max( pixel, .33 * span );
+
+	if ( width >= .43 ) {
+
+		return base;
+
+	}
+
+	let center: vec3f = gravelFace( base, point, level, width );
+
+	if ( span <= .067 ) {
+
+		return center;
+
+	}
+
+	let stepUV: vec2f = forward * ( .319 * span );
+	let nearStone: vec3f = gravelFace( base, point - stepUV, level, width );
+	let farStone: vec3f = gravelFace( base, point + stepUV, level, width );
+
+	return mix( center, .5 * ( nearStone + farStone ), .63 * smoothstep( .067, .16, span ) );
+
+}
+
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 
@@ -760,7 +790,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 				if ( lowBar > .0 ) {
 
-					surfaceColor = gravelFace( surfaceColor, point, height, distanceHit / env.w );
+					surfaceColor = filteredGravel( surfaceColor, point, height, distanceHit / env.w, bearing, angle + reliefLight );
 
 				}
 
@@ -1598,7 +1628,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 		if ( ( footprint < .43 ) && ( abs( d ) < 1.8 ) ) {
 
-			pebbles = gravelFace( pebbles, p, -d, footprint );
+			pebbles = filteredGravel( pebbles, p, -d, footprint, ray.xy, ray.z );
 
 		}
 
