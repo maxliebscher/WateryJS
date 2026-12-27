@@ -166,7 +166,13 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float inner=smoothstep(-225.,170.,x)*(1.-smoothstep(362.,405.,r));
     float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
     float shelf=smoothstep(5.,62.,-crossStream)*smoothstep(-.19,.25,n.z+.36*f.y+.09);
-    float depth=(6.-.086*river+bar)*(1.-.78*shelf);
+    // Shallow migrating ridges cut by deeper return channels. Keep
+    // this relief inside the active bend, away from abandoned pools.
+    float inside=smoothstep(8.,39.,-crossStream)*(1.-smoothstep(66.,115.,-crossStream));
+    float dune=.257*crossStream+.056*x+.011*y+3.1*n.w+1.6*f.y;
+    float scallop=smoothstep(-.11,.38,sin(.023*x+.017*y+4.*n.x)+.43*f.w);
+    float relief=inside*(.42*sin(dune)*scallop-.81*(1.-scallop)+.36*f.z);
+    float depth=(6.-.086*river+bar)*(1.-.78*shelf)-relief;
     return max(max(depth,1.68-lake*.073),-.92+.61*scroll+.33*swale+.96*n.z);
   }
   vec2 pans=saltPans(q,n);
@@ -510,7 +516,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float shoaling=(1.-smoothstep(-57.,24.,bank))*smoothstep(-144.,-69.,bank)*smoothstep(-.26,.18,n.z+.18*f.y+.16);
     float suspension=(.08+.31*shoaling)*fleck;
     deep=mix(vec3(.066,.145,.122),vec3(.554,.467,.298),suspension);
-    bottom=mix(vec3(.235,.228,.175),vec3(.763,.663,.49),shoaling);
+    vec4 bedforms=noiseAt(vec2(distanceAlong,bank)/vec2(217.,31.));
+    float gravel=smoothstep(-.25,.25,bedforms.x+.33*g.z);
+    bottom=mix(vec3(.235,.228,.175),mix(vec3(.497,.433,.309),vec3(.818,.742,.574),gravel),shoaling);
     absorb=vec3(.94,.74,.83);
   }
   if(place>3.5){

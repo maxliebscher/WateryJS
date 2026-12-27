@@ -225,7 +225,15 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let inner: f32 = smoothstep( -225., 170., x ) * ( 1. - smoothstep( 362., 405., r ) );
 		let bar: f32 = inner * ( ( ( .55 + ( 1.6 * n.y ) ) + ( .6 * f.z ) ) + ( .69 * sin( ( .038 * r ) + ( .009 * y ) ) ) );
 		let shelf: f32 = smoothstep( 5., 62., -crossStream ) * smoothstep( -.19, .25, ( n.z + ( .36 * f.y ) ) + .09 );
-		let depth: f32 = ( ( 6. - ( .086 * river ) ) + bar ) * ( 1. - ( .78 * shelf ) );
+
+		// Shallow migrating ridges cut by deeper return channels. Keep
+		// this relief inside the active bend, away from abandoned pools.
+
+		let inside: f32 = smoothstep( 8., 39., -crossStream ) * ( 1. - smoothstep( 66., 115., -crossStream ) );
+		let dune: f32 = ( ( ( ( .257 * crossStream ) + ( .056 * x ) ) + ( .011 * y ) ) + ( 3.1 * n.w ) ) + ( 1.6 * f.y );
+		let scallop: f32 = smoothstep( -.11, .38, sin( ( ( .023 * x ) + ( .017 * y ) ) + ( 4. * n.x ) ) + ( .43 * f.w ) );
+		let relief: f32 = inside * ( ( ( ( .42 * sin( dune ) ) * scallop ) - ( .81 * ( 1. - scallop ) ) ) + ( .36 * f.z ) );
+		let depth: f32 = ( ( ( 6. - ( .086 * river ) ) + bar ) * ( 1. - ( .78 * shelf ) ) ) - relief;
 
 		return max( max( depth, 1.68 - ( lake * .073 ) ), ( ( -.92 + ( .61 * scroll ) ) + ( .33 * swale ) ) + ( .96 * n.z ) );
 
@@ -696,7 +704,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let shoaling: f32 = ( ( 1. - smoothstep( -57., 24., bank ) ) * smoothstep( -144., -69., bank ) ) * smoothstep( -.26, .18, ( n.z + ( .18 * f.y ) ) + .16 );
 		let suspension: f32 = ( .08 + ( .31 * shoaling ) ) * fleck;
 		deep = mix( vec3f( .066, .145, .122 ), vec3f( .554, .467, .298 ), suspension );
-		bottom = mix( vec3f( .235, .228, .175 ), vec3f( .763, .663, .49 ), shoaling );
+		let bedforms: vec4f = noiseAt( vec2f( distanceAlong, bank ) / vec2f( 217., 31. ) );
+		let gravel: f32 = smoothstep( -.25, .25, bedforms.x + ( .33 * g.z ) );
+		bottom = mix( vec3f( .235, .228, .175 ), mix( vec3f( .497, .433, .309 ), vec3f( .818, .742, .574 ), gravel ), shoaling );
 		absorb = vec3f( .94, .74, .83 );
 
 	}
