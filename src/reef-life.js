@@ -1450,6 +1450,25 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         rod(q,end,w*.69,.0005,spine,6,1.46)
       }
     }
+    // A band of longer primary spines fans out from the shield.
+    // Short subsidiary spines fill the gaps at their bases.
+    const ranks=light?3:5
+    for(let j=0;j<ranks;j++)for(let i=0;i<34;i++){
+      const a=tau*(i+.48*j+.15*sin(i*7+j))/34
+      const d=.082+.37*(j+.22*sin(i*3))/(ranks-1)
+      const p=shield(a,d)
+      const bend=.42*cos(a*8+j)
+      const length=r*(.18+.099*sin(6*a+j)+.11*d)
+      const axis=radial(a+bend,d*1.52,1).normalize()
+      const side=axis.clone().cross(up).normalize(),other=axis.clone().cross(side)
+      grid(light?5:7,6,spine,(u,t)=>{
+        const w=r*(.014+.014*exp(-190*(t-.15)**2))*(1-.98*t)
+        const q=p.clone().addScaledVector(axis,length*t-.005)
+        q.addScaledVector(side,w*cos(u*tau)+bend*t*t*.024)
+        q.addScaledVector(other,w*sin(u*tau))
+        return [q,.76+1.23*t,0,-.17,t<.18?collar:t===1?point:spine]
+      })
+    }
     seed=previous
     for(let i=0;i<17;i++){
       const a=i*tau/17+.048*sin(i*11),l=r*(.72+.35*rand())
@@ -1471,7 +1490,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
           const base=ray(t-.055*rand(),side*1.4,.86)
           const lean=sin(9*i+3*k+4*j)
           const dir=radial(a+side*1.8+rand()-.5+.38*lean,
-            .19+t*.56+.14*lean,1.08-.53*Math.abs(side)).normalize()
+            .24+t*.74+.22*lean,1.04-.62*Math.abs(side)).normalize()
           const len=r*(.118+.242*rand())*(1-.39*t*t)*(.86+.19*cos(2*i))
           const axis=dir.clone().cross(up).normalize(),cross=axis.clone().cross(dir)
           const c=rand()<.26?new Color(0xb8653c):spine
