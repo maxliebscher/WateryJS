@@ -228,3 +228,18 @@ Reviewed the four page views again at low angles and in close detail, including 
 86. Vessel at 512 and 448 px from above and beside the rim. Locked highlight, flat side colour and exposed support edge. Reflected the viewing ray about the wall, extended the board and sampled the support grain at the ray intersection. The highlight travels with azimuth. Board seams still alias at the lowest angle.
 87. Vessel 448 px from above and beside the rim. Dotted joints, flickering distant boards and doubled lines at seams. Filtered joint coverage with the unwrapped coordinate footprint. Distant seams fade smoothly. A sliver of the far edge can still show beyond the standard camera range. Added a skyline regression for seeded detail and open sky.
 88. Reopened the 720p grazing crop after checking the other views. Even crown heights, equally dense silhouettes and identical trunk starts persisted. Added low rounded scrub in exposed stretches and varied trunk length and opacity. The 560 px recheck shows broken stands and intervening gaps. The distant layers still lack translational parallax.
+
+### Seventh review checks
+
+Inspected the four retained views at 1280 × 720 in Chromium software WebGL 2. Reviewed the cropped skyline again after the scrub pass, as well as an enlarged fracture opening, leaf and needle field. Rendered all four light views on software WebGPU. Ten focused tests and all 451 full suite tests passed.
+
+Synchronized lake draws at 1280 × 720 on SwiftShader with lateral camera motion and a one pixel readback. Excluded the first sample in each series. Times in milliseconds exclude field generation.
+
+| Revision | Tier | First | Six subsequent draws | Median |
+| --- | --- | --- | --- | --- |
+| Before scrub | High | 5403 | 2273, 2340, 2794, 2299, 3060, 3978 | 2567 |
+| Before scrub | Light | 2862 | 1511, 2020, 1262, 1285, 1119, 2372 | 1398 |
+| Final | High | 8783 | 2854, 2933, 3690, 4447, 3883, 2791 | 3311.5 |
+| Final | Light | 2826 | 2028, 1454, 1749, 1651, 1256, 1539 | 1595 |
+
+Both final medians were slower. The two runs differ substantially despite unchanged shader code between them. Hardware frame time remains unverified. Grazing has improved, but distant silhouettes still lack translation parallax. Impact fragments follow scripted motion and fine tips sparkle in light mode.
