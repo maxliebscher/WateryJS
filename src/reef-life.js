@@ -236,9 +236,15 @@ function tissue(time,lightLevel){
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
     const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
     const edge=normal.dot(ray.normalize()).abs().oneMinus().pow(3)
-    const air=w.y.smoothstep(2.08,2.2)
-    const transmission=mix(d.mul(d).mul(-.019).sub(d.mul(.043)).exp().mul(d.smoothstep(5,9).oneMinus()),vec3(1).x,air)
-    const absorption=vec3(.18,.034,.012).mul(d.add(w.y.oneMinus().max(0))).negate().exp()
+    // Only the part below the surface attenuates a ray through Snell's
+    // window. Outside the window, hide remote land behind open water.
+    const air=w.y.smoothstep(2.1,2.18)
+    const aperture=ray.normalize().y.smoothstep(.22,.68)
+    const submerged=vec3(2.14).x.sub(cameraPosition.y).div(ray.y.max(.001)).clamp()
+    const path=d.mul(mix(1,submerged,air.mul(aperture)))
+    const transmission=path.mul(path).mul(-.019).sub(path.mul(.043)).exp()
+      .mul(path.smoothstep(5,9).oneMinus()).mul(air.mul(aperture.oneMinus()).oneMinus())
+    const absorption=vec3(.18,.034,.012).mul(path.add(w.y.oneMinus().max(0))).negate().exp()
     const canopy=texture(map,shaftUV.mul(.042).add(time.mul(.003))).r
     const sun=canopy.smoothstep(.35,.76).mul(.86).add(.64)
     const dapple=mix(vec3(1),vec3(1.24,1.21,.92).mul(sun),w.x.sub(10).abs().smoothstep(1,3).oneMinus())
