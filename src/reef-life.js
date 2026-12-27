@@ -1263,19 +1263,40 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     function branch(o,a,l,depth){
       const q=o.clone().add(V(l*sin(a),l*cos(a),l*(rand()-.5)*.51))
       const weight=p=>.26*(p.y-base.y)**2/h
-      grid(6,4,c,(u,t)=>{
-        const p=o.clone().lerp(q,t),w=l*(.094-.04*t)
+      const curve=t=>o.clone().lerp(q,t).add(V(
+        l*.134*sin(a*7+depth)*sin(PI*t),0,l*.07*sin(t*PI)*cos(a)))
+      grid(6,6,c,(u,t)=>{
+        const p=curve(t),w=l*(.087-.046*t)
         const b=tau*u
         return [p.add(V(w*cos(b)*cos(a),-w*cos(b)*sin(a),w*sin(b))),.72+t*.55,weight(p)]
       })
       if(depth){
-        for(let i=-1;i<=1;i++)branch(q,.69*a+i*(.48+rand()*.45),l*.69,depth-1)
+        let neighbor
+        for(let i=-1;i<=1;i++){
+          const child=branch(q,.69*a+i*(.48+rand()*.45),l*.69,depth-1)
+          // Neighbouring branchlets fuse across the fan and leave
+          // open windows, with the same displacement at both ends.
+          if(neighbor&&depth<=3){
+            const left=neighbor(.68+.19*sin(7*a)),right=child(.73)
+            const axis=right.clone().sub(left).normalize()
+            const z=axis.clone().cross(up).normalize(),side=z.clone().cross(axis)
+            grid(5,4,c,(u,t)=>{
+              const p=left.clone().lerp(right,t)
+              p.y+=l*.11*sin(PI*t)
+              const w=l*(.023+.019*cos(PI*t)**2)
+              p.addScaledVector(side,w*cos(u*tau)).addScaledVector(z,w*sin(u*tau))
+              return [p,1.3,weight(p),.83]
+            })
+          }
+          neighbor=child
+        }
       }else{
         grid(16,3,new Color(0xffcb96),(u,t)=>{
           const w=.003+t*(.005+.004*cos(8*tau*u))
           return [q.clone().add(radial(tau*u,w,.013*t+.004*t*cos(8*tau*u))),.65+t,weight(q)]
         })
       }
+      return curve
     }
     for(let i=-1;i<=1;i++)branch(base,.62*i,h*.35,light?3:4)
   }
