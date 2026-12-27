@@ -216,7 +216,25 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 
 		}
 
-		return max( edge, max( terrace, ( braid + ( .12 * f.y ) ) + ( .39 * flood ) ) );
+		var valley: f32 = max( edge, max( terrace, ( braid + ( .12 * f.y ) ) + ( .39 * flood ) ) );
+
+		// A stranded gravel tongue beside the last approach. Its upstream
+		// head is blunt, with a low taper downstream into the current.
+
+		let local: vec2f = p - vec2f( 105., 37. );
+
+		if ( ( abs( local.x ) < 62. ) && ( abs( local.y ) < 83. ) ) {
+
+			let across: f32 = ( ( local.x + ( .39 * local.y ) ) + ( 4. * n.z ) ) + ( 2.7 * f.w );
+			let width: f32 = 3. + ( 11. * smoothstep( -26., 18., local.y ) );
+			let nose: f32 = max( -local.y - 28., local.y - 30. );
+			let shoal: f32 = length( vec2f( across, max( 0., nose ) ) ) - width;
+			let height: f32 = ( .83 + ( .41 * f.z ) ) + ( .19 * f.x );
+			valley = min( valley, max( -height, ( .157 * shoal ) + ( .16 * f.y ) ) );
+
+		}
+
+		return valley;
 
 	}
 

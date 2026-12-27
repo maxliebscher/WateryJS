@@ -148,7 +148,19 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
       float limit=1.-smoothstep(825.,1110.,abs(p.y));
       terrace=mix(terrace,max(terrace,fill),flank*limit);
     }
-    return max(edge,max(terrace,braid+.12*f.y+.39*flood));
+    float valley=max(edge,max(terrace,braid+.12*f.y+.39*flood));
+    // A stranded gravel tongue beside the last approach. Its upstream
+    // head is blunt, with a low taper downstream into the current.
+    vec2 local=p-vec2(105.,37.);
+    if(abs(local.x)<62. && abs(local.y)<83.){
+      float across=local.x+.39*local.y+4.*n.z+2.7*f.w;
+      float width=3.+11.*smoothstep(-26.,18.,local.y);
+      float nose=max(-local.y-28.,local.y-30.);
+      float shoal=length(vec2(across,max(0.,nose)))-width;
+      float height=.83+.41*f.z+.19*f.x;
+      valley=min(valley,max(-height,.157*shoal+.16*f.y));
+    }
+    return valley;
   }
   if(place<3.5){
     vec4 history=riverHistory(p,n,f);
