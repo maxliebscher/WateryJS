@@ -348,9 +348,16 @@ function tissue(time,lightLevel,origin,reveal){
     const focus=texture(map,floorUV.mul(.39).add(warp).add(vec2(.04,-.033).mul(time))).b
     const cross=texture(map,floorUV.yx.mul(.28).sub(warp).add(vec2(-.026,.018).mul(time))).b
     const beam=normal.dot(vec3(.32,.89,.31)).max(0)
-    const caustic=focus.mul(.78).add(cross.mul(.65)).pow(1.38)
+    // Two moving folds in the refracted field. Widen the receiving
+    // footprint as the light dives, retaining larger cells on deep sand.
+    const phaseA=a.add(b.mul(.74).sin().mul(1.8)).add(time.mul(.61))
+    const phaseB=b.add(a.mul(.62).cos().mul(1.3)).sub(time.mul(.39))
+    const fold=phaseA.sin().add(phaseB.sin().mul(.86)).abs()
+    const width=depth.mul(.047).add(.094)
+    const cells=fold.smoothstep(0,width).oneMinus().mul(.52)
+    const caustic=focus.mul(.74).add(cross.mul(.56)).pow(1.38).add(cells)
       .mul(depth.mul(-.53).exp()).mul(beam)
-    const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(4.2).add(.94))
+    const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(4.1).add(.89))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
     const channel=w.x.sub(9.7).abs().smoothstep(.75,2.4).oneMinus()
       const bounce=normal.dot(vec3(.26,.12,.95)).max(0).mul(channel)
