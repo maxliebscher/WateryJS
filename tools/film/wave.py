@@ -43,17 +43,17 @@ scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
-scene.render.motion_blur_shutter = .018
+scene.render.motion_blur_shutter = .018 if view == "tube" else .5
 bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 scene.cycles.samples = int(samples)
 scene.cycles.seed = meta["seed"] & 0x7fffffff
 scene.cycles.use_light_tree = False
 scene.cycles.max_bounces = 9
 scene.cycles.transparent_max_bounces = 32
-hybrid = view != "tube"
-scene.cycles.volume_step_rate = .45 if hybrid else 1
+particle_body = view != "tube"
+scene.cycles.volume_step_rate = .45 if particle_body else 1
 scene.cycles.transmission_bounces = 7
-scene.cycles.volume_bounces = 2 if hybrid else 10
+scene.cycles.volume_bounces = 5 if particle_body else 10
 scene.cycles.sample_clamp_indirect = 3
 scene.cycles.sample_clamp_direct = 4
 scene.cycles.device = "CPU"
@@ -179,6 +179,18 @@ def blur(ob, xyz, velocity):
     for f, value in ((0, 0), (2, 1)):
         close.value = value
         close.keyframe_insert(data_path="value", frame=f)
+    if particle_body and ob.name != "Wave":
+        # Cycles evaluates the shutter endpoints between frames. Select
+        # linear keys explicitly, including Blender 5 layered actions.
+        action = ob.data.shape_keys.animation_data.action
+        if hasattr(action, "layers"):
+            curves = (curve for layer in action.layers for strip in layer.strips
+                      for bag in strip.channelbags for curve in bag.fcurves)
+        else:
+            curves = action.fcurves
+        for curve in curves:
+            for key in curve.keyframe_points:
+                key.interpolation = "LINEAR"
     ob.data.shape_keys.key_blocks[0].data.foreach_set("co", np.ascontiguousarray(xyz-velocity/24, dtype=np.float32).ravel())
 
 
@@ -318,6 +330,9 @@ def ocean():
     wind = calc(tree, "MULTIPLY", calc(tree, "ADD", small, swell), floor)
     wall = ramp(tree, normal.outputs[2], .32, .94, (1,)*3, (0,)*3)
     ribs = calc(tree, "MULTIPLY", ribs, wall)
+    if view == "headland":
+        shoulder = ramp(tree, height.outputs[1], -.35, 1.15, (1,)*3, (.05,)*3)
+        ribs = calc(tree, "MULTIPLY", ribs, shoulder)
     plug(tree, calc(tree, "ADD", ribs, wind), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
     glass.inputs["IOR"].default_value = 1.333
@@ -354,6 +369,8 @@ def ocean():
     froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .32, lace))
     core = ramp(tree, froth, .275, .71, (0,)*3, (1,)*3)
     film = node(tree, "Attribute", attribute_name="stretch").outputs["Fac"]
+    if view == "headland":
+        film = calc(tree, "MULTIPLY", film, shoulder)
     strands = noise(tree, stream, 12, (.11, 3.9, .06), 3)
     fringe = calc(tree, "MULTIPLY", film, ramp(tree, strands, .42, .65, (0,)*3, (1,)*3))
     core = calc(tree, "MULTIPLY", core, calc(tree, "SUBTRACT", 1, film))
@@ -424,38 +441,25 @@ def ocean():
 
 
 def foam_material():
-    mat, tree, out = material("Breaking foam")
-    body = node(tree, "BsdfPrincipled")
-    body.inputs["Base Color"].default_value = (.98,.996,1,1)
-    body.inputs["Roughness"].default_value = .82
-    body.inputs["IOR"].default_value = 1.33
-    body.inputs["Subsurface Weight"].default_value = .32
-    body.inputs["Subsurface Radius"].default_value = (.86,1,1)
-    body.inputs["Subsurface Scale"].default_value = .035
-    # Diffuse return from unresolved bubble paths in the shadowed core.
-    body.inputs["Emission Color"].default_value = (.8,.96,1,1)
-    rot = node(tree, "VectorRotate", rotation_type="EULER_XYZ")
-    rot.inputs["Rotation"].default_value = (.32,-.69,.55)
-    plug(tree, node(tree, "TexCoord").outputs["Object"], rot.inputs["Vector"])
-    coord = rot.outputs[0]
-    detail = noise(tree, coord, 72, (1.2,.9,1), 3)
-    folds = noise(tree, coord, 16, (1.1,1.3,.73), 3)
-    grain = calc(tree, "ADD", folds, calc(tree, "MULTIPLY", detail, .42))
-    bump = node(tree, "Bump")
-    bump.inputs["Strength"].default_value = .62
-    bump.inputs["Distance"].default_value = .014
-    plug(tree, grain, bump.inputs["Height"])
-    plug(tree, bump.outputs[0], body.inputs["Normal"])
-    # Hemispherical skylight is strongest on upward-facing facets.
-    up = node(tree, "SeparateXYZ")
-    plug(tree, bump.outputs[0], up.inputs[0])
-    fill = ramp(tree, up.outputs[2], -.8, .85, (.10,)*3, (.41,)*3)
-    plug(tree, fill, body.inputs["Emission Strength"])
-    plug(tree, body.outputs[0], out.inputs["Surface"])
+    mat, tree, out = material("Aerated spray")
+    # Broad diffuse and forward scattering from the bubble suspension.
+    through = node(tree, "BsdfTranslucent")
+    through.inputs[0].default_value = (.94,.995,1,1)
+    scatter = node(tree, "MixShader")
+    scatter.inputs[0].default_value = .24
+    plug(tree, diffuse(tree, (.98,1,1,1)), scatter.inputs[1])
+    plug(tree, through.outputs[0], scatter.inputs[2])
+    fill = node(tree, "Emission")
+    fill.inputs[0].default_value = (.62,.91,1,1)
+    fill.inputs[1].default_value = .125
+    body = node(tree, "AddShader")
+    plug(tree, scatter.outputs[0],body.inputs[0])
+    plug(tree, fill.outputs[0],body.inputs[1])
+    plug(tree, body.outputs[0],out.inputs["Surface"])
     return mat
 
 
-def droplets(dense=False, only_points=False, fine=False):
+def droplets(dense=False, only_points=False, fine=False, override=None):
     mat, tree, out = material("Aerated drops")
     droplet = node(tree, "BsdfPrincipled")
     droplet.inputs["Base Color"].default_value = (.86,.95,1,1)
@@ -478,7 +482,7 @@ def droplets(dense=False, only_points=False, fine=False):
     size.data_type = "FLOAT"
     size.inputs["Name"].default_value = "radius_m"
     assign = group.nodes.new("GeometryNodeSetMaterial")
-    assign.inputs["Material"].default_value = mat
+    assign.inputs["Material"].default_value = override or mat
     group.links.new(source.outputs[0], points.inputs["Mesh"])
     group.links.new(size.outputs["Attribute"], points.inputs["Radius"])
     group.links.new(points.outputs[0], assign.inputs[0])
@@ -488,7 +492,7 @@ def droplets(dense=False, only_points=False, fine=False):
     # Scatter a second, wider population through a sparse density grid.
     # Limit optical depth per particle so the fringe remains transparent.
     haze, nodes, output_node = material("Airborne mist")
-    if hybrid:
+    if particle_body or view == "tube":
         haze.cycles.volume_interpolation = "CUBIC"
     volume = node(nodes, "VolumeScatter")
     density = node(nodes, "Attribute", attribute_name="density").outputs["Fac"]
@@ -501,7 +505,7 @@ def droplets(dense=False, only_points=False, fine=False):
         extinction = density
     plug(nodes, extinction, volume.inputs["Density"])
     volume.inputs["Anisotropy"].default_value = .18
-    volume.inputs["Color"].default_value = (.99,.99,.99,1)
+    volume.inputs["Color"].default_value = (1,1,1,1) if particle_body else (.99,.99,.99,1)
     plug(nodes, volume.outputs[0], output_node.inputs["Volume"])
     raster = group.nodes.new("GeometryNodePointsToVolume")
     if hasattr(raster, "resolution_mode"):
@@ -522,7 +526,7 @@ def droplets(dense=False, only_points=False, fine=False):
     group.links.new(coat.outputs[0], join.inputs[0])
     if fine:
         raster.inputs["Voxel Size"].default_value = .055
-        raster.inputs["Density"].default_value = .018 if hybrid else .03833
+        raster.inputs["Density"].default_value = .009 if particle_body else .03833
     elif dense:
         raster.inputs["Voxel Size"].default_value = .025
         raster.inputs["Density"].default_value = 1.0
@@ -530,6 +534,30 @@ def droplets(dense=False, only_points=False, fine=False):
         group.links.new(assign.outputs[0], join.inputs[0])
     group.links.new(join.outputs[0], target.inputs[0])
     return mat, group
+
+
+def fair_fringe(vertices, triangles):
+    # Limit the filter to the extrapolated shoulder at the open end.
+    x,y,z = vertices[:,:3].T
+    if view == "headland":
+        weight = np.clip((y+1.6)*.8,0,1)*np.clip((z-2.04)*4,0,1)
+    else:
+        return
+    weight *= np.clip((7-x)*2,0,1)*np.clip(x+1,0,1)
+    # Work in the one-ring neighbourhood. Cap the support of the
+    # Laplacian where the far ocean changes tessellation.
+    faces = triangles[np.any(weight[triangles]>0,axis=1)]
+    a,b = faces.ravel(),faces[:,[1,2,0]].ravel()
+    dx = vertices[b,:3]-vertices[a,:3]
+    short = np.einsum("ij,ij->i",dx,dx)<.4**2
+    ids,inv = np.unique(np.stack((a[short],b[short])),return_inverse=True)
+    a,b = inv.reshape(2,-1)
+    values = vertices[ids]
+    gain = .55*weight[ids]/np.maximum(1,np.bincount(a,minlength=len(ids)))
+    for _ in range(18):
+        for v in values.T:
+            v += gain*np.bincount(a, v[b]-v[a], minlength=len(ids))
+    vertices[ids] = values
 
 
 def curtain(vertices):
@@ -631,7 +659,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     cells = packed[:,0].view("<i4") if swept else packed[:,0].astype(np.int32)
     mass = packed[:,2] if stride>=3 else np.maximum(0, packed[:,1]-12)*.28
     airborne = packed[:,1] - mass if stride == 2 else packed[:,1]
-    if swept and not hybrid:
+    if swept and not particle_body:
         # Erode the fringe with the transported scalar, preserving the core.
         mass *= np.clip(.74+packed[:,3]*6.4+mass*.019, .01, 1)
     # Convert the sparse optical mass to a continuous air mask at the
@@ -666,7 +694,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     falling *= np.clip((spray[:,2]-2.85)*2, 0, 1)
     spray[:,3] *= np.maximum(broken(*spray[:,:3].T, contact), falling*.6)
     sheet = wash(vertices, mass, cells, scale)
-    if hybrid:
+    if particle_body:
         # Keep the wash attached to low water in the spent strip.
         foot = broken(*vertices[:,:3].T, contact)*np.clip((2.68-vertices[:,2])*2,0,1)
         sheet = np.minimum(1, sheet*(1+foot*1.7))
@@ -696,7 +724,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         j = np.clip((spray[:,2]*scale).astype(np.int32), 0, ny-1)
         k = np.clip((-spray[:,1]*scale).astype(np.int32), 0, nz-1)
         local = field[i+nx*(j+ny*k)]
-        if not hybrid:
+        if not particle_body:
             fringe = np.clip(local*2, 0, 1)*np.clip(2.6-local, 0, 1)
             fringe *= np.clip(.62+spray[:,7]*2.8, 0, 1)
             fringe *= np.clip(spray[:,3]*2600, 0, 1)
@@ -709,32 +737,26 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     clearance = np.clip((distance-.42)/.88, 0, 1)
     if view == "tube":
         clearance *= .48+.52*np.clip((distance-1.6)/2.8, 0, 1)
+    if view == "tube":
+        # Break up the coherent rows where the descending plume is
+        # viewed tangentially. Use a stable offset per occupied bin.
+        right = np.clip((xyz[:,0]-camera.location.x)*1.6,0,1)
+        for axis in range(3):
+            key = cells.astype(np.uint32)*np.uint32(2654435761)+np.uint32(axis*9137)
+            key = (key^(key>>16))*np.uint32(2246822519)
+            xyz[:,axis] += right*((key>>8)/16777216-.5)*.032
     layers = []
-    if hybrid:
-        from foam_core import reconstruct
-        # Near-lens parcels stay discrete rather than closing across the camera.
-        interior = np.clip((distance-1.28)/1.12,0,1)
-        verts, faces = reconstruct(xyz, mass*interior, spray, local if shell else None,
-                                   limit, seed, (origin,-lateral,0), camera=np.array(camera.location))
-        if crop and len(verts):
-            # Approximate projected cell periods using the nearest visible
-            # layer of the core in this crop, for spectral checks.
-            local_pos = (verts-np.array(camera.location))@np.array(camera.rotation_euler.to_matrix())
-            frame = np.array(camera.data.view_frame(scene=scene))
-            focal = scene.render.resolution_y*abs(frame[0,2])/np.ptp(frame[:,1])
-            depth = -local_pos[:,2]
-            u,v = (local_pos[:,:2]*focal/np.maximum(depth[:,None],.01)).T
-            left,top,w,h = map(int,crop.split(","))
-            z = depth[(depth>0)&(abs(u+width/2-left-w/2)<w/2)&(abs(scene.render.resolution_y/2-v-top-h/2)<h/2)]
-            if len(z):
-                print("Projected periods (px)", focal*np.array([.03,.05])/np.percentile(z,5))
-        print("Foam triangles", len(faces))
-        layers.append((verts, faces, None))
+    body = None
+    if particle_body and shell:
+        from foam_drops import populate
+        body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")))
+        # The mist carries only low frequency depth behind the drops.
+        airborne += .11*mass
     if shell:
-        spray[:,3] *= np.clip((2.55 if hybrid else 1.95)-local, 0, 1)
+        spray[:,3] *= np.clip((2.55 if particle_body else 1.95)-local, 0, 1)
     for amount, scale, cap, group in ((mass, .036, .081, density_nodes),
                                        (airborne, .033, .086, vapor_nodes)):
-        if hybrid and group == density_nodes:
+        if particle_body and group == density_nodes:
             continue
         size = np.minimum(cap, scale*np.cbrt(amount))*clearance
         if group == vapor_nodes:
@@ -746,7 +768,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
             centres = np.concatenate((centres, spray[skin,:3]))
             radii = np.concatenate((radii, .016+.019*fringe[skin]))
         layers.append((centres, radii, group))
-    return mask, layers, spray, sheet
+    return mask, layers, spray, sheet, body
 
 
 def read_frame(index):
@@ -841,7 +863,9 @@ else:
     lighting()
     scenery()
     sys.path.insert(0, str(Path(__file__).resolve().parent))
-    foam = foam_material() if hybrid else None
+    foam = foam_material() if particle_body else None
+    if particle_body:
+        _, foam_nodes = droplets(only_points=True,override=foam)
     water = ocean()
     mist, points = droplets()
     cloud_mat, density_nodes = droplets(dense=True)
@@ -850,6 +874,7 @@ else:
 
 for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
+    fair_fringe(vertices, triangles)
     place(index, eye, origin, lateral, vertices)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
     objects = [liquid]
@@ -874,12 +899,13 @@ for index in range(int(first), int(last)+1):
         attribute(liquid.data, "foam", vertices[:,6])
         attribute(liquid.data, "lift", vertices[:,5])
         attribute(liquid.data, "drift", vertices[:,7]-origin)
-        blur(liquid, vertices[:,:3], vertices[:,3:6])
+        blur(liquid, vertices[:,:3], vertices[:,3:6]*(.018/scene.render.motion_blur_shutter))
         impact = whitewater(index, vertices, origin, lateral, stretch, contact)
     if mode == "body" and impact is None:
         raise ValueError("Body preview needs impact data")
     if impact is not None:
-        air, layers, spray, sheet = impact
+        air, layers, spray, sheet, body = impact
+        impact = True
         attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)
         if mode == "body":
@@ -887,9 +913,6 @@ for index in range(int(first), int(last)+1):
             layers = layers[:1]
         for xyz, radius, group in layers:
             if not len(xyz):
-                continue
-            if group is None:
-                objects.append(geometry("Foam", xyz, radius, foam))
                 continue
             fog = geometry("Impact", xyz, None, cloud_mat)
             attribute(fog.data, "mist_radius", radius)
@@ -916,6 +939,14 @@ for index in range(int(first), int(last)+1):
         blur(cloud, spray[:,:3], spray[:,4:7])
         cloud.modifiers.new("Suspension", "NODES").node_group = drop_nodes if impact is not None else points
         objects.append(cloud)
+    if impact is not None and body is not None and len(body):
+        print("Body drops",len(body),flush=True)
+        foam_cloud = geometry("Foam drops", body[:,:3], None, foam)
+        attribute(foam_cloud.data, "radius_m", body[:,3])
+        blur(foam_cloud, body[:,:3], body[:,4:7])
+        foam_cloud.modifiers.new("Sphere points", "NODES").node_group = foam_nodes
+        objects.append(foam_cloud)
+        del body
     scene.frame_set(1)
     scene.render.filepath = str((output/f"{index:05}.png").resolve())
     bpy.ops.render.render(write_still=True)

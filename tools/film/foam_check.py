@@ -1,7 +1,7 @@
 """CPU checks for the foam extractor and optional 8-bit PGM film crops."""
 import sys
 import numpy as np
-from foam_core import reconstruct, surface
+from foam_drops import populate, radii
 
 
 def peak(image, period):
@@ -19,23 +19,38 @@ def peak(image, period):
     return power[distance<=.75].max()/(1e-12+np.median(background))
 
 
+def metrics(image):
+    """Display luma histogram and RMS contrast about the local mean."""
+    luma = image.astype(np.float64)/255
+    histogram = np.histogram(luma, bins=10, range=(0,1))[0]/luma.size
+    contrast = []
+    for side in (2,8,32):
+        h,w = luma.shape
+        data = np.pad(luma, ((side//2,side//2),(side//2,side//2)),mode="reflect")
+        integral = data.cumsum(0).cumsum(1)
+        mean = (integral[side:,side:]+integral[:-side,:-side]
+                -integral[side:,:-side]-integral[:-side,side:])/side**2
+        contrast.append(np.sqrt(np.mean((luma-mean)**2)))
+    return histogram, np.array(contrast)
+
+
 def check():
-    x,y,z = np.mgrid[-9:10,-9:10,-9:10]
-    v,f = surface(36.5-x*x-y*y-z*z, 0)
-    edges = np.concatenate((f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]))
-    _,count = np.unique(np.sort(edges,axis=1),axis=0,return_counts=True)
-    assert np.all(count==2)
-    a,b,c = v[f].transpose(1,0,2)
-    assert (np.cross(b-a,c-a)*(a-9)).sum()>0
-    p = np.zeros((500,8),dtype=np.float32)
-    p[:,2] = 3
-    p[:,3] = .002
-    p[:,4] = 11
-    args = (p[:1,:3],np.ones(1),p,np.ones(len(p)),8000000,81)
-    mesh = reconstruct(*args)
-    assert all(np.array_equal(a,b) for a,b in zip(mesh,reconstruct(*args)))
-    spans = np.ptp(mesh[0], axis=0)
-    assert spans[0]>1.45*spans[1], spans
+    samples = np.linspace(0,1,10001)
+    assert np.allclose(radii(samples)[[0,-1]],[.004,.025])
+    assert np.all(np.diff(radii(samples))>0)
+    spray = np.zeros((8,8),dtype=np.float32)
+    spray[:,2:4] = (2.4,.001)
+    spray[:,4] = 9
+    spray[:,7] = np.linspace(-.4,.4,len(spray))
+    args = (spray,np.full(8,3,dtype=np.float32),(3,3,3))
+    drops = populate(*args,17,512)
+    assert len(drops)==512 and np.array_equal(drops,populate(*args,17,512))
+    assert not np.array_equal(drops,populate(*args,18,512))
+    assert np.all((drops[:,3]>=.004)&(drops[:,3]<=.025))
+    assert np.ptp(drops[:,0])>4*np.ptp(drops[:,1])
+    assert not len(populate(spray,np.zeros(8),(0,0,0),17,512))
+    assert not np.any(metrics(np.zeros((64,64)))[1])
+    assert np.all(metrics(np.indices((64,64)).sum(axis=0)%2*255)[1]>.45)
     noise = np.random.default_rng(42).standard_normal((144,192))
     assert peak(noise,12)<32
     assert peak(noise+np.cos(np.arange(192)*np.pi/6),12)>32
@@ -49,6 +64,8 @@ if __name__ == "__main__":
             w,h = map(int,stream.readline().split())
             assert stream.readline().strip()==b"255"
             image = np.fromfile(stream,np.uint8).reshape(h,w)
+        hist, contrast = metrics(image)
+        print("Histogram %",np.round(hist*100,1),"RMS %",np.round(contrast*100,2))
         for period in map(float,sys.argv[2:]):
             score = peak(image,period)
             print(f"{period:g} px peak/background {score:.2f}")

@@ -11,3 +11,5 @@ test-results/
 *.wbc
 *.wbc.part
 !examples/barrel.wbc
+
+tools/film/__pycache__/
