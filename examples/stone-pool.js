@@ -21,10 +21,18 @@ export function rock(scene,quality,dry){
     if(dry){
       const oxide=n(x*1.6,z*1.4)+.38*n(x*6,z*6)+.14*n(x*31,z*31)
       const pit=Math.min(1,Math.max(0,(oxide-.91)*12))
-      const l=12+rand()*28+43*n(x*3,z*3)+2900*(height(x,z)-height(x-.005,z-.005))
+      const h=height(x,z)
+      // Successive pinned contact lines concentrate brine into a
+      // broken double rim at the last two stages of evaporation.
+      const grain=n(53*x,61*z)+.38*n(129*x,103*z)
+      const band=h+.003*(grain-.69)
+      const outer=Math.exp(-(((band-.194)/.0023)**2))
+      const inner=Math.exp(-(((band-.186)/.0014)**2))
+      const brine=(outer+.61*inner)*Math.max(0,grain-.14)
+      const l=12+rand()*28+43*n(x*3,z*3)+2900*(h-height(x-.005,z-.005))+119*brine
       d[i]=l+43*pit
-      d[i+1]=l+12-9*pit
-      d[i+2]=l+25-27*pit
+      d[i+1]=l+12-9*pit+38*brine
+      d[i+2]=l+25-27*pit+32*brine
       d[i+3]=255
       return
     }
@@ -41,13 +49,13 @@ export function rock(scene,quality,dry){
       const band=n(8*(u+curl),3*v)+.29*n(43*(u+curl),14*v)
       const density=band+.21*n(82*u,53*v)+.09*n(x*227,y*227)
       if(rand()>.92*Math.max(0,density-.4)**1.5) continue
-      const radius=.31+rand()**6*1.52
+      const radius=.27+rand()**8*1.19
       const tilt=.32+.63*(n(4*x,4*y)-.5)
       const shade=rand()
       ctx.fillStyle=shade<.34?'#e7ffffda':shade<.7?'#8bdfedf0':'#6aaebaad'
       ctx.beginPath()
       ctx.ellipse(x*1024,y*1024,radius,radius*(1.15+rand()),tilt,0,Math.PI*2)
-      if(radius>1.46 && shade<.61){
+      if(radius>1.12 && shade<.61){
         ctx.strokeStyle=ctx.fillStyle
         ctx.lineWidth=.48+rand()*.63
         ctx.stroke()
