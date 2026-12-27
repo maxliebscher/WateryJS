@@ -12,8 +12,14 @@ export function saltPan(scene,low,camera){
   // shared height and pigment field for the crust and its mineral fringe.
   let height,red,green,blue
   function deposit(x,z){
-    const u=x*1.72+.091*n(x*7,z*8)+.026*n(x*37,z*36)
-    const v=z*1.72+.13*n(x*6,z*4)+.034*n(x*19,z*17)
+    // Slow compression along two oblique axes crowds the evaporation
+    // fronts in one basin and opens broad pans in the next. Keep both
+    // derivatives positive so no second copy of a pool can fold back.
+    const across=.8*x+.6*z, along=.8*z-.6*x
+    const aShift=.57*Math.sin(1.71*across+.9)
+    const bShift=.72*Math.sin(1.47*along-1.6)
+    const u=x*1.72+.8*aShift-.6*bShift+.091*n(x*7,z*8)+.026*n(x*37,z*36)
+    const v=z*1.72+.6*aShift+.8*bShift+.13*n(x*6,z*4)+.034*n(x*19,z*17)
     const a=Math.floor(u),b=Math.floor(v)
     let first=9,second=9,cell=0
     for(let i=a-1;i<=a+1;i++) for(let j=b-1;j<=b+1;j++){
