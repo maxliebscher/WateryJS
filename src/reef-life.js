@@ -503,7 +503,7 @@ export function createReefLife({seed=423,light=false}={}){
   const valid=ndc.abs().x.max(ndc.abs().y).smoothstep(.76,1).oneMinus()
     .mul(projected.w.smoothstep(.04,.25))
   const reflected=viewportSharedTexture(ndc.mul(vec2(.5,-.5)).add(.5).clamp()).rgb
-  const mirror=mix(tint,reflected.mul(vec3(.72,.93,.97)),valid.mul(.87))
+  const mirror=mix(tint,reflected.mul(vec3(.72,.93,.97)),valid.mul(.87).mul(w.sub(cameraPosition).length().smoothstep(.45,2.1).oneMinus()))
   film.colorNode=mirror.add(vec3(.66,.91,.85).mul(glint.mul(.39).add(window.mul(.48))))
   film.forceSinglePass=true
   film.opacityNode=facing.smoothstep(.56,.75).mul(-.81).add(.965).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
@@ -742,11 +742,32 @@ export function createReefLife({seed=423,light=false}={}){
   antler(V(4.85,.88,-.03),.29,new Color(0xbfae88))
   fan(V(5.11,.82,-.12),.51,new Color(0xce6258))
   sponge(V(5.35,.49,.93),.153,new Color(0xec6630))
-  for(let i=0;i<320;i++){
-    const a=1.04+rand()*.63,t=.42+rand()*.41
-    const radius=.008+rand()**3*.023
-    mound(shoulder(a,t),radius,radius*1.14,pick([0xc89368,0x875777,0xac6350,0x694348]),8)
+  // Encrusting zooids grow in adjoining patches along the local tangent.
+  // Sink each base into the knoll and open the oral disc towards the light.
+  const beforeZooids=seed
+  for(let j=0;j<21;j++){
+    const a=1.11+.23*(j%3)+.044*sin(j),height=.39+.082*Math.floor(j/3)
+    const c=pick([0x957283,0x765460,0x95513a,0xd66a48,0xb88570,0x8065a1])
+    const count=light?17:44
+    for(let i=0;i<count;i++){
+      const radius=.127*sqrt((i+.5)/count)*(1+.17*sin(5*i+2*j))
+      const u=a+cos(i*2.4)*radius*1.52,v=height+sin(i*2.4)*radius*.76
+      const center=shoulder(u,v)
+      const tangent=shoulder(u+.001,v).sub(center).normalize()
+      const axis=shoulder(u,v+.001).sub(center).cross(tangent).normalize()
+      const bitangent=tangent.clone().cross(axis)
+      const r=(.006+rand()*.008)*(light?1.43:1)
+      grid(light?7:12,5,c,(s,t)=>{
+        const b=tau*s,disc=t>.6
+        const reach=r*(disc?1.1-.46*(t-.6):3*t-.69)
+        const w=r*(t===1?.06:.81+.28*sin(PI*t)+.13*cos(6*b))
+        const q=center.clone().addScaledVector(axis,reach)
+        q.addScaledVector(tangent,cos(b)*w).addScaledVector(bitangent,sin(b)*w)
+        return [q,t===1?.09:disc?1.28+.58*cos(3*b):.45+t,0,.4]
+      })
+    }
   }
+  seed=beforeZooids
   // Cracks around the foot catch broken branches. Small attached colonies
   // spread over this rubble in bands before they reach the main ledges.
   for(let i=0;i<240;i++){
@@ -756,16 +777,6 @@ export function createReefLife({seed=423,light=false}={}){
     if(i%11===0)flower(q,r,pick(rose),true)
     else if(i%3===0)lettuce(q,r,pick(rose))
     else mound(q,r,r*.79,pick(earth),10)
-  }
-  for(let i=0;i<95;i++){
-    const q=shoulder(1.05+rand()*.63,.42+rand()*.45)
-    const c=pick([0xd88151,0xffcf82,0xda5851,0x8062a6])
-    const r=.004+rand()*.011
-    grid(10,4,c,(u,t)=>{
-      const w=r*(.54+.46*t)*(t===1?.4:1)
-      const p=q.clone().add(V(w*cos(tau*u),w*sin(tau*u)+r*t,t===1?r:3*t*r))
-      return [p,t===1?.075:.68+t,0,-1]
-    })
   }
   for(const {p,r,h,s} of boulders){
     const c=pick([0x957444,0x985446,0x848538,0xb67e69])
