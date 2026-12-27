@@ -6,6 +6,7 @@ import {reconstruct} from '../../src/foam-surface.js'
 import {distanceGrid,readMesh} from '../foam/mesh.mjs'
 import {face} from '../../examples/inlet.js'
 import {areaHistory} from './area.mjs'
+import {filmHistory} from './life.mjs'
 import {charts} from './raft.mjs'
 import {filmRadius} from './particles.mjs'
 
@@ -29,7 +30,7 @@ if(mesh){
   for(let j=0;j<161;j++)for(let i=0;i<421;i++)profile[j*421+i]=face(i/140-1.5,j/100-.6)
   writeFileSync(join(out,'profile.f32'),profile)
 }
-writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2'}))
+writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2',life:true}))
 
 // Transfer marker velocities to a cell-centred grid, then interpolate
 // at the reconstructed vertices. The old density-only format has no motion.
@@ -100,7 +101,7 @@ function pack(frame){
   for(let i=0;i<cells.length;i+=4){
     const x=cells[i]/32767.5-1,y=cells[i+1]/65535-.4,z=cells[i+2]/32767.5-.5
     const radius=(cells[i+3]&1023)*.00001
-    const age=frame.airMotion?Math.min(1,frame.airMotion[i+3]/24):(cells[i+3]>>10)/63
+    const age=frame.airMotion?frame.airMotion[i+3]/24:6*(cells[i+3]>>10)/63
     place(x,y,z,radius,age)
   }
   const air=count
@@ -114,7 +115,7 @@ function pack(frame){
 }
 
 // Rebuild the footprint history on seeks so split exports match a full run.
-const constrain=areaHistory(r)
+const constrain=areaHistory(r),advance=filmHistory(r)
 for(let i=0;i<=last;i++){
   const name=String(i).padStart(5,'0')
   const raw=gunzipSync(readFileSync(join(input,name+'.wfc')))
@@ -124,11 +125,14 @@ for(let i=0;i<=last;i++){
   const indices=net.build(frame,meta.volume),vertices=net.vertices
   flow(frame)
   const air=pack(frame)
-  const field=transport.fields(frame,net,points,air)
-  constrain(net.position,net.indices.subarray(0,indices),field,velocity)
+  const source=new Uint8Array(vertices)
+  const field=transport.fields(frame,net,points,air,source)
+  const coverage=advance(net.position,field,source,velocity)
+  constrain(net.position,net.indices.subarray(0,indices),field,velocity,source)
   if(i<first)continue
   if(mesh)writeFileSync(join(out,name+'.wet'),readFileSync(join(input,name+'.wet')))
   writeFileSync(join(out,name+".wfs"),field)
+  writeFileSync(join(out,name+".wfl"),coverage)
   const bytes=Buffer.alloc(32+24*vertices+4*indices+36*count+20480)
   bytes.write('WFP1')
   for(const [j,value] of [i,vertices,indices/3,count,24,r,meta.seed].entries())bytes.writeUInt32LE(value>>>0,4+j*4)

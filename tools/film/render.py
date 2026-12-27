@@ -704,7 +704,7 @@ def contour(data, faces, signed):
     lo,hi = keys//len(data),keys%len(data)
     t = signed[lo]/(signed[lo]-signed[hi])
     edge = data[lo]+t[:,None]*(data[hi]-data[lo])
-    edge[:,-2:] = [.00004,.025]
+    edge[:,-2:] = [.00002,0]
     u,v = (ids.reshape(2,-1)+len(data)).astype(np.int32)
     result = np.concatenate((whole,np.stack((a,u,v),1)[one],
                              np.stack((u,b,c),1)[~one],np.stack((u,c,v),1)[~one]))
@@ -724,7 +724,8 @@ def sheet(index, vertices, triangles):
     for corner in triangles.T:
         np.add.at(normals,corner,cross)
     normals /= np.maximum(1e-10,np.linalg.norm(normals,axis=1,keepdims=True))
-    data = np.column_stack((vertices,fields,normals))
+    coverage = np.fromfile(directory/f"{index:05}.wfl","<f4") if meta.get("life") else np.ones(len(vertices),np.float32)
+    data = np.column_stack((vertices,fields,normals,coverage))
     near = (abs(wall_gap(vertices))<.048)&(vertices[:,2]>-.08)&(normals[:,2]>.18)
     if meta.get("fields")!="WFS2":
         fields[:,2] = np.where(fields[:,2]>-.32,fields[:,0]-.47-
@@ -742,15 +743,9 @@ def sheet(index, vertices, triangles):
     rho = data[:,6]
     age = data[:,7]/np.maximum(.001,rho)
     body = np.clip((rho-.6)/7,0,1)
-    # Crests retain dense air on the rising, compressed face. Let old
-    # parcels open even when a later wave lifts them above still water.
-    crest = np.clip((data[:,2]-.065)*12,0,1)*np.clip((rho-2)/6,0,1)
-    crest *= np.clip(1.3-age+.9*data[:,5],.12,1)
-    if mesh_res:
-        rising = np.clip(data[:,5]*2.8+.32,0,1)
-        wash = np.clip((rho-1.6)/5,0,1)*np.clip((data[:,2]-.038)*8,0,1)
-        crest = np.maximum(crest,wash*rising)
-    fold = np.maximum(crest,np.clip((1-age)*1.2,0,1)*np.clip(rho/6,0,1))
+    # Accumulated air governs the fold. A one-frame vertical velocity
+    # spike must not turn a previously transparent raft solid.
+    fold = np.clip((rho-2)/11,0,1)*np.clip(1.02-1.6*age,0,1)
     blend = math.sin(math.pi*(index%period)/period)**2
     aperture = dome = 0
     for start, weight in ((9,blend),(12,1-blend)):
@@ -769,24 +764,23 @@ def sheet(index, vertices, triangles):
                 select = axes[:,axis]>.001
                 weight_axis = axes[select,axis]
                 h,pore = cells(a[select],b[select])
-                _,large = cells(.57*a[select]+.27,.57*b[select]-.31)
+                _,large = cells(.97*a[select]+.27,.97*b[select]-.31)
                 cap[select] += h*weight_axis
-                hole[select] += np.maximum(.68*pore,large)*weight_axis
+                hole[select] += np.maximum(pore,.83*large)*weight_axis
         else:
             cap,hole = cells(u,v)
         dome += weight*cap
         aperture += weight*hole
-    # Even a thin island retains individual caps. The low end of the
-    # height distribution breaks through first as its liquid drains.
+    # The menisci and their pores cross the contour. Drainage first
+    # separates exposed rims into arcs and leaves short bridges where
+    # adjoining caps meet. Never reserve a closed band around a raft.
     edge = data[:,8]
-    interior = np.clip(edge*2.7,0,1)
-    relief = dome*(.68+.32*body)
-    holes = .99-.47*age+.77*fold-interior*aperture
-    windows = relief+.13+fold-.32*age*(1-body)
-    if mesh_res:
-        holes = 1.14-.395*age+.94*fold-interior*aperture
-        windows = relief+.41+fold-.32*age*(1-body)
-    signed = np.minimum(edge, np.minimum(4*holes,2*windows))
+    relief = dome/(.65+dome)
+    exposed = np.clip(1-.24*edge,0,1)
+    erosion = (.045+.31*exposed+.18*age)*(1-.8*fold)
+    holes = .97-.36*age+.31*fold-aperture-.14*exposed
+    bridges = relief+.22+.38*body+.48*fold-erosion
+    signed = np.minimum(edge+.6*(relief-.48),np.minimum(4*holes,2*bridges))
     gap = wall_gap(data)
     contact = np.minimum((.0055-gap)*190,np.minimum(data[:,17]-.055,data[:,2]+.08)*4)
     if mesh_res:
@@ -794,16 +788,11 @@ def sheet(index, vertices, triangles):
         signed = np.minimum(signed,gap*180)
     signed = np.maximum(signed, np.minimum(contact,(gap+.002)*200))
     fold = np.maximum(fold,np.clip(contact*2,0,1))
-    ramp = np.sqrt(np.clip(signed*1.65,0,1))
-    thickness = .00004+ramp*(.00022+.00038*body+.003*fold+.00142*interior*relief)
-    opacity = (.025+ramp*(.245+.145*body+.67*fold+.14*relief*interior)).clip(0,1)
-    # Short caps at the perimeter have a steeper wet meniscus.
-    lip = np.clip(1-interior,0,1)*ramp
-    if mesh_res:
-        thickness += lip*dome*.00155
-        opacity = np.clip(opacity+.19*lip*dome-.14*body*(1-fold)*np.clip(1-dome,0,1),0,1)
-        opacity = np.clip(opacity+.12*body*ramp+.19*fold,0,1)
-        thickness /= scale
+    ramp = np.clip(signed*1.65,0,1)
+    coverage = np.maximum(data[:,18],np.clip(contact*2,0,1))
+    thickness = (.000025+ramp*(.00019+.00031*body+.0009*fold+.00165*relief))*coverage/scale
+    opacity = ramp**.48*coverage*np.clip(.48+.28*body+.25*fold+.21*relief,0,1)
+    data = data[:,:18]
     data,faces = contour(np.column_stack((data,thickness,opacity)),faces,signed)
     if not len(faces):
         return None

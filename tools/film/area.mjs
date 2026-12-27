@@ -16,7 +16,7 @@ export function areaHistory(res){
   let previous=[]
   const reach=1.35/res
   const key=(x,y,z)=>Math.floor(x/reach)+1024*(Math.floor(y/reach)+1024*Math.floor(z/reach))
-  return function constrain(position,indices,fields,velocity){
+  return function constrain(position,indices,fields,velocity,source){
     const parent=new Int32Array(fields.length/9).fill(-1)
     const grid=new Map(),groups=new Map()
     const root=i=>{
@@ -43,7 +43,7 @@ export function areaHistory(res){
       if(!groups.has(id))groups.set(id,{ids:[],faces:[],budget:0,fresh:false})
       const g=groups.get(id)
       g.ids.push(i)
-      if(fields[9*i+1]<.35)g.fresh=true
+      if(source?source[i]:fields[9*i+1]<.35)g.fresh=true
       const k=key(position[p],position[p+1],position[p+2])
       if(!grid.has(k))grid.set(k,[])
       grid.get(k).push(i)

@@ -29,7 +29,7 @@ export function charts(period=24){
     const inv=1/Math.max(.01,s)
     speed[0]=u*inv;speed[1]=v*inv;speed[2]=w*inv
   }
-  function fields(frame,net,points,count){
+  function fields(frame,net,points,count,source){
     const head=new Int32Array(22*12*22).fill(-1),next=new Int32Array(count)
     const index=(x,y,z)=>1+Math.floor((x+1)*10)+22*(1+Math.floor((y+.4)*10)+12*(1+Math.floor((z+.5)*10)))
     for(let i=0;i<count;i++){
@@ -60,8 +60,9 @@ export function charts(period=24){
           const stretch=1+1.35*speed2/(speed2+.065)
           const d=((dx*dx+dy*dy+dz*dz-parallel)*stretch+parallel/stretch)/.00189
           if(d>=1)continue
-          const weight=(1-d)**3*Math.min(1,points[q+7]*4)**2
-          rho+=weight;old+=weight*points[q+7]
+          const weight=(1-d)**3
+          if(points[q+7]<1&&weight>.015)source[i]=1
+          rho+=weight;old+=weight*Math.min(1,points[q+7]/6)
         }
       }
       data[p]=rho*(16/frame.res)**2
