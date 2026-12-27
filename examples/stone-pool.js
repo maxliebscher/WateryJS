@@ -101,12 +101,14 @@ function shelter(geometry){
 // intertidal strip survive, and young shells collect around older ones.
 function colonies(scene,height,low){
   const rand=randomStream(918)
-  const profile=[[1,-.76, .27],[.84,.31,.61],[.51,.94,1],[.32,.81,.56],[.23,.43,.045],[0,.38,.015]]
+  const profile=[[1.31,-.54,.06],[1.14,.06,.12],[.78,.44,.53],[.58,.89,1],[.35,.76,.53],[.18,.32,.021],[0,.23,.012]]
   const shell=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),10)
   const p=shell.attributes.position, rgb=new T.BufferAttribute(new Float32Array(p.count*3),3)
   for(let i=0;i<p.count;i++){
     const rib=Math.floor(i/profile.length)%2
-    const l=profile[i%profile.length][2]*(1-.29*rib)
+    const angle=Math.floor(i/profile.length)*Math.PI*.2
+    const l=profile[i%profile.length][2]*(.75+.23*Math.cos(angle)-.17*rib)
+    p.setX(i,p.getX(i)+Math.max(0,p.getY(i))*.26)
     p.setY(i,p.getY(i)+.15*rib)
     rgb.setXYZ(i,l,l*.85,l*.59)
   }
@@ -116,16 +118,17 @@ function colonies(scene,height,low){
   let count=0
   for(let k=0;k<450 && count<mesh.count;k++){
     const cx=rand()*4-2, cz=rand()*1.9-1.28
-    const span=5+rand()**2*42
+    const span=14+rand()**2*81
     for(let j=0;j<span && count<mesh.count;j++){
-      const a=j*2.4, r=.019*Math.sqrt(j)
+      const a=j*2.4+.12*rand(), r=.013*Math.sqrt(j)
       const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r,h=height(x,z)
-      if(h<.017||h>.126||rand()<.19) continue
+      if(h<.017||h>.126||rand()<.09) continue
       normal.set(height(x-.014,z)-height(x+.014,z),.028,height(x,z-.014)-height(x,z+.014)).normalize()
-      const s=.008+.014*rand()*(1-.64*j/span)
-      t.position.set(x,h-.002,z)
+      const s=.005+.017*(1-j/span)*rand()**1.4
+      t.position.set(x,h-.001,z)
       t.quaternion.setFromUnitVectors(up,normal)
-      t.scale.set(s,s*(.63+rand()*.54),s)
+      t.rotateY(rand()*1.5)
+      t.scale.set(s,s*(.73+rand()*.87),s*(.53+.48*rand()))
       t.updateMatrix()
       mesh.setMatrixAt(count,t.matrix)
       mesh.setColorAt(count++,tint.setScalar(.32+.73*rand()))

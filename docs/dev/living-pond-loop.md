@@ -208,3 +208,4 @@ Fresh WebGL 2 high renders at 480 × 270 for all eight cameras, with 13° detail
 
 86. Rock wide, eye and detail. Rigid turns, floating ends, persistent white segments. Tapered spline runs along downhill paths, anchored both edges on the actual hydraulic triangles and faded glints with depth. Lines no longer bridge the central hollow, although some highlights are hair thin.
 87. Rock wide, eye and detail. Grey cliff film, lifted froth, featureless wet areas. Cached local slope support and a narrow skylight lobe, then separated the exposed wet fraction from the air fraction. Steep fissures darken and the central basin opens. The shell rings now stand out too strongly.
+88. Rock wide, close and grazing. Uniform apertures, bright detached bases, even scatter. Grouped younger shells more tightly around tall adults, shaded a broader basal skirt and bent the throat off axis. Colonies now have a silhouette in the deep seams, with some overlapping tips.
