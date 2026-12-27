@@ -1,3 +1,4 @@
+import { ventWaves } from './vent-waves.js'
 import { travertine } from './travertine.js'
 import { suspension } from './suspension.js'
 import * as T from 'three'
@@ -26,10 +27,10 @@ export function mineral(scene, camera, low) {
   const tint=new T.BufferAttribute(new Float32Array(p.count*4),4)
   water.mesh.geometry.setAttribute('color',tint)
   water.mesh.material.vertexColors=true
-  const dist=new Float32Array(p.count), phase=dist.slice()
+  const phase=new Float32Array(p.count), side=Math.sqrt(p.count)
+  const waves=ventWaves(side-1,8), h=waves.height, gradient=(side-1)/16
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i)
-    dist[i]=Math.hypot(x-.06,z-.23)
     phase[i]=n(x*2,z*2)*4
   }
   scene.add(water.mesh)
@@ -38,34 +39,36 @@ export function mineral(scene, camera, low) {
   camera.position.set(.6,2.65,2.72)
   camera.lookAt(0,0,.03)
   const uv=water.mesh.geometry.attributes.uv, base=uv.array.slice()
-  const rise=vents(scene,camera,elevation,random,low)
+  const rise=vents(scene,camera,elevation,random,low,waves.pop)
   const drift=steam(scene,camera,n,low)
   let time=0
   return dt=>{
     time+=dt
     rise(dt,time)
+    waves.advance(dt)
     drift(time)
     for(let i=0;i<uv.count;i++){
       const u=base[i*2], v=base[i*2+1]
       const x=p.getX(i),z=p.getZ(i)
       const a=13*x+7*z+time*2+phase[i], b=5*x-18*z-time*2.7
-      const ring=Math.sin(29*dist[i]-time*5)/(1+dist[i]*4)
-      const dx=.038*Math.cos(a)+.045*ring,dz=.032*Math.sin(b)+.03*ring
-      p.setY(i,.003*Math.sin(a)+.002*Math.cos(b)+.006*ring)
+      const dx=.038*Math.cos(a)+(i%side && i%side<side-1?(h[i+1]-h[i-1])*gradient:0)
+      const dz=.032*Math.sin(b)+(i>=side && i+side<p.count?(h[i+side]-h[i-side])*gradient:0)
+      p.setY(i,.003*Math.sin(a)+.002*Math.cos(b)+h[i])
       uv.setXY(i,u+.072*dx,v+.081*dz)
       const vx=camera.position.x-x, vy=camera.position.y, vz=camera.position.z-z
       const cosine=Math.max(0,Math.min(1,(vy-vx*dx-vz*dz)/Math.sqrt(vx*vx+vy*vy+vz*vz)))
       const fresnel=.022+.978*(1-cosine)**5
       const sky=fresnel*(.66+.23*Math.cos(a+b))
       const streak=Math.max(0,Math.min(1,-z-.31))*Math.max(0,1-26*Math.abs(dx+.043))**3
-      tint.setXYZW(i,1+sky*2+streak,1+sky*.46+streak*.65,1+sky*.44+streak*.61,.94+.15*sky)
+      const flash=Math.min(1.7,Math.max(-.26,h[i]*175))
+      tint.setXYZW(i,1+sky*2+streak+flash,1+sky*.46+streak*.65+flash,1+sky*.44+streak*.61+flash,.94+.15*sky)
     }
     tint.needsUpdate=p.needsUpdate=uv.needsUpdate=true
   }
 }
 
 // A group shares one sprite size, while individual parcels rise at different speeds.
-function vents(scene, camera, elevation, random, low) {
+function vents(scene, camera, elevation, random, low, pop) {
   const sprite=paint(64)
   const rim=sprite.createRadialGradient(32,32,1,32,32,31)
   rim.addColorStop(0,'#2b706911')
@@ -101,8 +104,13 @@ function vents(scene, camera, elevation, random, low) {
         const y=p.getY(i)+dt*(.014+.082*k)*(1+(i%13)*.053)
         const phase=time*(.34+k)+i
         const reach=1-y/origin[i*3+1]
-        const drift=(k?.054:.31)*reach*Math.sin(2*origin[i*3+2]+time*.48)
-        p.setXYZ(i,origin[i*3]+drift+(k?.014:.067)*Math.sin(phase)*reach,y>0?origin[i*3+1]:y,origin[i*3+2]+(k?.016:.12)*reach*Math.cos(phase*.75))
+        const drift=reach*Math.sin(2*origin[i*3+2]+time*.48+reach*3)
+        const x=origin[i*3]+(k?.083:.31)*drift+(k?.021:.067)*Math.sin(phase)*reach
+        const z=origin[i*3+2]+(k?.025:.12)*reach*Math.cos(phase*.75)
+        if(y>0){
+          if(k) pop(x,z,.009*k)
+          p.setXYZ(i,origin[i*3],origin[i*3+1],origin[i*3+2])
+        }else p.setXYZ(i,x,y,z)
       }
       sync()
     }

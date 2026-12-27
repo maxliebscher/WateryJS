@@ -127,3 +127,22 @@ test('shore contacts follow both triangular faces and include the far corner',()
   assert.equal(height(1.5,1.5),3.75)
   assert.equal(height(3,3),6)
 })
+
+import { ventWaves } from '../examples/vent-waves.js'
+
+test('vent waves radiate symmetrically, damp and respect fixed time steps',()=>{
+  const a=ventWaves(80,8), b=ventWaves(80,8)
+  const centre=40*81+40
+  a.pop(0,0,.02)
+  b.pop(0,0,.02)
+  a.advance(1/30)
+  b.advance(1/60)
+  b.advance(1/60)
+  assert.deepEqual(a.height,b.height)
+  assert.ok(a.height[centre-1]<0)
+  assert.equal(a.height[centre-1],a.height[centre+81])
+  const peak=Math.abs(a.height[centre])
+  for(let i=0;i<240;i++) a.advance(1/60)
+  assert.ok(a.height.every(v=>Math.abs(v)<peak*.01))
+  assert.throws(()=>ventWaves(100,1),RangeError)
+})
