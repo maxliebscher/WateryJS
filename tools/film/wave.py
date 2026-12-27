@@ -283,7 +283,10 @@ def ocean():
     plug(tree, calc(tree, "ADD", ribs, wind), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
     glass.inputs["IOR"].default_value = 1.333
-    glass.inputs["Roughness"].default_value = .053 if view == "tube" else .078
+    # Broaden the specular lobe once individual ripples fall below a pixel.
+    path = node(tree, "CameraData").outputs["View Distance"]
+    base = .053 if view == "tube" else .078
+    plug(tree, ramp(tree, path, 12, 72, (base,)*3, (.21,)*3), glass.inputs["Roughness"])
     plug(tree, bump.outputs[0], glass.inputs["Normal"])
     foam = node(tree, "Attribute", attribute_name="foam").outputs["Fac"]
     # A variable-width band around a warped scalar contour gives round
@@ -421,7 +424,7 @@ def droplets(dense=False, only_points=False, fine=False):
         # Integrate only within the dense phase so gaps remain clear.
         returned = node(nodes, "Emission")
         returned.inputs[0].default_value = (.68,.85,1,1)
-        backlight = ramp(nodes, eddies, .38, .64, (.035,)*3, (.17,)*3)
+        backlight = ramp(nodes, eddies, .38, .64, (.018,)*3, (.134,)*3)
         plug(nodes, calc(nodes, "MULTIPLY", extinction, backlight), returned.inputs["Strength"])
         total = node(nodes, "AddShader")
         plug(nodes, medium.outputs[0], total.inputs[0])
@@ -477,7 +480,7 @@ def curtain(vertices):
     return result
 
 
-def whitewater(index, vertices, origin, lateral):
+def whitewater(index, vertices, origin, lateral, stretch):
     path = Path(os.getenv("WATERY_IMPACT", directory))/f"{index:05}.wwa"
     if not path.exists():
         if "WATERY_IMPACT" in os.environ:
@@ -499,6 +502,24 @@ def whitewater(index, vertices, origin, lateral):
     # Convert the sparse optical mass to a continuous air mask at the
     # actual liquid vertices. Smooth locally without smearing across voids.
     field = np.zeros(192*160*320, dtype=np.float32)
+    # Falling, stretched sheets are weak emitters until they strike the
+    # trough. Reduce suspension and surface whitening together, keeping
+    # compact impact knots intact. Reuse the mask scratch grid.
+    film = vertices[(stretch>.15)&(vertices[:,2]>2.75)]
+    if len(film):
+        x = np.floor((film[:,0]+10)*16).astype(np.int32)
+        y = np.floor(film[:,2]*16).astype(np.int32)
+        z = np.floor(-film[:,1]*16).astype(np.int32)
+        valid = (x>0)&(x<319)&(y>0)&(y<159)&(z>0)&(z<191)
+        idx = x[valid]+320*(y[valid]+160*z[valid])
+        field[idx] = 1
+        for axis in range(3):
+            rows = np.moveaxis(field.reshape(192,160,320), axis, 0)
+            rows[1:-1] = np.maximum(rows[1:-1], .75*np.maximum(rows[:-2], rows[2:]))
+        thin = field[cells]*np.clip(1-mass/30, 0, 1)
+        mass *= 1-.95*thin
+        airborne *= 1-.88*thin
+        field.fill(0)
     field[cells] = np.log1p(mass)
     for axis in range(3):
         rows = np.moveaxis(field.reshape(192,160,320), axis, 0)
@@ -613,12 +634,13 @@ for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
     place(index, eye, origin, lateral, vertices)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
-    attribute(liquid.data, "stretch", curtain(vertices))
+    stretch = curtain(vertices)
+    attribute(liquid.data, "stretch", stretch)
     attribute(liquid.data, "foam", vertices[:,6])
     attribute(liquid.data, "drift", vertices[:,7]-origin)
     blur(liquid, vertices[:,:3], vertices[:,3:6])
     objects = [liquid]
-    impact = whitewater(index, vertices, origin, lateral)
+    impact = whitewater(index, vertices, origin, lateral, stretch)
     if impact is not None:
         air, layers, spray = impact
         attribute(liquid.data, "air", air)
