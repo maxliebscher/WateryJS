@@ -165,3 +165,19 @@ The bend stays off the portfolio shortlist. The bank detail improves the close v
 70. Spit, mole, enlarged headland and rocky shore at 8 and 9 s, 512–576. Straight dashes, comb artefacts and static patches. Replaced planar crests with curved packets and a drifting, decaying aeration field. Removed a compressed phase transition on the east shoal after inspection. Lines follow the point and shed foam, though distant wave bands still show.
 71. Spit and enlarged forest at 640, all surveys and mole detail at 1280 × 720, t=8. Blocky meadows, flat trees and distant comb. Rotated and displaced grass coordinates, filtered offshore phase and sampled two sunward canopy heights. Excluded the mole after finding a tree on its head. Forest and meadow margins separate at survey scale. Luminance 5/50/95 for the first four surveys is 27/55/198, 64/95/145, 67/101/162 and 68/89/122. Tidal runnels still have brittle edges.
 72. Tidal survey, detail, eye, magnified forks and both river flights at 5 km, 512–576. A closed outlet, sparkling narrow banks and abrupt limits to the catchment. Extended ebb cross sections, widened the smallest incisions and filtered distant relief. Warped the wider valley. The three spill trees each reach Strahler order five after pruning at 50 cells. Fine banks remain noisy far away. Checked all sites on software WebGPU and repeated the two changed sites after correcting WGSL translation of vector updates and wrapping.
+
+## Portfolio review after the catchment bake
+
+Fresh 640 × 360 surveys, shore and eye at 11 seconds, plus 180% centre crops. Cut the bend from the portfolio selection. Its abandoned course and regular nested crescents read as a diagram even at thumbnail size. Ranked issues across the set follow.
+
+1. The bend has a uniform outer turn and nested intact scrolls.
+2. Shallow bend deposits step across the water and lack a continuous current.
+3. Delta threads travel in parallel for too long and leave empty interfluves.
+4. Delta sediment falls in vertical streaks along the full coast.
+5. Bright tidal pinholes survive between heavily outlined creeks.
+6. The salt divide is smooth mud with little crust relief at the contact line.
+7. Sheltered water has almost identical soft foreground ripples at all sites.
+8. The eye views share a low, indistinct horizon with little bank texture.
+9. Offshore foam starts in sync along long sections of crest.
+10. Boat tracks are stronger than the vessels producing them.
+73. Bend survey, detail, eye and flight at 59 s, 480. Circular turn, parallel straight reaches and evenly spaced scrolls. Shifted the downstream apex and varied the migration pulses and deposition along each station. The reaches diverge and older scrolls break into separate remnants. A pronounced shoulder remains in the upper reach.

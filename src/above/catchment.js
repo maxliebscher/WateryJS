@@ -162,9 +162,9 @@ function fan(map,noise){
 // previous bed only where it crosses it, preserving abandoned outer arcs.
 const stations=[
   [-1510,420,0,0],[-1070,190,0,0],[-719,106,0,140],
-  [-466,132,140,183],[-304,194,327,236],[-148,158,461,218],
-  [-80,42,688,106],[-136,-98,817,-111],[-318,-132,820,-273],
-  [-510,-62,653,-296],[-723,-99,427,-218],[-1330,-285,236,4],[-1880,-74,0,0]
+  [-466,132,94,113],[-304,194,327,236],[-148,158,470,158],
+  [-80,42,770,121],[-136,-98,743,-167],[-318,-132,674,-314],
+  [-510,-62,640,-255],[-723,-99,427,-218],[-1330,-285,236,4],[-1880,-74,0,0]
 ]
 function migration(map){
   const best=new Float32Array(N*N)
@@ -175,7 +175,7 @@ function migration(map){
     const t=epoch/18
     for(let i=0;i<stations.length;i++){
       const [x,y,dx,dy]=stations[i]
-      const surge=t+.052*Math.sin(13*t+i)*Math.sin(Math.PI*t)
+      const surge=t+.087*Math.sin(16*t+i*1.38)*Math.sin(Math.PI*t)
       knots[i][0]=x+dx*surge
       knots[i][1]=y+dy*surge
     }
@@ -204,7 +204,7 @@ function migration(map){
               ? 1.53-.059*Math.abs(bank)
               : epoch===18
               ? Math.min((half-bank)*.16,(half+bank+14)*.044,5)
-              : -.65+.64*Math.cos(.083*bank+epoch*.7)+.16*age
+              : -.68+.61*Math.cos(.083*bank+epoch*.7)+.19*age+.28*Math.sin(.017*x+.009*y+epoch)
             map[4*i+2]=encode(depth)
             map[4*i+3]=epoch===18?Math.round(32+bank*.26):Math.round(64+191*age)
           }
