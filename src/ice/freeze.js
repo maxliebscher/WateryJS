@@ -79,6 +79,17 @@ export function gasLayers(seed,n,count,vessel){
     }
   }
   if(!vessel){
+    // Slow vents repeatedly freeze over at the same bed location.
+    // The projected separation is mostly from refraction through depth.
+    const vent=randomStream(seed+433)
+    for(const [x,y] of [[.426,.517],[.602,.413],[.392,.459],[.517,.572]]){
+      const size=n*(.0032+vent()*.0021)
+      const tilt=vent()*Math.PI
+      for(let k=0;k<count;k++){
+        const radius=size*(.57+.33*vent()+.29*k/count)
+        lens(k,n*x+size*.22*vent(),n*y+size*.22*vent(),radius,radius*.79,tilt)
+      }
+    }
     // Intermittent vents shed small satellites along a slanted column.
     // Successive discs lose volume and wander with the current.
     for(let i=0;i<92;i++){
