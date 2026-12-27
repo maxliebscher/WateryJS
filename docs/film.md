@@ -18,13 +18,13 @@ node tools/film/bake.mjs --res 2048 --seed 6138 --out test-results/ice2048
 
 | Light grid | Time estimate | Peak process RSS | Light data |
 | --- | ---: | ---: | ---: |
-| 128² | 0.4 s | 142 MiB | 48 KiB |
-| 512² | 0.4 s | 142 MiB | 768 KiB |
-| 2048² | 0.7 s | 197 MiB | 12 MiB |
+| 128² | 1.34 s | 137 MiB | 48 KiB |
+| 512² | 1.01 s | 139 MiB | 768 KiB |
+| 2048² | 1.47 s | 183 MiB | 12 MiB |
 
 Measured with three Node workers on a shared AMD EPYC 9V74, four CPU
 quota, Node 24.22.3, during other CPU work. Allow 512 MiB for a bake.
-Each cache adds about 1.51 MB of JSON plus intermediate checkpoints.
+Each cache adds about 1.61 MB of JSON plus intermediate checkpoints.
 The checked-in example contains only the two final 128² files.
 Add `--resume` to reuse completed light planes and individual highlight
 frames. Use a fresh directory after changing scene code. Checkpoints use
@@ -41,16 +41,15 @@ against the moving eye. There is no moving free surface or fluid solver.
 ## Render
 
 ```sh
-for f in 0 77 145 239; do
-  blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 own "$f" "$f" test-results/bay 128
-done
+WATERY_FRAMES=0,77,145,200,239 blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 own 0 239 test-results/bay 128
 WATERY_RESUME=1 blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 own 0 239 test-results/bay 128
 ```
 
-These shell commands render four stills and then fill the gaps in the
+These shell commands render five stills in one process and then fill the gaps in the
 same shot. The six arguments are cache, view, first and last frame
 inclusive, image directory and sample cap. Use a fresh directory if
 settings change. Set WATERY_RESUME=1 to skip existing five-digit PNG files.
+WATERY_FRAMES selects a comma-separated subset of the inclusive range.
 Frames are published by renaming a completed .part.png file. Resume
 checks the PNG signature and end marker and rerenders truncated files.
 For a CPU framing check set `WATERY_WIDTH=240 WATERY_DENOISE=0` and use
@@ -92,6 +91,25 @@ Nine mesh variants share geometry across 842 bay stems. Forked branches,
 root fans and hanging strands are batched separately. The film renderer
 adds fine geometry from the seed. The browser uses the cached centre lines.
 See the [visual checks](ice-review.md) for the comparison log.
+
+## Ridge and shoreline
+
+The cached height grid controls the divide and tree placement on both
+backends. The film pass in `tools/film/relief.py` resamples the grid to
+1,629 × 728 vertices with 16 cm horizontal spacing in the central area.
+Runoff moves down the lake-facing slope, splitting between three
+neighbours by elevation. Flow concentrations incise gullies. Slope,
+altitude and drainage also drive displaced snow and a finer shading
+mask. This approximates accumulated erosion and deposition in a static
+scene. It does not simulate weather over time.
+
+The final camera levels out to include the reflected summit. Close
+gas lenses use 96 radial segments in Cycles. The browser uses a
+lower-resolution sphere with a translucent rim. Granite instances
+share the same five shapes. Only Cycles adds the snow skirts, scree,
+fine tracks and lichen. Keep the two Python files together when moving
+the renderer to a render node. Use a fresh cache and frame folder after
+updating the scene.
 
 ## Regression scene
 

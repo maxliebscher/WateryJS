@@ -172,3 +172,48 @@ Passes 24–27 used the final 2048² cache at 400 × 225 and 16 samples.
 A separate consecutive check at 184 × 104 covered own 117–120. The
 rock edges move smoothly through the bottom of the frame. The camera
 test covers all 240 poses. Full-resolution OptiX playback is unverified.
+
+## Sixth pass
+
+Blender 5.2 CPU, same 21 mm lens, denoised at 320–432 pixels wide.
+The first four checks repeat the previous bay. Later passes level the
+camera at the end so the summit and its reflection fit in the frame.
+
+| Pass | Frame | First issue | Second issue | Third issue | Decision |
+|---|---|---|---|---|---|
+| 1 | 239 | Four repeated peaks | Triangular snow | Pink shadow fill | Replace isolated peaks with a single divide |
+| 2 | 145 | Faceted drifts | Spotted blocks | Weak reflection | Check the shoreline at a lower pitch |
+| 3 | 0 | Clouds of gas | Hard granite edge | Circular branches | Test radial lenses and irregular forks |
+| 4 | 77 | Soft boulder texture | Straight spurs | Milky upper reflection | Use world coordinates on the granite |
+| 5 | 239 | Ridge still coarse | Trees hide the reflected peak | Little blue in sky | Keep new silhouette and refine the watershed |
+| 6 | 200 | Hard white triangles | Horizontal tree belt | Crown colour too warm | Build a variable snow mask and cooler conifers |
+| 7 | 145 | Repeated shoreline rocks | Angular snow bank | Faint sky | Smooth the near grid and separate diffuse skylight |
+| 8 | 239 | Crest looks vertically fluted | Narrow sky band | Tall trees intercept the reflection | Lower regrowth under the main spur |
+| 9 | 200 | Bare rock dominates | Thin snow stripe | Dull shore stones | Increase accumulation and add rock caps |
+| 10 | 145 | Uniform rock texture | Uneven snow lip | Dark tree bases | Keep the cold fill and refine granite |
+| 11 | 0 | Bright regular rings | Smooth curls | Elongated mineral marks | Reduce and vary edge frosting |
+| 12 | 77 | Tiny bubble detail lost | High glare | Bare near stone | Check larger gas pockets in motion |
+| 13 | 24 | Concentric rings | Pale uniform edge | Thin hooked tips | Keep irregular forks and soften bright rims |
+| 14 | 239 | Snow cap bands | Pale sky | Bright vertical channels | Sink snow skirts and increase snow retention |
+| 15 | 0 | Cracks too wide | Hard mineral dots | Strong gas rims | Reduce joint contrast and bump distance |
+| 16 | 145 | Dark horizontal band on stone | Foreground stone nearly black | Weak snow tracks | Tuck caps into the rock and soften their margins |
+| 17 | 200 | Pale sky over ridge | Grey reflected peak | Few ledge deposits | Test a deeper blue and more sheltered snow |
+| 18 | 77 | Wide sky reflection | Thin bright score | Sparse near frost | Preserve transmission at the low end of the shot |
+| 19 | 239 | Blue fades near corners | Too much fill on right | Vertical rock stripes | Compare light from further behind the ridge |
+| 20 | 0 | Front granite too smooth | Thin glints merge | Gas edges still regular | Keep less reflective rims and finer mineral grain |
+| 21 | 200 | Slightly flat light | Tall stems on left | Bright right bank | Retain lower growth beneath summit and compare side light |
+| 22 | 145 | Short fine reflections | Tiny tracks barely visible | Dark boulder at edge | Keep the tucked snow caps |
+| 23 | 77 | Reflection crosses stem | Few visible flecks | Dark near granite | Inspect transmission in the final lighting |
+| 24 | 239 | Dark tree bases | Uniform snow strip | Peripheral peaks still jagged | Keep stronger shadow separation and cooler upper sky |
+| 25 | 200 | Some deep shade on right | Repeated crown shapes | Summit near top | Keep the more directional light and reflected silhouette |
+| 26 | 0 | Front lenses overlap | Fine grain softens | Thin twig tips disappear | Keep translucent centres and the darker seams |
+| 27 | 77 | High reflection | Small chips merge | Bare crossing twig | Keep subsurface contrast through the turn |
+| 28 | 145 | Strong mirrored tree line | Small tracks lost | Dark lower rock | Keep the rise and check the last two angles |
+| 29 | 200 | Little sky above summit | Deep forest shadows | Thin ice scratches hard to see | Retain the framing through the rise |
+| 30 | 239 | Some narrow rock ribs | Repeated tree profiles | Distant snow blends together | Keep the continuous crest and its visible reflection |
+
+The last five checks used the actual frame selector, a fresh 2048²
+cache and Blender 5.2 CPU at 320 × 180 with ten samples. The maximum
+sampled process RSS was 3,078 MiB. This is not a GPU memory estimate.
+The refined grid had finite elevation and snow values on all 1,185,912
+vertices. Its highest point was 63.81 m above the ice.
