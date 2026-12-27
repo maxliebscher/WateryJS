@@ -43,8 +43,6 @@ export function glasshouse(scene,quality) {
     c.fillRect(x,0,4,490)
     c.fillStyle='#e2fff9ae'
     c.fillRect(x+4,0,1.7,490)
-    c.fillStyle='#ffffff33'
-    c.fillRect(x+6,115,209,2)
   }
   const dew=randomStream(62)
   for(let i=0;i<8600;i++){
@@ -133,12 +131,12 @@ export function glasshouse(scene,quality) {
       bar.scale.set(lit?width*.19:width,length,lit?.004:.046)
       bar.updateMatrix()
       frame.setMatrixAt(count,bar.matrix)
-      frame.setColorAt(count++,tint.setHex(lit?0xbad8b3:0x304837))
+      frame.setColorAt(count++,tint.setHex(lit?0x789276:0x1d3728))
     }
   }
-  for(const x of [-2.4,-1.2,0,1.2,2.4]) rail(x+.26,1.4,2.8,0,.031)
-  for(const sign of [-1,1]) rail(.26+sign*1.8,.85,Math.hypot(1.2,1.7),sign*Math.atan2(1.2,1.7),.021)
-  for(const y of [.57,1.7]) rail(0,y,6,-Math.PI/2,.024)
+  for(const x of [-2.4,-1.2,0,1.2,2.4]) rail(x+.26,1.44,3.04,0,.055)
+  for(const sign of [-1,1]) rail(.26+sign*1.8,.85,Math.hypot(1.2,1.7),sign*Math.atan2(1.2,1.7),.039)
+  for(const y of [.57,1.7]) rail(0,y,7.8,-Math.PI/2,.063)
   scene.add(frame)
   const bank=paint(2048)
   bank.scale(2,2)
