@@ -580,6 +580,35 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     const center=V(x,bank(x,z)-.49,z)
     ledge(center,.82+.39*sin(x+z),h,new Color(0x245357))
   }
+  // Low offshore pinnacles carry overhanging tiers down-current.
+  // Leave breaks between ridges for the open water behind the shoals.
+  const beforeRidges=seed
+  for(const [x,z,height] of [[-2.7,-3.85,.94],[2.43,-4.32,1.29],
+    [3.6,-4.76,.83],[6.02,-4.9,1.09],[13.62,-4.85,1.33],[17.6,-4.5,.9]]){
+    const floor=bed(x,z)-.23
+    const base=V(x,floor,z)
+    const limestone=new Color(0x466659)
+    grid(24,16,limestone,(u,t)=>{
+      const a=u*tau
+      const w=(.87-.54*t)*(1+.23*sin(5*a+3*t)+.18*cos(9*t-3*a))
+      const q=base.clone().add(radial(a,w,height*t+.089*sin(4*a+2*t)))
+      q.x+=.38*t
+      return [q,.4+t,0,.32]
+    })
+    for(let i=0;i<6;i++){
+      const t=i/5,angle=i*2.4+x
+      const center=base.clone().add(radial(angle,.17,height*(.14+.79*t)))
+      center.x+=.38*t
+      ledge(center,.73-.34*t,.32-.13*t,pick(earth))
+      for(let j=0;j<3;j++){
+        const a=angle+.73*j
+        const flank=center.clone().add(radial(a,.56-.25*t,.08))
+        ledge(flank,.18+.21*rand(),.085+.1*rand(),pick(rose))
+        if(i>2)mound(flank.clone().addScaledVector(up,.04),.123,.164,pick(earth),8)
+      }
+    }
+  }
+  seed=beforeRidges
   function sponge(p,r,c){
     for(let i=0;i<8;i++){
       const b=i*2.4,h=r*(.45+rand())
