@@ -1,8 +1,10 @@
+import { pondBank } from './pond-bank.js'
 import { paint, pixels, randomStream, noiseField } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
 export function glasshouse(scene,quality) {
+  pondBank(scene,quality==='low')
   const c=paint(1536), r=randomStream(73)
   c.scale(1.5,1.5)
   const sky=c.createLinearGradient(0,0,0,560)
