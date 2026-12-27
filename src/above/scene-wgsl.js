@@ -1339,10 +1339,19 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let variation: f32 = max( abs( westEast.x - westEast.y ), abs( southNorth.x - southNorth.y ) );
 		let continuous: f32 = 1. - smoothstep( .007, .032, variation );
 		age = mix( age, .25 * ( ( ( westEast.x + westEast.y ) + southNorth.x ) + southNorth.y ), .65 * continuous );
+		let oldBelt: f32 = smoothstep( .243, .292, age ) * ( 1. - smoothstep( .72, .86, age ) );
+		let drained: f32 = smoothstep( .53, 1.31, -d + ( .15 * f.z ) );
 		let scrub: f32 = smoothstep( .26, .64, age + ( .29 * f.x ) );
 		let wet: f32 = smoothstep( .03, .41, age ) * ( 1. - smoothstep( .14, .46, -d ) );
 		land = mix( land, mix( vec3f( .179, .128, .097 ), vec3f( .275, .319, .118 ), sat( ( .37 + f.z ) + n.x ) ), wet );
 		land = mix( land, mix( vec3f( .384, .302, .211 ), vec3f( .143, .255, .087 ), scrub ), .32 * smoothstep( .25, .39, age ) );
+
+		// Ridge crests dry before the neighbouring swale. Preserve the
+		// old arcs through the succession from sedge to open woodland.
+
+		let sedge: vec3f = mix( vec3f( .132, .184, .103 ), vec3f( .439, .368, .202 ), drained );
+		let grass: f32 = smoothstep( -.28, .25, ( n.z + ( .69 * f.z ) ) + .17 );
+		land = mix( land, sedge * ( ( .94 + ( .23 * f.y ) ) + ( .22 * g.w ) ), oldBelt * ( .36 + ( .44 * grass ) ) );
 		let bar: f32 = ( continuous * smoothstep( .004, .016, age ) ) * ( 1. - smoothstep( .079, .121, age ) );
 		let scroll: f32 = sin( ( ( ( 284. * age ) + ( 1.31 * f.y ) ) + ( 3.1 * n.x ) ) + ( 1.37 * n.z ) );
 		let swale: f32 = smoothstep( .25, .82, scroll + ( .39 * f.z ) );
@@ -1478,6 +1487,14 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 		let tree: vec4f = stand( p, n );
 		var cover: f32 = woodland( p, place, -d, n, f ) * ( 1. - bare );
+
+		if ( place > 2.5 ) {
+
+			let history: f32 = riverHistory( p, n, f ).w;
+			let floodplain: f32 = smoothstep( .24, .32, history ) * ( 1. - smoothstep( .72, .86, history ) );
+			cover *= 1. - ( ( floodplain * ( 1. - smoothstep( .39, 1.34, -d ) ) ) * .91 );
+
+		}
 
 		if ( place < .5 ) {
 

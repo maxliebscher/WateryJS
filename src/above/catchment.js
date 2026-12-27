@@ -266,7 +266,8 @@ function migration(map){
                 -.93*Math.exp(-((x+790)**2)/19500)
               : epoch===18
               ? Math.min((half-bank)*.29,(half+bank+6-accretion)*.051+.33*Math.sin(.31*bank+.8*station),5)
-              : -.31-height*Math.exp(-((bank+39)**2)/(width*width))
+              : -.28-1.42*height*Math.exp(-((bank+39)**2)/(width*width))
+                +.32*Math.exp(-((bank-8)**2)/415)
                 +.41*Math.sin(.013*x+.008*y+epoch)+.18*age
             const former=previous[4*i+3]
             if(epoch>0 && epoch<18 && former!==255){

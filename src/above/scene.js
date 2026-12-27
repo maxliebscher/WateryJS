@@ -992,10 +992,17 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float continuous=1.-smoothstep(.007,.032,variation);
     age=mix(age,.25*(westEast.x+westEast.y+southNorth.x+southNorth.y),.65*continuous);
 
+    float oldBelt=smoothstep(.243,.292,age)*(1.-smoothstep(.72,.86,age));
+    float drained=smoothstep(.53,1.31,-d+.15*f.z);
     float scrub=smoothstep(.26,.64,age+.29*f.x);
     float wet=smoothstep(.03,.41,age)*(1.-smoothstep(.14,.46,-d));
     land=mix(land,mix(vec3(.179,.128,.097),vec3(.275,.319,.118),sat(.37+f.z+n.x)),wet);
     land=mix(land,mix(vec3(.384,.302,.211),vec3(.143,.255,.087),scrub),.32*smoothstep(.25,.39,age));
+    // Ridge crests dry before the neighbouring swale. Preserve the
+    // old arcs through the succession from sedge to open woodland.
+    vec3 sedge=mix(vec3(.132,.184,.103),vec3(.439,.368,.202),drained);
+    float grass=smoothstep(-.28,.25,n.z+.69*f.z+.17);
+    land=mix(land,sedge*(.94+.23*f.y+.22*g.w),oldBelt*(.36+.44*grass));
     float bar=continuous*smoothstep(.004,.016,age)*(1.-smoothstep(.079,.121,age));
     float scroll=sin(284.*age+1.31*f.y+3.1*n.x+1.37*n.z);
     float swale=smoothstep(.25,.82,scroll+.39*f.z);
@@ -1105,6 +1112,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   if(d<-.25 && place<3.5){
     vec4 tree=stand(p,n);
     float cover=woodland(p,place,-d,n,f)*(1.-bare);
+    if(place>2.5){
+      float history=riverHistory(p,n,f).w;
+      float floodplain=smoothstep(.24,.32,history)*(1.-smoothstep(.72,.86,history));
+      cover*=1.-floodplain*(1.-smoothstep(.39,1.34,-d))*.91;
+    }
     if(place<.5){cover*=smoothstep(10.,17.,mole(p));}
     float visibleTree=1.-smoothstep(1.7,4.6,footprint);
     float mask=cover*mix(.58,smoothstep(.06,.32,tree.x),visibleTree);
