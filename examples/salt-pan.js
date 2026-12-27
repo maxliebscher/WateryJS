@@ -38,19 +38,28 @@ export function saltPan(scene,low,camera){
     const crest=Math.exp(-((edge/width)**2))
     const dry=Math.max(0,Math.min(1,(salt-.95+.42*cell-.53*edge)*5))
     const rim=Math.max(dry,Math.min(1,crest*2.7))
-    const pit=.007+.024*cell+.009*n(x*5,z*5)
+    // Dissolution hollows the centre. Successive high stands leave
+    // shallow benches and a narrow pale submerged waterline.
+    const inset=Math.max(0,edge-width)
+    const hollow=Math.min(1,inset*3.1)
+    const bench=Math.min(1,Math.max(0,(inset-.13)*28))
+    const pit=.004+(.025+.077*cell)*hollow+.022*bench
     const shelf=Math.exp(-((edge/(width+.17))**2))
     height=.035*crest*(.59+.47*grain)+.009*rim+.005*dry*grain-pit*(1-Math.max(shelf,dry))
     const pink=Math.min(1,Math.max(0,(n(.61*x,.75*z)+cell*.53-.54)*3))
-    const light=69*cell+29*grain+23*salt
+    const depth=Math.max(0,-height)
+    const shallows=49*Math.exp(-32*depth)
+    const tideMark=23*Math.exp(-105*Math.abs(inset-.118))
+    const light=33+38*cell+shallows+tideMark+6*grain
+    const through=Math.exp(-7*depth)
     const crust=146+47*grain+39*crest
-    red=(37+109*pink+light*.43)*(1-rim)+crust*rim
-    green=(93-57*pink+light)*(1-rim)+(crust+5)*rim
-    blue=(113-53*pink+light*.91)*(1-rim)+(crust+2)*rim
+    red=(23+133*pink+light*.58)*through*(1-rim)+crust*rim
+    green=(95-71*pink+light)*(.23+.77*through)*(1-rim)+(crust+5)*rim
+    blue=(122-74*pink+light*.85)*(.53+.47*through)*(1-rim)+(crust+2)*rim
   }
   pixels(atlas,(u,v,d,i)=>{
     deposit(6*u-3,6*v-3)
-    const fleck=rand()*14
+    const fleck=rand()*(height>0?16:4)
     d[i]=red+fleck; d[i+1]=green+fleck; d[i+2]=blue+fleck; d[i+3]=255
   })
   const layer=surfaceLayer(atlas.canvas,6,low?190:384,false)
