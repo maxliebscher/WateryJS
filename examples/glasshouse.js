@@ -322,7 +322,8 @@ export function pondCover(quality){
       const warp=n(3*x,4*z)-.5
       const tear=Math.hypot((x+.45+.32*warp)*.74,z-1.11+.18*x+.31*warp)
       const wake=Math.abs(x-.42*Math.sin(z*3)+.21*warp-.62)
-      return Math.min(1,(tear-.31)*3.9,wake*16+.27+z*z*.4)
+      const fringe=.092*(n(11*x,13*z)-.5)+.043*(n(31*x,28*z)-.5)
+      return Math.min(1,(tear-.31+fringe)*4.8,(wake+.29*fringe)*16+.27+z*z*.4)
     },
     sunlight(x,z){
       const spot=n(1.47*x,2.1*z)+.27*n(6.7*x,7*z)

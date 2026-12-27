@@ -22,10 +22,10 @@ export function raisedFronds(layer, blades, cells) {
     for(let j=0;j<stride;j++){
       const theta=(j-1)*Math.PI/4
       const dx=j?Math.cos(theta)*radius:0
-      const dz=j?Math.sin(theta)*radius*(.46+.12*(i%4)):0
+      const dz=j?Math.sin(theta)*radius*(.46+.12*(i%4))*(1+.26*Math.cos(theta)):0
       p.setXYZ(start+j,dx*Math.cos(angle)-dz*Math.sin(angle),
         .0008+radius*(j?.09*Math.sin(theta):.27),dx*Math.sin(angle)+dz*Math.cos(angle))
-      const l=g*(j?.62+.29*Math.sin(theta+angle):1.08)
+      const l=g*(j?.54+.33*Math.sin(theta+angle):1.21)
       color.setXYZW(start+j,l*.42,l,l*.035,1)
       if(j) indices.push(start,start+j,start+1+j%8)
     }

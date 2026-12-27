@@ -48,6 +48,27 @@ export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunl
     const w=5*r*n
     ctx.drawImage(atlas.canvas,k*16,Math.floor(rand()*32)*16,16,16,x*n-w/2,y*n-w/2,w,w)
   }
+  // Loose daughter fronds break away from the packed edge. Keep these
+  // off the baked sheet so their silhouettes can cross the mirror.
+  if(coverage){
+    const edge=randomStream(seed+293)
+    for(let i=0;i<(low?17000:51000);i++){
+      const u=edge(), v=edge(), x=(u-.5)*size, z=(v-.5)*size
+      const cover=coverage(x,z)
+      if(cover<-.39||cover>.53) continue
+      if(cover<=0 && coverage(x+.06,z)<=0 && coverage(x-.06,z)<=0 &&
+        coverage(x,z+.06)<=0 && coverage(x,z-.06)<=0) continue
+      const density=.06+.75*Math.max(0,cover)+.14*noise(x*28,z*36)
+      if(edge()>density) continue
+      const angle=edge()*Math.PI*2, r=.0011+.0022*edge()
+      const light=(sunlight?sunlight(x,z):1)*(.18+.43*edge())
+      blades.push(u,v,r*size,angle,light)
+      const a=u+r*Math.cos(angle), b=v+r*Math.sin(angle)
+      if(a>0 && a<1 && b>0 && b<1 && edge()<.64){
+        blades.push(a,b,.61*r*size,angle+.97,light*1.14)
+      }
+    }
+  }
   const layer=surfaceLayer(ctx.canvas,size,low?80:160)
   const p=layer.mesh.geometry.attributes.position, base=p.array.slice()
   const colors=new BufferAttribute(new Float32Array(p.count*4).fill(1),4)
