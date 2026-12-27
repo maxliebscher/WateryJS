@@ -83,12 +83,6 @@ export function glasshouse(scene,quality) {
   }
   scene.background=new CanvasTexture(c.canvas)
   scene.background.colorSpace=SRGBColorSpace
-  const water=paint(1024)
-  water.fillStyle='#091606'
-  water.fillRect(0,0,1024,1024)
-  water.globalAlpha=.29
-  water.scale(1,-1)
-  water.drawImage(c.canvas,0,-1024,1024,1670)
   const bank=paint(2048)
   bank.scale(2,2)
   for(let i=0;i<460;i++){
@@ -136,9 +130,7 @@ export function glasshouse(scene,quality) {
     side.position.set(2.68*sign,3.55,0)
     scene.add(side)
   }
-  water.globalAlpha=.72
-  water.drawImage(bank.canvas,0,-1030,1024,1024)
-  const mirror=surfaceLayer(water.canvas,6,quality==='low'?80:160,false)
+  const mirror=surfaceLayer(paint(1).canvas,6,quality==='low'?80:160,false)
   mirror.mesh.position.y=-.018
   scene.add(mirror.mesh)
   return mirror

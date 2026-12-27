@@ -1,3 +1,4 @@
+import { pondReflection } from './pond-reflection.js'
 import { vessel } from './vessel.js'
 import { depth } from './depth.js'
 import { rock } from './stone-pool.js'
@@ -15,7 +16,7 @@ document.body.append(renderer.domElement)
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
 camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
-let layer,mirror,rest
+let layer,reflect
 if(view==='deep'||view==='spring'){
   layer=depth(scene,camera,view==='spring',quality==='low')
 }else
@@ -30,10 +31,10 @@ if(view==='film'||view==='pollen'){
   scene.background=new T.Color(view==='film'?0x021317:0x502704)
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
 }else{
-  mirror=glasshouse(scene,quality)
-  rest=mirror.mesh.geometry.attributes.uv.array.slice()
+  const mirror=glasshouse(scene,quality)
   layer=createDuckweed({quality})
   litter(scene,layer)
+  reflect=pondReflection(renderer,scene,camera,mirror,layer.mesh,quality==='low')
 }
 scene.add(layer.mesh)
 function resize(){
@@ -52,11 +53,7 @@ function frame(t){
     surge=0
   }
   layer.update(dt)
-  if(mirror){
-    const uv=mirror.mesh.geometry.attributes.uv, p=layer.mesh.geometry.attributes.position
-    for(let i=0;i<p.count;i++) uv.setY(i,rest[2*i+1]+p.getY(i)*1.45)
-    uv.needsUpdate=true
-  }
+  reflect?.(dt)
   last=t
   renderer.render(scene,camera)
   requestAnimationFrame(frame)
