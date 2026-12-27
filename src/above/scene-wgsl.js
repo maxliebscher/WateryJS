@@ -225,13 +225,20 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 
 		if ( ( abs( local.x ) < 62. ) && ( abs( local.y ) < 83. ) ) {
 
-			let across: f32 = ( ( local.x + ( .39 * local.y ) ) + ( 4. * n.z ) ) + ( 2.7 * f.w );
-			let width: f32 = 3. + ( 11. * smoothstep( -26., 18., local.y ) );
-			let nose: f32 = max( -local.y - 28., local.y - 30. );
+			// Bar head splits at an oblique chute. Floods leave a much
+			// lower toe that curves back into the faster thread.
+
+			let across: f32 = ( ( ( local.x + ( .39 * local.y ) ) + ( 4. * n.z ) ) + ( 3.4 * f.w ) ) + ( 3.9 * sin( local.y * .16 ) );
+			let width: f32 = ( 2. + ( 10. * smoothstep( -26., 18., local.y ) ) ) + ( 1.4 * f.z );
+			let nose: f32 = max( -local.y - 25., local.y - 30. );
 			let shoal: f32 = length( vec2f( across, max( 0., nose ) ) ) - width;
-			let height: f32 = ( .83 + ( .41 * f.z ) ) + ( .19 * f.x );
+			let chute: f32 = abs( ( ( across - ( .59 * local.y ) ) - 1.6 ) + ( .84 * f.x ) );
+			let split: f32 = 1. - smoothstep( .42, 3.54, chute );
+			var height: f32 = ( ( .36 + ( .55 * smoothstep( -14., 19., local.y ) ) ) + ( .53 * f.z ) ) + ( .31 * f.x );
+			height += .21 * sin( ( ( .59 * across ) + ( .24 * local.y ) ) + ( 1.5 * f.y ) );
+			height -= 1.39 * split;
 			let edgeFade: f32 = smoothstep( .78, 1., max( abs( local.x ) / 62., abs( local.y ) / 83. ) );
-			valley = mix( min( valley, max( -height, ( .157 * shoal ) + ( .16 * f.y ) ) ), valley, edgeFade );
+			valley = mix( min( valley, max( -height, ( .185 * shoal ) + ( .18 * f.y ) ) ), valley, edgeFade );
 
 		}
 

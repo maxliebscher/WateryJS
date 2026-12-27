@@ -315,3 +315,20 @@ Fresh surveys, two-metre views and enlarged crops of all five sites at 9 s. Cut 
 135. Spit eyes at 9 and 9.033 s with skyline enlargement and rocky shore. Pointed crowns, missing tree shoulders and distant foam speckle. Projected neighbouring canopy heights onto each bearing and filtered drainage with distance. Crowns are rounder and breakers retain the rock pattern. Some trees still group into mounds.
 
 Final WebGL 2 frames at 1280 × 720 covered salt, bend and tidal surveys plus delta and spit eyes. Software WebGPU rendered the same five views at 320 × 180. All 450 tests passed. High SwiftShader WebGL 2 at 640 × 360, median of six synchronous draws after two warm-ups with a one-pixel readback at 60 Hz simulation steps, measured 445 ms for the spit survey, 665 ms for the marsh eye, 1289 ms for the delta survey, 1462 ms for the bend survey and 1007 ms for the salt survey. The latter three were slower than earlier fixed-view measurements. No hardware timing. The low gravel tip remains too smooth, distant ridges lack a matching reflection and the brightest salt still loses detail.
+
+## Review of grazing views and bank materials
+
+Fresh surveys and enlarged two-metre horizons for all five places at 14 s. Cut the delta eye first. A smooth brown causeway dominates the otherwise open channel and loses the detail visible on the aerial bars.
+
+1. The delta shoal has a straight axis and flat top.
+2. Exposed gravel lacks individual clasts, shade and wet sorting.
+3. Water runs past both sides of the shoal with no visible separation.
+4. Far ridges are missing from reflections.
+5. The same thin cloud streaks fill every eye view.
+6. Both arms of the old bend terminate in smooth arcs.
+7. Narrow point bars disappear under woodland.
+8. The central tidal jet is too opaque and bulbous.
+9. Bright playa edges lose structure.
+10. The wake fades into a single line at reduced resolution.
+
+136. Delta eye enlargement and detail. Rigid plan, plateau top and continuous toe. Curved the deposit, cut a diagonal chute and varied crest height by station. Water now separates the toe from the bar head, but both surfaces still look smooth.

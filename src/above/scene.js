@@ -153,13 +153,19 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
     // head is blunt, with a low taper downstream into the current.
     vec2 local=p-vec2(105.,37.);
     if(abs(local.x)<62. && abs(local.y)<83.){
-      float across=local.x+.39*local.y+4.*n.z+2.7*f.w;
-      float width=3.+11.*smoothstep(-26.,18.,local.y);
-      float nose=max(-local.y-28.,local.y-30.);
+      // Bar head splits at an oblique chute. Floods leave a much
+      // lower toe that curves back into the faster thread.
+      float across=local.x+.39*local.y+4.*n.z+3.4*f.w+3.9*sin(local.y*.16);
+      float width=2.+10.*smoothstep(-26.,18.,local.y)+1.4*f.z;
+      float nose=max(-local.y-25.,local.y-30.);
       float shoal=length(vec2(across,max(0.,nose)))-width;
-      float height=.83+.41*f.z+.19*f.x;
+      float chute=abs(across-.59*local.y-1.6+.84*f.x);
+      float split=1.-smoothstep(.42,3.54,chute);
+      float height=.36+.55*smoothstep(-14.,19.,local.y)+.53*f.z+.31*f.x;
+      height+=.21*sin(.59*across+.24*local.y+1.5*f.y);
+      height-=1.39*split;
       float edgeFade=smoothstep(.78,1.,max(abs(local.x)/62.,abs(local.y)/83.));
-      valley=mix(min(valley,max(-height,.157*shoal+.16*f.y)),valley,edgeFade);
+      valley=mix(min(valley,max(-height,.185*shoal+.18*f.y)),valley,edgeFade);
     }
     return valley;
   }
