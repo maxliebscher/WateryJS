@@ -114,19 +114,23 @@ function tissue(time){
   mat.colorNode=Fn(()=>{
     const w=positionWorld, ray=w.sub(cameraPosition), d=ray.length()
     const light=normalWorld.dot(vec3(.32,.89,.31)).max(0).mul(.86).add(.24)
-    const uv=w.xz.add(w.y.mul(vec3(.35,0,.81).xz))
+    const uv=p.xz.add(p.y.mul(vec3(.35,0,.81).xz))
     const grain=texture(map,uv.mul(1.7)).add(texture(map,w.xy.sub(w.z.mul(.56)).mul(1.15))).mul(.5)
     const fleck=texture(map,w.zy.add(w.x.mul(.34)).mul(.23)).r
     const ribs=texture(map,uv.mul(3)).g
     const caustic=texture(map,w.xz.add(w.y.mul(.3)).mul(.27).add(time.mul(.035))).b
-    const m=grain.r.mul(.65).add(fleck.mul(.65)).add(ribs.mul(.85)).add(.08).mul(caustic.mul(1.4).add(1))
+    const m=grain.r.mul(.98).add(fleck.mul(.74)).add(ribs.mul(.97)).sub(.14).max(.08).mul(caustic.mul(1.4).add(1))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
     const beam=shaftUV.x.mul(4).add(shaftUV.y.mul(1.7)).add(time.mul(.42))
     const rays=beam.sin().add(beam.mul(2.26).sin().mul(.36)).max(0).pow(4).mul(.014)
     const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
     const edge=normalWorld.dot(ray.normalize()).abs().oneMinus().pow(3)
-    const transmission=d.mul(d).mul(-.022).sub(d.mul(.052)).exp()
-    return mix(vec3(.002,.125,.211),rgb.mul(edge.mul(.55).add(1)),transmission)
+    const air=w.y.smoothstep(2.08,2.2)
+    const transmission=mix(d.mul(d).mul(-.022).sub(d.mul(.052)).exp(),vec3(1).x,air)
+    const canopy=texture(map,shaftUV.mul(.042).add(time.mul(.003))).r
+    const sun=canopy.smoothstep(.35,.76).mul(.86).add(.64)
+    const dapple=mix(vec3(1),vec3(1.24,1.21,.92).mul(sun),w.x.sub(10).abs().smoothstep(1,3).oneMinus())
+    return mix(vec3(.002,.125,.211),rgb.mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission)
       .add(vec3(.32,.89,1).mul(rays).mul(d.mul(.36).clamp()))
   })()
   return mat
@@ -146,7 +150,7 @@ export function createReefLife({seed=423,light=false}={}){
     const s=rand()*6
     grid(n,n/2,c,(u,t)=>{
       const a=u*tau,b=(t-.5)*PI
-      const f=1+.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b)
+      const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
       return [p.clone().add(radial(a,r*f*cos(b),h*f*sin(b))),.27+t*t]
     })
   }
@@ -185,12 +189,12 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function brain(p,r,c){
-    grid(64,32,c,(u,t)=>{
+    grid(108,60,c,(u,t)=>{
       const a=tau*u,b=t*2.14-.57,x=cos(a)*cos(b),z=sin(a)*cos(b)
       const maze=sin(21*x+sin(z*11)*2+sin(7*x))+sin(19*z+2*cos(8*x))
       const ridge=1-exp(-maze*maze*4)
-      const f=r*(.93+.062*ridge+.044*sin(6*a)*cos(b))
-      return [p.clone().add(radial(a,f*cos(b),.85*f*sin(b))),(.27+.77*ridge)*(.35+t)]
+      const f=r*(.91+.09*ridge+.044*sin(6*a)*cos(b))
+      return [p.clone().add(radial(a,f*cos(b),.85*f*sin(b))),(.075+1.05*ridge)*(.35+t)]
     })
   }
   function antler(p,r,c){
@@ -230,10 +234,13 @@ export function createReefLife({seed=423,light=false}={}){
     for(let i=0;i<8;i++){
       const b=i*2.4,h=r*(.45+rand())
       const o=p.clone().add(radial(b,r*.52*rand()))
-      grid(14,10,c,(u,t)=>{
+      grid(20,18,c,(u,t)=>{
         const a=u*tau
-        const w=r*(.16+.038*sin(8*t+i))*(t>.8?.65:1)
-        return [o.clone().add(radial(a,w,h*(t>.8?1-3*(t-.8):t*1.25)+.009*sin(a*3))).add(radial(b,.24*h*Math.min(.8,t))),t>.8?.025:.25+t]
+        const inside=t>.78,y=inside?1-(t-.78)*2.1:t/.78
+        const w=r*(.154+.024*sin(6*y+i)+.009*sin(a*5+y*6))*(inside?.65:1)
+        const q=o.clone().add(radial(a,w,h*y+.005*sin(a*3+i)))
+        q.add(radial(b,.27*h*y))
+        return [q,inside?.08+.74*y**7:.39+y**2]
       })
     }
   }
@@ -242,10 +249,10 @@ export function createReefLife({seed=423,light=false}={}){
     rod(p,o,r*.18,r*.16,c)
     for(let i=0;i<48;i++){
       const a=i*2.4,d=worm?1:sqrt(rand()),l=r*(.52+.5*rand())
-      grid(5,6,c,(u,t)=>{
-        const w=r*(worm?.014:.065)*(1-.55*t)
+      grid(7,11,c,(u,t)=>{
+        const w=r*(worm?.014:.067)*(1-.55*t+.35*t**6)*(1-t**25)
         const q=o.clone().add(radial(a+.25*sin(5*t+i),d*l*t,l*t*(1.15-.52*d))).add(radial(tau*u,w))
-        return [q,.22+1.6*t*t,t*t*r*.34]
+        return [q,.31+1.9*t*t,t*t*r*.34]
       })
     }
   }
@@ -264,13 +271,13 @@ export function createReefLife({seed=423,light=false}={}){
     const c=pick([0x533e32,0x44332f,0x694e37])
     const toe=o.clone().add(radial(a,l))
     const y=bed(toe.x,toe.z)
-    const at=t=>o.clone().add(radial(a+.12*sin(5*t+a),l*sin(t*1.52),-(o.y-y+.13)*t*t))
+    const at=t=>o.clone().add(radial(a+.19*sin(5*t+a),l*sin(t*1.52),-(o.y-y+.13)*t*t))
     grid(20,40,c,(u,t)=>{
       const b=u*tau,p=at(t)
       const axis=at(t+.001).sub(p).normalize(),side=radial(a+1.57,1)
-      const w=(.055+.064*(1-t)**3+.06*t**9)*(1+.12*sin(9*b+4*t+a)+.08*cos(4*b-t))
+      const w=(.041+.078*(1-t)**3+.06*t**9)*(1+.12*sin(9*b+4*t+a)+.08*cos(4*b-t))
       p.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
-      return [p,.68+.23*sin(9*b+4*t+a)+.14*sin(16*b+7*t)]
+      return [p,.68+.32*sin(9*b+4*t+a)+.19*sin(16*b+7*t)]
     })
     for(let i=0;i<13;i++){
       const p=at(.73+.24*rand()).add(radial(i*2.4,.065))
@@ -289,6 +296,11 @@ export function createReefLife({seed=423,light=false}={}){
     grid(6,3,pick([0x427b24,0x899e35,0x254920]),(u,t)=>[
       p.clone().add(radial(a,u*.48,.18*u)).add(radial(a+1.57,.23*(t-.5)*sin(PI*u))),1.2+t],false)
   }
+  for(let i=0;i<165;i++){
+    const x=8.1+rand()*3.8,z=rand()*2.2-1.6
+    const o=V(x,bed(x,z)+.2,z)
+    plates(o,.07+rand()*.16,pick([0xeab573,0xbd863e,0xffdb94,0x927547]))
+  }
   const surface=patch()
   surface.grid(320,220,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
   const film=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
@@ -297,9 +309,11 @@ export function createReefLife({seed=423,light=false}={}){
     .add(p.z.mul(17).sub(time.mul(2)).add(p.x.mul(3)).sin().mul(.012)),0))
   const slope=positionWorld.x.mul(7).add(time).add(positionWorld.z.mul(5)).cos().mul(.18)
     .add(positionWorld.z.mul(17).sub(time.mul(2)).add(positionWorld.x.mul(3)).cos().mul(.2))
-  const glance=positionWorld.sub(cameraPosition).normalize().y.add(slope).add(positionWorld.z.mul(48).add(positionWorld.x.mul(18)).add(time).sin().mul(.13))
-  film.colorNode=mix(vec3(.002,.085,.115),vec3(.39,.87,.85),glance.smoothstep(.04,.64))
-  film.opacityNode=glance.smoothstep(.08,.51).mul(-.69).add(.95)
+  const ripple=positionWorld.z.mul(48).add(positionWorld.x.mul(18)).add(time)
+    .add(positionWorld.x.mul(19).sub(time).sin().mul(2)).add(positionWorld.z.mul(23).sin())
+  const glance=positionWorld.sub(cameraPosition).normalize().y.add(slope.mul(.62)).add(ripple.sin().mul(.116))
+  film.colorNode=mix(vec3(.002,.085,.115),vec3(.43,.94,.92),glance.smoothstep(.11,.76))
+  film.opacityNode=glance.smoothstep(.04,.31).mul(-.87).add(.94)
   group.add(surface.finish(film,false))
   for(let i=0;i<(light?580:1250);i++){
     const x=12.8+rand()*6,z=rand()*6-5
@@ -348,6 +362,40 @@ export function createReefLife({seed=423,light=false}={}){
   star(15,.27,.39)
   star(15.56,-.44,.27)
   star(14.36,-.59,.23)
+  // Flexible gorgonians fork in a fan. Keep the bend weight continuous
+  // through every junction, including the terminal polyp whorls.
+  function fan(base,h,c){
+    function branch(o,a,l,depth){
+      const q=o.clone().add(V(l*sin(a),l*cos(a),l*(rand()-.5)*.51))
+      const weight=p=>.26*(p.y-base.y)**2/h
+      grid(6,4,c,(u,t)=>{
+        const p=o.clone().lerp(q,t),w=l*(.094-.04*t)
+        const b=tau*u
+        return [p.add(V(w*cos(b)*cos(a),-w*cos(b)*sin(a),w*sin(b))),.72+t*.55,weight(p)]
+      })
+      if(depth){
+        for(let i=-1;i<=1;i++)branch(q,.69*a+i*(.48+rand()*.45),l*.69,depth-1)
+      }else{
+        grid(24,4,new Color(0xffcb96),(u,t)=>{
+          const w=.003+t*(.005+.004*cos(8*tau*u))
+          return [q.clone().add(radial(tau*u,w,.013*t+.004*t*cos(8*tau*u))),.65+t,weight(q)]
+        })
+      }
+    }
+    for(let i=-1;i<=1;i++)branch(base,.62*i,h*.35,light?3:4)
+  }
+  fan(V(5.43,.44,.47),.55,new Color(0xf54471))
+  fan(V(4.41,.4,.37),.42,new Color(0xf0783c))
+  flower(V(4.88,.5,.75),.18,new Color(0x9fe0a2),false)
+  for(let i=0;i<1800;i++){
+    const x=rand()*18-2,z=rand()*3-2
+    const o=V(x,bed(x,z)+rand()*.18,z)
+    const c=pick(earth)
+    for(let j=0;j<6;j++){
+      const a=j*2.4,l=.05+.09*rand()
+      grid(1,2,c,(u,t)=>[o.clone().add(radial(a,l*t*.6,l*t)).add(radial(a+1.57,.013*u*(1-t*t))),.24+1.42*t,.018*t],false)
+    }
+  }
   function crown(o,r){
     const skin=new Color(0x475465),spine=new Color(0x254751)
     mound(o,r*.54,r*.28,skin,32)

@@ -35,7 +35,7 @@ const target=new Vector3()
 function draw(t){
   const x=mode===4?7.5-7.5*Math.cos(t*.096):mode*5
   const lift=Math.exp(-((x-10)**2)/3)
-  camera.position.set(x,1.05+lift*1.03,1.45+lift*.52)
+  camera.position.set(x,1.05+lift*1.065,1.45+lift*.52)
   target.set(x,.35+1.23*lift-.34*Math.exp(-((x-15)**2)/2),-.5)
   camera.lookAt(target)
   life.update(t)
