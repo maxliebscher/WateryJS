@@ -118,23 +118,48 @@ float wake(vec2 q,float detail){
   float froth=exp(-beam/(1.+.035*age))*(.8+detail);
   return bow+tail*(froth+exp(-train*.63)*(.43+.28*cos(1.7*age-4.9*beam)));
 }
+// Angular height and radiance of one depth layer. Reuse its horizon
+// below the waterline for the reflected ray.
+vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
+  vec2 shore=origin+bearing*reach;
+  vec4 coarse=noiseAt(shore/2540.+noiseAt(shore/9256.).xy*.39);
+  vec4 scrub=noiseAt(shore/174.);
+  float ground=-bed(shore,place,coarse,scrub);
+  float exposed=smoothstep(.02,.85,ground);
+  float salt=smoothstep(3.,4.,place);
+  float forest=smoothstep(.45,1.52,ground)*(1.-salt);
+  vec4 top=noiseAt(shore/29.);
+  float trees=forest*(6.3+4.*coarse.x+3.1*scrub.w+1.7*top.w);
+  float bluff=min(ground*(1.+salt),9.+coarse.y*6.);
+  float height=exposed*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
+  vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
+  bank=mix(bank,vec3(.73,.65,.53),salt);
+  bank*=.89+.44*scrub.x+.42*top.w;
+  return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00145)),height);
+}
 vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float t=env.x;
   float place=env.y;
   float pitch=cam.w;
   vec3 ray=normalize(vec3(uv.x,cos(pitch)+uv.y*sin(pitch),-sin(pitch)+uv.y*cos(pitch)));
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
-  // Distant bank silhouette at grazing incidence. Sample the same bed
-  // along the horizontal bearing, away from the singular sea-plane ray.
-  if(ray.z>-.12){
+  vec4 horizon=vec4(0.);
+  if(ray.z>-.32 && cam.z<56.){
     vec2 bearing=normalize(ray.xy);
-    vec2 shore=cam.xy+bearing*245.;
-    vec4 farN=noiseAt(shore/2540.+noiseAt(shore/9256.).xy*.39);
-    float bank=bed(shore,place,farN,noiseAt(shore/174.));
-    float wooded=smoothstep(.04,1.3,-bank);
-    float ridge=wooded*(.036+.045*farN.w+.017*noiseAt(shore/58.).w);
-    float veil=smoothstep(-.01,.003,ray.z+cam.z/245.)*(1.-smoothstep(12.,35.,cam.z));
-    sky=mix(sky,vec3(.236,.312,.264)+.12*farN.x,wooded*veil*(1.-smoothstep(ridge-.005,ridge+.002,ray.z+cam.z/245.)));
+    vec4 farBank=skyline(cam.xy,bearing,693.,place);
+    vec4 nearBank=skyline(cam.xy,bearing,124.,place);
+    float rear=(farBank.w-cam.z)/693.;
+    float front=(nearBank.w-cam.z)/124.;
+    float angle=ray.z/length(ray.xy);
+    float distant=smoothstep(.05,.46,farBank.w)*(1.-smoothstep(rear-.002,rear+.001,angle))*smoothstep(-cam.z/693.-.004,-cam.z/693.,angle);
+    float closeBank=smoothstep(.05,.46,nearBank.w)*(1.-smoothstep(front-.003,front+.001,angle))*smoothstep(-cam.z/124.-.005,-cam.z/124.,angle);
+    float visibility=smoothstep(-.32,-.15,ray.z)*(1.-smoothstep(24.,56.,cam.z));
+    sky=mix(sky,farBank.xyz,distant*visibility);
+    sky=mix(sky,nearBank.xyz,closeBank*visibility);
+    horizon=mix(vec4(farBank.xyz,farBank.w/693.),vec4(nearBank.xyz,nearBank.w/124.),smoothstep(.15,1.,nearBank.w))*vec4(1.,1.,1.,visibility);
+  }
+  if(ray.z>0.){
+    vec2 bearing=normalize(ray.xy);
     vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
     sky+=vec3(.11,.095,.075)*smoothstep(.06,.32,vapor.y+.45*vapor.w)*smoothstep(.04,.21,ray.z);
   }
@@ -215,7 +240,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float scattered=cos(around)*(.38+.62*shadow);
     water+=vec3(.043,.061,.055)*envelope*(incoming+scattered);
   }
-  water=mix(water,mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z)),fresnel);
+  vec3 radiance=mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z));
+  float reflected=.68*smoothstep(.0,.019,horizon.w)*(1.-smoothstep(.0,horizon.w+.092,abs(refl.z)));
+  water=mix(water,mix(radiance,horizon.xyz,reflected),fresnel);
   float shine=sat(dot(refl,normalize(vec3(.32,.85,.39))));
   water+=vec3(1.,.94,.76)*(pow(shine,468.)*1.28*resolved+pow(shine,42.)*.125);
   float foam=0.;

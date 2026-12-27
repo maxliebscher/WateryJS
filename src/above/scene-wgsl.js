@@ -168,6 +168,30 @@ fn wake( q: vec2f, detail: f32 ) -> f32 {
 
 }
 
+// Angular height and radiance of one depth layer. Reuse its horizon
+// below the waterline for the reflected ray.
+
+fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
+
+	let shore: vec2f = origin + ( bearing * reach );
+	let coarse: vec4f = noiseAt( ( shore / 2540. ) + ( noiseAt( shore / 9256. ).xy * .39 ) );
+	let scrub: vec4f = noiseAt( shore / 174. );
+	let ground: f32 = -bed( shore, place, coarse, scrub );
+	let exposed: f32 = smoothstep( .02, .85, ground );
+	let salt: f32 = smoothstep( 3., 4., place );
+	let forest: f32 = smoothstep( .45, 1.52, ground ) * ( 1. - salt );
+	let top: vec4f = noiseAt( shore / 29. );
+	let trees: f32 = forest * ( ( ( 6.3 + ( 4. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 1.7 * top.w ) );
+	let bluff: f32 = min( ground * ( 1. + salt ), 9. + ( coarse.y * 6. ) );
+	let height: f32 = exposed * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
+	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
+	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
+	bank *= ( .89 + ( .44 * scrub.x ) ) + ( .42 * top.w );
+
+	return vec4f( mix( bank, vec3f( .71, .79, .832 ), 1. - exp( -reach * .00145 ) ), height );
+
+}
+
 fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	let t: f32 = env.x;
@@ -175,20 +199,28 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let pitch: f32 = cam.w;
 	let ray: vec3f = normalize( vec3f( uv.x, cos( pitch ) + ( uv.y * sin( pitch ) ), -sin( pitch ) + ( uv.y * cos( pitch ) ) ) );
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
+	var horizon: vec4f = vec4f( 0. );
 
-	// Distant bank silhouette at grazing incidence. Sample the same bed
-	// along the horizontal bearing, away from the singular sea-plane ray.
-
-	if ( ray.z > -.12 ) {
+	if ( ( ray.z > -.32 ) && ( cam.z < 56. ) ) {
 
 		let bearing: vec2f = normalize( ray.xy );
-		let shore: vec2f = cam.xy + ( bearing * 245. );
-		let farN: vec4f = noiseAt( ( shore / 2540. ) + ( noiseAt( shore / 9256. ).xy * .39 ) );
-		let bank: f32 = bed( shore, place, farN, noiseAt( shore / 174. ) );
-		let wooded: f32 = smoothstep( .04, 1.3, -bank );
-		let ridge: f32 = wooded * ( ( .036 + ( .045 * farN.w ) ) + ( .017 * noiseAt( shore / 58. ).w ) );
-		let veil: f32 = smoothstep( -.01, .003, ray.z + ( cam.z / 245. ) ) * ( 1. - smoothstep( 12., 35., cam.z ) );
-		sky = mix( sky, vec3f( .236, .312, .264 ) + ( .12 * farN.x ), ( wooded * veil ) * ( 1. - smoothstep( ridge - .005, ridge + .002, ray.z + ( cam.z / 245. ) ) ) );
+		let farBank: vec4f = skyline( cam.xy, bearing, 693., place );
+		let nearBank: vec4f = skyline( cam.xy, bearing, 124., place );
+		let rear: f32 = ( farBank.w - cam.z ) / 693.;
+		let front: f32 = ( nearBank.w - cam.z ) / 124.;
+		let angle: f32 = ray.z / length( ray.xy );
+		let distant: f32 = ( smoothstep( .05, .46, farBank.w ) * ( 1. - smoothstep( rear - .002, rear + .001, angle ) ) ) * smoothstep( ( -cam.z / 693. ) - .004, -cam.z / 693., angle );
+		let closeBank: f32 = ( smoothstep( .05, .46, nearBank.w ) * ( 1. - smoothstep( front - .003, front + .001, angle ) ) ) * smoothstep( ( -cam.z / 124. ) - .005, -cam.z / 124., angle );
+		let visibility: f32 = smoothstep( -.32, -.15, ray.z ) * ( 1. - smoothstep( 24., 56., cam.z ) );
+		sky = mix( sky, farBank.xyz, distant * visibility );
+		sky = mix( sky, nearBank.xyz, closeBank * visibility );
+		horizon = mix( vec4f( farBank.xyz, farBank.w / 693. ), vec4f( nearBank.xyz, nearBank.w / 124. ), smoothstep( .15, 1., nearBank.w ) ) * vec4f( 1., 1., 1., visibility );
+
+	}
+
+	if ( ray.z > 0. ) {
+
+		let bearing: vec2f = normalize( ray.xy );
 		let vapor: vec4f = noiseAt( ( bearing * vec2f( .51, .34 ) ) + vec2f( .0003 * t, ray.z * 1.36 ) );
 		sky += ( vec3f( .11, .095, .075 ) * smoothstep( .06, .32, vapor.y + ( .45 * vapor.w ) ) ) * smoothstep( .04, .21, ray.z );
 
@@ -299,7 +331,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
-	water = mix( water, mix( vec3f( .79, .86, .89 ), vec3f( .23, .48, .68 ), sat( refl.z ) ), fresnel );
+	let radiance: vec3f = mix( vec3f( .79, .86, .89 ), vec3f( .23, .48, .68 ), sat( refl.z ) );
+	let reflected: f32 = ( .68 * smoothstep( .0, .019, horizon.w ) ) * ( 1. - smoothstep( .0, horizon.w + .092, abs( refl.z ) ) );
+	water = mix( water, mix( radiance, horizon.xyz, reflected ), fresnel );
 	let shine: f32 = sat( dot( refl, normalize( vec3f( .32, .85, .39 ) ) ) );
 	water += vec3f( 1., .94, .76 ) * ( ( ( pow( shine, 468. ) * 1.28 ) * resolved ) + ( pow( shine, 42. ) * .125 ) );
 	var foam: f32 = 0.;
