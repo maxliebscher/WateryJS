@@ -303,5 +303,44 @@ test('impact checkpoint restores the exact sidecar and rejects a different budge
       assert.deepEqual(readFileSync(join(root,'split',file)),readFileSync(join(root,'full',file)))
     }
     assert.throws(()=>run('split','26','9999'),/Different impact run/)
+    writeFileSync(join(root,'config.json'),JSON.stringify({r:2,seed:22,version:2,peel:1}))
+    run('ids','26')
+    run('resume','25')
+    run('resume','26')
+    const labelled=readFileSync(join(root,'ids','00026.wwa'))
+    assert.deepEqual(labelled,readFileSync(join(root,'resume','00026.wwa')))
+    assert.equal(labelled.toString('ascii',48,52),'ID32')
+    assert.equal(labelled.length,frame.length+4*drops)
+    const keys=new Set()
+    for(let i=frame.length;i<labelled.length;i+=4)keys.add(labelled.readUInt32LE(i))
+    assert.equal(keys.size,drops)
+  }finally{rmSync(root,{recursive:true,force:true})}
+})
+
+test('peel retiming follows the crest, preserves a moving marker and fits sustained arrivals',async()=>{
+  const {phase,marker}=await import('../tools/film/peel.mjs')
+  const {contact}=await import('../tools/film/contact.mjs')
+  for(let z=0;z<=16;z++)for(let f=24;f<80;f++){
+    assert.ok(phase(f,z)>=24&&phase(f,z)<phase(f+1,z)&&phase(f+1,z)<=80)
+  }
+  assert.ok(phase(50,14)>phase(50,2))
+  const out=new Float64Array(6)
+  marker(out,0,[1,2,3,8.52,-6,0],[2.42,1,3,8.52,-6,0],.5,4,3,.5)
+  assert.ok(Math.abs(out[0]-5.97)<1e-6&&Math.abs(out[3]-8.52)<1e-6)
+  assert.equal(out[4],-3)
+  const root=mkdtempSync(join(tmpdir(),'watery-'))
+  try{
+    writeFileSync(join(root,'config.json'),JSON.stringify({version:2,r:3,width:16}))
+    for(let f=24;f<=80;f++){
+      const data=[]
+      for(let i=0;i<32;i++){
+        const hit=Math.floor(78-i*1.5)
+        data.push((.355*f+11)*3,16,i*1.5+.75,0,f===25||f===hit||f===hit+1?-3:0,0)
+      }
+      writeFileSync(join(root,f+'.raw'),new Float32Array(data))
+    }
+    assert.ok(Math.abs(contact(root).speed-8)<.05)
+    execFileSync(process.execPath,['tools/film/peel.mjs',root,join(root,'out')])
+    assert.equal(readFileSync(join(root,'out','48.raw')).length,32*24)
   }finally{rmSync(root,{recursive:true,force:true})}
 })

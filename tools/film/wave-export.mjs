@@ -1,3 +1,4 @@
+import {contact} from './contact.mjs'
 import {dropRadius} from './ejecta.mjs'
 import {fair} from './fair.mjs'
 import {shoulders} from './shoulders.mjs'
@@ -20,6 +21,7 @@ mkdirSync(out,{recursive:true})
 const reconstruct=reconstruction(r,seed,width,true),refine=fineSurface(r,width,true)
 const wings=shoulders(r,width)
 const manifest={...meta,first,last,width,format:'WWF1',fps:24}
+if(meta.peel)manifest.track=contact(input)
 writeFileSync(join(out,'scene.json'),JSON.stringify(manifest,null,2))
 
 // Give clearance to the near plane as well as the camera centre.
