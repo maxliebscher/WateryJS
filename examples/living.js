@@ -13,7 +13,7 @@ document.body.append(renderer.domElement)
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
 camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
-let layer
+let layer,mirror,rest
 if(view==='deep'||view==='spring'){
   layer=depth(scene,camera,view==='spring')
 }else
@@ -28,9 +28,10 @@ if(view==='film'||view==='pollen'){
   scene.background=new T.Color(view==='film'?0x021317:0x502704)
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
 }else{
-  glasshouse(scene)
-  litter(scene)
+  mirror=glasshouse(scene,quality)
+  rest=mirror.mesh.geometry.attributes.uv.array.slice()
   layer=createDuckweed({quality})
+  litter(scene,layer)
 }
 scene.add(layer.mesh)
 function resize(){
@@ -43,6 +44,11 @@ addEventListener('resize',resize)
 let last=0
 function frame(t){
   layer.update(Math.min(.05,(t-last)/1000))
+  if(mirror){
+    const uv=mirror.mesh.geometry.attributes.uv, p=layer.mesh.geometry.attributes.position
+    for(let i=0;i<p.count;i++) uv.setY(i,rest[2*i+1]+p.getY(i)*1.45)
+    uv.needsUpdate=true
+  }
   last=t
   renderer.render(scene,camera)
   requestAnimationFrame(frame)

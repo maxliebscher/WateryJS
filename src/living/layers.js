@@ -36,8 +36,8 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
   for (let i=0;i<190000;i++) {
     const x=rand(), y=rand(), zone=noise(x*6,y*6), detail=noise(x*39,y*39)
     const trail=Math.abs(x-.42-.14*Math.sin(y*8)+.065*(noise(22*y,8)-.5))
-    if (zone+.23*detail < .29 || trail<.035*detail**2 || rand()>.65+zone*.6) continue
-    const light=.45+1.12*noise(x*5+9,y*5)**2+.19*detail
+    if (zone+.23*detail < .345 || trail<.035*detail**2 || rand()>.65+zone*.6) continue
+    const light=.3+1.7*noise(x*5+9,y*5)**2+.19*detail
     const r=(.0007+rand()*.0012)*(1+zone*.35), species=rand()
     const k=Math.min(31,Math.floor(light*(12+rand()*14)))
     const w=5*r*n
@@ -72,16 +72,27 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
         if(!a) continue
         const u=x-touches[j], v=z-touches[j+1], d=Math.sqrt(u*u+v*v), t=(1-a)/.12
         const f=.17*a*a*Math.exp(-d*4)/(d+.012)
-        alpha=Math.min(alpha,Math.max(0, d*25-1.6*a*a))
+        alpha=Math.min(alpha,Math.max(0, 1+d*25-2.6*a*a))
         dx+=u*f; dz+=v*f
         const s=d-1.1*t
         h+=.026*Math.sin(s*36)*Math.exp(-s*s*24-1.9*d)
       }
-      colors.setW(i/3,alpha)
-      p.setXYZ(i/3,x+dx,h,z+dz)
+      const limit=Math.max(1,Math.sqrt(dx*dx+dz*dz)*6)
+      dx/=limit; dz/=limit
+      const light=1+Math.max(-.55,Math.min(.55,18*h))
+      colors.setXYZW(i/3,light,light,light,alpha)
+      p.setXYZ(i/3,x+dx,base[i+1]+h,z+dz)
     }
     colors.needsUpdate=true
     p.needsUpdate=true
   }
-  return {...layer,touch,update}
+  function dent(x,z,radius,depth){
+    for(let i=0;i<base.length;i+=3){
+      const d=(base[i]-x)**2+(base[i+2]-z)**2
+      base[i+1]-=depth*Math.max(0,1-d/(radius*radius))**2
+      p.setY(i/3,base[i+1])
+    }
+    p.needsUpdate=true
+  }
+  return {...layer,touch,update,dent}
 }

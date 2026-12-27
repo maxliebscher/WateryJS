@@ -13,3 +13,6 @@
 11. Deep and spring. Blown cores, featureless shafts, brown gas bubbles. Added submerged lamps, depth fog, mineral basin and moving particles. View reads, depth separation is weak.
 12. Deep and spring. Dark silhouettes, axial symmetry, regular crust. Split gas palette, fitted fins and collars and reduced halo opacity. Better lamp detail but uniform illumination.
 13. Deep and spring. Regular fixture grid, shallow-looking mist, blurred mineral texture. Moved off axis, lit from below and enlarged the irregular basin. Depth reads better, the spring remains stylized.
+14. Pond and eye after touch. Bare stems, bright mirrored blobs, even shoreline. Added moss, stems and wave-driven mirror distortion. Touch is visible but contrast against water is low.
+15. Four-frame motion crops of pond, film, rock and spring plus 720p pond. Faint ripple under cover, exposed side cuts, rigid stems. Darkened reflections and shortened stems. The opening now reads clearly, propagation is subtle.
+16. Eye, pond wave strip and enlarged film and rock details. Blobby canopy, overlapping rims, foamy rock fills frame. Added side banks, dents and flank shading. The bank joins better, the wave is still muted at low resolution.

@@ -2,7 +2,7 @@ import { paint, randomStream } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
-export function glasshouse(scene) {
+export function glasshouse(scene,quality) {
   const c=paint(1536), r=randomStream(73)
   c.scale(1.5,1.5)
   const sky=c.createLinearGradient(0,0,0,560)
@@ -15,7 +15,7 @@ export function glasshouse(scene) {
     const l=12+r()*45
     c.fillStyle=`hsl(${68+r()*56} 72% ${l}%)`
     c.beginPath()
-    c.ellipse(x,y,3+r()*15,3+r()*6,r()*6,0,6.29)
+    c.ellipse(x,y,2+r()*8,3+r()*6,r()*6,0,6.29)
     c.fill()
   }
   for(let x=0;x<1024;x+=215){
@@ -29,15 +29,15 @@ export function glasshouse(scene) {
   const water=paint(1024)
   water.fillStyle='#091606'
   water.fillRect(0,0,1024,1024)
-  water.globalAlpha=.38
+  water.globalAlpha=.29
   water.scale(1,-1)
-  water.drawImage(c.canvas,0,-1024,1024,1024)
+  water.drawImage(c.canvas,0,-1024,1024,1670)
   const bank=paint(2048)
   bank.scale(2,2)
   for(let i=0;i<950;i++){
     const x=r()*1024, y=880+r()*54
-    const length=(.18+r()**3)*56*(1.15+.67*Math.cos(.012*x))
-    const lean=r()*3-1.5, light=9+r()*31+14*Math.sin(x*.021)
+    const length=(.12+r()**3)*56*(1.05+.6*Math.cos(.012*x))
+    const lean=r()*3-1.5, light=6+r()*29+14*Math.sin(x*.021)
     bank.save()
     bank.translate(x,y)
     bank.rotate(lean)
@@ -57,20 +57,38 @@ export function glasshouse(scene) {
     }
     bank.restore()
   }
+  for(let i=0;i<32000;i++){
+    const x=r()*1024, y=910+11*Math.sin(x*.038)+r()*21
+    bank.fillStyle=`hsl(${62+r()*26} 74% ${6+r()*30}%)`
+    bank.fillRect(x,y,1+r()*2,1+r()*3)
+  }
+  for(let i=0;i<26;i++){
+    const length=.18+r()*.84
+    const stem=new T.Mesh(new T.CylinderGeometry(.003,.011,length,6),new T.MeshBasicMaterial({color:0x364319}))
+    stem.position.set((i%2?1:-1)*(1.26+r()*1.14),length*.45,-2+r()*2.2)
+    stem.rotation.z=(r()-.5)*.81
+    scene.add(stem)
+  }
   const edge=surfaceLayer(bank.canvas,9,1)
   edge.mesh.rotation.x=Math.PI/2
   edge.mesh.position.set(0,3.68,-2.62)
   scene.add(edge.mesh)
+  for(const sign of [-1,1]){
+    const side=edge.mesh.clone()
+    side.rotateOnWorldAxis(new T.Vector3(0,1,0),-sign*Math.PI/2)
+    side.position.set(2.68*sign,3.55,0)
+    scene.add(side)
+  }
   water.globalAlpha=.72
   water.drawImage(bank.canvas,0,-1030,1024,1024)
-  const mirror=surfaceLayer(water.canvas,6,128,false)
+  const mirror=surfaceLayer(water.canvas,6,quality==='low'?80:160,false)
   mirror.mesh.position.y=-.018
   scene.add(mirror.mesh)
   return mirror
 }
 
 import * as T from 'three'
-export function litter(scene){
+export function litter(scene,layer){
   const r=randomStream(48)
   for(let i=0;i<78;i++){
     const length=.085+.46*r()**2, width=length*(.05+.23*r())
@@ -91,6 +109,7 @@ export function litter(scene){
     leaf.position.set(r()*5-2.5,0,r()*4-2.6)
     leaf.rotation.y=r()*6.28
     scene.add(leaf)
+    layer.dent(leaf.position.x+length*.5*Math.cos(leaf.rotation.y),leaf.position.z-length*.5*Math.sin(leaf.rotation.y),.08+width,.012)
     const shadow=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x100900,transparent:true,opacity:.68,side:T.DoubleSide}))
     shadow.position.copy(leaf.position)
     shadow.position.x+=.018
