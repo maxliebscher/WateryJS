@@ -4,11 +4,29 @@ import {createReefLife} from '../src/reef-life.js'
 const query=new URLSearchParams(location.search)
 const light=query.get('quality')==='light'
 const renderer=new WebGPURenderer({forceWebGL:query.get('gpu')!=='1',antialias:!light})
+const progressive=!query.has('time')&&!light&&typeof Worker!=='undefined'
+const views=['Thorns','Garden','Roots','Grass','Dive']
+const first=Math.max(0,views.findIndex(v=>v.toLowerCase()===query.get('view')))
+function load(focus){
+  return new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL('./reef-detail.js',import.meta.url),{type:'module'})
+    worker.onmessage=({data})=>resolve(data)
+    worker.onerror=event=>{
+      worker.terminate()
+      reject(event)
+    }
+    worker.postMessage(focus)
+  })
+}
+let local=progressive?load((first%4)*5).catch(()=>null):null
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new Scene(), camera=new PerspectiveCamera(58,1,.025,60)
-const progressive=!query.has('time')&&!light&&typeof Worker!=='undefined'
-const life=createReefLife({light,preview:progressive})
+let initial=await local
+local=null
+const life=createReefLife({light,initial})
+let pending=initial!==null,arrival=Infinity
+initial=null
 scene.add(life.group)
 function resize(){
   camera.aspect=innerWidth/innerHeight
@@ -17,11 +35,11 @@ function resize(){
 }
 resize()
 addEventListener('resize',resize)
-const views=['Thorns','Garden','Roots','Grass','Dive']
-let mode,start
+let mode,start,travelDelay=0
 const buttons=views.map((name,i)=>{
   const button=document.createElement('button')
   button.textContent=name
+  button.disabled=pending
   button.onclick=()=>{
     select(i)
     if(query.has('time'))draw(+query.get('time'))
@@ -32,12 +50,14 @@ const buttons=views.map((name,i)=>{
 function select(i){
   mode=i
   start=performance.now()
+  travelDelay=0
   buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
 }
-select(Math.max(0,views.findIndex(v=>v.toLowerCase()===query.get('view'))))
+select(first)
 const target=new Vector3()
 function draw(t){
-  const x=mode===4?7.5-7.5*Math.cos(t*.096):mode*5
+  const travel=mode===4&&progressive&&first===4?Math.max(0,t-travelDelay):t
+  const x=mode===4?7.5-7.5*Math.cos(travel*.096):mode*5
   const lift=Math.exp(-((x-10)**2)/3)
   const garden=Math.exp(-((x-5)**2)/2)
   const z=1.45+lift*.91+garden*.54
@@ -49,24 +69,26 @@ function draw(t){
   life.update(t)
   renderer.render(scene,camera)
 }
-if(progressive){
-  // Let the first frame reach the compositor before starting the fine pass.
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-    const worker=new Worker(new URL('./reef-detail.js',import.meta.url),{type:'module'})
-    worker.onmessage=({data})=>{
-      life.refine(data)
-      worker.terminate()
-      performance.mark('reef-detail-ready')
-    }
-    worker.onerror=()=>{
-      worker.terminate()
-      const full=createReefLife()
-      life.refine(full.detail())
-      full.dispose()
-    }
-    worker.postMessage(null)
+if(pending){
+  // Let the first habitat reach the compositor before growing the coast.
+  requestAnimationFrame(()=>requestAnimationFrame(async()=>{
+    const full=await load(null).catch(()=>createReefLife().detail())
+    life.refine(full,true)
+    arrival=performance.now()
+    performance.mark('reef-detail-ready')
   }))
 }
 if(query.has('time')){
   draw(+query.get('time'))
-}else renderer.setAnimationLoop(now=>draw((now-start)*.001))
+}else renderer.setAnimationLoop(now=>{
+  if(pending)travelDelay=(now-start)*.001
+  if(pending&&now>=arrival){
+    const t=Math.min(1,(now-arrival)/1200)
+    life.reveal(t*t*(3-2*t))
+    if(t===1){
+      pending=false
+      for(const button of buttons)button.disabled=false
+    }
+  }
+  draw((now-start)*.001)
+})
