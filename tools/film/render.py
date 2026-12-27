@@ -694,25 +694,17 @@ if mesh_res:
     tree.links.new(algae.outputs[0],rock_bsdf.inputs["Base Color"])
     drain = tree.nodes.new("ShaderNodeAttribute")
     drain.attribute_name = "runoff"
-    # Narrow the cage-scale drainage paths on the refined surface. Only
-    # channels fed by the current runoff history receive a glassy coat.
-    channel = tree.nodes.new("ShaderNodeAttribute")
-    channel.attribute_name = "channels"
-    stream = tree.nodes.new("ShaderNodeMath")
-    stream.operation = "MULTIPLY"
-    tree.links.new(channel.outputs["Fac"],stream.inputs[0])
-    tree.links.new(drain.outputs["Fac"],stream.inputs[1])
     sheen = tree.nodes.new("ShaderNodeMath")
     sheen.operation = "MAXIMUM"
     tree.links.new(crystal.outputs[0],sheen.inputs[0])
-    tree.links.new(stream.outputs[0],sheen.inputs[1])
+    tree.links.new(drain.outputs["Fac"],sheen.inputs[1])
     tree.links.new(sheen.outputs[0],rock_bsdf.inputs["Coat Weight"])
     skin = tree.nodes.new("ShaderNodeBump")
     skin.inputs["Distance"].default_value = .0014/scale
-    tree.links.new(stream.outputs[0],skin.inputs["Height"])
+    tree.links.new(drain.outputs["Fac"],skin.inputs["Height"])
     tree.links.new(skin.outputs["Normal"],rock_bsdf.inputs["Coat Normal"])
     sheen_depth = tree.nodes.new("ShaderNodeMixRGB")
-    tree.links.new(stream.outputs[0],sheen_depth.inputs[0])
+    tree.links.new(drain.outputs["Fac"],sheen_depth.inputs[0])
     tree.links.new(rock_bsdf.inputs["Roughness"].links[0].from_socket,sheen_depth.inputs[1])
     sheen_depth.inputs[2].default_value = (.021,.021,.021,1)
     tree.links.new(sheen_depth.outputs[0],rock_bsdf.inputs["Roughness"])
@@ -748,11 +740,6 @@ if mesh_res:
         if bed_body:
             shingle(xyz,faces)
             continue
-        flow = points.copy()
-        flow[:,0] += .003*mineral_noise(points,18)
-        flow[:,2] *= .16
-        channels = np.clip((mineral_noise(flow,89)-.17)*5,0,1)
-        ob.data.attributes.new("channels","FLOAT","POINT").data.foreach_set("value",channels)
         colour = weathering(points)
         ob.data.attributes.new("staining","FLOAT_VECTOR","POINT").data.foreach_set("vector",colour.ravel())
         normals = np.zeros_like(xyz)

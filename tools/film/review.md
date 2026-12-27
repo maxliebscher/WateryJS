@@ -1,5 +1,8 @@
 # Bay film checks
 
+For the current spray sizes, WFJ format and commands see the
+[surface review](surface-review.md). The following results predate WFJ.
+
 Use a complete 96-frame mesh cache from 793528f. These commands read the
 cache and write separate film and image directories. Frame numbers are
 inclusive. No simulation or mesh regeneration is needed.
