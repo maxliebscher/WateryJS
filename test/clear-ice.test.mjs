@@ -170,3 +170,41 @@ test('solar glints persist on the same chips as the eye moves',()=>{
   assert.ok(shared>total*.7)
   assert.ok(changing>shared*.8)
 })
+
+test('the public bay follows a smooth ten-second rise independent of the test forest',()=>{
+  assert.deepEqual(Object.keys(own.views),['own'])
+  const path=own.views.own
+  assert.equal(path.length,240)
+  assert.equal(own.sparkles.own.length,path.length)
+  assert.notDeepEqual(own.wood[0],meta.wood[0])
+  assert.ok(path[0][1]<.5&&path.at(-1)[1]>3)
+  assert.ok(path[0][4]<-.75&&path.at(-1)[4]>0)
+  for(let i=1;i<path.length;i++){
+    const [x,y,z,yaw,pitch]=path[i].map((v,j)=>v-path[i-1][j])
+    assert.ok(y>=0&&z<0&&Math.hypot(x,y,z)*24<1.3)
+    assert.ok(pitch>=0&&Math.hypot(yaw,pitch)*24<.17)
+  }
+  for(const scene of [meta,own]){
+    for(const [x,y,z,u,v] of scene.wood)if(y===-10.7)assert.ok(v<=-.59)
+  }
+})
+
+test('the granite instances share valid meshes above and beneath the ice',()=>{
+  const {rocks,blocks,land}=own
+  assert.equal(land.cm.length,land.xs.length*land.zs.length)
+  assert.ok(Math.max(...land.cm)>5000)
+  assert.ok(rocks.length>=3)
+  for(const {positions,indices} of rocks){
+    assert.ok(positions.every(v=>Number.isFinite(v)&&Math.abs(v)<=.5))
+    assert.ok(indices.length%3===0&&indices.every(i=>i>=0&&i<positions.length/3))
+  }
+  let wet=0
+  for(const [id,x,z,y,w,h,d] of blocks){
+    assert.ok(rocks[id]&&w>0&&h>0&&d>0)
+    if(y<0){
+      assert.ok(y+h/2< -own.marks.thickness)
+      wet++
+    }
+  }
+  assert.ok(wet>5&&wet<blocks.length)
+})

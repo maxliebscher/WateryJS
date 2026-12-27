@@ -1,4 +1,4 @@
-"""Measure glide stability in display code values, with and without ice tracking."""
+"""Measure camera path stability in display code values, with and without ice tracking."""
 import json
 from pathlib import Path
 import sys
@@ -51,7 +51,8 @@ def track(previous, current, old, new, lens, extent):
 
 
 def measure(cache, folder):
-    poses = json.loads((cache/"scene.json").read_text())["views"]["glide"]
+    views = json.loads((cache/"scene.json").read_text())["views"]
+    poses = views["own"] if "own" in views else views["glide"]
     bounds = json.loads(Path(__file__).with_name("lake.json").read_text())
     previous = luma(folder/"00000.png")
     rows = []
