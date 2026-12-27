@@ -224,21 +224,22 @@ function scatter(ray,time){
   const waterPath=cameraPosition.y.negate().add(2.14).max(0).div(ray.normalize().y.max(.0001))
   const distance=ray.length().min(7).min(waterPath)
   const segment=ray.normalize().mul(distance)
-  const axis=vec3(.87,-.418,.3)
-  const half=segment.dot(axis).mul(.5)
-  const center=cameraPosition.dot(axis).add(half)
-  function band(f,s){
+  // Two families of caustic folds cast shafts along the same sun
+  // direction. Only the segment between the eye and receiver scatters.
+  function curtain(axis,f,s){
+    const half=segment.dot(axis).mul(.5)
+    const phase=cameraPosition.dot(axis).add(half).mul(f).add(time.mul(s))
     const width=half.mul(f).abs().max(.001)
-    return center.mul(f).add(time.mul(s)).cos().mul(width.sin().div(width))
+    return phase.cos().mul(width.sin().div(width))
   }
-  // The transverse component gives the light curtains a finite
-  // width along the wave crest instead of striping the whole scene.
-  const gate=cameraPosition.add(segment.mul(.5)).dot(vec3(-.3,-.2,.88))
-    .mul(3.1).add(time.mul(.37)).cos().mul(.27).add(.73)
-  const beam=band(4.3,.49).add(band(8.7,-.37).mul(.66)).add(band(19,.85).mul(.44)).mul(gate)
+  const along=vec3(.87,-.418,.3),across=vec3(-.3,-.2,.88)
+  const primary=curtain(along,4.3,.49).add(curtain(along,8.7,-.37).mul(.51))
+  const broken=curtain(along,23.5,.87).mul(.35).add(curtain(across,6.8,-.52).mul(.47))
+  const beam=primary.mul(.76).add(broken).add(.19).max(0).pow(2)
   const sun=ray.normalize().dot(vec3(.33,.79,-.51)).max(0).pow(4)
   const extinction=distance.mul(-.36).exp().oneMinus()
-  return vec3(.34,.91,1).mul(beam.add(.34).max(0).pow(2).mul(.064).add(sun.mul(.14))).mul(extinction)
+    .mul(distance.smoothstep(.35,3.8))
+  return vec3(.34,.91,1).mul(beam.mul(.048).add(sun.mul(.14))).mul(extinction)
 }
 
 function tissue(time,lightLevel){
