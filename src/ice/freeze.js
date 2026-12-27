@@ -25,7 +25,8 @@ export function gasLayers(seed,n,count,vessel){
         const u=((i-x)*c+(j-y)*s)/a,v=((j-y)*c-(i-x)*s)/b
         // One end of a needle pinches off as dissolved gas is exhausted.
         const needle=vessel&&a>b*3
-        const transverse=needle?v-.29*Math.sin(phase+u*4)-.2*u*u:v
+        const taper=.82-.36*u+.16*Math.sin(phase+u*8)
+        const transverse=needle?(v-.29*Math.sin(phase+u*4)-.2*u*u)/taper:v
         const d=Math.hypot(u,transverse)+.06*Math.sin(phase+u*5+v*2)
         if(d>1.3)continue
         const id=(j*n+i)*2,f=Math.min(1,b)
@@ -91,7 +92,23 @@ export function gasLayers(seed,n,count,vessel){
           const deflect=(1-envelope)*(.32+.45*wobble)*(i===1?-1:1)
           if(r()<.14)lens(layer,u*n,v*n,n*.0015,n*.0013,t)
           const yaw=t+bend+deflect+.12*Math.cos(d*12+4*t)
-          lens(layer,u*n,v*n,length*n,n*(n<1500?.001:.00079),yaw)
+          const width=(.00046+.00105*r()**2)*(n<1500?1.31:1)
+          lens(layer,u*n,v*n,length*n,n*width,yaw)
+          // Side arms inherit the parent orientation and shorten
+          // progressively as the advancing freeze front loses gas.
+          if(length>.006&&r()<.64){
+            const sign=r()<.5?-1:1,arms=3+Math.floor(6*r())
+            for(let j=0;j<arms;j++){
+              const t=j/arms,side=j%2?sign:-sign
+              const origin=length*(.02+.96*t)
+              const a=yaw+side*(.29+.48*r())
+              const l=length*(.13+.29*r())*(1-.63*t)
+              const x=u+Math.cos(yaw)*origin+Math.cos(a)*l
+              const y=v+Math.sin(yaw)*origin+Math.sin(a)*l
+              const w=Math.max(.68/n,Math.min(l*.28,width*(.38+.43*r())))
+              lens(layer,x*n,y*n,l*n,w*n,a)
+            }
+          }
           if(length>.005&&r()<.65){
             const dx=Math.cos(yaw),dy=Math.sin(yaw)
             for(let j=1;j<=4;j++){
