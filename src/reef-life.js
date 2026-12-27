@@ -265,7 +265,7 @@ function scatter(ray,time){
   return vec3(.34,.91,1).mul(beam.mul(.048).add(sun.mul(.14))).mul(extinction)
 }
 
-function tissue(time,lightLevel){
+function tissue(time,lightLevel,origin,reveal){
   const bytes=new Uint8Array(256*256*4)
   for(let i=0;i<65536;i++){
     const x=i%256,y=i>>8,a=tau*x/256,b=tau*y/256
@@ -363,14 +363,19 @@ function tissue(time,lightLevel){
     const canopy=texture(map,shaftUV.mul(.042).add(time.mul(.003))).r
     const sun=canopy.smoothstep(.35,.76).mul(.86).add(.64)
     const dapple=mix(vec3(1),vec3(1.24,1.21,.92).mul(sun),w.x.sub(10).abs().smoothstep(1,3).oneMinus())
-    return mix(waterColour(ray),rgb.mul(absorption).mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission)
-      .add(scatter(ray,time))
+    // Blend the distance pass from open water. The inner habitat never
+    // fades. The outer band masks the guard area used to bake shadows.
+    const extent=w.x.sub(origin).abs().max(w.z.abs().mul(1.13))
+    const visible=mix(extent.smoothstep(1.65,2.4).oneMinus(),1,reveal)
+    return mix(waterColour(ray),rgb.mul(absorption).mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission.mul(visible))
+      .add(mix(scatter(ray.normalize().mul(32),time),scatter(ray,time),visible))
   })()
   return mat
 }
 
 export function createReefLife({seed=423,light=false,preview=false,focus=null}={}){
-  const group=new Group(), time=uniform(0),mat=tissue(time,light)
+  const group=new Group(),time=uniform(0),reveal=uniform(focus===null?1:0)
+  const mat=tissue(time,light,uniform(focus??0),reveal)
   const sky=new MeshBasicNodeMaterial({side:BackSide})
   const skyRay=positionWorld.sub(cameraPosition)
   sky.colorNode=waterColour(skyRay)
@@ -1899,7 +1904,8 @@ export function createReefLife({seed=423,light=false,preview=false,focus=null}={
     }))
     return {attributes,sections,lanes,lightField,profiles:schools.map(s=>s.members.map(f=>f.climb))}
   }
-  function refine(data){
+  function refine(data,blend=false){
+    if(!blend)reveal.value=1
     lightField.set(data.lightField)
     fishShadow.needsUpdate=true
     const attrs={}
@@ -1922,7 +1928,7 @@ export function createReefLife({seed=423,light=false,preview=false,focus=null}={
       s.members.forEach((f,j)=>{f.climb=data.profiles[i][j]})
     })
   }
-  return {group,detail,refine,update(seconds){time.value=seconds
+  return {group,detail,refine,reveal(amount){reveal.value=Math.max(0,Math.min(1,amount))},update(seconds){time.value=seconds
     for(let i=0;i<schools.length;i++){
       const school=schools[i],lane=lanes[i],speed=i===6?.19:.31+.032*i
       if(i===7){

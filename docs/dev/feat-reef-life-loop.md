@@ -309,3 +309,4 @@ cannot establish a speedup. Hardware timing remains open.
 ## Camera-first loading and optical review
 
 113. Garden, full build and both startup modes. Missing turf, faceted buds and broad purple patches. Selected whole grids around the starting eye at full resolution while preserving the planting sequence. Foreground forms match the finished view. The distant boundary cuts a trunk.
+114. Garden, enlarged right edge. Severed props, hard perimeter and flat water beyond the patch. Blend the outer band into the same scattering integral as open water, controlled separately from animation time. The trunk remnant disappears while the foreground stays opaque.
