@@ -1,6 +1,6 @@
 import {reefClearance,planShoal,shoalLift,spreadShoal} from './reef-swim.js'
 import {InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage,BufferAttribute,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
-import {dFdx,dFdy,positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportMipTexture,screenSize,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
+import {dFdx,dFdy,positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,reflector,screenUV,screenSize,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
 
 const {sin,cos,PI,sqrt,exp}=Math, tau=2*PI
 const V=(x,y,z)=>new Vector3(x,y,z)
@@ -1770,17 +1770,23 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
   const window=rs.mul(rs).add(rp.mul(rp)).mul(.5).oneMinus()
     .mul(facing.smoothstep(Math.sqrt(1-1/1.333**2),.695))
   const tint=mix(vec3(.002,.045,.073),vec3(.035,.36,.41),reflection.y.add(.33).clamp())
-  // Project the reflected ray into the already drawn reef. Fall back to
-  // open water where it leaves the viewport or points behind the diver.
-  const projected=cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(reflection,0)))
-  const ndc=projected.xy.div(projected.w.max(.001))
-  const valid=ndc.abs().x.max(ndc.abs().y).smoothstep(.76,1).oneMinus()
-    .mul(projected.w.smoothstep(.04,.25))
-  const coords=ndc.mul(vec2(.5,-.5)).add(.5).clamp()
+  // A virtual eye above the interface sees the submerged reef, including
+  // objects outside the main camera frustum. The reflector faces down.
+  const reflected=reflector({resolutionScale:light?.35:.64,generateMipmaps:true,bounces:false})
+  reflected.target.rotation.x=PI/2
+  reflected.target.position.y=2.14
+  reflected.target.updateMatrixWorld()
+  // Undo the plane reflection before projecting the perturbed ray. Only
+  // apply the angular difference from a flat interface, retaining parallax.
+  const perturbed=reflection.mul(vec3(1,-1,1))
+  const projected=cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(perturbed,0)))
+  const uv=projected.xy.div(projected.w.max(.001)).mul(-.5).add(.5)
+  const coords=mix(screenUV.flipX(),uv,.39)
+  const valid=coords.sub(.5).abs().x.max(coords.sub(.5).abs().y).smoothstep(.456,.5).oneMinus()
   const pixels=coords.mul(screenSize)
-  const lod=dFdx(pixels).length().max(dFdy(pixels).length()).max(2).log2().add(.65)
-  const reflected=viewportMipTexture(coords,lod).rgb
-  const mirror=mix(tint,reflected.mul(vec3(.39,.57,.67)),valid)
+  reflected.uvNode=coords.clamp()
+  reflected.levelNode=dFdx(pixels).length().max(dFdy(pixels).length()).max(1).log2().add(.65)
+  const mirror=mix(tint,reflected.rgb.mul(vec3(.43,.64,.74)).add(tint.mul(.19)),valid)
   film.colorNode=mix(mirror,daylight,window)
   film.forceSinglePass=true
   film.opacityNode=w.sub(cameraPosition).length().smoothstep(4,9).oneMinus()
@@ -2003,6 +2009,7 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
     group.children.forEach(mesh=>mesh.geometry.dispose())
     mat.dispose()
     sky.dispose()
+    reflected.dispose()
     film.dispose()
     foliage.dispose()
     for(const school of schools)school.mesh.dispose()
