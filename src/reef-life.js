@@ -148,6 +148,28 @@ function patch(coarse=false){
   return {grid,finish}
 }
 
+function waterColour(ray){
+  return mix(vec3(.001,.041,.117),vec3(.026,.48,.62),ray.normalize().y.add(.2).clamp())
+}
+
+// Integrate moving bands of sunlight along the visible segment, clipped
+// at the receiver. The average of cos over the segment is cos(mid) * sinc.
+function scatter(ray,time){
+  const distance=ray.length().min(7)
+  const segment=ray.normalize().mul(distance)
+  const axis=vec3(.87,-.42,.3)
+  const half=segment.dot(axis).mul(.5)
+  const center=cameraPosition.dot(axis).add(half)
+  function band(f,s){
+    const width=half.mul(f).abs().max(.001)
+    return center.mul(f).add(time.mul(s)).cos().mul(width.sin().div(width))
+  }
+  const beam=band(4.3,.49).add(band(8.7,-.37).mul(.66)).add(band(19,.85).mul(.44))
+  const sun=ray.normalize().dot(vec3(.33,.79,-.51)).max(0).pow(4)
+  const extinction=distance.mul(-.36).exp().oneMinus()
+  return vec3(.34,.91,1).mul(beam.add(.53).max(0).pow(2).mul(.019).add(sun.mul(.14))).mul(extinction)
+}
+
 function tissue(time){
   const bytes=new Uint8Array(256*256*4)
   for(let i=0;i<65536;i++){
@@ -200,18 +222,16 @@ function tissue(time){
     const caustic=texture(map,floorUV.mul(.29).add(refracted.mul(.017)).add(time.mul(.012))).b
     const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(1.4).add(1))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
-    const beam=shaftUV.x.mul(4).add(shaftUV.y.mul(1.7)).add(time.mul(.42))
-    const rays=beam.sin().add(beam.mul(2.26).sin().mul(.36)).max(0).pow(4).mul(.014)
     const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
     const edge=normalWorld.dot(ray.normalize()).abs().oneMinus().pow(3)
     const air=w.y.smoothstep(2.08,2.2)
-    const transmission=mix(d.mul(d).mul(-.019).sub(d.mul(.043)).exp(),vec3(1).x,air)
+    const transmission=mix(d.mul(d).mul(-.019).sub(d.mul(.043)).exp().mul(d.smoothstep(5,9).oneMinus()),vec3(1).x,air)
     const absorption=vec3(.18,.034,.012).mul(d.add(w.y.oneMinus().max(0))).negate().exp()
     const canopy=texture(map,shaftUV.mul(.042).add(time.mul(.003))).r
     const sun=canopy.smoothstep(.35,.76).mul(.86).add(.64)
     const dapple=mix(vec3(1),vec3(1.24,1.21,.92).mul(sun),w.x.sub(10).abs().smoothstep(1,3).oneMinus())
-    return mix(vec3(.002,.125,.211),rgb.mul(absorption).mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission)
-      .add(vec3(.32,.89,1).mul(rays).mul(d.mul(.36).clamp()))
+    return mix(waterColour(ray),rgb.mul(absorption).mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission)
+      .add(scatter(ray,time))
   })()
   return mat
 }
@@ -219,7 +239,9 @@ function tissue(time){
 export function createReefLife({seed=423,light=false}={}){
   const group=new Group(), time=uniform(0),mat=tissue(time)
   const sky=new MeshBasicNodeMaterial({side:BackSide})
-  sky.colorNode=mix(vec3(.001,.036,.12),vec3(.026,.52,.62),positionWorld.sub(cameraPosition).normalize().y.add(.2).clamp())
+  const skyRay=positionWorld.sub(cameraPosition)
+  sky.colorNode=waterColour(skyRay)
+    .add(scatter(skyRay,time))
   group.add(new Mesh(new SphereGeometry(32,32,16),sky))
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const pick=list=>new Color(list[Math.floor(rand()*list.length)])
@@ -425,7 +447,7 @@ export function createReefLife({seed=423,light=false}={}){
         const w=r*(.54+.92*(1-t)**5+.69*t**8+.09*cos(11*t+a))
           *(1+.095*sin(grain)+.08*cos(4*b-t))
         p.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
-        return [p,.84+.28*sin(grain)+.18*sin(15*b+6*t)]
+        return [p,1.42+.41*sin(grain)+.25*sin(15*b+6*t)]
       })
     }
     limb(at,.065+.026*sin(phase),20)
