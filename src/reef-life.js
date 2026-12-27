@@ -638,7 +638,23 @@ export function createReefLife({seed=423,light=false}={}){
   function lettuce(o,r,c){
     const phase=rand()*tau
     const tiny=r<.075
-    grid(tiny?14:light?28:44,tiny?3:6,c,(u,t)=>{
+    if(!tiny){
+      // A fleshy whorl curls back under itself. Sample the margin
+      // from both sides so the rim has a finite width in silhouette.
+      const tilt=.14+.25*sin(phase)
+      grid(light?36:56,light?8:12,c,(u,v)=>{
+        const a=tau*u,t=sin(PI*v)
+        const lobe=5*a+.78*sin(3*a+phase)+phase+.64*t
+        const fold=sin(lobe)+.28*sin(2*lobe+phase)
+        const w=r*t*(.83+.18*fold*t+.12*cos(3*a-phase))
+        const rise=t*(.24*t+.17*fold*t+.23*cos(2*a+phase)+tilt*sin(a))
+        const q=o.clone().add(radial(a,w,r*(rise+.096*cos(PI*v))))
+        const rim=t**34
+        return [q,(.43+.58*t+.49*rim)*(v>.5?.54:1),0,.91]
+      })
+      return
+    }
+    grid(14,3,c,(u,t)=>{
       const a=u*tau
       const fold=sin(5*a+phase+1.6*t)+.41*sin(11*a-3*t+phase)
       const w=r*t*(1+.122*fold+.09*sin(3*a+phase))

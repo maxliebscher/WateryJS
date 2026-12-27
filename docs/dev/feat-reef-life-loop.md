@@ -142,3 +142,4 @@ The repeated cages and brilliant ledges overpower the attachments on the wood.
 ### Render passes
 59. Roots and Garden. Closed arches, equal spacing, fork tips above uneven slopes. Grew families from four knees with individual drop to the bed. The near tree opens to the left and the distant fork separates. The central column remains dark.
 60. Roots. Stacked dark feet, flat bark, lost fork depth. Allowed diffuse channel light into canopy shade and added directional fill to exposed surfaces. The sleeves now separate, though their surfaces remain sparse.
+61. Roots. Razor edges, glowing margins, flat disks. Wound thick tissue back under the rim with nested folds and variable tilt. The stacked shelves now have dark undersides. Smaller gaps expose dull green backing.
