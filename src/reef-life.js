@@ -126,7 +126,10 @@ function tissue(time){
     const grain=texture(map,uv.mul(1.7)).add(texture(map,p.xy.sub(p.z.mul(.56)).mul(1.15))).mul(.5)
     const fleck=texture(map,p.zy.add(p.x.mul(.34)).mul(.23)).r
     const ribs=texture(map,uv.mul(3)).g
-    const caustic=texture(map,w.xz.add(w.y.mul(.3)).mul(.27).add(time.mul(.035))).b
+    const floorUV=w.xz.sub(w.y.mul(.31))
+    const refracted=floorUV.x.mul(7).add(floorUV.y.mul(5)).add(time).cos()
+      .add(floorUV.y.mul(17).add(floorUV.x.mul(3)).sub(time.mul(2)).cos())
+    const caustic=texture(map,floorUV.mul(.29).add(refracted.mul(.017)).add(time.mul(.012))).b
     const m=grain.r.mul(.98).add(fleck.mul(.74)).add(ribs.mul(.97)).sub(.14).max(.08).mul(caustic.mul(1.4).add(1))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
     const beam=shaftUV.x.mul(4).add(shaftUV.y.mul(1.7)).add(time.mul(.42))
@@ -386,13 +389,27 @@ export function createReefLife({seed=423,light=false}={}){
   const p=positionLocal
   film.positionNode=p.add(vec3(0,p.x.mul(7).add(time).add(p.z.mul(5)).sin().mul(.026)
     .add(p.z.mul(17).sub(time.mul(2)).add(p.x.mul(3)).sin().mul(.012)),0))
-  const slope=positionWorld.x.mul(7).add(time).add(positionWorld.z.mul(5)).cos().mul(.18)
-    .add(positionWorld.z.mul(17).sub(time.mul(2)).add(positionWorld.x.mul(3)).cos().mul(.2))
-  const ripple=positionWorld.z.mul(48).add(positionWorld.x.mul(18)).add(time)
-    .add(positionWorld.x.mul(19).sub(time).sin().mul(2)).add(positionWorld.z.mul(23).sin())
-  const glance=positionWorld.sub(cameraPosition).normalize().y.add(slope.mul(.62)).add(ripple.sin().mul(.116))
-  film.colorNode=mix(vec3(.004,.126,.159),vec3(.43,.94,.92),glance.smoothstep(.11,.76))
-  film.opacityNode=glance.smoothstep(.02,.32).mul(-.64).add(.75).mul(positionWorld.sub(cameraPosition).length().smoothstep(5,9).oneMinus())
+  // Evaluate the travelling surface gradient with two shorter ripples
+  // for the reflected canopy and grazing glints.
+  const w=positionWorld,eye=w.sub(cameraPosition).normalize()
+  const swell=w.x.mul(7).add(time).add(w.z.mul(5)).cos().mul(.026)
+  const chop=w.z.mul(17).sub(time.mul(2)).add(w.x.mul(3)).cos().mul(.012)
+  const capillary=w.x.mul(32).sub(w.z.mul(37)).add(time.mul(3))
+    .add(w.x.mul(22).add(time).sin().mul(2)).add(w.z.mul(26).sin()).cos()
+  const slopeX=swell.mul(7).add(chop.mul(3)).add(capillary.mul(.047))
+  const slopeZ=swell.mul(5).add(chop.mul(17)).sub(capillary.mul(.061))
+  const n=vec3(slopeX.negate(),1,slopeZ.negate()).normalize()
+  const reflection=eye.reflect(n)
+  const facing=eye.dot(n).abs()
+  const window=facing.smoothstep(.22,.72)
+  const pattern=reflection.x.mul(19).add(reflection.z.mul(31)).add(reflection.y.mul(8).sin().mul(5))
+  const breakup=w.x.mul(92).sub(w.z.mul(127)).add(time.mul(4)).sin()
+    .mul(w.z.mul(153).add(w.x.mul(77)).cos())
+  const glint=pattern.add(breakup.mul(3)).sin().mul(.5).add(.5).pow(8)
+    .mul(reflection.y.abs()).mul(facing.smoothstep(.04,.32))
+  const tint=mix(vec3(.002,.045,.073),vec3(.035,.36,.41),reflection.y.add(.33).clamp())
+  film.colorNode=tint.add(vec3(.66,.91,.85).mul(glint.mul(.39).add(window.mul(.48))))
+  film.opacityNode=facing.mul(-.69).add(.75).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
   group.add(surface.finish(film,false))
   // Crushed carbonate, small encrusting patches and exposed root runners.
   for(let i=0;i<(light?1400:4000);i++){
