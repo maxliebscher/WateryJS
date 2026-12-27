@@ -541,8 +541,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       .sub(crystal.mul(growth.oneMinus()).mul(.0006)))
     const facet=frost.mul(u.sub(2).max(0)).mul(micro.b.mul(.53).add(.69))
     const shade=u.sub(1.2).max(0).mul(u.smoothstep(1.8,2).oneMinus())
-    const shaded=material.colorNode.mul(shade.mul(growth).oneMinus())
-    material.colorNode=mix(shaded,facet,u.smoothstep(1.8,2).mul(growth))
+    // When a single sample spans several blades, blend back to
+    // the filtered surface deposit. Include the projected shadow.
+    const footprint=positionWorld.dFdx().length().max(positionWorld.dFdy().length())
+    const resolved=footprint.smoothstep(.0012,.007).oneMinus()
+    const coverage=growth.mul(resolved).mul(u.fwidth().smoothstep(.42,1.8).oneMinus())
+    const shaded=material.colorNode.mul(shade.mul(coverage).oneMinus())
+    material.colorNode=mix(shaded,facet,u.smoothstep(1.8,2).mul(coverage))
   }
   if(margin&&!lake){
     const u=meshUV().x
