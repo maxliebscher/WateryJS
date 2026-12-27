@@ -279,3 +279,4 @@ structure reads as a single cage and smooth sleeves hide most of the wood.
 ### Render passes
 102. Roots, enlarged shoulder. Shared arch shape, equal launch heights and symmetric drop. Gave each anchor its own knee and shifted branch origins along the parent curve. More water shows between props, though the centre still forms a steep triangle.
 103. Roots and fork crop. Triangular crown, cut cylinder joins, thin shoulders. Start daughter props tangent to the parent, widen the attachment and vary shoulder lift. The left knee turns near the surface and the centre fork now reads as continuous wood.
+104. Roots, sponge detail. Continuous sleeves, flat skin and no large vents. Cut twisting channels through the sponge field and raised oval exhalant openings on thicker lobes. Exposed bark now divides the central sleeve and rims break the left silhouette.

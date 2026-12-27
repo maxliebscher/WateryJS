@@ -809,7 +809,9 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       const ridge=sin(3*b+4*v+phase)+.61*cos(5*b-9*v)+.41*sin(13*v+phase)
       const shoulder=.49+.18*sin(2*b+phase)
       const patch=exp(-19*(v-shoulder)**2)+.55*exp(-82*(v-.78)**2)
-      return (.46+.45*patch)*(.79+.33*Math.tanh(1.7*ridge))
+      const channel=cos(b*2+phase+2.6*sin(v*4+phase))+.37*sin(5*b-11*v)
+      const flank=.55+.45*Math.tanh(4*(.63-channel))
+      return (.46+.45*patch)*(.79+.33*Math.tanh(1.7*ridge))*flank
     }
     const crust=(b,v)=>{
       const t=start+(.985-start)*v
@@ -827,6 +829,25 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     })
     if(hero){
       const saved=seed
+      // Exhalant vents grow normal to the wood on thicker sponge lobes.
+      for(let j=0;j<(light?16:31);j++){
+        const b=phase+2.4*j,v=.48+.31*sin(j*4.18+a)
+        const tissue=cover(b,v)
+        if(tissue<.54)continue
+        const base=crust(b,v)
+        const normal=base.clone().sub(at(start+(.985-start)*v)).normalize()
+        const side=normal.clone().cross(up).normalize(),top=side.clone().cross(normal)
+        const size=.018+.024*tissue
+        grid(12,6,bark,(u,t)=>{
+          const angle=tau*u
+          const aperture=t>.7
+          const width=size*(aperture?.36:.99-.75*t)*(1+.12*cos(3*angle+j))
+          const h=size*(t===1?-.14:t*1.45-.51)
+          const p=base.clone().addScaledVector(normal,h)
+          p.addScaledVector(side,width*cos(angle)).addScaledVector(top,width*1.25*sin(angle))
+          return [p,t===1?.04:.64+t,0,-1]
+        })
+      }
       // Thin overlapping lips form shelves perpendicular to the light.
       for(let j=0;j<7;j++){
         const b=2.4*j+phase,h=.22+.47*rand()
