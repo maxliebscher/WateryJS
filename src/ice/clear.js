@@ -8,7 +8,7 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
   if(!(size>0&&Number.isFinite(size)&&marks.thickness>0&&marks.thickness<2))throw RangeError('Invalid slab')
   if(light&&(!Number.isInteger(n)||n<=0||light.length!==3*n*n))throw RangeError('Expected three light planes')
   const T=await import('three/webgpu')
-  const {Fn,Loop,vec3,vec4,float,positionLocal,positionWorld,cameraPosition,modelWorldMatrix,modelWorldMatrixInverse,
+  const {Fn,Loop,uv,vec3,vec4,float,positionLocal,positionWorld,cameraPosition,modelWorldMatrix,modelWorldMatrixInverse,
     varyingProperty,texture,reflector,screenUV,mix,frontFacing,select}=await import('three/tsl')
   const object=new T.Group(),grain=createWaterGrain(seed),owned=[],h=marks.thickness
   const mirror=reflector({resolutionScale:.75,bounces:false})
@@ -103,8 +103,12 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
   for(const kind of ['chips','air']){
     const air=kind==='air',data=marks[kind],pose=new T.Object3D()
     const mat=new T.MeshBasicNodeMaterial({transparent:air,opacity:air?.64:1})
-    if(air)refract(mat)
-    const geo=air?new T.IcosahedronGeometry(1,1):new T.BufferGeometry()
+    if(air){
+      refract(mat)
+      mat.depthWrite=false
+      mat.opacityNode=uv().y.sub(.5).abs().mul(-8).add(1).clamp().mul(.48).add(.11)
+    }
+    const geo=air?new T.SphereGeometry(1,32,8):new T.BufferGeometry()
     if(!air){
       geo.setAttribute('position',new T.Float32BufferAttribute([
         -1,0,-.28,.45,0,-.46,1,0,.18,-.49,0,.47,.08,.62,.04],3))

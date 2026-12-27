@@ -208,3 +208,27 @@ test('the granite instances share valid meshes above and beneath the ice',()=>{
   }
   assert.ok(wet>5&&wet<blocks.length)
 })
+
+test('the divide stays connected and the summit fits both sides of the horizon',()=>{
+  const {xs,zs,cm}=own.land
+  const crest=xs.map((_,i)=>Math.max(...zs.map((_,j)=>cm[j*xs.length+i])))
+  const k=cm.indexOf(Math.max(...crest)),x=xs[k%xs.length],z=zs[Math.floor(k/xs.length)]
+  assert.ok(x>12&&x<50)
+  assert.ok(crest.every((h,i)=>Math.abs(xs[i])>90||h>1800))
+  const [u,v,w,yaw,pitch]=own.views.own.at(-1)
+  const along=(x-u)*Math.sin(yaw)-(z-w)*Math.cos(yaw)
+  const half=Math.atan(36*9/(16*2*21))
+  const angle=Math.atan((cm[k]/100+v)/along)
+  assert.ok(angle+pitch<half)
+  assert.ok(Math.atan((cm[k]/100-v)/along)-pitch<half)
+})
+
+test('shore stones span gravel to blocks, and gas lenses stay in the slab',()=>{
+  const shore=own.blocks.filter(row=>row[3]>=0)
+  assert.ok(shore.some(row=>row[4]<=.21))
+  assert.ok(shore.some(row=>row[4]>3.8))
+  assert.ok(shore.filter(row=>row[3]<row[5]*.5).length>50)
+  const {air,thickness}=own.marks
+  assert.ok(air.every(([,y,,r,b])=>r<=.125&&y+b<0&&y-b> -thickness))
+  assert.ok(air.some(([,,,r,b])=>r===.125&&b<r*.1))
+})

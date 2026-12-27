@@ -26,8 +26,8 @@ if(!meta.views[view])throw RangeError('View unavailable in this cache')
 const start=performance.now()
 const ice=await createClearIce({...meta,light})
 scene.add(ice.object)
-const sun=new T.DirectionalLight(meta.land?0xffab71:0xffd798,3)
-sun.position.set(-4,2,2)
+const sun=new T.DirectionalLight(meta.land?0xffbb87:0xffd798,3)
+sun.position.set(-6,1.54,1.36)
 scene.add(sun,new T.HemisphereLight(0xc9faff,0x245560,1.6))
 const bark=new T.MeshStandardNodeMaterial({color:0xb6c666})
 const coat=createWaterGrain(meta.seed^137)
@@ -68,8 +68,11 @@ if(meta.land){
   for(const z of zs)for(const x of xs){
     const i=positions.length/3,h=cm[i]*.01
     positions.push(x,h,z)
-    const steep=i>=w&&Math.abs(cm[i]-cm[i-w])>90
-    colors.push(...(h<0?[.002,.08,.102]:steep&&h>4?[.13,.1,.095]:[.86,.92,1]))
+    const j=Math.floor(i/w)
+    const dx=i%w?(h-cm[i-1]*.01)/(x-xs[i%w-1]):0
+    const dz=j?(h-cm[i-w]*.01)/(z-zs[j-1]):0
+    const snow=h<12?1:Math.min(1,Math.max(0,5*(1/Math.hypot(dx,dz,1)+.004*h-.73)))
+    colors.push(...(h<0?[.002,.08,.102]:[.086+.77*snow,.09+.82*snow,.112+.88*snow]))
     if(i>=w&&i%w)indices.push(i-w-1,i-w,i-1,i-1,i-w,i)
   }
   const terrain=new T.BufferGeometry()
@@ -85,7 +88,7 @@ if(meta.land){
     geo.computeVertexNormals()
     for(const wet of [true,false]){
       const rows=meta.blocks.filter(row=>row[0]===k&&(row[3]<0)===wet)
-      const granite=new T.MeshStandardNodeMaterial({color:0x736359,flatShading:true})
+      const granite=new T.MeshStandardNodeMaterial({color:0x746e6b})
       if(wet)ice.submerged(granite)
       const rocks=new T.InstancedMesh(geo,granite,rows.length)
       rows.forEach(([,x,z,y,w,h,d,yaw],i)=>{
@@ -103,7 +106,7 @@ if(meta.land){
   bank.position.z=-55
   scene.add(bank)
 }
-const fir=new T.MeshBasicMaterial({map:conifers(),alphaTest:.4,color:0x877b4f})
+const fir=new T.MeshBasicMaterial({map:conifers(),alphaTest:.4,color:0x477051})
 const needles=[0xb6c489,0xaeb780,0xbec592,0x95ac72,0xabb981,0xc0bf91,0x98a677,0x9ca775]
 for(let i=0;i<8;i++){
   const shade=new T.Color(needles[i])
