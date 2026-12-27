@@ -231,7 +231,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
 
   float occlusionWeight=0.;
-  vec3 bankColor=sky;
+  vec3 bankColor=vec3(0.);
   // Intersect consecutive height samples, rather than drawing a series
   // of vertical curtains. Stop at the first positive-height crossing.
   if(ray.z>-.54 && ray.z<.39 && cam.z<80.){
@@ -248,7 +248,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
       float relief=bank.w*36.;
       float elevation=cam.z+angle*reach;
       float clearance=elevation-relief;
-      if(clearance<=0.){
+      float pixelWidth=.025+reach*.67/env.w;
+      if(clearance<=pixelWidth && relief>.025){
         float u=sat(before/max(.0001,before-clearance));
         float distanceHit=mix(last,reach,u);
         float height=mix(previous.w,bank.w,u)*36.;
@@ -260,12 +261,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
         vec3 face=tone*(.77+.34*light+fade*(.32*fleck.w+.23*fleck.z));
         face=mix(face,vec3(.37,.308,.21)*(.91+fleck.x),1.-smoothstep(.14,.55,height+.31*fleck.z));
         float reliefLight=(previous.w-bank.w)*36./max(1.,reach-last);
-        bankColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
+        vec3 surfaceColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
         float visible=smoothstep(-.54,-.22,ray.z)*(1.-smoothstep(.24,.39,ray.z));
-        occlusionWeight=smoothstep(.04,.38,height)*visible*(1.-smoothstep(42.,80.,cam.z));
-        break;
+        float coverage=(1.-occlusionWeight)*(1.-smoothstep(-pixelWidth,pixelWidth,clearance))*smoothstep(.04,.38,height)*visible*(1.-smoothstep(42.,80.,cam.z));
+        bankColor+=surfaceColor*coverage;
+        occlusionWeight+=coverage;
+        if(occlusionWeight>.998){break;}
       }
-      before=clearance;
+      if(elevation<=0.){break;}
+      before=max(0.,clearance);
       previous=bank;
       last=reach;
     }
@@ -308,6 +312,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec4 w=fetch*swell+(.32+.33*fetch)*wave(windSpace/5.82,t/5.6,1.);
   vec2 chop=axis*w.x+crosswind*w.y;
   float footprint=dist*1.12/env.w;
+  // Grazing pixels stretch along the line of sight. Remove unresolved
+  // slope variance from the reflected ray and broaden the solar lobe.
+  float span=footprint/max(.025,-ray.z);
+  float glancing=1.-smoothstep(.08,1.61,span);
   float resolved=1.-smoothstep(.06,3.8,footprint);
   vec2 slope=chop*(.54+wind)*resolved*shelter;
   slope+=.034*(g.zw+f.xz)*wind;
@@ -447,6 +455,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   slope*=.91+.66*gust.x;
   vec4 ripples=noiseAt((windSpace-vec2(.34,.08)*t)/vec2(1.7,4.9));
   slope+=shelter*(1.-smoothstep(.01,.27,footprint))*(.026+.059*wind)*(ripples.x*axis+ripples.y*crosswind);
+  float detailWeight=.16+.84*glancing;
+  slope=mix(slope,slope*detailWeight,smoothstep(.0,.97,1.+ray.z));
   vec3 normal=normalize(vec3(-slope,1.));
   vec3 refl=reflect(ray,normal);
   float fresnel=.022+.91*pow(1.-sat(dot(-ray,normal)),5.);
@@ -480,18 +490,18 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
         vec4 mirror=readBank(vec2(u,row/48.));
         float thickness=mirror.w*36.;
         float height=abs(refl.z)*travel;
-        float blur=.18+travel*(.024+.072*smoothstep(.04,.44,footprint));
+        float blur=.21+travel*(.029+.052*(1.-glancing));
         float hit=smoothstep(.04,.66,thickness)*(1.-smoothstep(thickness-blur,thickness+blur,height));
         radiance=mix(radiance,mirror.xyz,hit*fade);
       }
     }
-    radiance=mix(radiance,clearSky,.13+.47*smoothstep(.04,.44,footprint));
+    radiance=mix(radiance,clearSky,.1+.36*(1.-glancing));
   }
   water=mix(water,radiance,fresnel);
   float cloud=cloudCover(p+sun.xy*1080./sun.z,t);
   float daylight=1.-.48*cloud;
   float shine=sat(dot(refl,sun));
-  water+=vec3(1.,.94,.76)*daylight*(pow(shine,1536.-890.*fetch)*1.48*resolved+pow(shine,72.)*.1);
+  water+=vec3(1.,.94,.76)*daylight*(pow(shine,mix(74.,1536.-890.*fetch,glancing))*(.092+1.39*glancing)*resolved+pow(shine,72.)*.1);
   float foam=0.;
   if(place<.5){
     float wash=1.-smoothstep(.1,2.25,d);

@@ -318,7 +318,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let sun: vec3f = normalize( vec3f( .32 * cos( place * 1.72 ), .85, .32 + ( .085 * cos( place * 2.7 ) ) ) );
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
 	var occlusionWeight: f32 = 0.;
-	var bankColor: vec3f = sky;
+	var bankColor: vec3f = vec3f( 0. );
 
 	// Intersect consecutive height samples, rather than drawing a series
 	// of vertical curtains. Stop at the first positive-height crossing.
@@ -340,8 +340,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 			let relief: f32 = bank.w * 36.;
 			let elevation: f32 = cam.z + ( angle * reach );
 			let clearance: f32 = elevation - relief;
+			let pixelWidth: f32 = .025 + ( ( reach * .67 ) / env.w );
 
-			if ( clearance <= 0. ) {
+			if ( ( clearance <= pixelWidth ) && ( relief > .025 ) ) {
 
 				let u: f32 = sat( before / max( .0001, before - clearance ) );
 				let distanceHit: f32 = mix( last, reach, u );
@@ -354,14 +355,27 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 				var face: vec3f = tone * ( ( .77 + ( .34 * light ) ) + ( fade * ( ( .32 * fleck.w ) + ( .23 * fleck.z ) ) ) );
 				face = mix( face, vec3f( .37, .308, .21 ) * ( .91 + fleck.x ), 1. - smoothstep( .14, .55, height + ( .31 * fleck.z ) ) );
 				let reliefLight: f32 = ( ( previous.w - bank.w ) * 36. ) / max( 1., reach - last );
-				bankColor = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
+				let surfaceColor: vec3f = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
 				let visible: f32 = smoothstep( -.54, -.22, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) );
-				occlusionWeight = ( smoothstep( .04, .38, height ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+				let coverage: f32 = ( ( ( ( 1. - occlusionWeight ) * ( 1. - smoothstep( -pixelWidth, pixelWidth, clearance ) ) ) * smoothstep( .04, .38, height ) ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+				bankColor += surfaceColor * coverage;
+				occlusionWeight += coverage;
+
+				if ( occlusionWeight > .998 ) {
+
+					break;
+
+				}
+
+			}
+
+			if ( elevation <= 0. ) {
+
 				break;
 
 			}
 
-			before = clearance;
+			before = max( 0., clearance );
 			previous = bank;
 			last = reach;
 
@@ -420,6 +434,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let w: vec4f = ( fetch * swell ) + ( ( .32 + ( .33 * fetch ) ) * wave( windSpace / 5.82, t / 5.6, 1. ) );
 	let chop: vec2f = ( axis * w.x ) + ( crosswind * w.y );
 	let footprint: f32 = ( dist * 1.12 ) / env.w;
+
+	// Grazing pixels stretch along the line of sight. Remove unresolved
+	// slope variance from the reflected ray and broaden the solar lobe.
+
+	let span: f32 = footprint / max( .025, -ray.z );
+	let glancing: f32 = 1. - smoothstep( .08, 1.61, span );
 	let resolved: f32 = 1. - smoothstep( .06, 3.8, footprint );
 	var slope: vec2f = ( ( chop * ( .54 + wind ) ) * resolved ) * shelter;
 	slope += ( .034 * ( g.zw + f.xz ) ) * wind;
@@ -595,6 +615,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	slope *= .91 + ( .66 * gust.x );
 	let ripples: vec4f = noiseAt( ( windSpace - ( vec2f( .34, .08 ) * t ) ) / vec2f( 1.7, 4.9 ) );
 	slope += ( ( shelter * ( 1. - smoothstep( .01, .27, footprint ) ) ) * ( .026 + ( .059 * wind ) ) ) * ( ( ripples.x * axis ) + ( ripples.y * crosswind ) );
+	let detailWeight: f32 = .16 + ( .84 * glancing );
+	slope = mix( slope, slope * detailWeight, smoothstep( .0, .97, 1. + ray.z ) );
 	let normal: vec3f = normalize( vec3f( -slope, 1. ) );
 	let refl: vec3f = reflect( ray, normal );
 	let fresnel: f32 = .022 + ( .91 * pow( 1. - sat( dot( -ray, normal ) ), 5. ) );
@@ -640,7 +662,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 				let mirror: vec4f = readBank( vec2f( u, row / 48. ) );
 				let thickness: f32 = mirror.w * 36.;
 				let height: f32 = abs( refl.z ) * travel;
-				let blur: f32 = .18 + ( travel * ( .024 + ( .072 * smoothstep( .04, .44, footprint ) ) ) );
+				let blur: f32 = .21 + ( travel * ( .029 + ( .052 * ( 1. - glancing ) ) ) );
 				let hit: f32 = smoothstep( .04, .66, thickness ) * ( 1. - smoothstep( thickness - blur, thickness + blur, height ) );
 				radiance = mix( radiance, mirror.xyz, hit * fade );
 
@@ -648,7 +670,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		}
 
-		radiance = mix( radiance, clearSky, .13 + ( .47 * smoothstep( .04, .44, footprint ) ) );
+		radiance = mix( radiance, clearSky, .1 + ( .36 * ( 1. - glancing ) ) );
 
 	}
 
@@ -656,7 +678,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let cloud: f32 = cloudCover( p + ( ( sun.xy * 1080. ) / sun.z ), t );
 	let daylight: f32 = 1. - ( .48 * cloud );
 	let shine: f32 = sat( dot( refl, sun ) );
-	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( ( pow( shine, 1536. - ( 890. * fetch ) ) * 1.48 ) * resolved ) + ( pow( shine, 72. ) * .1 ) );
+	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( ( pow( shine, mix( 74., 1536. - ( 890. * fetch ), glancing ) ) * ( .092 + ( 1.39 * glancing ) ) ) * resolved ) + ( pow( shine, 72. ) * .1 ) );
 	var foam: f32 = 0.;
 
 	if ( place < .5 ) {
