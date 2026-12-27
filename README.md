@@ -92,6 +92,12 @@ Ride under a [breaking wave](https://maxliebscher.github.io/WateryJS/?scene=shor
 | [Pack ice](https://maxliebscher.github.io/WateryJS/?study=pack) | Floes drift, freeze into one sheet and break up again with bright melt ponds. |
 | [Optics](https://maxliebscher.github.io/WateryJS/?scene=lake&study=optics&view=transit&inspect=1) | Follow the ray path and inspect which surface supplies the colour at each pixel. |
 
+### Reef life
+
+[Take the dive](https://maxliebscher.github.io/WateryJS/examples/reef-life.html?view=dive) from the [crown-of-thorns colony](https://maxliebscher.github.io/WateryJS/examples/reef-life.html?view=thorns) through the [coral garden](https://maxliebscher.github.io/WateryJS/examples/reef-life.html?view=garden) and [mangrove roots](https://maxliebscher.github.io/WateryJS/examples/reef-life.html?view=roots) to the [seagrass meadow](https://maxliebscher.github.io/WateryJS/examples/reef-life.html?view=grass). Watch the school bank over the blades as a current crosses the bed.
+
+Open the [lighter garden](https://maxliebscher.github.io/WateryJS/examples/reef-life.html?view=garden&quality=light) on a laptop. The [example](examples/reef-life.html) builds the reef, fish and water procedurally.
+
 ## Run the lab
 
 Version 0.7 uses a new [wind spectrum](src/waves.md). Rebuild cached wave atlases when upgrading. The same seed now produces a different wave pattern.
@@ -148,6 +154,7 @@ Call `const lake = await makeLake(renderer, scene, camera)` once. In your existi
 
 | Task | Start here |
 | --- | --- |
+| Add an animated underwater habitat | [Reef life, worker loading and camera stops](docs/reef-life.md) |
 | Draw into an existing render pipeline | [Frame ownership, colour and depth](docs/rendering.md#owning-a-frame) |
 | Keep off-screen terrain visible through the surface | [Air probe, bed survey and waterline](docs/rendering.md#crossing-the-surface) |
 | Carry foam around rocks | [Creek flow and transport](docs/rendering.md#foam-in-a-creek) · [Current survey](src/reach.md) |
