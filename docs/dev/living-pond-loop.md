@@ -323,3 +323,4 @@ Shader check and 452 tests passed in isolation, including the new point wash bou
 ### Shore acceptance review
 
 133. Shore 1, overhead, breaking edge and grazing. Solid paint, sharp borders and uniformly filled cells. Rebuilt the mask around individual bubble rims, connected walls and ruptured patches. Gaps reveal stone, although the lace still sits flat.
+134. Shore 2, same three lenses. Flat rim, missing contact shadow and constant height. Varied lift with retained gas and projected a soft shadow from the displaced sheet. The lower edge darkens, though shallow layers still look thin.

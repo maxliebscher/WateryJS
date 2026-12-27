@@ -1,5 +1,5 @@
 import { crestPaths } from './crest.js'
-import { BufferAttribute, CanvasTexture, SRGBColorSpace, NoColorSpace } from 'three'
+import { Mesh, MeshBasicMaterial, BufferAttribute, CanvasTexture, SRGBColorSpace, NoColorSpace } from 'three'
 import { surfaceLayer } from './layers.js'
 import { paint, noiseField, randomStream, pixels } from './field.js'
 
@@ -124,6 +124,14 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
   material.alphaMap.colorSpace=NoColorSpace
   material.map=transfer
   material.vertexColors=true
+  // Project the raft edge toward the lee. Share the displaced vertices
+  // and transfer ramp so the contact shadow follows thinning hollows.
+  const shade=new MeshBasicMaterial({map:transfer,color:0x101c25,transparent:true,
+    vertexColors:true,opacity:.43,depthWrite:false})
+  const shadow=new Mesh(geo,shade)
+  shadow.position.set(.004,-.002,.003)
+  shadow.renderOrder=-1
+  layer.mesh.add(shadow)
   for(let i=0;i<h.length;i++){
     const x=p.getX(i),z=p.getZ(i)
     h[i]=height(x,z)
@@ -162,16 +170,16 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
       const film=Math.min(1,Math.max(0,7*(fraction-.29-13*pore[i])))
       const f=film*retention*Math.min(1,Math.max(0,(d-.55*pore[i])*170))
       // Follow the hydraulic head in hollows, cap the sheet on steep faces.
-      p.setY(i,h[i]+.003+Math.min(.066,d)*.88*retention)
+      p.setY(i,h[i]+.003+Math.min(.048,d)*.78*retention+f*(.002+.16*pore[i]))
       const raft=Math.min(1,f+s)
       const glint=w*sheen[i]*(1-raft)
       coverage.setX(i,raft)
-      const value=.71+pore[i]*7
+      const value=.62+pore[i]*10+.15*retention
       color.setXYZW(i,value+1.6*glint,value+2.2*glint,value+2.6*glint,Math.min(1,w+raft*3))
     }
     coverage.needsUpdate=true
     p.needsUpdate=true
     color.needsUpdate=true
   }
-  return {...layer,update,washAt:state.washAt,dispose(){transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
+  return {...layer,update,washAt:state.washAt,dispose(){shade.dispose();transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
 }
