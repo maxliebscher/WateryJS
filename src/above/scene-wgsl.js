@@ -63,13 +63,24 @@ fn saltPans( q: vec2f, n: vec4f ) -> vec2f {
 	let lagoon: f32 = ( line( fault, vec2f( -264., -218. ), vec2f( -378., -119. ) ) - 25. ) + ( 47. * n.z );
 	let ridge: f32 = line( fault, vec2f( -97., -32. ), vec2f( -96., 127. ) ) - 42.;
 	let islet: f32 = ( line( fault, vec2f( -199., -156. ), vec2f( -141., -37. ) ) - 16. ) - ( 34. * n.w );
-	let basin: f32 = max( min( core, min( throat, lagoon ) ), -min( ridge, islet ) );
+	var basin: f32 = max( min( core, min( throat, lagoon ) ), -min( ridge, islet ) );
 	let pan: f32 = ( line( fault, vec2f( 439., 96. ), vec2f( 561., 239. ) ) - 107. ) - ( 83. * n.w );
 	let rimBar: f32 = ( line( fault, vec2f( 389., 185. ), vec2f( 472., 242. ) ) - 24. ) - ( 23. * n.w );
 	let tongue: f32 = ( line( fault, vec2f( 518., 154. ), vec2f( 621., -18. ) ) - 25. ) - ( 31. * n.x );
 	let panEdge: f32 = max( confluence( pan, tongue, 72. ), -rimBar );
 
-	return vec2f( basin, panEdge );
+	// Narrow cross-faults strand resistant ribs and leave a chain of
+	// shallow remnant basins beyond the southwest end of the graben.
+
+	let tilted: vec2f = fault + vec2f( 34. * n.z, 53. * n.x );
+	let rib: f32 = ( line( tilted, vec2f( -339., -372. ), vec2f( -186., -252. ) ) - 21. ) + ( 47. * n.y );
+	let stack: f32 = ( line( tilted, vec2f( -61., -178. ), vec2f( -41., -127. ) ) - 16. ) + ( 29. * n.w );
+	let inlet: f32 = ( line( tilted, vec2f( -225., -232. ), vec2f( -495., -301. ) ) - 39. ) + ( 65. * n.w );
+	let remnant: f32 = ( line( tilted, vec2f( -546., -261. ), vec2f( -647., -333. ) ) - 24. ) + ( 49. * n.x );
+	basin = max( min( confluence( basin, inlet, 42. ), remnant ), -min( rib, stack ) );
+	let divide: f32 = ( line( tilted, vec2f( 394., 43. ), vec2f( 533., 168. ) ) - 17. ) + ( 31. * n.z );
+
+	return vec2f( basin, max( panEdge, -divide ) );
 
 }
 

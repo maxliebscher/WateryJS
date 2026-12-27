@@ -38,7 +38,16 @@ vec2 saltPans(vec2 q,vec4 n){
   float rimBar=line(fault,vec2(389.,185.),vec2(472.,242.))-24.-23.*n.w;
   float tongue=line(fault,vec2(518.,154.),vec2(621.,-18.))-25.-31.*n.x;
   float panEdge=max(confluence(pan,tongue,72.),-rimBar);
-  return vec2(basin,panEdge);
+  // Narrow cross-faults strand resistant ribs and leave a chain of
+  // shallow remnant basins beyond the southwest end of the graben.
+  vec2 tilted=fault+vec2(34.*n.z,53.*n.x);
+  float rib=line(tilted,vec2(-339.,-372.),vec2(-186.,-252.))-21.+47.*n.y;
+  float stack=line(tilted,vec2(-61.,-178.),vec2(-41.,-127.))-16.+29.*n.w;
+  float inlet=line(tilted,vec2(-225.,-232.),vec2(-495.,-301.))-39.+65.*n.w;
+  float remnant=line(tilted,vec2(-546.,-261.),vec2(-647.,-333.))-24.+49.*n.x;
+  basin=max(min(confluence(basin,inlet,42.),remnant),-min(rib,stack));
+  float divide=line(tilted,vec2(394.,43.),vec2(533.,168.))-17.+31.*n.z;
+  return vec2(basin,max(panEdge,-divide));
 }
 vec2 tidalUV(vec2 p,vec4 n,vec4 f,vec4 region){
     vec2 flood=p+193.*n.xy+9.*f.zw+noiseAt(p/624.).yx*57.+vec2(53.*sin(.009*p.y),0.);

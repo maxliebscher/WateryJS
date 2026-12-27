@@ -287,3 +287,19 @@ High WebGL 2 on SwiftShader, medians of six synchronous draws after two warm-ups
 124. Bend Drift, repeated 1280 × 720 triplet and enlarged cutoff, then software WebGPU. False scrolls on former banks, isolated brightness jumps and sharp wet boundaries. Filtered within a single migration epoch, suppressed scrolls across discontinuities and widened the waterline by pixel footprint. The same three-frame check found zero isolated jumps and a 0.51 byte mean change. Seeking back reproduced the first frame exactly. This short sample cannot rule out shimmer elsewhere.
 
 All 450 tests passed with rendering stopped. A concurrent run had exceeded the unrelated beach warm-start budget. High SwiftShader WebGL 2 Drift at 640 × 360 took 592 ms on the spit and 583 ms at the bend, median of six synchronous draws after two warm-ups with one pixel readback. Hardware throughput remains unverified. Small upstream branches remain grid limited, some scrolls still run long and boats remain planar.
+
+## Review of basin structure and shoreline scale
+
+Fresh surveys, two-metre views and enlarged crops of all five sites at 9 s. Cut the salt lakes first. The uniform halo and isolated coloured pools suggest spots of pigment rather than a landscape shaped by repeated drying.
+
+1. Salt basins lack fault-aligned peninsulas and outliers.
+2. Salt shores have an even chalk halo with little exposed relief.
+3. Brine colour follows the perimeter too faithfully.
+4. Eye views lack depth behind the first shoreline, especially at the playa.
+5. The migrating bend preserves too few distinct dry ridges.
+6. Small marsh tributaries merge into a continuous dim field.
+7. Tidal sediment leaves three similar jets.
+8. The delta eye has no foreground bank for scale.
+9. Spit trees form pointed lumps against the sky.
+10. Bright salt and foam speckles compete with larger forms.
+125. Salt survey, southwest enlargement and divide. Round pools, empty western flats and uninterrupted brine. Added resistant cross-faults, a flooded inlet and satellite pan. A forked margin and a narrow island now break up the lower lake. Bright rims remain noisy.
