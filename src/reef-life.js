@@ -17,7 +17,7 @@ const bed=(x,z)=>bank(x,z)-.18+.09*sin(3*x+z)*cos(z*2)+.052*sin(6*z-x*3)
 
 // Orthographic depth in the sun basis. Rasterise once so even broad
 // triangles cast onto the much finer tissue beneath them.
-function sunlight(positions,index){
+function sunlight(positions,index,atlas){
   const pitch=2048,rows=1280
   const depth=new Float32Array(pitch*rows).fill(-3)
   const projected=new Float32Array(positions.length)
@@ -43,6 +43,15 @@ function sunlight(positions,index){
       if(s<0||t<0||s+t>1)continue
       const k=v*pitch+u
       depth[k]=Math.max(depth[k],h+s*bh+t*ch)
+    }
+  }
+  // Four depths per texel preserve small openings in the canopy.
+  // Map the inhabited interval from -1 to 3 metres into bytes.
+  if(atlas)for(let y=0;y<rows;y+=4)for(let x=0;x<pitch;x+=4){
+    const dst=(y/4)*pitch+x
+    for(let k=0;k<4;k++){
+      const src=(y+1+2*(k>>1))*pitch+x+1+2*(k&1)
+      atlas[dst+k]=Math.max(0,Math.min(255,Math.round((depth[src]+1)*63.75)))
     }
   }
   return i=>{
@@ -110,7 +119,7 @@ function patch(coarse=false,preview=false){
       }
     }
   }
-  function finish(material,shadeBed=true,tiles=null){
+  function finish(material,shadeBed=true,tiles=null,atlas=null){
     positions=positions.subarray(0,vertices*3)
     colors=colors.subarray(0,vertices*3)
     flow=flow.subarray(0,vertices)
@@ -118,7 +127,7 @@ function patch(coarse=false,preview=false){
     index=index.subarray(0,used)
     // Sample the canopy in eight directions for crevice occlusion.
     if(shadeBed){
-      const shadow=sunlight(positions,index)
+      const shadow=sunlight(positions,index,atlas)
       const size=1400,top=new Float32Array(size*700).fill(-2)
       const offsets=[]
       for(let j=0;j<8;j++){
@@ -1602,7 +1611,11 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     }
   }
   seed=resume
-  const clearance=finish(mat,true,group)
+  const lightField=new Uint8Array(512*320*4)
+  const clearance=finish(mat,true,group,lightField)
+  const fishShadow=new DataTexture(lightField,512,320)
+  fishShadow.minFilter=fishShadow.magFilter=LinearFilter
+  fishShadow.needsUpdate=true
   const plankton=patch()
   for(let i=0;i<(light?850:2400);i++){
     const o=V(rand()*21-3,rand()*2.2,rand()*6-4)
@@ -1624,8 +1637,15 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   const sheen=normalWorld.dot(vec3(.39,.8,.44)).max(0).pow(6)
   const silver=attribute('pigment','vec3').mul(attribute('tint','vec3')).mul(normalWorld.y.mul(.36).add(.71))
     .add(vec3(.54,.77,.91).mul(sheen))
-  scales.colorNode=mix(silver,vec3(.004,.16,.25),
-    positionWorld.sub(cameraPosition).length().mul(.105).clamp())
+  const sunUV=positionWorld.xz.sub(vec2(.36,.35).mul(positionWorld.y))
+    .add(vec2(8,13)).div(vec2(32,20))
+  const blocked=texture(fishShadow,sunUV).mul(4).sub(1).sub(positionWorld.y)
+    .smoothstep(.012,.14).dot(vec4(.25,.25,.25,.25))
+  const distance=positionWorld.sub(cameraPosition).length()
+  const transmission=vec3(.16,.038,.019).mul(distance).negate().exp()
+  const lit=silver.mul(mix(vec3(1.13,1.04,1),vec3(.23,.36,.48),blocked)).mul(transmission)
+  scales.colorNode=mix(lit,vec3(.004,.16,.25),
+    distance.mul(.087).clamp())
   function fishShape(species,adult){
       const fish=patch(),origin=V(0,0,0),l=1,c=new Color()
       const banner=species===0,anthias=species===1
@@ -1734,9 +1754,11 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     const sections=tiles.map(({geometry:g})=>({
       indices:g.index.array,center:g.boundingSphere.center.toArray(),radius:g.boundingSphere.radius
     }))
-    return {attributes,sections,lanes,profiles:schools.map(s=>s.members.map(f=>f.climb))}
+    return {attributes,sections,lanes,lightField,profiles:schools.map(s=>s.members.map(f=>f.climb))}
   }
   function refine(data){
+    lightField.set(data.lightField)
+    fishShadow.needsUpdate=true
     const attrs={}
     for(const [name,attr] of Object.entries(data.attributes)){
       attrs[name]=new BufferAttribute(attr.array,attr.itemSize)
@@ -1808,6 +1830,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     film.dispose()
     foliage.dispose()
     for(const school of schools)school.mesh.dispose()
+    fishShadow.dispose()
     scales.dispose()
     motes.dispose()
   }}
