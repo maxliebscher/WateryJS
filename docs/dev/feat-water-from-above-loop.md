@@ -341,3 +341,20 @@ Fresh surveys and enlarged two-metre horizons for all five places at 14 s. Cut t
 143. Spit and salt surveys, enlarged boat, mole and mineral shelf. A disappearing wedge, thin prop wash and clipped salt highlights. Integrated unresolved wave coverage and wash width, compressed bright mineral faces together. The slower boat keeps a faint fan and bright crust retains colour.
 
 All 450 tests passed. WebGL 2 at 1280 × 720 covered spit, marsh and bend surveys plus delta and salt eyes. Three delta eye frames at 60 Hz simulation steps from 14 s showed stable gravel in the cropped strip. Some individual stones still look stretched. Software WebGPU rendered all five places at 320 × 180. High SwiftShader WebGL 2 medians of six synchronous draws after two warm-ups at 640 × 360 with one pixel readback were 906 ms for the spit survey, 1167 ms for the tidal eye, 1296 ms for the delta survey, 1409 ms for the bend survey and 1263 ms for the salt survey. Spit and tidal times rose substantially from the previous run. Hardware timing remains unknown.
+
+## Review of waterline composition
+
+Fresh surveys, eyes and enlarged crops at 21 s for every place. The bend eye would be cut. From midstream the distinctive outer bank and migrating forest collapse to a thin stripe. Local overhead frames at 160 m revealed better lines along the existing shores.
+
+1. The bend eye misses the eroding bank.
+2. Tree canopies merge into banks with no bank face or exposed roots.
+3. The marsh eye misses the branching creek junction.
+4. Rushes appear as solid masses without stems or shaded water.
+5. The salt eye barely shows the wet crust.
+6. Salt shore profiles use generic earth at the waterline.
+7. Gravel clasts elongate in grazing views.
+8. The harbour mole disappears behind the eye camera.
+9. The low mole has no readable cap or light against the water.
+10. The five descents converge to similar horizon heights.
+
+144. Bend eye and enlarged left bank, flight at 77 and 88 s. Distant shoreline, no foreground and a flat river corridor. Moved the final anchor upstream along the outside bank and turned down the reach. The sweep of the channel reads earlier but treetops stretch into slopes.

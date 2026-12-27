@@ -3,7 +3,7 @@
 const shoreEast=[-778,-114,132,43,113]
 const shoreNorth=[-34,-81,116,358,201]
 // End bearings and the temporary turn toward each approach landmark.
-const bearings=[.84,-.54,-.74,1.7,.76]
+const bearings=[.84,-.54,-.74,1.56,.76]
 const turns=[-.63,.44,.33,-.57,-.46]
 const eastTravel=[73,-34,-32,122,46]
 const northTravel=[43,-14,19,-9,73]
@@ -15,7 +15,7 @@ export function drawFlight(landscape,time,place,view){
     return landscape.render(time,place,52*Math.sin(phase),24*Math.sin(2*phase),
       1050-46*(1-Math.cos(phase)),Math.PI/2,.033*Math.sin(phase))
   }
-  const north=place===3?487:place===0?-160:place===1?17:place===2?10:128
+  const north=place===3?488:place===0?-160:place===1?17:place===2?10:128
   if(view===5)return landscape.render(time,place,shoreEast[place],shoreNorth[place],160,Math.PI/2)
   if(view===4)return landscape.render(time,place,place===0?-376:place===4?86:place===2?130:0,place===0?-169:place===4?178:place===3?369:0,332,Math.PI/2)
   const descent=.5-.5*Math.cos(time*Math.PI/100)
@@ -23,7 +23,7 @@ export function drawFlight(landscape,time,place,view){
   const u=Math.min(1,Math.sqrt(height/1050))
   const k=u*u*(3-2*u)
   const pitch=.115+(Math.PI/2-.115)*u*(2-u)
-  const east=place===0?-291:place===1?-94:place===2?130:0
+  const east=place===0?-291:place===1?-94:place===2?130:place===3?-47:0
   const pass=place===0&&view===1?Math.exp(-1.6*Math.log(height/376)**2):0
   // Follow each local channel for the last approach. The envelope vanishes
   // smoothly at both ends, preserving the fixed eye and survey framing.
