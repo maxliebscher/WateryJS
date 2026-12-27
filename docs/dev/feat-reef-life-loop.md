@@ -173,3 +173,23 @@ over pass 58. Hardware performance remains unknown.
 78. Roots and enlarged fork. Slow first image, boxed geometry arrays, duplicate attribute copies. Wrote directly into growing typed buffers and binned triangle indices in typed blocks. The reflection and crusts remain intact. Full build still took 11.05 s in this run and first readback took 25.30 s, so packing alone is insufficient.
 79. Roots, Garden and Grass previews and refined Roots. Long blank startup, duplicated construction on the main thread, risk of losing poses. Built a lower tessellation first image and transferred detailed terrain and clearance from a worker. Three terrain and animation tests passed. The first mesh is visibly coarser until refinement.
 80. Garden, enlarged adult and three successive frames. Featureless dorsal, buried eye, flat flank. Added paired fin fans, a dorsal pennant, layered iris and subtle scale rows. Eye and tail rays stay readable through motion. The pectoral still looks thin from the side.
+
+## Close detail review after pass 80
+
+Reviewed the four eye views at 1.5 s, the dive at 3.8 s and enlarged
+centre crops. Cut Roots first. Its nearly solid green cones obscure where
+the wet timber forks. Keep the existing framing and overall palette.
+
+1. Roots has continuous, equally swollen sleeves with no exposed channels.
+2. Round pellets dot the sleeves but never grow together into colonies.
+3. Thin prop forks cut straight across the bank like smooth wires.
+4. A single broad beam washes out the star and the nearest root.
+5. The silver school collapses into a ribbon at Roots and two shoals merge on Dive.
+6. The bright outer grass blades end abruptly and show no wear or venation.
+7. The meadow star has a uniform spotted back and a rigid outline over uneven rubble.
+8. The crown has naked blue needles in repeated combs, with thin bases and no sheaths.
+9. Garden and Dive share solid-looking orange pipes with narrow, poorly defined mouths.
+10. The table crown repeats thick upright units with blunt identical ends.
+
+### Render passes
+81. Roots, enlarged centre fork. Solid cones, coincident bulges, buried wood. Varied crust coverage in height and angle with narrow exposed channels. Blue gaps now open between the forks. The round deposits stand out even more.

@@ -657,10 +657,18 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     }
     // The sponge crust follows the last curved section of wet wood.
     const hero=o.z> -1
-    const start=(hero?.48:.64)+.092*cos(phase)
+    const start=(hero?.49:.64)+.095*cos(phase)
+    // Competition leaves bare longitudinal channels and several swollen
+    // lobes at different heights on the wet side of each support.
+    const cover=(b,v)=>{
+      const ridge=sin(3*b+4*v+phase)+.61*cos(5*b-9*v)+.41*sin(13*v+phase)
+      const shoulder=.49+.18*sin(2*b+phase)
+      const patch=exp(-19*(v-shoulder)**2)+.55*exp(-82*(v-.78)**2)
+      return (.46+.45*patch)*(.79+.33*Math.tanh(1.7*ridge))
+    }
     const crust=(b,v)=>{
       const t=start+(.985-start)*v
-      const w=(.042+(hero?.108:.07)*sin(PI*v)**.53)*(.98+.11*sin(5*b+11*v)+.095*cos(9*b-13*v))
+      const w=(.034+(hero?.117:.077)*cover(b,v)*sin(PI*v)**.66)*(.98+.08*sin(5*b+11*v)+.085*cos(9*b-13*v))
       const q=at(t)
       const axis=at(t+.001).sub(q).normalize()
       const side=axis.clone().cross(radial(a+1.57,1)).normalize()
@@ -668,7 +676,10 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     }
     const bark=pick(earth)
     if(hero)bark.lerp(new Color(0xc39570),.62)
-    grid(hero?32:16,26,bark,(u,v)=>[crust(tau*u,v),.93+.26*sin(u*43+v*37)+.19*cos(v*58),0,-1])
+    grid(hero?44:16,hero?38:22,bark,(u,v)=>{
+      const filled=cover(tau*u,v)
+      return [crust(tau*u,v),.47+.83*filled+.14*cos(v*58),0,-1,filled<.33?c:bark]
+    })
     if(hero){
       const saved=seed
       // Thin overlapping lips form shelves perpendicular to the light.
