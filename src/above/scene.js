@@ -79,7 +79,8 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float r=length(q*vec2(.76,1.));
     float elbow=abs(y)-365.-farField*235.*sin(x*.004+.6*n.x);
     float turn=smoothstep(-378.,-113.,x);
-    float river=mix(abs(elbow),abs(r-430.),turn);
+    float crossStream=mix(elbow,r-430.,turn);
+    float river=abs(crossStream);
     river*=1.+.53*n.x+.095*f.z+.19*sin(.009*x+.004*y);
     // Successive inner banks migrate east and rotate as the neck closes.
     vec2 slip=q+vec2(247.+.23*y,28.-.13*x)+n.zy*55.;
@@ -93,7 +94,9 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     lake=min(lake+42.*n.w,relic+11.+21.*n.x);
     float inner=smoothstep(-225.,170.,x)*(1.-smoothstep(362.,405.,r));
     float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
-    return max(max(6.-.086*river+bar,1.65-lake*.074),-.92+.61*scroll+.33*swale+.96*n.z);
+    float shelf=smoothstep(5.,62.,-crossStream)*smoothstep(-.19,.25,n.z+.36*f.y+.09);
+    float depth=(6.-.086*river+bar)*(1.-.78*shelf);
+    return max(max(depth,1.65-lake*.074),-.92+.61*scroll+.33*swale+.96*n.z);
   }
   // Linked fault depressions and an interrupted ridge across the playa.
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
@@ -281,6 +284,23 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     deep*=.89+.14*front;
     float seam=smoothstep(.35,.38,plume+.26*eddy.y+.14*flow.x);
     deep=mix(deep,vec3(.497,.49,.376),seam*.27*smoothstep(0.,176.,run));
+  }
+  if(place>2.5 && place<3.5){
+    // Map the two reaches and the turning channel to a common moving strip.
+    vec2 arc=p+67.*n.xy+5.*f.xy;
+    float radial=length(arc*vec2(.76,1.));
+    float bank=mix(abs(arc.y)-365.,radial-430.,smoothstep(-378.,-113.,arc.x));
+    float distanceAlong=sign(arc.y)*(min(0.,arc.x)-430.*acos(clamp(arc.y*sign(arc.y)/max(.1,radial),0.,1.))+675.44);
+    float speed=.38+.84*smoothstep(-54.,4.,bank);
+    vec2 parcel=vec2(distanceAlong+t*speed,bank+12.*n.x);
+    vec4 strand=noiseAt(parcel/vec2(1280.,107.));
+    vec4 filament=noiseAt((parcel+strand.xy*6.)/vec2(354.,38.));
+    float fleck=smoothstep(-.06,.31,strand.y+.36*filament.x);
+    float shoaling=(1.-smoothstep(-57.,24.,bank))*smoothstep(-144.,-69.,bank)*smoothstep(-.26,.18,n.z+.18*f.y+.16);
+    float suspension=(.08+.31*shoaling)*fleck;
+    deep=mix(vec3(.066,.145,.122),vec3(.554,.467,.298),suspension);
+    bottom=mix(vec3(.235,.228,.175),vec3(.763,.663,.49),shoaling);
+    absorb=vec3(.94,.74,.83);
   }
   if(place>3.5){
     float brine=smoothstep(306.,441.,p.x);

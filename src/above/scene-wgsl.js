@@ -115,7 +115,8 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let r: f32 = length( q * vec2f( .76, 1. ) );
 		let elbow: f32 = ( abs( y ) - 365. ) - ( ( farField * 235. ) * sin( ( x * .004 ) + ( .6 * n.x ) ) );
 		let turn: f32 = smoothstep( -378., -113., x );
-		var river: f32 = mix( abs( elbow ), abs( r - 430. ), turn );
+		let crossStream: f32 = mix( elbow, r - 430., turn );
+		var river: f32 = abs( crossStream );
 		river *= ( ( 1. + ( .53 * n.x ) ) + ( .095 * f.z ) ) + ( .19 * sin( ( .009 * x ) + ( .004 * y ) ) );
 
 		// Successive inner banks migrate east and rotate as the neck closes.
@@ -131,8 +132,10 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		lake = min( lake + ( 42. * n.w ), ( relic + 11. ) + ( 21. * n.x ) );
 		let inner: f32 = smoothstep( -225., 170., x ) * ( 1. - smoothstep( 362., 405., r ) );
 		let bar: f32 = inner * ( ( ( .55 + ( 1.6 * n.y ) ) + ( .6 * f.z ) ) + ( .69 * sin( ( .038 * r ) + ( .009 * y ) ) ) );
+		let shelf: f32 = smoothstep( 5., 62., -crossStream ) * smoothstep( -.19, .25, ( n.z + ( .36 * f.y ) ) + .09 );
+		let depth: f32 = ( ( 6. - ( .086 * river ) ) + bar ) * ( 1. - ( .78 * shelf ) );
 
-		return max( max( ( 6. - ( .086 * river ) ) + bar, 1.65 - ( lake * .074 ) ), ( ( -.92 + ( .61 * scroll ) ) + ( .33 * swale ) ) + ( .96 * n.z ) );
+		return max( max( depth, 1.65 - ( lake * .074 ) ), ( ( -.92 + ( .61 * scroll ) ) + ( .33 * swale ) ) + ( .96 * n.z ) );
 
 	}
 
@@ -378,6 +381,27 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		deep *= .89 + ( .14 * front );
 		let seam: f32 = smoothstep( .35, .38, ( plume + ( .26 * eddy.y ) ) + ( .14 * flow.x ) );
 		deep = mix( deep, vec3f( .497, .49, .376 ), ( seam * .27 ) * smoothstep( 0., 176., run ) );
+
+	}
+
+	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
+
+		// Map the two reaches and the turning channel to a common moving strip.
+
+		let arc: vec2f = ( p + ( 67. * n.xy ) ) + ( 5. * f.xy );
+		let radial: f32 = length( arc * vec2f( .76, 1. ) );
+		let bank: f32 = mix( abs( arc.y ) - 365., radial - 430., smoothstep( -378., -113., arc.x ) );
+		let distanceAlong: f32 = sign( arc.y ) * ( ( min( 0., arc.x ) - ( 430. * acos( clamp( ( arc.y * sign( arc.y ) ) / max( .1, radial ), 0., 1. ) ) ) ) + 675.44 );
+		let speed: f32 = .38 + ( .84 * smoothstep( -54., 4., bank ) );
+		let parcel: vec2f = vec2f( distanceAlong + ( t * speed ), bank + ( 12. * n.x ) );
+		let strand: vec4f = noiseAt( parcel / vec2f( 1280., 107. ) );
+		let filament: vec4f = noiseAt( ( parcel + ( strand.xy * 6. ) ) / vec2f( 354., 38. ) );
+		let fleck: f32 = smoothstep( -.06, .31, strand.y + ( .36 * filament.x ) );
+		let shoaling: f32 = ( ( 1. - smoothstep( -57., 24., bank ) ) * smoothstep( -144., -69., bank ) ) * smoothstep( -.26, .18, ( n.z + ( .18 * f.y ) ) + .16 );
+		let suspension: f32 = ( .08 + ( .31 * shoaling ) ) * fleck;
+		deep = mix( vec3f( .066, .145, .122 ), vec3f( .554, .467, .298 ), suspension );
+		bottom = mix( vec3f( .235, .228, .175 ), vec3f( .763, .663, .49 ), shoaling );
+		absorb = vec3f( .94, .74, .83 );
 
 	}
 
