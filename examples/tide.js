@@ -25,9 +25,18 @@ export function tide(scene, height, low) {
   const sinA=shore.slice(), cosA=shore.slice(), sinB=shore.slice(), cosB=shore.slice()
   geo.setAttribute('color',colors)
   sea.mesh.material.vertexColors=true
-  function stretch(x){ return x+.32*Math.sign(x)*Math.max(0,Math.abs(x)-2.4)**6 }
+  // Concentrate the same number of samples in the surf zone. The
+  // grid spacing changes offshore, so advection must use local metres.
+  function stretch(x){
+    return .66*x+.67*Math.sign(x)*Math.max(0,Math.abs(x)-2.53)**6
+  }
+  const spacing=new Float32Array(side)
+  for(let i=0;i<side;i++){
+    const u=8*(i/cells-.5)
+    spacing[i]=2/(stretch(u+8/cells)-stretch(u-8/cells))
+  }
   for(let i=0;i<p.count;i++){
-    const x=stretch(p.getX(i)), z=stretch(p.getZ(i))
+    const x=stretch(p.getX(i)), z=stretch(p.getZ(i))-.47
     p.setXYZ(i,x,0,z)
     shore[i]=Math.abs(x)<3&&Math.abs(z)<3?height(x,z):-.8
     const phase=5*noise(x*1.6,z*1.4)+2*noise(x*4,z*5)
@@ -82,7 +91,7 @@ export function tide(scene, height, low) {
       const gap=y-shore[i]
       const contact=Math.max(0,1-Math.abs(gap)*8)
       const dx=.27*sx+.22*a, dz=-.44+.29*sz
-      const u=Math.min(1,Math.abs(dx)*dt*cells/8), v=Math.min(1,-dz*dt*cells/8)
+      const u=Math.min(1,Math.abs(dx)*dt*spacing[i%side]), v=Math.min(1,-dz*dt*spacing[Math.floor(i/side)])
       const j=i+(dx<0?1:-1)
       const carried=i%side && i%side<cells && i+side<p.count?
         (1-v)*((1-u)*air[i]+u*air[j])+v*((1-u)*air[i+side]+u*air[j+side]):0

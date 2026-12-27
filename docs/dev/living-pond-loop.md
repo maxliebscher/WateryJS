@@ -243,3 +243,4 @@ Re-rendered all eight views in WebGL 2 high at 416 × 234 from the fixed camera,
 9. Fallen blades in the pond have pale repeating creases and no decay at the edges.
 10. The glasshouse wall looks flat behind evenly distributed ferns.
 97. Rock wide, eye and close. Grain without relief, rounded seams, soft colour. Subdivided the stone over the hydraulic triangles, driving relief and grazing shadows from a common erosion field. Continuous grooves resembled timber, so interrupted them along weaker deposits. The new cuts read in the macro, but shallow wet faces are still soft.
+98. Rock wide, eye and close plus a 720p shore crop. Angular contact bends, wasted offshore samples and a uniform advection scale. Redistributed wave vertices around the surf and backtracked air using the local spacing. The near curve resolves into finer filaments. Distant crests still stretch at grazing angles.
