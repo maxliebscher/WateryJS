@@ -1,12 +1,12 @@
 import * as T from 'three'
-import {freezeNoise} from '../src/ice/freeze.js'
-import {ramp,randomStream} from '../src/ice/fracture.js'
+import {freezeNoise} from './freeze.js'
+import {ramp,randomStream} from './fracture.js'
 
-export function landscape(kind,view,quality){
+export function iceSubstrate(kind,green,quality,seed){
   if(kind==='lake')return {}
-  const n=quality==='light'?768:1536,noise=freezeNoise(view==='brash'?647:456),rand=randomStream(237)
+  const n=quality==='light'?768:1536,noise=freezeNoise(seed+(green?647:456)-6138),rand=randomStream(seed+237-6138)
   const data=new Uint8ClampedArray(n*n*4),map=new Uint8ClampedArray(data.length)
-  const puddle=kind==='puddle',vessel=kind==='vessel',green=view==='brash'
+  const puddle=kind==='puddle',vessel=kind==='vessel'
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
     const x=i/n-.5,y=j/n-.5
     const a=noise(x*8,y*8),b=noise(x*37,y*37),c=noise(x*148,y*148),f=rand()-.5
@@ -32,6 +32,7 @@ export function landscape(kind,view,quality){
         const band=m*4.65+.08*Math.sin(13*m)+.13*a+.18*Math.sin(x*17+y*12)
         const lip=Math.abs(band-Math.round(band))
         const hollow=ramp(.43,.92,m)
+        water=hollow
         const l=83+grain*21+67*hollow+27*a+55*ramp(.82,1,m+c*.15)-39*ramp(.094,.014,lip)+76*ramp(.033,0,lip)+18*Math.floor(band)*.15
         if(ice>.25){r=l;g=l+9;h=l+18}
         const needles=Math.sin(Math.atan2(y,x-.15)*420+4*b)
@@ -72,7 +73,7 @@ export function landscape(kind,view,quality){
     data[k]=r;data[k+1]=g;data[k+2]=h;data[k+3]=255
     map[k]=255*ice;map[k+1]=255*rim;map[k+2]=255*water;map[k+3]=255
   }
-  if(puddle)debris(n,data,map,rand)
+  if(puddle&&typeof OffscreenCanvas!=='undefined')debris(n,data,map,rand)
   function tile(bytes,srgb){
     const t=new T.DataTexture(new Uint8Array(bytes.buffer),n,n)
     t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter
@@ -96,10 +97,10 @@ function debris(n,data,map,r){
     if(map[k]>132&&r()>.00085)continue
     ctx.save();ctx.translate(x,y)
     ctx.rotate(6.28*r())
-    const size=(n/1536)*(.6+5*r()**5)
+    const size=(n/1536)*(.45+4*r()**5)
     ctx.scale(size,size)
     if(i<114||map[k]>132){
-      ctx.scale(2,2)
+      ctx.scale(1.4,1.4)
       ctx.fillStyle=r()<.45?'#674432cc':'#99663ed6'
       ctx.beginPath()
       for(let j=0;j<=28;j++){
@@ -110,7 +111,7 @@ function debris(n,data,map,r){
       line(-10,0,6,0,'#deb67a99',.24)
       for(let j=-5;j<4;j+=1.3)for(const d of [-1,1])line(j,0,j+2,d*2,'#43211175',.2)
     }else{
-      const length=r()<.12?9*r():1+r()
+      const length=r()<.055?8*r():1+r()
       line(-length,.42,length,.28,'#180f0bc9',1.2)
       line(-length,0,length,0,r()<.5?'#b59a7766':'#503a24af',.86)
       line(-length,-.44,.5,-.4,'#ecd4a65c',.19)

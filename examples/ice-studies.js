@@ -2,7 +2,6 @@ import {positionWorldDirection,vec2,vec3,mix,texture} from "three/tsl"
 import {createWaterGrain} from '../src/microstructure.js'
 import * as T from 'three/webgpu'
 import {createSeasonalIce} from '../src/ice/index.js'
-import {landscape} from './ice-land.js'
 
 const params=new URLSearchParams(location.search),views=['Lake','Grazing','Puddle','Vessel','Aerial','Brash']
 const view=params.get('view')||'lake',kind=view==='grazing'?'lake':view==='brash'?'aerial':view
@@ -17,8 +16,7 @@ const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl')})
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),quality=params.has('light')?'light':'high'
-const field=landscape(kind,view,quality)
-const ice=await createSeasonalIce({kind,quality,...field})
+const ice=await createSeasonalIce({kind,quality,brash:view==='brash'})
 const s=ice.size,camera=new T.PerspectiveCamera(42,1,s*.001,s*100)
 const sheet=new T.Mesh(new T.PlaneGeometry(s*30,s*30),ice.material)
 sheet.rotation.x=-Math.PI/2
@@ -44,24 +42,44 @@ function resize(){
   renderer.setSize(innerWidth,innerHeight);draw()
 }
 const input=document.querySelector('input'),u=ice.controls,h=u.thickness.value
+let frame=0
+if(params.has('age'))input.value=params.get('age')
 function age(){
+  cancelAnimationFrame(frame)
   const t=input.valueAsNumber/100
   u.thickness.value=h*(.04+1.48*t)
   u.age.value=t;u.snow.value=t*.54;u.cracks.value=t
-  ice.step(0,0,0)
+  ice.reset()
   draw()
+}
+function syncLinks(){
+  for(const a of document.links){
+    const url=new URL(a.href)
+    url.searchParams.set('age',input.value)
+    a.href=url
+  }
 }
 if(kind==='puddle'){
   document.querySelector('span').textContent='· Click to step'
   const ray=new T.Raycaster(),point=new T.Vector3(),plane=new T.Plane(new T.Vector3(0,1,0))
+  let start=0
+  function advance(time){
+    const t=(time-start)*.001
+    ice.update(t)
+    draw()
+    if(t<1)frame=requestAnimationFrame(advance)
+  }
   renderer.domElement.onclick=e=>{
     ray.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera)
     ray.ray.intersectPlane(plane,point)
-    ice.step(point.x,point.z,1)
-    draw()
+    cancelAnimationFrame(frame)
+    ice.step(point.x,point.z)
+    start=performance.now()
+    frame=requestAnimationFrame(advance)
   }
 }
 input.oninput=age
+input.onchange=syncLinks
 window.onresize=resize
-age();resize()
+syncLinks();resize();age()
 document.body.dataset.ready='true'

@@ -15,7 +15,7 @@ export function freezeNoise(seed){
 // Red and green encode extinction and scattering of trapped air.
 // Draw successive bursts at the same site, staggered as the front falls.
 export function gasLayers(seed,n,count,vessel){
-  const layers=Array.from({length:count},()=>new Uint8ClampedArray(n*n*4))
+  const layers=Array.from({length:count},()=>new Uint8ClampedArray(n*n*2))
   const r=randomStream(seed)
   function lens(k,x,y,a,b,t){
     const p=layers[k],c=Math.cos(t),s=Math.sin(t),w=Math.ceil(Math.abs(c)*a+b),h=Math.ceil(Math.abs(s)*a+b)
@@ -25,7 +25,7 @@ export function gasLayers(seed,n,count,vessel){
         const u=((i-x)*c+(j-y)*s)/a,v=((j-y)*c-(i-x)*s)/b
         const d=Math.sqrt(u*u+v*v)+.06*Math.sin(phase+u*5+v*2)
         if(d>1.3)continue
-        const id=(j*n+i)*4,f=Math.min(1,b)
+        const id=(j*n+i)*2,f=Math.min(1,b)
         p[id]=Math.max(p[id],255*f*ramp(1,.54,d))
         p[id+1]=Math.max(p[id+1],255*f*ramp(.54,.91,d)*ramp(1.3,.96,d)*(.52+.45*v))
       }
@@ -48,7 +48,7 @@ export function gasLayers(seed,n,count,vessel){
       const u=.225+x*d+turn*.026,v=.24+y*d
       if(u<0||u>1||v<0||v>1||r()<.47+.34*Math.sin(13*t))continue
       const length=.001+.011*r()**2*(1+.6*Math.sin(phase+d*23))
-      lens(Math.floor(count*r()),u*n,v*n,length*n,n*.00048,t+turn+(v>.45+u*.36?.72:0))
+      lens(Math.floor(count*r()),u*n,v*n,length*n,n*(n<1500?.0007:.00048),t+turn+(v>.45+u*.36?.72:0))
     }
   }
   return layers

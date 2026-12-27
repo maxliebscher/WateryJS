@@ -1,16 +1,24 @@
-import {DataTexture,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
+import {DataTexture,RGFormat,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {createWaterGrain} from '../microstructure.js'
+import {iceSubstrate} from './substrate.js'
 import {gasLayers} from './freeze.js'
-import {edgeResponse} from './fracture.js'
+import {edgeResponse,ramp} from './fracture.js'
 
-export async function createSeasonalIce({kind='lake',seed=6138,quality='high',bed,cover}={}){
+export async function createSeasonalIce({kind='lake',seed=6138,quality='high',brash=false,bed,cover}={}){
   const size={lake:2.4,vessel:.26,puddle:1.6,aerial:3000}[kind]
   if(!Number.isFinite(size)||!Number.isFinite(seed)||!['high','light'].includes(quality))throw RangeError('Invalid ice field')
+  if(!!bed!==!!cover||bed&&!(bed.isTexture&&cover.isTexture))throw TypeError('Expected bed and cover textures together')
   const T=await import('three/webgpu')
-  const {vec2,vec3,uniform,texture,positionWorld,cameraPosition,mix,float}=await import('three/tsl')
+  const {vec2,vec3,uniform,texture,positionWorld,cameraPosition,mix}=await import('three/tsl')
   const material=new T.MeshBasicNodeMaterial(),grain=createWaterGrain(seed),owned=[grain]
   const light=quality==='light',count=light?3:5,n=light?1024:2048
   const lake=kind==='lake',vessel=kind==='vessel',puddle=kind==='puddle'
+  if(!lake&&!bed){
+    const generated=iceSubstrate(kind,brash,quality,seed)
+    bed=generated.bed
+    cover=generated.cover
+    owned.push(bed,cover)
+  }
   const controls={thickness:uniform(lake?.18:vessel?.005:puddle?.014:.43),age:uniform(.65),
     bubbles:uniform(1),cracks:uniform(1),snow:uniform(.35)}
   const {thickness,age,bubbles,cracks,snow}=controls
@@ -30,22 +38,29 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
   if(lake||vessel){
     const layers=gasLayers(seed,n,count,vessel)
     for(let i=count-1;i>=0;i--){
-      const t=new DataTexture(new Uint8Array(layers[i].buffer),n,n)
+      const t=new DataTexture(new Uint8Array(layers[i].buffer),n,n,RGFormat)
       t.minFilter=LinearMipmapLinearFilter;t.magFilter=LinearFilter
       t.wrapS=t.wrapT=RepeatWrapping;t.generateMipmaps=true;t.needsUpdate=true
       owned.push(t)
       const depth=(i+.5)/count,q=p.add(shift.mul(depth))
       if(lake){
         const w=q.add(vec2(i*.47,i*.137))
+        const sheet=noise(q.mul(vec2(.115,.065)).add(vec2(.12,.22)))
         const warp=texture(grain,w.mul(.83)).rg.sub(.5)
-        const cloud=noise(w.mul(.189).add(warp.mul(.026))).add(noise(w.mul(4)).mul(.36))
-          .add(noise(w.mul(19)).mul(.23)).smoothstep(.18,.51)
+        const cloud=noise(w.mul(vec2(.24,.105)).add(warp.mul(.018))).add(noise(w.mul(4)).mul(.22))
+          .add(noise(w.mul(19)).mul(.23)).add(sheet.mul(.53)).smoothstep(.206,.52)
         col=mix(col,frost.mul(trans.pow(depth)),cloud.mul(age).mul(.65)).toVar()
       }
       const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
       col=col.mul(lens.x.mul(vessel?.4:.97).oneMinus()).toVar()
-      col=col.add(frost.mul(lens.y).mul(vessel?1.08:.63)).toVar()
+      col=col.add(frost.mul(lens.y).mul(vessel?1.08:.49)).toVar()
     }
+  }
+  if(puddle){
+    // Air trapped below a receding shelf reflects light back through the slab.
+    const air=texture(cover,p.add(shift)).b
+    const bounce=ray.y.negate().oneMinus().pow(5).mul(.982).add(.018)
+    col=mix(col,vec3(.85,.89,.92),air.mul(bounce.mul(3).add(micro.b.mul(.18))).mul(age))
   }
   const drift=noise(p.mul(vec2(.56,1.3))).add(wind.mul(.32)).add(micro.b.sub(.5).mul(.3))
   const white=drift.add(snow.mul(.81)).smoothstep(.54,.86).mul(age)
@@ -80,17 +95,42 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
     const delta=positionWorld.xz.sub(hit)
     const radius=delta.length().add(micro.b.mul(.009))
     const angle=delta.y.atan(delta.x)
-    const spoke=angle.mul(5).add(angle.mul(4).sin().mul(.71)).add(radius.mul(2)).add(wind.mul(.36)).sin().abs()
+    const theta=angle.add(angle.mul(4).sin().mul(.115)).add(angle.mul(2).cos().mul(.23))
+      .add(noise(delta.mul(1.7)).mul(.047))
+    const spoke=theta.mul(5).add(radius.mul(2)).add(wind.mul(.22)).sin().abs()
     const cut=spoke.smoothstep(.01,.06).oneMinus()
-    const hole=radius.add(angle.mul(5).sin().mul(.012)).add(angle.mul(9).cos().mul(.007)).smoothstep(.078,.084).oneMinus()
+    // Two adjoining plates fail under the heel. Take the intersection
+    // of each plate's half spaces before combining the openings.
+    const plane=(x,z,d)=>delta.dot(vec2(x,z)).sub(d)
+    const heel=plane(.84,.51,.077).max(plane(-.7,.74,.069))
+      .max(plane(.3,-.93,.073)).max(plane(-.86,-.4,.046))
+    const toe=plane(.58,.8,.034).max(plane(-.96,.28,.116))
+      .max(plane(-.18,-.97,.052)).max(plane(1,-.28,-.058))
+    const edge=heel.min(toe).add(wind.mul(.011)).add(micro.b.mul(.007))
+      .max(plane(-.53,.81,.083)).max(plane(.87,-.52,.092))
+    const raft=plane(.32,.89,.036).max(plane(-.54,-.74,-.018)).max(plane(1,-.38,-.046))
+    const hole=edge.max(raft.negate()).smoothstep(-.002,.001).oneMinus()
+    const splinter=edge.sub(.003).abs().smoothstep(.001,.009).oneMinus()
+    col=col.add(frost.mul(splinter).mul(damage).mul(micro.b)).toVar()
     col=col.add(cut.mul(radius.smoothstep(.09,.34).oneMinus()).mul(damage)).toVar()
-    col=col.mul(hole.mul(damage).mul(.96).oneMinus()).toVar()
+    const water=vec3(.008,.015,.017).add(micro.b.mul(.012))
+    col=mix(col,water,hole.mul(damage)).toVar()
+    col=col.add(frost.mul(raft.smoothstep(-.003,0).oneMinus()).mul(edge.smoothstep(0,.01).oneMinus()).mul(damage).mul(.17)).toVar()
   }
   const result=mix(ground,col,mask.r)
   material.colorNode=kind==='aerial'?mix(result,vec3(.002,.021,.014),mask.b.mul(age.smoothstep(.03,.72).oneMinus())):result
-  function step(x,z,seconds){
+  let release=Infinity
+  function reset(){damage.value=0;release=Infinity}
+  function step(x,z){
+    if(!Number.isFinite(x)||!Number.isFinite(z))throw RangeError('Invalid load position')
     hit.value.set(x,z)
-    damage.value=edgeResponse(seconds,{thickness:thickness.value,heel:0,toe:.28,detach:Infinity}).opened
+    damage.value=0
+    release=edgeResponse(0,{thickness:thickness.value,heel:0,toe:.28,detach:Infinity}).release
+    return release
   }
-  return {material,size,controls,step,dispose(){material.dispose();for(const t of owned)t.dispose()}}
+  function update(seconds){
+    damage.value=ramp(0,.29,seconds-release)
+    return damage.value
+  }
+  return {material,size,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
 }
