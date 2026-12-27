@@ -293,3 +293,7 @@ Fresh WebGL 2 high renders at 416 × 234 of all eight views, including grazing c
 ### Measurements after the shore review
 
 Chromium SwiftShader on localhost. One high 1280 × 720 pond navigation with synchronized pixel readback gave 4.08 s for the preview and 17.40 s until ready. WebGL 2 low 512 × 288 full frame with readback, four warmups and ten measured frames. Median spring 181.6 ms and salt 120.0 ms. Rock 303.8 ms before the additional pass, 393.6 ms with anisotropic filtering on the new lookup and 303.5 ms after removing that extra filtering, before duplicating the mask channels. No hardware frame rate inferred. All eight views selected software WebGPU at 320 × 180. Inspected four consecutive frames per view after a touch.
+
+### Four-view finish
+
+118. Shore, 448 px high quality fixed, grazing and 16 degree contact detail. Painted streaks, flat contact and missing return wave. Replaced the dominant colour texture with shoaling swell and slope lighting. Broke up the first regular highlights with crossed capillaries. Moving highlights separate now but the wave still enters inland hollows.

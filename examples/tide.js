@@ -8,14 +8,10 @@ export function tide(scene, height, low) {
   const noise=noiseField(72), rand=randomStream(413)
   const texture=paint(low?768:1536)
   pixels(texture,(u,v,data,i)=>{
-    const x=u*24,z=v*24
-    const a=noise(x,z), b=noise(x*4+a,z*6-a)
-    const streak=noise(x*12+b*3,z*14+a*3)
-    const white=Math.max(0,streak+.43*b+.6*a-.99)
-    const l=154+53*b+32*rand()+white*160
+    const l=222+16*noise(u*153,v*315)+17*rand()
     data[i]=l; data[i+1]=l; data[i+2]=l; data[i+3]=255
   })
-  const cells=low?92:152, side=cells+1
+  const cells=low?112:224, side=cells+1
   const sea=surfaceLayer(texture.canvas,8,cells,false)
   // Beyond the inner eight metres a clamped border becomes a long
   // streak. Fold the fine ripples back and shear their offshore phase.
@@ -46,8 +42,8 @@ export function tide(scene, height, low) {
     // Fade unresolved short waves as the offshore triangles widen.
     const density=Math.min(spacing[i%side],spacing[Math.floor(i/side)])
     resolved[i]=Math.min(1,density*.086)
-    const phase=5*noise(x*1.6,z*1.4)+2*noise(x*4,z*5)
-    const a=4*z+1.6*x+.6*phase, b=8*x-6*z+phase
+    const phase=1.6*noise(x*1.2,z)+.48*noise(x*4,z*5)
+    const a=3.1*z-.85*x+.55*phase+2.7, b=8*x-6*z+phase
     sinA[i]=Math.sin(a)
     cosA[i]=Math.cos(a)
     sinB[i]=Math.sin(b)
@@ -93,9 +89,15 @@ export function tide(scene, height, low) {
       const b=sinB[i]*cb+cosB[i]*sb, db=cosB[i]*cb-sinB[i]*sb
       const c=16*z+5*x+b-6*time, dc=Math.cos(c)
       const band=resolved[i]
-      const y=-.034+.058*a+band*(.022*b+.012*Math.sin(c))
-      const sx=.093*da+band*(.176*db+.06*dc)
-      const sz=.232*da+band*(-.132*db+.192*dc)
+      // Incoming swell shoals on the submerged shelf. A shorter
+      // reflected train travels back out through the incident crest.
+      const shelf=Math.max(0,Math.min(1,2.4*(shore[i]+.37)))
+      const back=6*z+2*x+4.4*time+.68*b
+      const returnSlope=.019*shelf*Math.cos(back)
+      const crest=.091+.036*shelf+.037*a
+      const y=-.025+a*(crest-.0185*a)+.019*shelf*Math.sin(back)+band*(.021*b+.009*Math.sin(c))
+      const sx=-.85*crest*da+2*returnSlope+band*(.168*db+.045*dc)
+      const sz=3.1*crest*da+6*returnSlope+band*(-.126*db+.144*dc)
       const gap=y-shore[i]
       const contact=Math.max(0,1-Math.abs(gap)*8)
       const dx=.27*sx+.22*a, dz=-.44+.29*sz
@@ -107,11 +109,15 @@ export function tide(scene, height, low) {
       next[i]=Math.min(1,carried*(1-1.17*dt)+dt*birth*17)
       tint.setW(i,Math.sqrt(next[i])*(.8+.2*foam[i]))
       film.setXY(i,.5+.13*x+.017*dx,.5-.13*z+.013*sz+.006*(a*db+da*b))
-      const sky=Math.max(0,.29-.74*sz-.36*sx)
-      const glint=Math.max(0,1-26*((sx-.12)**2+(sz+.31)**2))
+      // Evaluate a broken sky and the dark intertidal reflection
+      // with the slope of the moving wave, including short capillaries.
+      const chop=band*(.053*Math.cos(32*x+44*z+2*b-11*time+9*foam[i])+.079*Math.sin(22*z-17*x+12*time+3*foam[i]))
+      const sky=Math.max(0,.35-.87*sz-.29*sx+chop)
+      const glint=Math.max(0,1-24*((sx-.12+chop)**2+(sz+.31+chop)**2))
       const fourth=glint*glint*glint*glint
-      const l=sky*sky*sky*.18+fourth*fourth*.13
-      colors.setXYZ(i,.018+l,.101+l,.137+l)
+      const l=(sky*sky*.21+fourth*fourth*.45)*(1-.68*shelf)
+      const light=.88+.48*a+.32*b
+      colors.setXYZ(i,.009+l,.103*light+l,.143*light+l)
       p.setY(i,y)
       uv.setXY(i,.5+x*.124+.007*sx+.043*z*(1-band),.5+z*.124+.009*sz)
     }
