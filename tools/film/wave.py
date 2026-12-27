@@ -32,16 +32,16 @@ scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
-scene.render.motion_blur_shutter = .105
+scene.render.motion_blur_shutter = .035
 bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 scene.cycles.samples = int(samples)
 scene.cycles.seed = meta["seed"] & 0x7fffffff
 scene.cycles.use_light_tree = False
 scene.cycles.max_bounces = 9
 scene.cycles.transparent_max_bounces = 32
-scene.cycles.volume_step_rate = 2
+scene.cycles.volume_step_rate = 1
 scene.cycles.transmission_bounces = 7
-scene.cycles.volume_bounces = 3
+scene.cycles.volume_bounces = 10
 scene.cycles.sample_clamp_indirect = 3
 scene.cycles.sample_clamp_direct = 4
 scene.cycles.device = "CPU"
@@ -190,7 +190,12 @@ def lighting():
     sun.location = (-10, 4.7, 4.25)
     aim(sun, (0, 0, 0))
     sun.data.energy = 4.45
-    sun.data.angle = .078
+    sun.data.angle = .145
+    # Keep direct sunlight on foam, mist and cliffs. Water reflects the
+    # broader sky rather than imaging the sun through multiple interfaces.
+    sun.visible_glossy = False
+    sun.visible_transmission = False
+    sun.data.specular_factor = 0
 
 
 def scenery():
@@ -279,11 +284,11 @@ def ocean():
     ceiling = ramp(tree, normal.outputs[2], -.74, .22, (1,)*3, (0,)*3)
     floor = ramp(tree, height.outputs[2], 2.26, 3.17, (1,)*3, (0,)*3)
     bump = node(tree, "Bump")
-    bump.inputs["Strength"].default_value = .24
+    bump.inputs["Strength"].default_value = .32
     bump.inputs["Distance"].default_value = .004
     swell = noise(tree, current, 1.65, (2.6, .84, .71), 3)
     capillary = noise(tree, current, 13, (2.7, 1.25, .6), 2)
-    small = calc(tree, "ADD", chop, calc(tree, "MULTIPLY", capillary, .33))
+    small = calc(tree, "ADD", chop, calc(tree, "MULTIPLY", capillary, .56))
     wind = calc(tree, "MULTIPLY", calc(tree, "ADD", small, swell), floor)
     plug(tree, calc(tree, "ADD", ribs, wind), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
@@ -314,6 +319,10 @@ def ocean():
     foot = ramp(tree, height.outputs[2], 2.45, 3.26, (1,)*3, (0,)*3)
     net = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", drawn, foot))
     streak = calc(tree, "MAXIMUM", streak, calc(tree, "MULTIPLY", net, tear))
+    wash = node(tree, "Attribute", attribute_name="wash").outputs["Fac"]
+    reticulation = ramp(tree, lace, .39, .59, (.04,)*3, (1,)*3)
+    spreading = calc(tree, "MULTIPLY", wash, calc(tree, "MAXIMUM", reticulation, edge))
+    streak = calc(tree, "MAXIMUM", spreading, streak)
     froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .32, lace))
     core = ramp(tree, froth, .275, .71, (0,)*3, (1,)*3)
     film = node(tree, "Attribute", attribute_name="stretch").outputs["Fac"]
@@ -357,9 +366,16 @@ def ocean():
     plug(tree, ramp(tree, height.outputs[2], 2.85, 4.12,
                     (.0003,.0015,.003), (.004,.14,.132)), return_color.inputs[1])
     plug(tree, ramp(tree, small, .28, .74, (.009,.035,.057), (.041,.135,.158)), return_color.inputs[2])
-    plug(tree, return_color.outputs[0], glow.inputs[0])
-    grain = calc(tree, "ADD", .79, calc(tree, "MULTIPLY", ribs, .3))
-    plug(tree, calc(tree, "MULTIPLY", grain, calc(tree, "SUBTRACT", 1, white)), glow.inputs["Strength"])
+    reflected = node(tree, "MixRGB")
+    plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", wash, .36)), reflected.inputs[0])
+    plug(tree, return_color.outputs[0], reflected.inputs[1])
+    reflected.inputs[2].default_value = (.49,.65,.76,1)
+    plug(tree, reflected.outputs[0], glow.inputs[0])
+    lines = ramp(tree, ribs, .70, .83, (0,)*3, (1,)*3)
+    grain = calc(tree, "ADD", .84, calc(tree, "MULTIPLY", lines, .56))
+    # Return a small amount of transmitted light at the feathered edge.
+    glow_gain = calc(tree, "ADD", grain, calc(tree, "MULTIPLY", fringe, .74))
+    plug(tree, calc(tree, "MULTIPLY", glow_gain, calc(tree, "SUBTRACT", 1, white)), glow.inputs["Strength"])
     lit = node(tree, "AddShader")
     plug(tree, mix.outputs[0], lit.inputs[0])
     plug(tree, glow.outputs[0], lit.inputs[1])
@@ -408,39 +424,17 @@ def droplets(dense=False, only_points=False, fine=False):
     haze, nodes, output_node = material("Airborne mist")
     volume = node(nodes, "VolumeScatter")
     density = node(nodes, "Attribute", attribute_name="density").outputs["Fac"]
-    pos = node(nodes, "NewGeometry").outputs["Position"]
-    billow = noise(nodes, pos, 2.8, (1, 1, .84), 6)
-    breakup = ramp(nodes, billow, .375, .625, (.035,)*3, (1.68,)*3)
     if dense:
-        # Modulate the plume on a second scale in moving-window space.
-        eddies = noise(nodes, pos, 1.15, (1.1, 1.5, .82), 4)
-        islands = ramp(nodes, eddies, .41, .61, (.012,)*3, (1.86,)*3)
-        breakup = calc(nodes, "MULTIPLY", breakup, islands)
-    extinction = calc(nodes, "MULTIPLY", density, breakup)
-    plug(nodes, extinction, volume.inputs["Density"])
-    volume.inputs["Anisotropy"].default_value = .24
-    volume.inputs["Color"].default_value = (.86,.95,1,1)
-    if dense:
-        volume.inputs["Color"].default_value = (.978,.991,1,1)
-        volume.inputs["Anisotropy"].default_value = .22
-        absorption = node(nodes, "VolumeAbsorption")
-        absorption.inputs["Color"].default_value = (0,0,0,1)
-        plug(nodes, calc(nodes, "MULTIPLY", extinction, .0526), absorption.inputs["Density"])
-        medium = node(nodes, "AddShader")
-        plug(nodes, absorption.outputs[0], medium.inputs[0])
-        plug(nodes, volume.outputs[0], medium.inputs[1])
-        # Approximate the diffuse return lost beyond the scatter depth.
-        # Integrate only within the dense phase so gaps remain clear.
-        returned = node(nodes, "Emission")
-        returned.inputs[0].default_value = (.68,.85,1,1)
-        backlight = ramp(nodes, eddies, .38, .64, (.018,)*3, (.134,)*3)
-        plug(nodes, calc(nodes, "MULTIPLY", extinction, backlight), returned.inputs["Strength"])
-        total = node(nodes, "AddShader")
-        plug(nodes, medium.outputs[0], total.inputs[0])
-        plug(nodes, returned.outputs[0], total.inputs[1])
-        plug(nodes, total.outputs[0], output_node.inputs["Volume"])
+        # Extinction in inverse metres. The shoulder saturates at optical
+        # depth three in ten centimetres, with a steep transition to air.
+        core = ramp(nodes, density, .82, 1.34, (0,)*3, (1,)*3)
+        extinction = calc(nodes, "MULTIPLY", core, 35)
     else:
-        plug(nodes, volume.outputs[0], output_node.inputs["Volume"])
+        extinction = density
+    plug(nodes, extinction, volume.inputs["Density"])
+    volume.inputs["Anisotropy"].default_value = .18
+    volume.inputs["Color"].default_value = (.99,.99,.99,1)
+    plug(nodes, volume.outputs[0], output_node.inputs["Volume"])
     raster = group.nodes.new("GeometryNodePointsToVolume")
     if hasattr(raster, "resolution_mode"):
         raster.resolution_mode = "VOXEL_SIZE"
@@ -460,10 +454,10 @@ def droplets(dense=False, only_points=False, fine=False):
     group.links.new(coat.outputs[0], join.inputs[0])
     if fine:
         raster.inputs["Voxel Size"].default_value = .055
-        raster.inputs["Density"].default_value = .0575
+        raster.inputs["Density"].default_value = .03833
     elif dense:
-        raster.inputs["Voxel Size"].default_value = .038
-        raster.inputs["Density"].default_value = 2.45
+        raster.inputs["Voxel Size"].default_value = .05
+        raster.inputs["Density"].default_value = 1.0
     else:
         group.links.new(assign.outputs[0], join.inputs[0])
     group.links.new(join.outputs[0], target.inputs[0])
@@ -492,40 +486,38 @@ def curtain(vertices):
 def broken(x, y, z, contact):
     # The moving line of contact separates the spent end from the pocket.
     # Broaden the footprint near impact, taper the airborne fringe above it.
-    offset = .28*np.sin(4.2*z+1.6*x)+.13*np.sin(8.7*x-6.1*z)
-    spent = np.clip((-y-contact+offset+.35)/1.26, 0, 1)
+    spent = np.clip((-y-contact+.74)/1.95, 0, 1)
+    spent = spent*spent*(3-2*spent)
     landing = np.clip(1-np.abs(x-3.85)/1.7, 0, 1)*np.clip((3.13-z)/.72, 0, 1)
     return np.maximum(spent, landing*np.clip(-y-contact+1.25, 0, 1))
 
 
-def foam_skin(xyz, mass, clearance):
-    # Gather dense parcels into moving 40 cm neighbourhoods. The centre
-    # follows the mass rather than the voxel centre. Nest progressively
-    # smaller lobes around each core, leaving the fringe to the volume.
-    good = (mass>1)&(xyz[:,2]>2.0)&(clearance>.75)
-    p = xyz[good]
-    weights = mass[good]
-    if not len(p):
-        return p, weights
-    a,b,c = np.floor(p*2.5).astype(np.int32).T
-    keys, group = np.unique(a+128*(b+64*c), return_inverse=True)
-    total = np.bincount(group, weights)
-    centers = np.stack([np.bincount(group, weights*q)/total for q in p.T], axis=1)
-    sizes = .45*np.clip((total-58)/1670, 0, 1)**.42
-    active = sizes>.045
-    centers, sizes, keys = centers[active], sizes[active], keys[active]
-    points, radii = [centers], [sizes]
-    for i in range(36):
-        axis = np.sin(keys[:,None]*[13.43, 21.27, 8.19]+i*np.array([1.71, 3.64, 5.41]))
-        axis /= np.maximum(.01, np.linalg.norm(axis,axis=1))[:,None]
-        # Break up the silhouette with a finer population following the
-        # same local envelope. Avoid uniformly sized bead boundaries.
-        scale = .84 if i<6 else 1.09 if i<19 else 1.28
-        radius = .55 if i<6 else .29 if i<19 else .128
-        variation = np.sin(keys*4.83+i*5.31)
-        points.append(centers + axis*(sizes*(scale+.115*variation))[:,None])
-        radii.append(sizes*radius*(1-.23*variation))
-    return np.concatenate(points), np.concatenate(radii)
+def wash(vertices, mass, cells, scale):
+    # Project entrainment near sea level onto the local surface. Spread
+    # the footprint towards the beach, then sample upstream of each
+    # vertex by its own horizontal flow over the last six frames.
+    nx, nz = 20*scale, 12*scale
+    height = (cells//nx % (10*scale)+.5)/scale
+    footprint = np.zeros(nx*nz, dtype=np.float32)
+    np.add.at(footprint, cells%nx+nx*(cells//(nx*10*scale)),
+              mass*np.clip((3.1-height)*1.8, 0, 1))
+    field = np.clip(footprint.reshape(nz,nx)/36, 0, 1)
+    for step in (1, 2, 4, 8, 12):
+        field[:,step:] += .74*field[:,:-step]
+        field[:, :-step] += .2*field[:,step:]
+        field[step:] += .32*field[:-step]
+        field[:-step] += .32*field[step:]
+    field = 1-np.exp(-field*.24)
+    x = (vertices[:,0]+10-.25*vertices[:,3])*scale-.5
+    y = (-vertices[:,1]+.25*vertices[:,4])*scale-.5
+    active = (x>=0)&(x<nx-1)&(y>=0)&(y<nz-1)&(vertices[:,2]<2.9)
+    u,v = x[active],y[active]
+    i,j = u.astype(np.int32),v.astype(np.int32)
+    u,v = u-i,v-j
+    result = np.zeros(len(x), dtype=np.float32)
+    result[active] = ((1-v)*((1-u)*field[j,i]+u*field[j,i+1])+
+                      v*((1-u)*field[j+1,i]+u*field[j+1,i+1]))
+    return result*np.clip((2.9-vertices[:,2])*2,0,1)
 
 
 def whitewater(index, vertices, origin, lateral, stretch, contact):
@@ -536,114 +528,104 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         return None
     with path.open("rb") as stream:
         magic, number, bins, drops, ns, nf, nb, r, limit, seed, ox, oz = struct.unpack("<4s9I2i", stream.read(48))
-        if (magic not in (b"WWA1", b"WWA2") or number != index or r != meta["r"] or seed != meta["seed"] & 0xffffffff
+        if (magic not in (b"WWA1", b"WWA2", b"WWA3") or number != index or r != meta["r"] or seed != meta["seed"] & 0xffffffff
                 or ox != round(origin*r) or oz != round(lateral*r)):
             raise ValueError("Whitewater and liquid frames differ")
         stream.seek(64)
-        stride = 3 if magic == b"WWA2" else 2
+        swept = magic == b"WWA3"
+        stride = 4 if swept else 3 if magic == b"WWA2" else 2
         packed = np.fromfile(stream, "<f4", stride*bins).reshape(bins, stride)
-        spray = np.fromfile(stream, "<f4", 8*drops).reshape(drops, 8)
+        if mode == "body":
+            spray = np.empty((0,8), dtype=np.float32)
+        elif swept:
+            data = np.fromfile(stream, "<u2", 7*drops).reshape(drops, 7)
+            spray = np.zeros((drops,8), dtype=np.float32)
+            spray[:,0] = data[:,0]/3000-10
+            spray[:,1] = -data[:,2].astype(np.float32)/3000
+            spray[:,2] = data[:,1]/3000
+            spray[:,3] = data[:,3]*1e-6
+            spray[:,4:7] = (data[:,[4,6,5]].astype(np.float32)-32768)/512
+            spray[:,5] *= -1
+            del data
+        else:
+            spray = np.fromfile(stream, "<f4", 8*drops).reshape(drops, 8)
     print("Spray, foam, bubbles", ns, nf, nb)
-    cells = packed[:,0].astype(np.int32)
-    mass = packed[:,2] if stride == 3 else np.maximum(0, packed[:,1]-12)*.28
+    scale = 20 if swept else 16
+    nx, ny, nz = 20*scale, 10*scale, 12*scale
+    cells = packed[:,0].view("<i4") if swept else packed[:,0].astype(np.int32)
+    mass = packed[:,2] if stride>=3 else np.maximum(0, packed[:,1]-12)*.28
     airborne = packed[:,1] - mass if stride == 2 else packed[:,1]
+    if swept:
+        # Erode the fringe with the transported scalar, preserving the core.
+        mass *= np.clip(1+packed[:,3]*4.5+mass*.017, .015, 1)
     # Convert the sparse optical mass to a continuous air mask at the
     # actual liquid vertices. Smooth locally without smearing across voids.
-    field = np.zeros(192*160*320, dtype=np.float32)
+    field = np.zeros(nx*ny*nz, dtype=np.float32)
     # Falling, stretched sheets are weak emitters until they strike the
     # trough. Reduce suspension and surface whitening together, keeping
     # compact impact knots intact. Reuse the mask scratch grid.
     film = vertices[(stretch>.15)&(vertices[:,2]>2.75)]
     if len(film):
-        x = np.floor((film[:,0]+10)*16).astype(np.int32)
-        y = np.floor(film[:,2]*16).astype(np.int32)
-        z = np.floor(-film[:,1]*16).astype(np.int32)
-        valid = (x>0)&(x<319)&(y>0)&(y<159)&(z>0)&(z<191)
-        idx = x[valid]+320*(y[valid]+160*z[valid])
+        x = np.floor((film[:,0]+10)*scale).astype(np.int32)
+        y = np.floor(film[:,2]*scale).astype(np.int32)
+        z = np.floor(-film[:,1]*scale).astype(np.int32)
+        valid = (x>0)&(x<nx-1)&(y>0)&(y<ny-1)&(z>0)&(z<nz-1)
+        idx = x[valid]+nx*(y[valid]+ny*z[valid])
         field[idx] = 1
         for axis in range(3):
-            rows = np.moveaxis(field.reshape(192,160,320), axis, 0)
+            rows = np.moveaxis(field.reshape(nz,ny,nx), axis, 0)
             rows[1:-1] = np.maximum(rows[1:-1], .75*np.maximum(rows[:-2], rows[2:]))
         thin = field[cells]*np.clip(1-mass/30, 0, 1)
         mass *= 1-.95*thin
         airborne *= 1-.88*thin
         field.fill(0)
-    x = (cells%320+.5)/16-10
-    y = -(cells//51200+.5)/16
-    z = (cells//320%160+.5)/16
+    x = (cells%nx+.5)/scale-10
+    y = -(cells//(nx*ny)+.5)/scale
+    z = (cells//nx%ny+.5)/scale
     source = broken(x, y, z, contact)
     mass *= source*np.clip((5.65-z)/1.7, 0, 1)
     airborne *= source*np.clip((6.2-z)/2, 0, 1)
-    spray[:,3] *= broken(*spray[:,:3].T, contact)
+    # Retain downward-moving fringe spray across the thin overhang.
+    falling = np.clip((-spray[:,6]-1.25)*.66, 0, 1)
+    falling *= np.clip((spray[:,2]-2.85)*2, 0, 1)
+    spray[:,3] *= np.maximum(broken(*spray[:,:3].T, contact), falling*.6)
+    sheet = wash(vertices, mass, cells, scale)
     field[cells] = np.log1p(mass)
     for axis in range(3):
-        rows = np.moveaxis(field.reshape(192,160,320), axis, 0)
+        rows = np.moveaxis(field.reshape(nz,ny,nx), axis, 0)
         rows[1:-1] = .25*(rows[:-2]+2*rows[1:-1]+rows[2:])
     mask = np.zeros(len(vertices), dtype=np.float32)
     for start in range(0,len(vertices),200000):
         pos = vertices[start:start+200000]
-        x = (pos[:,0]+10)*16-.5
-        y = pos[:,2]*16-.5
-        z = -pos[:,1]*16-.5
-        valid = (x>=0)&(x<319)&(y>=0)&(y<159)&(z>=0)&(z<191)
+        x = (pos[:,0]+10)*scale-.5
+        y = pos[:,2]*scale-.5
+        z = -pos[:,1]*scale-.5
+        valid = (x>=0)&(x<nx-1)&(y>=0)&(y<ny-1)&(z>=0)&(z<nz-1)
         x,y,z = x[valid],y[valid],z[valid]
-        base = x.astype(np.int32)+320*(y.astype(np.int32)+160*z.astype(np.int32))
+        base = x.astype(np.int32)+nx*(y.astype(np.int32)+ny*z.astype(np.int32))
         u,v,w = x%1,y%1,z%1
         value = np.zeros(len(base), dtype=np.float32)
         for q in range(8):
-            idx = base+(q&1)+320*((q>>1)&1)+51200*(q>>2)
+            idx = base+(q&1)+nx*((q>>1)&1)+(nx*ny)*(q>>2)
             value += field[idx]*(u if q&1 else 1-u)*(v if q&2 else 1-v)*(w if q&4 else 1-w)
         mask[start:start+len(pos)][valid] = value
     xyz = np.empty((bins,3), dtype=np.float32)
-    xyz[:,0] = (cells%320+.5)/16-10
-    xyz[:,1] = -(cells//51200+.5)/16
-    xyz[:,2] = (cells//320%160+.5)/16
-    # Roll neighbouring parcels together in the impact frame at three
-    # scales. Displacements are coherent across voxel boundaries.
-    for scale, amplitude in ((3.3,.19), (7.5,.075), (19,.026)):
-        phase = xyz*scale
-        xyz += amplitude*np.sin(phase[:,[1,2,0]] + np.cos(phase[:,[2,0,1]]))
-    # One overlapping kernel per occupied voxel. Radius encodes optical
-    # mass by volume. Sub-cell offsets break up the outer isosurface.
-    # Anchor jitter to world cells even when neighboring bins appear.
-    coord = xyz.copy()
-    coord[:,0] += origin
-    coord[:,1] -= lateral
-    xyz += np.sin(coord[:,[1,2,0]]*35 + coord*17)*.016
+    xyz[:,0] = (cells%nx+.5)/scale-10
+    xyz[:,1] = -(cells//(nx*ny)+.5)/scale
+    xyz[:,2] = (cells//nx%ny+.5)/scale
     distance = np.linalg.norm(xyz-np.asarray(camera.location), axis=1)
     clearance = np.clip((distance-.42)/.88, 0, 1)
     if view == "tube":
         clearance *= .48+.52*np.clip((distance-1.6)/2.8, 0, 1)
     layers = []
-    for amount, scale, cap, group in ((mass, .031, .105, density_nodes),
-                                       (airborne, .033, .115, vapor_nodes)):
+    for amount, scale, cap, group in ((mass, .039, .087, density_nodes),
+                                       (airborne, .033, .086, vapor_nodes)):
         size = np.minimum(cap, scale*np.cbrt(amount))*clearance
         if group == vapor_nodes:
             size *= np.clip(.25+amount*.09, .25, 1)
         keep = (size>.024)&(xyz[:,2]>1.87)
         layers.append((xyz[keep], size[keep], group))
-    return mask, layers, spray, foam_skin(xyz, mass, clearance)
-
-
-def spray_families(samples):
-    # Reconstruct a short string of drops from each sampled ballistic
-    # trajectory. Use the immutable radius to keep the breakup coherent.
-    p = samples[samples[:,3]>0]
-    distance = np.hypot(p[:,0]-3.72, p[:,2]-2.65)
-    spread = np.exp(-.69*distance)
-    radius = np.minimum(.025, .005+1.6*p[:,3])*spread
-    seeds = p[:,3]*19373
-    families = []
-    for i in range(5):
-        q = p.copy()
-        dt = (.0035*i)*(1+.3*np.sin(seeds))
-        q[:,:3] -= p[:,4:7]*dt[:,None]
-        q[:,2] -= 4.905*dt*dt
-        q[:,5] += 9.81*dt
-        q[:,1] += .005*i*np.sin(seeds*2+i)
-        q[:,3] = radius*(1-.15*i)
-        families.append(q[q[:,3]>.0008])
-    return np.concatenate(families)
+    return mask, layers, spray, sheet
 
 
 def read_frame(index):
@@ -742,25 +724,6 @@ else:
     cloud_mat, density_nodes = droplets(dense=True)
     _, vapor_nodes = droplets(fine=True)
     drop_mat, drop_nodes = droplets(only_points=True)
-    skin_mat, skin_nodes = droplets(only_points=True)
-    tree = skin_mat.node_tree
-    tree.nodes.clear()
-    surface = node(tree, "OutputMaterial")
-    # Deeply shaded undersides lose most of the sky hemisphere. Give
-    # upward-facing foam a warm rim from light scattered through the cap.
-    skyward = node(tree, "SeparateXYZ")
-    plug(tree, node(tree, "NewGeometry").outputs["Normal"], skyward.inputs[0])
-    bubbles = noise(tree, node(tree, "NewGeometry").outputs["Position"], 16, (1,1,1), 3)
-    relief = calc(tree, "MULTIPLY", calc(tree, "SUBTRACT", bubbles, .5), 1.65)
-    lit_side = calc(tree, "ADD", skyward.outputs[2], relief)
-    albedo = ramp(tree, lit_side, -.65, .42, (.16,.23,.34), (.94,.96,.98))
-    rim = node(tree, "Emission")
-    rim.inputs[0].default_value = (1,.99,.96,1)
-    plug(tree, ramp(tree, lit_side, .45, .96, (0,)*3, (5.6,)*3), rim.inputs["Strength"])
-    skin = node(tree, "AddShader")
-    plug(tree, diffuse(tree, albedo), skin.inputs[0])
-    plug(tree, rim.outputs[0], skin.inputs[1])
-    plug(tree, skin.outputs[0], surface.inputs["Surface"])
 
 for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
@@ -770,8 +733,9 @@ for index in range(int(first), int(last)+1):
     contact = landing(vertices)
     print("Landing", contact)
     if mode == "body":
-        camera.location = (6.14, -contact+1.8, 3.05)
-        aim(camera, (3.63, -contact-1, 3.21))
+        # Preserve the film lens and crop the left third in image space.
+        scene.render.use_border = scene.render.use_crop_to_border = True
+        scene.render.border_max_x = 1/3
         liquid.hide_render = True
     if mode == "coverage":
         # Conservative projected wall proxy, before spray occlusion.
@@ -791,13 +755,8 @@ for index in range(int(first), int(last)+1):
     if mode == "body" and impact is None:
         raise ValueError("Body preview needs impact data")
     if impact is not None:
-        air, layers, spray, (skin, sizes) = impact
-        print("Foam lobes", len(skin))
-        if len(skin):
-            lumps = geometry("Entrained foam", skin, None, skin_mat)
-            attribute(lumps.data, "radius_m", sizes)
-            lumps.modifiers.new("Billows", "NODES").node_group = skin_nodes
-            objects.append(lumps)
+        air, layers, spray, sheet = impact
+        attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)
         if mode == "body":
             spray = spray[:0]
@@ -811,9 +770,7 @@ for index in range(int(first), int(last)+1):
             objects.append(fog)
     if len(spray):
         spray = spray[np.isfinite(spray).all(axis=1) & (spray[:,3] > 0)]
-        if impact is not None:
-            spray = spray_families(spray)
-        np.clip(spray[:,3], 0, .025, out=spray[:,3])
+        np.clip(spray[:,3], 0, .003, out=spray[:,3])
         distance = np.linalg.norm(spray[:,:3]-np.array(camera.location), axis=1)
         near = 1.05 if view == "tube" else .42
         # Limit the solid angle of drops grazing the lens.
