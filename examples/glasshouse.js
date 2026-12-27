@@ -260,17 +260,23 @@ export function litter(scene,layer,sunlight){
 // A rosette sends arching fronds out of the bank. Fold the two halves of
 // each pinna separately to catch the broad light from the roof.
 function ferns(scene, low) {
-  const rand=randomStream(137), vertices=[], colors=[], indices=[]
+  const sun=noiseField(133), rand=randomStream(137), vertices=[], colors=[], indices=[]
   const color=new T.Color()
   function blade(x,y,z,dx,dy,dz,width,l){
     const base=vertices.length/3, magnitude=Math.hypot(dx,dz)||1
     const nx=-dz/magnitude, nz=dx/magnitude
-    color.setHSL(.19+.084*rand(),.72,l)
+    // Fronds under the canopy receive green bounce. A few gaps in
+    // the roof cut across whole rosettes instead of lighting every tip.
+    const gap=sun(2*x+z,2*z-y)+.34*sun(7*x,9*z-2*y)
+    const direct=Math.min(1,Math.max(0,5*(gap-.65)))
+    const facing=.55+.45*(nx*.83-nz*.56)
+    const light=l*(.41+.36*facing+direct*1.04)
+    color.setHSL(.249+.058*rand()-.044*direct,.84,Math.min(.63,light),T.SRGBColorSpace)
     for(let i=0;i<5;i++){
       const t=i*.25, w=width*(.036+Math.sin(Math.PI*t)**.54)
       for(let j=-1;j<=1;j++){
         vertices.push(x+dx*t+nx*w*j,y+dy*t+w*(j===0?.37:0),z+dz*t+nz*w*j)
-        const shade=(j===0?1.32:j===1?.67:1)*(.51+.57*t)
+        const shade=(j===0?1.41:j===1?.63:1)*(.55+.57*t)*(.81+.52*direct)
         colors.push(color.r*shade,color.g*shade,color.b*shade)
         if(i && j>-1){
           const k=base+i*3+j+1
@@ -283,7 +289,7 @@ function ferns(scene, low) {
     const x=rand()*5.4-2.7
     const cluster=.5+.5*Math.sin(4*x+.8*Math.cos(8*x))
     const z=-2.48+rand()*.24+.34*cluster
-    const scale=(.24+rand()*.74)*(.54+.83*cluster), sunny=.22+.27*Math.cos(3*x)+.22*rand()
+    const scale=(.24+rand()*.74)*(.54+.83*cluster), sunny=.39+.13*Math.cos(3*x)+.19*rand()
     for(let j=0;j<(low?6:11);j++){
       const angle=rand()*Math.PI, dx=Math.cos(angle),dz=Math.sin(angle)
       const reach=(.4+.74*rand())*scale, rise=(.52+.71*rand())*scale
@@ -295,7 +301,7 @@ function ferns(scene, low) {
         px=u; py=h; pz=v
         if(k<4) continue
         for(let side=-1;side<=1;side+=2){
-          const a=.126*scale*Math.sin(t*2.98)*(.75+.48*rand())
+          const a=.148*scale*Math.sin(t*2.98)*(.75+.48*rand())
           blade(u,h,v,(dx*.51-side*dz)*a,(.29-t)*a,(dz*.51+side*dx)*a,.205*a,light*(.6+.47*t))
         }
       }

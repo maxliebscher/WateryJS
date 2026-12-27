@@ -16,7 +16,7 @@ export function pondBank(scene,low){
     const z=-2.69+.38*lobe+.096*cushion+.072*Math.sin(5*t)-.39*t*t*t
     xyz.push(x,y,z)
     const light=Math.max(.014,Math.min(.5,y*2.7))*(.06+.58*cushion**2)*(.21+.74*n(x*1.65,t))
-    color.setHSL(.16+.075*rand(),.61+.28*rand(),Math.min(.52,light))
+    color.setHSL(.16+.075*rand(),.61+.28*rand(),Math.min(.58,light*1.45),T.SRGBColorSpace)
     rgb.push(color.r,color.g,color.b)
     return light
   }
@@ -34,7 +34,7 @@ export function pondBank(scene,low){
     const y=xyz[base*3+1], z=xyz[base*3+2]
     const h=.011+.043*rand()**3, lean=(rand()-.5)*h
     xyz.push(x+.005,y,z,x+lean,y+h,z+h*.33)
-    rgb.push(color.r,color.g,color.b,light*.83,light*1.34,.014)
+    rgb.push(color.r,color.g,color.b,color.r*1.42,color.g*1.69,color.b*.74)
     faces.push(base,base+1,base+2)
   }
   const geo=new T.BufferGeometry()
