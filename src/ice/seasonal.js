@@ -157,13 +157,21 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       .add(vec3(.31,.19,.078).mul(vein.add(stem.mul(.69)).add(fibres)))
     // Gas rejected by the early freeze front gathers just beyond
     // the blade. Leave a transparent zone inside this beaded boundary.
-    const border=t.abs().sub(u.mul(u).oneMinus().mul(.41))
-      .add(noise(p.mul(.92)).mul(.086))
-    clearLeaf=border.smoothstep(.096,.26).oneMinus()
-    const bead=border.sub(.185).abs().smoothstep(.006,.045).oneMinus()
+    // Heat diffuses beyond the serrations and down the petiole.
+    const tip=u.abs().sub(.96).max(0)
+    const margin=u.mul(u).oneMinus().max(0).mul(.39)
+      .add(phaseSide.mul(6.283).cos().mul(.007)).sub(bite.mul(.42))
+      .add(t.mul(.11)).add(noise(p.mul(.32)).mul(.106))
+    const outline=vec2(t.abs().sub(margin).max(0),tip).length()
+    const petiole=vec2(u.add(1.14).abs().sub(.21).max(0),t).length().add(.044)
+    const border=outline.min(petiole).add(noise(p.mul(.92)).mul(.061))
+    clearLeaf=border.smoothstep(.073,.166).oneMinus()
+    const bead=border.sub(.136).abs().smoothstep(.003,.031).oneMinus()
       .mul(micro.b.smoothstep(.38,.72))
     const amber=base.mul(vec3(.55,.65,.69)).add(vec3(.012,.024,.026))
-    base=mix(base,amber,clearLeaf).add(frost.mul(bead).mul(.31))
+    const wall=border.sub(.094).abs().smoothstep(.002,.035).oneMinus()
+    base=mix(base,amber,clearLeaf).mul(wall.mul(.21).oneMinus())
+      .add(frost.mul(bead).mul(t.smoothstep(-.17,.23).mul(.26).add(.11)))
     base=mix(base,tissue,blade.mul(holes.oneMinus()).max(stem).mul(.88))
   }
   let col=base.mul(trans).add(vec3(.002,.038,.045).mul(trans.oneMinus())).toVar()
