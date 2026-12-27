@@ -154,3 +154,31 @@ test('puddle pieces rebound after release and replay on a reverse seek',async()=
   assert.deepEqual(buffer,depressed)
   plates.geometry.dispose()
 })
+
+test('impact cores stay on opposite sides of the load through rebound',async()=>{
+  const {impactPlates}=await import('../src/ice/plates.js')
+  const plates=impactPlates(6138)
+  const {position}=plates.geometry.attributes
+  // Follow triangle connectivity from the first two cap centres.
+  const index=plates.geometry.index.array
+  const neighbours=Array.from({length:position.count},()=>new Set())
+  for(let i=0;i<index.length;i+=3)for(let k=0;k<3;k++){
+    const a=index[i+k],b=index[i+(k+1)%3]
+    neighbours[a].add(b)
+    neighbours[b].add(a)
+  }
+  function connected(start){
+    const ids=new Set([start])
+    for(const i of ids)for(const j of neighbours[i])ids.add(j)
+    return ids
+  }
+  const right=connected(0),left=connected(Math.max(...right)+1)
+  assert.ok(right.size>10&&left.size>10)
+  const x=.17
+  for(const time of [.04,.18,.31,.42,.55,.78,1.1]){
+    plates.pose(x,-.09,.014,Math.min(1,time/.29),time)
+    for(const i of right)assert.ok(position.getX(i)>x)
+    for(const i of left)assert.ok(position.getX(i)<x)
+  }
+  plates.geometry.dispose()
+})

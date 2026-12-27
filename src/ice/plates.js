@@ -95,6 +95,40 @@ export function impactPlates(seed){
         position.setXYZ(j,x+p.x+a+u*shift,-z-p.z-b-v*shift,.004-drop+radial*s+y*c)
       }
     }
+    // Resolve outward core travel against the tilted neighbours along
+    // the original separating axes. Only constrain pieces sharing height.
+    const coords=position.array
+    for(let i=0;i<2;i++){
+      const core=pieces[i]
+      let limit=0
+      for(let j=2;j<pieces.length;j++){
+        const plate=pieces[j]
+        const dx=plate.x-core.x,dz=plate.z-core.z
+        const norm=Math.hypot(dx,dz),nx=dx/norm,nz=dz/norm
+        const facing=nx*core.u+nz*core.v
+        if(facing<.2)continue
+        let outer=-Infinity,inner=Infinity,top=-Infinity,bottom=Infinity
+        for(let k=core.start;k<core.end;k++){
+          outer=Math.max(outer,coords[3*k]*nx-coords[3*k+1]*nz)
+          top=Math.max(top,coords[3*k+2])
+        }
+        for(let k=plate.start;k<plate.end;k++){
+          inner=Math.min(inner,coords[3*k]*nx-coords[3*k+1]*nz)
+          bottom=Math.min(bottom,coords[3*k+2])
+        }
+        if(top>bottom)limit=Math.max(limit,(outer-inner+.0002)/facing)
+      }
+      // Reserve the central seam so opposing cores cannot swap sides.
+      let clearance=Infinity
+      for(let k=core.start;k<core.end;k++){
+        clearance=Math.min(clearance,(coords[3*k]-x)*core.u-(coords[3*k+1]+z)*core.v)
+      }
+      limit=Math.min(limit,clearance-.00015)
+      for(let k=core.start;k<core.end;k++){
+        coords[3*k]-=limit*core.u
+        coords[3*k+1]+=limit*core.v
+      }
+    }
     for(let i=0;i<chips.length;i++){
       const chip=chips[i]
       const d=chip.d*(.35+.65*t)

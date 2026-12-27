@@ -302,3 +302,4 @@ Fresh 368 to 400 px low views and enlargements of all four cameras, including th
 
 ### Render passes
 100. Puddle 448 px overhead and water level close. Straight polygon edges, square corners and mismatched crack outlines. Rebuilt caps and tapered walls from short segments following the displaced seam field. Bevel highlights now follow the broken edge. Core overlap is still visible.
+101. Puddle 400 px at 0.81, 0.95 and 1.25 seconds and low angle. Overlapping cores, sideways escape and repeated contact poses. Projected clearance against adjacent plates when their heights overlap and reserved a central gap. The cores rebound nearer the centre. Added a seven time point regression. This is a lateral constraint, with no impulse transfer.
