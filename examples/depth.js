@@ -17,7 +17,7 @@ export function depth(scene,camera,spring){
   const particles=new T.BufferGeometry(), p=new T.BufferAttribute(new Float32Array(3600),3)
   for(let i=0;i<p.count;i++) p.setXYZ(i,10*r()-5,5*r(),6*r()-3)
   particles.setAttribute('position',p)
-  scene.add(new T.Points(particles,new T.PointsMaterial({map,size:.038,transparent:true,opacity:.43,depthWrite:false})))
+  if(!spring) scene.add(new T.Points(particles,new T.PointsMaterial({map,size:.038,transparent:true,opacity:.43,depthWrite:false})))
   let rise
   if(spring){
     rise=mineral(scene,camera)
@@ -61,6 +61,7 @@ export function depth(scene,camera,spring){
   }
   return {mesh:new T.Group(),update(dt){
     rise?.(dt)
+    if(spring) return
     for(let i=0;i<p.count;i++) p.setZ(i,p.getZ(i)<-3?3:p.getZ(i)-dt*(.03+.00006*i))
     p.needsUpdate=true
   }}

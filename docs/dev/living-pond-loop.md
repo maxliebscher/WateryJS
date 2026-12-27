@@ -35,3 +35,4 @@ Fresh wide, 13 degree detail and grazing renders of all eight views. Cut the spr
 9. Bubbles flatten at grazing angles, have identical windows and form an orbital ring.
 10. The pond has a flat fern curtain and soft undifferentiated foreground blades.
 20. Spring wide, detail and eye. Missing cavity, flat water and blank horizon. Displaced an eroded shelf above a submerged floor and separated the milk layer. The rim occludes the water now, but steep slopes stretch and the centre is empty.
+21. Spring wide, detail and eye. Horizontal gas drift, sparse fines, pale front lip. Seeded submerged plumes against the floor, lifted bubbles to the free surface and steepened the light gradient. Gas reads best at eye level, wide bubbles are still faint.
