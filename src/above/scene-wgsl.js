@@ -79,7 +79,13 @@ fn tidalUV( p: vec2f, n: vec4f, f: vec4f, region: vec4f ) -> vec2f {
 	let coastScale: f32 = smoothstep( 740., 2150., abs( p.x ) );
 	flood += vec2f( 0., coastScale * ( ( 688. * region.x ) + ( 237. * sin( .002 * p.x ) ) ) );
 	let inland: f32 = smoothstep( 701., 1588., flood.y );
-	flood += vec2f( ( inland * region.z ) * 573., 0. );
+
+	// Vary drainage density and shoreline orientation between basins.
+	// Keep the central spill tree at its surveyed scale.
+
+	let flank: f32 = smoothstep( 802., 2110., abs( p.x ) );
+	let spacing: f32 = flank * ( ( ( .19 * p.x ) + ( 522. * region.w ) ) + ( 167. * sin( p.x * .004 ) ) );
+	flood += vec2f( ( ( inland * region.z ) * 573. ) + spacing, flank * ( ( 271. * region.y ) + ( .23 * flood.y ) ) );
 	let bankX: f32 = abs( ( 4096. * fract( ( flood.x + 1024. ) / 4096. ) ) - 2048. ) - 1024.;
 
 	return vec2f( -bankX, flood.y );
@@ -129,7 +135,7 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let creek: f32 = ( ( 255. * basin( vec2f( catchUV.x, 1024. - abs( north - 1024. ) ) ).r ) - 64. ) / 32.;
 		let level: f32 = ( ( -.46 + ( .98 * n.w ) ) + ( .26 * f.x ) ) - ( .00034 * north );
 		let seaEdge: f32 = -.017 * ( ( ( north + 206. ) + ( 155. * n.z ) ) + ( 66. * sin( p.x * .006 ) ) );
-		let margin: f32 = smoothstep( 1268., 1890., north );
+		let margin: f32 = smoothstep( 1120., 1840., north + ( 589. * region.x ) );
 
 		return max( seaEdge, max( level, creek - ( 4. * margin ) ) );
 
@@ -1112,8 +1118,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		// Integrate muddy edges over the visible width of a pixel.
 
-		margin += min( .31, .126 * footprint );
-		let wet: f32 = smoothstep( -.35, .04, d );
+		margin += min( .49, .169 * footprint );
+		let wet: f32 = smoothstep( -.43, .04, d );
 		land = mix( land, vec3f( .296, .269, .198 ), wet * smoothstep( .72, 2.4, footprint ) );
 
 	}
@@ -1122,8 +1128,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > .5 ) && ( place < 1.5 ) ) {
 
-		let distant: f32 = smoothstep( 3., 11., footprint ) * smoothstep( -295., 26., p.y );
-		let inundation: f32 = smoothstep( -.36, 1.77, d );
+		let distant: f32 = smoothstep( 2.4, 8., footprint ) * ( 1. - smoothstep( .85, 2.1, d ) );
+		let inundation: f32 = smoothstep( -.43, 1.24, d );
 		let canopyMean: vec3f = mix( vec3f( .169, .234, .148 ), vec3f( .31, .279, .184 ), sat( ( .42 + n.x ) + n.w ) );
 		col = mix( col, mix( canopyMean, water, inundation ), distant * .84 );
 

@@ -45,7 +45,12 @@ vec2 tidalUV(vec2 p,vec4 n,vec4 f,vec4 region){
     float coastScale=smoothstep(740.,2150.,abs(p.x));
     flood+=vec2(0.,coastScale*(688.*region.x+237.*sin(.002*p.x)));
     float inland=smoothstep(701.,1588.,flood.y);
-    flood+=vec2(inland*region.z*573.,0.);
+    // Vary drainage density and shoreline orientation between basins.
+    // Keep the central spill tree at its surveyed scale.
+    float flank=smoothstep(802.,2110.,abs(p.x));
+    float spacing=flank*(.19*p.x+522.*region.w+167.*sin(p.x*.004));
+    flood+=vec2(inland*region.z*573.+spacing,flank*(271.*region.y+.23*flood.y));
+
     float bankX=abs(4096.*fract((flood.x+1024.)/4096.)-2048.)-1024.;
     return vec2(-bankX,flood.y);
 }
@@ -85,7 +90,7 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float creek=(255.*basin(vec2(catchUV.x,1024.-abs(north-1024.))).r-64.)/32.;
     float level=-.46+.98*n.w+.26*f.x-.00034*north;
     float seaEdge=-.017*(north+206.+155.*n.z+66.*sin(p.x*.006));
-    float margin=smoothstep(1268.,1890.,north);
+    float margin=smoothstep(1120.,1840.,north+589.*region.x);
     return max(seaEdge,max(level,creek-4.*margin));
   }
   if(place<2.5){
@@ -822,14 +827,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float margin=.05;
   if(place>.5 && place<1.5){
     // Integrate muddy edges over the visible width of a pixel.
-    margin+=min(.31,.126*footprint);
-    float wet=smoothstep(-.35,.04,d);
+    margin+=min(.49,.169*footprint);
+    float wet=smoothstep(-.43,.04,d);
     land=mix(land,vec3(.296,.269,.198),wet*smoothstep(.72,2.4,footprint));
   }
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-margin,margin,d));
   if(place>.5 && place<1.5){
-    float distant=smoothstep(3.,11.,footprint)*smoothstep(-295.,26.,p.y);
-    float inundation=smoothstep(-.36,1.77,d);
+    float distant=smoothstep(2.4,8.,footprint)*(1.-smoothstep(.85,2.1,d));
+    float inundation=smoothstep(-.43,1.24,d);
     vec3 canopyMean=mix(vec3(.169,.234,.148),vec3(.31,.279,.184),sat(.42+n.x+n.w));
     col=mix(col,mix(canopyMean,water,inundation),distant*.84);
   }
