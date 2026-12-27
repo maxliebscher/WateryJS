@@ -73,7 +73,7 @@ export function reconstruct(res,film,multiplePools=false){
   }
   const queue=new Int32Array(field.length)
   const offsets=[1,N,S]
-  function close(){
+  function close(seed=130){
     // A mesh can partition the tank. Seed all dense interior samples
     // so a disconnected pool is not discarded as detached spray.
     // Six-connected flood from the bulk liquid. Remove orphan density
@@ -81,7 +81,7 @@ export function reconstruct(res,film,multiplePools=false){
     let start=0,end=0
     const base=Math.floor(N/2)+Math.floor(.2*r)*N+Math.floor(1.25*r)*S
     if(multiplePools){
-      for(let i=0;i<field.length;i++)if(field[i]>=130){
+      for(let i=0;i<field.length;i++)if(field[i]>=seed){
         queue[end++]=i
         field[i]*=-1
       }
@@ -153,7 +153,9 @@ export function reconstruct(res,film,multiplePools=false){
     for(let step=0;step<9;step++){
       // Normalize each trial so projection and meshing share one contour.
       for(let i=0;i<field.length;i++)field[i]=original[i]*(74/iso)
-      close()
+      // Keep the same dense seeds for every trial. A fixed limit after
+      // normalization rejects all liquid at a high contour.
+      close(Math.max(74,130*74/iso))
       resolveSaddles()
       count=net.build(field,74)
       const delta=relax(count)-target

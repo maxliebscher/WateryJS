@@ -137,3 +137,28 @@ test('FLIP conserves particle volume, reduces divergence and resolves the fallin
   // The lip remains supported by water while the surge passes.
   assert.ok(final.fall>=final.ballistic&&final.fall<1.6*final.ballistic)
 })
+
+test('volume search keeps liquid at a high contour',()=>{
+  const res=12,n=2*res+2,m=res+2
+  // A soft interface puts the requested volume well above contour 90.
+  const density=new Uint8Array(n*m*n)
+  for(let k=1;k<n-1;k++)for(let j=1;j<m-1;j++)for(let i=1;i<n-1;i++)
+    density[i+n*j+n*m*k]=Math.max(0,Math.min(200,200-26*(j-3)))
+  const net=reconstruct(res,true,true),markers=new Uint16Array(0)
+  const measure=count=>{
+    const p=net.position,id=net.indices
+    let sum=0
+    for(let i=0;i<count;i+=3){
+      const a=id[i]*3,b=id[i+1]*3,c=id[i+2]*3
+      sum+=p[a]*(p[b+1]*p[c+2]-p[b+2]*p[c+1])+
+        p[a+1]*(p[b+2]*p[c]-p[b]*p[c+2])+p[a+2]*(p[b]*p[c+1]-p[b+1]*p[c])
+    }
+    return sum/6
+  }
+  const full=measure(net.build({density,markers}))
+  for(const part of [.9,.8,.72]){
+    const target=full*part,count=net.build({density,markers},target)
+    assert.ok(count>0,'surface vanished at '+part)
+    assert.ok(Math.abs(measure(count)/target-1)<.002,'volume missed at '+part)
+  }
+})
