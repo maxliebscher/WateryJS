@@ -145,8 +145,8 @@ For consecutive wall motion, use WATERY_WIDTH=288 and WATERY_CROP=8,24,94,100 fo
 ### Calm-water geometry check
 
 Run `blender -b --factory-startup --python-exit-code 1 -P tools/film/apron_check.py`
-to exercise two rows of folded facets at 28 samples per metre. The exterior
-renderer replaces steep and inverted patches on the low outer water with
-constrained triangles before building the Blender mesh. It keeps the original
-oriented boundary. If the boundary cannot be projected without intersections,
-the renderer logs a warning and retains the original mesh for that frame.
+to check upward slivers, projected volume and the opening spray.
+The exterior renderer filters calm-water elevations with a 5 cm area-weighted
+kernel before Blender computes smooth normals. The opening shot estimates
+optical depth from the projected disc areas of labelled spray and foam together.
+Both operations run at render time and leave the cache files unchanged.

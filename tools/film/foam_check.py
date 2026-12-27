@@ -62,10 +62,11 @@ def check():
     parent = spray.copy()
     parent[:,0] = np.arange(len(parent))*.1
     copies = siblings(ids,17,29,8)
-    children = populate(parent,args[1],args[2],17,29,ids,capacity=8)
+    children,keys = populate(parent,args[1],args[2],17,29,ids,capacity=8,with_ids=True)
     for i in range(len(ids)):
-        survivor = populate(parent[i:i+1],np.zeros(1),args[2],17,29,ids[i:i+1],capacity=8)
+        survivor,labels = populate(parent[i:i+1],np.zeros(1),args[2],17,29,ids[i:i+1],capacity=8,with_ids=True)
         start = copies[:i].sum()
+        assert np.array_equal(labels,keys[start:start+copies[i]])
         assert np.array_equal(survivor,children[start:start+copies[i]])
     # A translated texture has zero compensated residual. A flash
     # shared by the seeds persists after independent noise subtraction.

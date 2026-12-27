@@ -535,7 +535,9 @@ def ocean():
     if view=="outside":
         band = ramp(tree,height.outputs[2],2.96,3.55,(0,)*3,(1,)*3)
         white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",band,.42)))
-        glass.inputs["Color"].default_value = (.79,.99,.96,1)
+        glass.inputs["Color"].default_value = (.72,.985,.91,1)
+        tint = calc(tree,"MULTIPLY",tint,.48)
+        white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",band,.34)))
     if view == "headland":
         # The coarse shoulder normals cross the underside threshold.
         # Blend toward a height-based scattered return at that seam.
@@ -619,6 +621,10 @@ def ocean():
         flutes = noise(tree,stream,22,(.28,4.7,.11),3)
         hairline = ramp(tree,flutes,.43,.69,(0,)*3,(1,)*3)
         rim = calc(tree,"ADD",rim,calc(tree,"MULTIPLY",fringe,hairline))
+        depth = ramp(tree,height.outputs[2],3.05,4.35,(.0006,.009,.012),(.007,.16,.118))
+        plug(tree,depth,return_color.inputs[1])
+        edge = ramp(tree,fringe,.42,.58,(0,)*3,(1,)*3)
+        rim = calc(tree,"ADD",rim,calc(tree,"MULTIPLY",edge,.76))
         grain_detail = calc(tree,"MULTIPLY",band,calc(tree,"SUBTRACT",hairline,.5))
         plug(tree,calc(tree,"ADD",surface_height,grain_detail),bump.inputs["Height"])
     plug(tree,calc(tree,"ADD",calc(tree,"MULTIPLY",rim,.54),glitter),amber.inputs["Scale"])
@@ -628,6 +634,8 @@ def ocean():
     plug(tree,backlit.outputs[0],glow.inputs[0])
     lines = ramp(tree, ribs, .70, .83, (0,)*3, (1,)*3)
     grain = calc(tree, "ADD", .84, calc(tree, "MULTIPLY", lines, .56))
+    if view=="outside":
+        grain = calc(tree,"MULTIPLY",grain,calc(tree,"ADD",1,calc(tree,"MULTIPLY",grain_detail,.81)))
     # Return a small amount of transmitted light at the feathered edge.
     glow_gain = calc(tree, "ADD", grain, calc(tree, "MULTIPLY", fringe, .74))
     plug(tree, calc(tree, "MULTIPLY", glow_gain, calc(tree, "SUBTRACT", 1, white)), glow.inputs["Strength"])
@@ -675,6 +683,9 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
     plug(tree, ramp(tree, fresnel.outputs[0], .04, .58, (1,.99,.96), (.11,.23,.29)),
          droplet.inputs["Emission Color"])
     droplet.inputs["Emission Strength"].default_value = .018 if particle_body else 1.1
+    if view=="headland" and only_points and override is None:
+        wet = node(tree,"Attribute",attribute_name="wet_rim").outputs["Fac"]
+        plug(tree,wet,droplet.inputs["Transmission Weight"])
     plug(tree, droplet.outputs[0], out.inputs["Surface"])
     group = bpy.data.node_groups.new("Suspension", "GeometryNodeTree")
     for slot in ("INPUT", "OUTPUT"):
@@ -1024,10 +1035,14 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
             xyz[:,axis] += right*((key>>8)/16777216-.5)*.032
     layers = []
     body = None
+    labels = None
     if particle_body and shell:
         from foam_drops import populate
+        labelled = view=="headland" and shot_weights(index)[0]>0 and ids is not None
         body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")),
-                        ids,(origin+3-.355*index,-lateral,0),limit)
+                        ids,(origin+3-.355*index,-lateral,0),limit,with_ids=labelled)
+        if labelled:
+            body,labels = body
         # Carve channels through the plume in the translating wave frame.
         # Bound scratch memory independently of the child budget.
         opening_gain = shot_weights(index)[0] if view == "headland" else 0
@@ -1078,7 +1093,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
             centres = np.concatenate((centres, spray[skin,:3]))
             radii = np.concatenate((radii, .016+.019*fringe[skin]))
         layers.append((centres, radii, group))
-    return mask, layers, spray, sheet, body
+    return mask, layers, spray, sheet, body, ids, labels
 
 
 def read_frame(index):
@@ -1236,7 +1251,7 @@ for number,time in ticks(int(first),int(last),factor):
         stretch = curtain(vertices)
         gate = opening(vertices, triangles, early, stretch)
     if view in ("outside","headland"):
-        triangles = repair(vertices,triangles)
+        repair(vertices,triangles)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
     objects = [liquid]
     contact = landing(vertices)
@@ -1261,7 +1276,7 @@ for number,time in ticks(int(first),int(last),factor):
         blur(liquid, vertices[:,:3], vertices[:,3:6]*(1 if view=="tube" else .018/shutter))
         impact = whitewater(index, vertices, origin, lateral, stretch, contact)
     if impact is not None:
-        air, layers, spray, sheet, body = impact
+        air, layers, spray, sheet, body, ids, child_ids = impact
         if view in ("headland","outside"):
             spray = np.concatenate((spray, spindrift(vertices,index,lateral)))
         if view in ("headland","tube"):
@@ -1320,7 +1335,10 @@ for number,time in ticks(int(first),int(last),factor):
             fog.modifiers.new("Optical mass", "NODES").node_group = group
             objects.append(fog)
     if len(spray):
-        spray = spray[np.isfinite(spray).all(axis=1) & (spray[:,3] > 0)]
+        valid = np.isfinite(spray).all(axis=1) & (spray[:,3] > 0)
+        if impact is not None and child_ids is not None:
+            ids = ids[valid[:len(ids)]]
+        spray = spray[valid]
         fade = np.clip(spray[:,3]/.00032, 0, 1)
         spray[:,3] = np.clip(.00115+spray[:,3]*.54, .0015, .0075)*fade
         distance = np.linalg.norm(spray[:,:3]-np.array(camera.location), axis=1)
@@ -1328,11 +1346,22 @@ for number,time in ticks(int(first),int(last),factor):
         # Limit the solid angle of drops grazing the lens.
         spray[:,3] = np.minimum(spray[:,3], distance*(.0017 if view == "tube" else .00078))
         spray[:,3] *= np.clip((distance-near)*.92, 0, 1)
+        if impact is not None and child_ids is not None:
+            ids = ids[distance[:len(ids)] > near]
         spray = spray[distance > near]
+    if impact is not None and child_ids is not None:
+        # Measure both populations after all radius clamps. Appended
+        # spindrift and lip filaments do not belong to the impact.
+        from jet import tear
+        bpy.context.view_layer.update()
+        tear(((body,child_ids),(spray[:len(ids)],ids)),
+             np.array(camera.matrix_world,dtype="f"),early,index/24)
     if len(spray):
         print("Visible drops", len(spray))
         cloud = geometry("Spray", spray[:,:3], None, drop_mat if impact is not None else mist)
         attribute(cloud.data, "radius_m", spray[:,3])
+        if impact is not None and child_ids is not None:
+            attribute(cloud.data,"wet_rim",early*.68*smooth((spray[:,2]-2.65)/1.2)*smooth((spray[:,3]-.001)/.001))
         # Kernel volume scales with projected drop area. Large surface
         # foam particles contribute less airborne mist than ejecta.
         radius = np.minimum(.112, .091*(spray[:,3]/.0016)**(2/3))
