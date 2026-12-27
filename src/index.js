@@ -24,6 +24,7 @@ export * from './bodies.js';
 export { createWaterNetwork } from './network.js'
 export {createWaterWeather,readWeather} from './weather.js'
 export * from './mirror.js';
+export * from './living/index.js'
 export { createWaterSheet } from './sheet.js';
 
 export { createBedSurvey } from './bed.js'
