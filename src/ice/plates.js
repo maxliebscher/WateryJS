@@ -33,7 +33,14 @@ export function impactPlates(seed){
         else if(j>=6)ids.push(base,base+j/3-1,base+j/3)
       }
     }
-    pieces.push({x,z,weight,start,end:xyz.length/3})
+    // Find the supporting edge farthest from the loaded centre.
+    // The two crushed core cells have no outer support.
+    const span=Math.hypot(x,z),u=x/span,v=z/span
+    let hinge=0
+    for(let i=start;i<xyz.length/3;i++){
+      hinge=Math.max(hinge,xyz[3*i]*u+xyz[3*i+2]*v)
+    }
+    pieces.push({x,z,weight,start,end:xyz.length/3,u,v,hinge:span>.03?hinge:0})
   }
   // Small chips shed by the crushed centre rise back to the waterline
   // as the heavy plates sink. Allocate their closed wedges only once.
@@ -59,14 +66,13 @@ export function impactPlates(seed){
     geometry.setDrawRange(0,t>0?ids.length:0)
     if(t<=0)return
     for(let i=0;i<pieces.length;i++){
-      const p=pieces[i],w=p.weight,span=Math.hypot(p.x,p.z)
-      const u=p.x/span,v=p.z/span
-      const angle=t*(.12+.84*w),c=Math.cos(angle),s=Math.sin(angle)
-      const drop=t*(.005+w*w*.045)+.005*Math.sin(t*5)*w
+      const p=pieces[i],w=p.weight,u=p.u,v=p.v
+      const angle=t*(p.hinge?.17+.65*w:.82*w),c=Math.cos(angle),s=Math.sin(angle)
+      const drop=t*(p.hinge?.0015:.029+w*.014)
       for(let j=p.start;j<p.end;j++){
         const a=xyz[3*j],b=xyz[3*j+2],y=xyz[3*j+1]*h
-        const radial=a*u+b*v
-        const shift=radial*(c-1)-y*s-t*.005
+        const radial=a*u+b*v-p.hinge
+        const shift=radial*(c-1)-y*s-t*(p.hinge?.001:.005)
         position.setXYZ(j,x+p.x+a+u*shift,-z-p.z-b-v*shift,.004-drop+radial*s+y*c)
       }
     }

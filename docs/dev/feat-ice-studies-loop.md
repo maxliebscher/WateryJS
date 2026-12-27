@@ -243,3 +243,21 @@ Synchronized lake draws at 1280 × 720 on SwiftShader with lateral camera motion
 | Final | Light | 2826 | 2028, 1454, 1749, 1651, 1256, 1539 | 1595 |
 
 Both final medians were slower. The two runs differ substantially despite unchanged shader code between them. Hardware frame time remains unverified. Grazing has improved, but distant silhouettes still lack translation parallax. Impact fragments follow scripted motion and fine tips sparkle in light mode.
+
+## Eighth review
+
+Inspected all four fixed views from low angles and in detail at 368 to 400 px. Cut the puddle impact from a portfolio reel first. The intact terraces survive enlargement, but the dark opening and synchronised slabs make failure look staged.
+
+1. Big plates rotate through a common centre instead of catching on outer support.
+2. Broken pieces stop together and stay submerged even when unloaded.
+3. Water inside the opening is a dark, featureless patch.
+4. Terrace markings slide across moving shards.
+5. The bank forms a straight wall behind the low puddle camera.
+6. Tree bands stay locked together as the lake camera translates.
+7. Lake discs have uniformly fuzzy, pale rims on enlargement.
+8. The clear lake still has three continuous cuts crossing in a small area.
+9. Vessel gas occupies too few texels, especially on light.
+10. Vessel growth loses its direction change behind the broad rim glare.
+
+### Render passes
+89. Puddle 448 px enlarged and near water level. Centre pivots, hovering outer edges and identical inward motion. Located the furthest support of each clipped outer prism and rotated about that line. Perimeter contact improves while the core still disappears too abruptly.
