@@ -34,10 +34,11 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
     const pigment=n(u,v)+.3*n(u*5,v*5)+.086*n(u*23,v*23)
     const thread=Math.exp(-70*Math.abs(pigment-.71))
     const grain=r()
-    const density=Math.min(1,Math.max(0,2.8*(pigment-.41)))
+    const density=Math.min(1,Math.max(0,1.66*(pigment-.34)))
     const rim=Math.hypot(x-.5,y-.5)
     const raft=Math.exp(-115*Math.abs(rim-.394))
-    const g=28+112*density+52*thread+grain*35+raft*62
+    const strands=n(24*pigment,3*u)+.5*n(81*pigment,v)
+    const g=8+93*density+52*thread+grain*21+57*strands+raft*62
     data[i]=warm?g*1.18:g*.89
     data[i+1]=warm?g*.92:g
     data[i+2]=warm?g*.65:g*1.06
@@ -47,7 +48,7 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
   const uv=layer.mesh.geometry.attributes.uv, base=uv.array.slice()
   const raft=bubbles(low?260:560,size,seed)
   layer.mesh.add(raft.mesh)
-  let time=0
+  let time=5
   function update(dt){
     time+=dt
     raft.update(dt)

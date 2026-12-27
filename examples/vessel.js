@@ -26,6 +26,6 @@ export function vessel(scene,camera,warm){
   counter.rotation.x=-Math.PI/2
   counter.position.y=.12
   scene.add(rim,counter)
-  camera.position.set(0,4.41,1.06)
+  camera.position.set(0,3.51,1.06)
   camera.lookAt(0,0,0)
 }
