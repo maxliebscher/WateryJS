@@ -757,7 +757,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
       const bow=t*(1-t)
       const drop=(elbow(t)-offset)/scale
       const reach=l*(t+.82*(t-drop)*(1+.38*sweep))
-      const sway=bow*(.58*sin(a+phase+5*t)+.21*cos(10*t+phase))
+      const sway=bow*(.8*sin(a+phase+5*t)+.31*cos(10*t+phase)+.27*sin(a+13*t))
       const height=(y-o.y-.08)*t+rise*(t-drop)+.11*bow*sin(12*t+a)
       const q=o.clone().add(radial(a,reach,height)).add(radial(a+PI/2,sway))
       // Start along the parent grain before pulling out towards the toe.
@@ -782,7 +782,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
         return [p,1.37+.39*sin(grain)+.25*sin(15*b+6*t)-.61*split,0,-.35]
       })
     }
-    limb(at,.065+.026*sin(phase),20)
+    limb(at,(.062+.022*sin(phase))*(1+.29*cos(3*a+phase)),20)
     if(l>.87){
       const start=.26+.12*cos(phase)
       const heel=toe.clone().add(radial(a+1.2,.52))
@@ -927,12 +927,14 @@ function growHabitat(seed,light,preview,focus,group,mat){
     // Sheltered inland trees lean over the channel. Root families
     // attach at distinct heights along the same curved trunk.
     const lean=[0,-.87,.56,1.14][i]
-    const axis=t=>o.clone().add(V(.32*t*t+lean*(1-t)**2,
-      (i===0?2.65:3.58)*(t-1)+1.84,-.17*t+.36*lean*sin(PI*t)))
+    // Submerged timber divides at the waterline. Avoid extending the
+    // cut base of an inland trunk down through the visible channel.
+    const axis=t=>o.clone().add(V(.32*t*t+lean*(1-t)**2+.09*sin(t*7+i),
+      (i===0?2.65:o.y-.11)*(t-1)+1.84,-.17*t+.36*lean*sin(PI*t)))
     // A fluted buttress narrows into the fork instead of ending in a cut cylinder.
     grid(32,28,new Color(0x554331),(u,t)=>{
       const a=tau*u
-      const w=(.14+.091*(1-t)**3)*Math.min(1,t*9)*(1+.12*sin(7*a+3*t))
+      const w=(.119+.047*(1-t)**3)*Math.min(1,t*7)*(1+.12*sin(7*a+3*t))
       return [axis(t).add(radial(a,w)),.81+.22*sin(14*a+2*t)]
     })
     const knees=[]
@@ -941,7 +943,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
       // different open sector between families on each tree.
       const family=j%4, tier=Math.floor(j/4)
       const a=i*1.72+family*1.39+.22*sin(4*family+i)
-      const level=.27+.17*sin(family*8+i)+.09*cos(i*3+family)
+      const level=.19+.082*sin(family*8+i)+.052*cos(i*3+family)
       const parent=i===0?o.clone().add(V(.07*sin(a),-.19+.34*sin(family*8),.07*cos(a)))
         :axis(level).add(radial(a,.088))
       const join=.12+.094*tier+(i===0?.103:.18)*sin(j+i)
