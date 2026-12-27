@@ -297,6 +297,22 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float seam=smoothstep(.35,.38,plume+.26*eddy.y+.14*flow.x);
     deep=mix(deep,vec3(.497,.49,.376),seam*.27*smoothstep(0.,176.,run));
   }
+  if(place>1.5 && place<2.5){
+    // Sand ribbons and gravel runs fan out with the distributaries.
+    float station=p.y+48.*n.y;
+    float spread=1.+1.72*smoothstep(-430.,380.,-station);
+    float lateral=(p.x+.35*station+106.*n.y+68.*sin(.006*station))/spread;
+    vec2 stream=vec2(lateral,station);
+    vec4 strata=noiseAt(stream/vec2(149.,638.));
+    vec4 runnels=noiseAt((stream+strata.xy*12.)/vec2(46.,290.));
+    float bedload=smoothstep(-.18,.22,strata.y+.42*runnels.w);
+    vec4 suspendedLoad=noiseAt((stream+vec2(6.*strata.x,1.12*t))/vec2(83.,880.));
+    float milk=smoothstep(-.26,.26,suspendedLoad.y+.17*runnels.x);
+    float river=1.-smoothstep(256.,611.,-p.y);
+    bottom=mix(vec3(.228,.207,.178),vec3(.692,.597,.464),bedload);
+    deep=mix(deep,vec3(.437,.512,.434),river*(.21+.53*milk));
+    absorb=mix(absorb,vec3(.83,.64,.79),river);
+  }
   if(place>2.5 && place<3.5){
     // Map the two reaches and the turning channel to a common moving strip.
     vec2 arc=p+67.*n.xy+5.*f.xy;
@@ -328,7 +344,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 normal=normalize(vec3(-slope,1.));
   vec3 refl=reflect(ray,normal);
   float fresnel=.022+.91*pow(1.-sat(dot(-ray,normal)),5.);
-  water+=vec3(.013,.022,.021)*(cos(phase)+.42*cos(phase*1.38+f.y+3.*n.x))*(1.-.6*shadow)*(1.-.84*resolved)*(.14+.72*shoal+.7*exp(-length(tip)*.006))*(1.-smoothstep(.5,1.5,place));
+  water+=vec3(.013,.022,.021)*(cos(phase)+.42*cos(phase*1.38+f.y+3.*n.x))*(1.-.6*shadow)*(1.-.84*resolved)*(.14+.72*shoal+.7*exp(-length(tip)*.006))*marine;
   if(place<.5){
     // Outgoing cylindrical wave from the end of the breakwater.
     float radius=length(tip);

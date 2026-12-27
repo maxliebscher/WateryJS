@@ -396,6 +396,26 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
+	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
+
+		// Sand ribbons and gravel runs fan out with the distributaries.
+
+		let station: f32 = p.y + ( 48. * n.y );
+		let spread: f32 = 1. + ( 1.72 * smoothstep( -430., 380., -station ) );
+		let lateral: f32 = ( ( ( p.x + ( .35 * station ) ) + ( 106. * n.y ) ) + ( 68. * sin( .006 * station ) ) ) / spread;
+		let stream: vec2f = vec2f( lateral, station );
+		let strata: vec4f = noiseAt( stream / vec2f( 149., 638. ) );
+		let runnels: vec4f = noiseAt( ( stream + ( strata.xy * 12. ) ) / vec2f( 46., 290. ) );
+		let bedload: f32 = smoothstep( -.18, .22, strata.y + ( .42 * runnels.w ) );
+		let suspendedLoad: vec4f = noiseAt( ( stream + vec2f( 6. * strata.x, 1.12 * t ) ) / vec2f( 83., 880. ) );
+		let milk: f32 = smoothstep( -.26, .26, suspendedLoad.y + ( .17 * runnels.x ) );
+		let river: f32 = 1. - smoothstep( 256., 611., -p.y );
+		bottom = mix( vec3f( .228, .207, .178 ), vec3f( .692, .597, .464 ), bedload );
+		deep = mix( deep, vec3f( .437, .512, .434 ), river * ( .21 + ( .53 * milk ) ) );
+		absorb = mix( absorb, vec3f( .83, .64, .79 ), river );
+
+	}
+
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
 		// Map the two reaches and the turning channel to a common moving strip.
@@ -434,7 +454,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let normal: vec3f = normalize( vec3f( -slope, 1. ) );
 	let refl: vec3f = reflect( ray, normal );
 	let fresnel: f32 = .022 + ( .91 * pow( 1. - sat( dot( -ray, normal ) ), 5. ) );
-	water += ( ( ( ( vec3f( .013, .022, .021 ) * ( cos( phase ) + ( .42 * cos( ( ( phase * 1.38 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - ( .6 * shadow ) ) ) * ( 1. - ( .84 * resolved ) ) ) * ( ( .14 + ( .72 * shoal ) ) + ( .7 * exp( -length( tip ) * .006 ) ) ) ) * ( 1. - smoothstep( .5, 1.5, place ) );
+	water += ( ( ( ( vec3f( .013, .022, .021 ) * ( cos( phase ) + ( .42 * cos( ( ( phase * 1.38 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - ( .6 * shadow ) ) ) * ( 1. - ( .84 * resolved ) ) ) * ( ( .14 + ( .72 * shoal ) ) + ( .7 * exp( -length( tip ) * .006 ) ) ) ) * marine;
 
 	if ( place < .5 ) {
 
