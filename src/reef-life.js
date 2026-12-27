@@ -71,7 +71,7 @@ function patch(coarse=false){
       const bins=new Map()
       for(let i=0;i<index.length;i+=3){
         const j=index[i]*3,x=Math.floor(positions[j]/2),z=Math.floor(positions[j+2]/2)
-        const key=100*x+z
+        const key=100*x+z+(positions[j+1]>2.1?10000:0)
         if(!bins.has(key))bins.set(key,[])
         bins.get(key).push(index[i],index[i+1],index[i+2])
       }
@@ -79,9 +79,13 @@ function patch(coarse=false){
         const part=new BufferGeometry()
         for(const name in geo.attributes)part.setAttribute(name,geo.attributes[name])
         part.setIndex(indices)
-        const center=new Vector3(),v=new Vector3()
-        for(const i of indices)center.add(v.fromArray(positions,3*i))
-        center.divideScalar(indices.length)
+        const min=V(Infinity,Infinity,Infinity),max=V(-Infinity,-Infinity,-Infinity),v=new Vector3()
+        for(const i of indices){
+          v.fromArray(positions,3*i)
+          min.min(v)
+          max.max(v)
+        }
+        const center=min.lerp(max,.5)
         let radius=0
         for(const i of indices)radius=Math.max(radius,center.distanceToSquared(v.fromArray(positions,3*i)))
         part.boundingSphere=new Sphere(center,sqrt(radius)+.25)
@@ -171,9 +175,9 @@ export function createReefLife({seed=423,light=false}={}){
   function plates(p,r,c){
     for(let j=0;j<5;j++){
       const o=p.clone().add(radial(2.4*j,.28*r,j*r*.14)),s=rand()*6
-      grid(light?28:56,7,c,(u,t)=>{
+      grid(r<.17?22:light?28:52,r<.17?4:6,c,(u,t)=>{
         const a=u*tau,f=t*r*(1-j*.1)*(1+.12*cos(a*5+s)+.06*sin(a*11))
-        return [o.clone().add(radial(a,f,f*(.18+.16*sin(a+s)+.09*sin(7*a+s)+.045*sin(a*17)))),(.14+t*t)*(t===1?1.8:1)]
+        return [o.clone().add(radial(a,f,f*(.18+.16*sin(a+s)+.09*sin(7*a+s)+.045*sin(a*(r<.17?9:17))))),(.14+t*t)*(t===1?1.8:1)]
       })
     }
   }
@@ -198,7 +202,7 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function brain(p,r,c){
-    grid(108,60,c,(u,t)=>{
+    grid(r>.3?100:60,r>.3?52:32,c,(u,t)=>{
       const a=tau*u,b=t*2.14-.57,x=cos(a)*cos(b),z=sin(a)*cos(b)
       const maze=sin(21*x+sin(z*11)*2+sin(7*x))+sin(19*z+2*cos(8*x))
       const ridge=1-exp(-maze*maze*4)
@@ -247,7 +251,7 @@ export function createReefLife({seed=423,light=false}={}){
     for(let i=0;i<8;i++){
       const b=i*2.4,h=r*(.45+rand())
       const o=p.clone().add(radial(b,r*.52*rand()))
-      grid(20,18,c,(u,t)=>{
+      grid(r<.1?10:20,r<.1?9:18,c,(u,t)=>{
         const a=u*tau
         const inside=t>.78,y=inside?1-(t-.78)*2.1:t/.78
         const w=r*(.154+.024*sin(6*y+i)+.009*sin(a*5+y*6))*(inside?.65:1)
@@ -310,7 +314,7 @@ export function createReefLife({seed=423,light=false}={}){
     rod(trunk,tip,.042,.009,new Color(0x524432))
     for(let k=0;k<16;k++){
       const a=rand()*tau,p=trunk.clone().lerp(tip,.43+.57*rand())
-      grid(6,3,pick([0x427b24,0x899e35,0x254920]),(u,t)=>[
+      grid(4,2,pick([0x427b24,0x899e35,0x254920]),(u,t)=>[
         p.clone().add(radial(a,u*.48,.18*u)).add(radial(a+1.57,.23*(t-.5)*sin(PI*u))),1.2+t],false)
     }
   }
@@ -320,7 +324,7 @@ export function createReefLife({seed=423,light=false}={}){
     plates(o,.07+rand()*.16,pick([0xeab573,0xbd863e,0xffdb94,0x927547]))
   }
   const surface=patch()
-  surface.grid(320,220,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
+  surface.grid(light?152:320,light?108:220,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
   const film=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
   const p=positionLocal
   film.positionNode=p.add(vec3(0,p.x.mul(7).add(time).add(p.z.mul(5)).sin().mul(.026)
@@ -349,7 +353,7 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function star(x,z,r){
-    const o=V(x,bed(x,z)+.315,z)
+    const o=V(x,bed(x,z)+.285,z)
     const c=new Color(0xff7331)
     mound(o,r*.33,r*.16,c,16)
     for(let i=0;i<5;i++){
@@ -362,7 +366,7 @@ export function createReefLife({seed=423,light=false}={}){
         if(Math.abs(u-.25)<.052&&t>.18)bumps.push(q)
         return [q,1.65]
       })
-      for(const q of bumps)mound(q,.009,.011,new Color(0xffe6ad),6)
+      for(const q of bumps)mound(q,.006,.009,new Color(0xffe6ad),6)
     }
   }
   function squirt(o,r){
@@ -467,10 +471,13 @@ export function createReefLife({seed=423,light=false}={}){
   const schools=[]
   const scales=new MeshBasicNodeMaterial({side:DoubleSide})
   const local=positionLocal
-  const wave=local.x.mul(41).sub(time.mul(16)).add(local.z.mul(12)).sin()
+  const wave=local.x.mul(41).add(time.mul(16)).add(local.z.mul(12)).sin()
   scales.positionNode=local.add(vec3(local.z.mul(8).add(time.mul(.86)).sin().mul(.092),local.x.mul(5).add(time.mul(2)).sin().mul(.021),wave.mul(attribute('bend','float'))))
-  scales.colorNode=mix(attribute('pigment','vec3').mul(normalWorld.y.mul(.45).add(.77)),vec3(.004,.19,.29),
-    positionWorld.sub(cameraPosition).length().mul(.13).clamp())
+  const sheen=normalWorld.dot(vec3(.39,.8,.44)).max(0).pow(6)
+  const silver=attribute('pigment','vec3').mul(normalWorld.y.mul(.36).add(.71))
+    .add(vec3(.54,.77,.91).mul(sheen))
+  scales.colorNode=mix(silver,vec3(.004,.16,.25),
+    positionWorld.sub(cameraPosition).length().mul(.105).clamp())
   for(let k=0;k<6;k++){
     const fish=patch()
     for(let i=0;i<(light?10:21);i++){
@@ -478,11 +485,21 @@ export function createReefLife({seed=423,light=false}={}){
       const l=.067+.094*rand()
       const c=pick(k%2?[0xffbf21,0xff9832]:[0x72d9ed,0x68adcc])
       fish.grid(10,14,c,(u,t)=>{
-        const w=l*.164*sin(PI*t)**.75*(.6+t)
+        const w=l*(.146+.029*sin(i))*sin(PI*t)**.75*(.6+t)
         const q=origin.clone().add(V(l*(t-.5),w*cos(tau*u),w*.44*sin(tau*u)))
-        return [q,t>.74&&t<.84?.24:.74+.7*t,l*.15*(1-t)**2]
+        const bar=i%3===0&&t>.32&&t<.69?.45+.55*sin(31*t):1
+        const flank=.94-.38*cos(tau*u)+.25*sin(t*PI)
+        return [q,t>.74&&t<.84?.28:flank*bar,l*.15*(1-t)**2]
       })
-      fish.grid(1,3,c,(u,t)=>[origin.clone().add(V(-l*(.42+.32*t),l*(u-.5)*t*.42,0)),1.6,l*(.14+.09*t)],false)
+      fish.grid(6,4,c,(u,t)=>{
+        const fork=Math.abs(2*u-1)
+        const q=origin.clone().add(V(-l*(.42+(.16+.16*fork)*t),l*(u-.5)*(.055+.32*t),0))
+        return [q,.56+.58*fork,l*(.14+.09*t)]
+      },false)
+      fish.grid(6,1,c,(u,t)=>{
+        const q=origin.clone().add(V(l*(.17-.48*u-.08*t),l*(.125+.095*t)*sin(u*PI),0))
+        return [q,.6,l*.05*u]
+      },false)
       for(const side of [-1,1]){
         fish.grid(6,4,new Color(0x101419),(u,t)=>[origin.clone().add(V(l*(.34+.035*cos(u*tau)*sin(PI*t)),l*(.033+.035*sin(u*tau)*sin(PI*t)),side*l*(.056+.03*cos(PI*t)))),1,0])
       }
@@ -497,6 +514,7 @@ export function createReefLife({seed=423,light=false}={}){
       const mesh=schools[i]
       mesh.position.set(i*3+1.62*sin(a),.89+.15*sin(a*3+i)+(i===2?.46:0),-1.6+.84*cos(a))
       mesh.rotation.y=Math.atan2(.84*sin(a),1.62*cos(a))
+      mesh.rotation.z=.16*cos(3*a+i)
     }},dispose(){
     group.children.forEach(mesh=>mesh.geometry.dispose())
     mat.dispose()

@@ -21,7 +21,10 @@ let mode,start
 const buttons=views.map((name,i)=>{
   const button=document.createElement('button')
   button.textContent=name
-  button.onclick=()=>select(i)
+  button.onclick=()=>{
+    select(i)
+    if(query.has('time'))draw(+query.get('time'))
+  }
   document.querySelector('nav').append(button)
   return button
 })
@@ -45,5 +48,4 @@ function draw(t){
 }
 if(query.has('time')){
   draw(+query.get('time'))
-  window.frame=draw
 }else renderer.setAnimationLoop(now=>draw((now-start)*.001))
