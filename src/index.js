@@ -105,6 +105,7 @@ export {
  * @param {number} [options.baseLevel=0]
  */
 export function createWaterModule({ id = 'wateryjs', baseLevel = 0 } = {}) {
+  if (!Number.isFinite(baseLevel)) throw new RangeError('baseLevel must be finite')
   let waterLevel = baseLevel
   let initialized = false
   let disposed = false
@@ -161,7 +162,7 @@ export function createWaterModule({ id = 'wateryjs', baseLevel = 0 } = {}) {
         : 0
       const rainGain = Math.max(0, rainIntensity) * 0.05 * safeDt
       const windEvap = Math.max(0, windSpeed) * 0.001 * safeDt
-      const drainage = (waterLevel - baseLevel) * 0.02 * safeDt
+      const drainage = (waterLevel - baseLevel) * Math.min(1, 0.02 * safeDt)
 
       waterLevel = Math.max(baseLevel - 0.5, waterLevel + rainGain + meltRate - windEvap - drainage)
 
