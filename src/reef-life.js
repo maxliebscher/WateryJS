@@ -8,6 +8,47 @@ const radial=(a,r,h=0)=>V(r*cos(a),h,r*sin(a))
 const bed=(x,z)=>-.18+.09*sin(3*x+z)*cos(z*2)+.052*sin(6*z-x*3)
   +.75*exp(-((x-5)**2+z*z)*.55)+.94*exp(-((x-10)**2)/5-(z+.22)**2*.52)
 
+// Orthographic depth in the sun basis. Rasterise once so even broad
+// triangles cast onto the much finer tissue beneath them.
+function sunlight(positions,index){
+  const pitch=2048,rows=1280
+  const depth=new Float32Array(pitch*rows).fill(-3)
+  const projected=new Float32Array(positions.length)
+  for(let i=0;i<positions.length;i+=3){
+    const y=positions[i+1]
+    projected[i]=(positions[i]+8-.36*y)*64
+    projected[i+1]=y
+    projected[i+2]=(positions[i+2]+13-.35*y)*64
+  }
+  for(let i=0;i<index.length;i+=3){
+    const a=3*index[i],b=3*index[i+1],c=3*index[i+2]
+    const x=projected[a],z=projected[a+2],h=projected[a+1]
+    const bx=projected[b]-x,bz=projected[b+2]-z,bh=projected[b+1]-h
+    const cx=projected[c]-x,cz=projected[c+2]-z,ch=projected[c+1]-h
+    const det=bx*cz-bz*cx
+    if(Math.abs(det)<.001)continue
+    const x0=Math.max(0,Math.ceil(x+Math.min(0,bx,cx)))
+    const x1=Math.min(pitch-1,x+Math.max(0,bx,cx))
+    const z0=Math.max(0,Math.ceil(z+Math.min(0,bz,cz)))
+    const z1=Math.min(rows-1,z+Math.max(0,bz,cz))
+    for(let v=z0;v<=z1;v++)for(let u=x0;u<=x1;u++){
+      const s=((u-x)*cz-(v-z)*cx)/det,t=((v-z)*bx-(u-x)*bz)/det
+      if(s<0||t<0||s+t>1)continue
+      const k=v*pitch+u
+      depth[k]=Math.max(depth[k],h+s*bh+t*ch)
+    }
+  }
+  return i=>{
+    const cell=Math.round(projected[i])+Math.round(projected[i+2])*pitch
+    let occlusion=0
+    for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+      const delta=depth[cell+j*pitch+k]-positions[i+1]
+      if(delta>.028)occlusion+=Math.min(1,(delta-.028)*23)
+    }
+    return occlusion/9
+  }
+}
+
 // Stitch rings, sharing seams for continuous normals on the living margins.
 function patch(coarse=false){
   const positions=[],colors=[],index=[],flow=[]
@@ -31,6 +72,7 @@ function patch(coarse=false){
   function finish(material,shadeBed=true,tiles=null){
     // Sample the canopy in eight directions for crevice occlusion.
     if(shadeBed){
+      const shadow=sunlight(positions,index)
       const size=1400,top=new Float32Array(size*700).fill(-2)
       const offsets=[]
       for(let j=0;j<8;j++){
@@ -56,8 +98,11 @@ function patch(coarse=false){
           }
           shade+=Math.min(1,peak*.65)
         }
-        const gain=.09+1.05*(1-shade/8)**2
-        for(let j=i;j<i+3;j++)colors[j]*=gain
+        const gain=.23+1.23*(1-shade/8)**1.62
+        const loss=shadow(i)
+        colors[i]*=gain*(1-.79*loss)
+        colors[i+1]*=gain*(1-.62*loss)
+        colors[i+2]*=gain*(1-.43*loss)
       }
     }
     const geo=new BufferGeometry()
@@ -137,11 +182,12 @@ function tissue(time){
     const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
     const edge=normalWorld.dot(ray.normalize()).abs().oneMinus().pow(3)
     const air=w.y.smoothstep(2.08,2.2)
-    const transmission=mix(d.mul(d).mul(-.022).sub(d.mul(.052)).exp(),vec3(1).x,air)
+    const transmission=mix(d.mul(d).mul(-.019).sub(d.mul(.043)).exp(),vec3(1).x,air)
+    const absorption=vec3(.18,.034,.012).mul(d.add(w.y.oneMinus().max(0))).negate().exp()
     const canopy=texture(map,shaftUV.mul(.042).add(time.mul(.003))).r
     const sun=canopy.smoothstep(.35,.76).mul(.86).add(.64)
     const dapple=mix(vec3(1),vec3(1.24,1.21,.92).mul(sun),w.x.sub(10).abs().smoothstep(1,3).oneMinus())
-    return mix(vec3(.002,.125,.211),rgb.mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission)
+    return mix(vec3(.002,.125,.211),rgb.mul(absorption).mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission)
       .add(vec3(.32,.89,1).mul(rays).mul(d.mul(.36).clamp()))
   })()
   return mat
