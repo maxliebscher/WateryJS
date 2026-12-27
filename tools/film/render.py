@@ -875,6 +875,8 @@ def sheet(index, vertices, triangles):
     fields = np.fromfile(field_file,"<f4").reshape(len(vertices),9)
     coverage = np.fromfile(directory/f"{index:05}.wfl","<f4") if meta.get("life") else np.ones(len(vertices),np.float32)
     if mesh_res:
+        fields[:,3:6] += extension
+        fields[:,6:9] += extension
         wind(liquid,index,period,fields,coverage,solid_distance(vertices))
     # Store mass-weighted age for interpolation across the perimeter.
     fields[:,1] *= fields[:,0]
@@ -963,7 +965,11 @@ def sheet(index, vertices, triangles):
         width = (.31/meta["res"]+.006/scale)*retention
         contact = np.minimum((width-gap)*220,np.minimum(data[:,17]-.18,data[:,2]+.078)*8)
         contact = np.minimum(contact,4*(retention-.33))
-        signed = np.minimum(signed,gap*180)
+        # Drain the receding wash through connected pores. Rapidly rising
+        # dense fronts keep their opaque column until the lift subsides.
+        retreat = np.clip(-data[:,5]*scale*1.6,0,1)*np.clip(1-gap*scale/.26,0,1)
+        tears = .99-.23*retreat+.21*fold-aperture-.15*(1-relief)
+        signed = np.minimum(signed,np.minimum(gap*180,5*tears))
     signed = np.maximum(signed, np.minimum(contact,(gap+.002)*200))
     fold = np.maximum(fold,np.clip(contact*2,0,1))
     ramp = np.clip(signed*1.65,0,1)
@@ -998,7 +1004,11 @@ def sheet(index, vertices, triangles):
 for index in range(int(first),int(last)+1):
     vertices, triangles, points, film = read_frame(index)
     if mesh_res:
+        # Extend chart positions with the contact skin. Otherwise a single
+        # undistorted texel can be pulled across the entire buried wedge.
+        original = vertices[:,:3].copy()
         solid.embed(vertices)
+        extension = vertices[:,:3]-original
         if view not in ("clay","foam-only"):
             caustics.update(vertices[:,:3],triangles)
         wet = np.fromfile(directory/f"{index:05}.wet",np.uint8).astype(np.float32)/255
