@@ -359,3 +359,4 @@ Fresh surveys, eyes and enlarged crops at 21 s for every place. The bend eye wou
 
 144. Bend eye and enlarged left bank, flight at 77 and 88 s. Distant shoreline, no foreground and a flat river corridor. Moved the final anchor upstream along the outside bank and turned down the reach. The sweep of the channel reads earlier but treetops stretch into slopes.
 145. Bend eye and approach with bank crop. Sloping canopy colour, no visible wet toe and indistinct root layer. Sampled layered silt, wet toe and root fissures by intersection height and shoreline station. Vegetation separates from earth. Some roots shear diagonally on the steepest face.
+146. Marsh eye, enlarged fork and flight at 73 and 87 s. Flat distant line, hidden channel junction and no parallax. Brought the eye west and turned toward the tributary mouth. An island now divides both branches on approach. Near reeds resemble blunt blocks.
