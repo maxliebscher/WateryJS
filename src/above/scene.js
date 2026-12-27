@@ -107,7 +107,14 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
   float playa=-.035*pool+2.6*n.z+.42*f.z;
   vec4 runnel=noiseAt((fault+41.*n.xy+f.zw*5.)/vec2(93.,411.));
   float incision=1.-smoothstep(.0,.051,abs(runnel.y+.24*runnel.z));
-  return playa+.39*incision*(1.-smoothstep(.1,2.1,abs(playa)));
+  // Former lake levels leave shelves. Dissolution cuts the lips
+  // where several shallow runoff paths converge.
+  float shore=1.-smoothstep(.17,2.2,abs(playa));
+  vec4 rinse=noiseAt((fault+13.*f.zw)/vec2(151.,369.));
+  float basinLevel=playa+.16*rinse.x;
+  float stepHeight=.068*sin(11.*basinLevel+2.*rinse.z);
+  float gullies=smoothstep(.04,.33,rinse.w+.44*f.z);
+  return playa+shore*(stepHeight+.47*incision+.26*gullies-.11);
 }
 // Approximate the boundary of each drying polygon by the distance gap
 // between its nearest and second nearest nucleation sites.

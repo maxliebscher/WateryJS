@@ -159,7 +159,16 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 	let runnel: vec4f = noiseAt( ( ( fault + ( 41. * n.xy ) ) + ( f.zw * 5. ) ) / vec2f( 93., 411. ) );
 	let incision: f32 = 1. - smoothstep( .0, .051, abs( runnel.y + ( .24 * runnel.z ) ) );
 
-	return playa + ( ( .39 * incision ) * ( 1. - smoothstep( .1, 2.1, abs( playa ) ) ) );
+	// Former lake levels leave shelves. Dissolution cuts the lips
+	// where several shallow runoff paths converge.
+
+	let shore: f32 = 1. - smoothstep( .17, 2.2, abs( playa ) );
+	let rinse: vec4f = noiseAt( ( fault + ( 13. * f.zw ) ) / vec2f( 151., 369. ) );
+	let basinLevel: f32 = playa + ( .16 * rinse.x );
+	let stepHeight: f32 = .068 * sin( ( 11. * basinLevel ) + ( 2. * rinse.z ) );
+	let gullies: f32 = smoothstep( .04, .33, rinse.w + ( .44 * f.z ) );
+
+	return playa + ( shore * ( ( ( stepHeight + ( .47 * incision ) ) + ( .26 * gullies ) ) - .11 ) );
 
 }
 
