@@ -30,7 +30,9 @@ version, seed and resolution against the saved state. Do not mix sidecars.
 
 Run `npm run dev` and open `/examples/cove.html?view=gap` or
 `/examples/cove.html?view=lee` on the Vite server after baking. The page
-defaults to `/test-results/cove/r40`. Override with
+defaults to `/test-results/cove/r40`. Without that cache the interactive
+page labels and plays the bundled inlet instead. An explicit cache path
+or a fixed frame requires the requested data. Override with
 `&cache=/test-results/cove/r16`. Add `&gl` for WebGL 2 or `&frame=24` to
 hold a frame. The browser uses the same markers, liquid surface, air and
 per-vertex wetness with approximate optics. The detailed bed scattering,

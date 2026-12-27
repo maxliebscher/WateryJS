@@ -555,12 +555,16 @@ For offline film output see [Cycles workflow](foam-film.md). The browser provide
 
 Run `npm run dev` and open [the inlet](../examples/foam.html) with
 `?view=rock&quality=preview`. The 40-frame sample in `public/wet-foam` plays
-once at 24 Hz, then holds. Use `view=clay` for the volume, `foam-only`
+once at 24 Hz, then holds. Pause, scrub, replay or select half or quarter speed. Use `view=clay` for the volume, `foam-only`
 for coverage, `raft-close` for cells or `eye` and `far` to see the tank
 boundaries. Append `&gl` to force WebGL 2. Both modes use the same volume
 and air cache. Preview doubles the reconstruction resolution along
 all three axes, doubles the cell atlas width to 1536 and increases gravel
-count and mesh detail. Add `&close` to inspect clay or foam up close. Playback may skip frames on slow devices.
+count and mesh detail. Add `&close` to inspect clay or foam up close. Playback can slow down on busy devices and skips at most one frame per draw.
+Use `?quality=lite` for a 960 × 640 maximum drawing buffer, a 448-pixel
+cell atlas, fewer spray samples and simpler geometry. WebGPU software
+fallback adapters use WebGL 2. Add `&frame=16` to hide the controls
+and hold the same simulation time in both modes.
 
 For frame capture append `&frame=0`, wait for `window.ready`, then
 `await window.renderAt(i / 24)` for each zero-based frame. The first
@@ -642,7 +646,12 @@ and computes normals from density gradients. Unsupported liquid markers
 become small droplets. The renderer projects air onto the same field
 and rejects particles without a nearby interface. Shared walls and optical
 depth are evaluated on visible liquid fragments only. Fine interstitial
-cells are visual detail attached to simulated bubbles.
+cells are visual detail attached to simulated bubbles. In the browser,
+overlapping particle footprints sustain a thin film between walls.
+The first downward density exit bounds the optical path to the surveyed
+bed, so a detached lip can transmit more light than the pool below it.
+Rising contact voxels launch soft ballistic spray. A seek may also read
+the five preceding density frames to reconstruct droplets already in flight.
 
 The rock carries a 256 × 80 gravity film with partial retention in grooves,
 lateral exchange and evaporation. Runoff does not feed back into the tank.
@@ -650,7 +659,7 @@ Ripples use horizontal marker velocities. Refracted rays iterate over a
 top-down height and colour pass of gravel and weed. The rock reflection
 uses a second depth atlas. This approximates single scattering. It misses
 multiple reflections, and thin or strongly folded layers can disappear.
-The bundled WFC2 sample lacks markers and rock film. It uses density-only
+The bundled sample lacks velocity markers. It uses density-only
 reconstruction, a radius quantile remap and drainage from its high-water
 mark. Use a fresh bake to evaluate thin sheets, spray and flow advection.
 
