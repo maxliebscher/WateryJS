@@ -875,17 +875,24 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
           const normal=q.clone().sub(at(start+(.985-start)*v)).normalize()
           const side=normal.clone().cross(up).normalize()
           const along=side.clone().cross(normal)
-          const w=(.012+.009*rand())*(1-.042*k)
-          if(j%4===0){
+          const w=(.012+.009*rand())*(1-.063*k)*(.93+.37*sin(phase+j*7))
+          if(cos(j*4+phase+k*.28)>.61){
             oyster(q,normal,w*1.83,b,shell)
             continue
           }
-          grid(9,5,shell,(u,t)=>{
+          // Distinct wall plates surround an oblique slit. Older shells
+          // lean out of the cluster and shade the smaller recruits.
+          const tilt=.38*sin(b+phase),heightScale=1+.38*cos(j+k)
+          grid(light?9:15,6,shell,(u,t)=>{
             const a=tau*u
-            const radius=w*(1-.57*t+.11*sin(5*a+1.9*t))*(t===1?.36:1)
-            const p=q.clone().addScaledVector(normal,w*(t===1?.15:1.75*t-.36))
-            p.addScaledVector(side,radius*cos(a)).addScaledVector(along,radius*sin(a))
-            return [p,t===1?.076:.5+.96*t,0,-.46,t>.73?lip:shell]
+            const seam=Math.max(0,cos(5*a+b))**4
+            const mouth=t>=.8
+            const radius=w*(mouth?.34:1-.49*t)*(1-.18*seam)
+            const h=w*(t===1?.06:heightScale*t*1.72-.37-.21*seam*t)
+            const p=q.clone().addScaledVector(normal,h)
+            p.addScaledVector(side,radius*cos(a)+tilt*h)
+            p.addScaledVector(along,radius*sin(a)*(mouth?.49:1.08))
+            return [p,t===1?.06:(.56+.86*t)*(1-.49*seam),0,-.46,t>.73?lip:shell]
           })
         }
       }
