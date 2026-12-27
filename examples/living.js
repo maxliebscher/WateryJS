@@ -47,6 +47,7 @@ if(view==='film'||view==='pollen'){
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
   scene.remove(first.mesh)
   first.dispose()
+  scene.background.dispose()
   const mirror=glasshouse(scene,quality)
   layer=createDuckweed(cover)
   for(const dent of dents) layer.dent(...dent)

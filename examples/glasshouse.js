@@ -292,7 +292,11 @@ export function pondCover(quality){
 // Long petioles carry pendent heart-shaped blades. Sample the curve along
 // each midrib, folding the sides independently so they read from below.
 function climbers(scene) {
-  const rand=randomStream(175), points=[], rgb=[], faces=[]
+  const rand=randomStream(175), points=[], rgb=[], faces=[], uv=[]
+  const dew=randomStream(661), bead=new T.Object3D()
+  const drops=new T.InstancedMesh(new T.SphereGeometry(1,8,6),
+    new T.MeshPhongMaterial({color:0x9cae76,specular:0xffffff,shininess:54,transparent:true,opacity:.77}),850)
+  let count=0
   const color=new T.Color()
   function blade(x,y,z,angle,length,tilt){
     const base=points.length/3, a=Math.cos(angle), b=Math.sin(angle)
@@ -304,9 +308,18 @@ function climbers(scene) {
       for(let j=0;j<=6;j++){
         const s=(j-3)/3, w=s*taper*.44
         const reach=t-.58*Math.abs(w)*(1-t)
-        const u=reach*tilt+.21*Math.abs(w)
+        const curl=Math.abs(s)**4*taper*(.09+.046*Math.sin(t*17+x*8))
+        const u=reach*tilt+.21*Math.abs(w)-curl
+        uv.push(j/6,1-t)
         points.push(x+length*(a*w+b*u),y-length*(reach*.86+w*twist),z+length*(b*w-a*u))
-        const l=(j===3?1.84:j<3?.68:1.04)*(.46+.83*t)*(.82+.34*rand())
+        if(i>1 && i<12 && dew()<.023 && count<drops.count){
+          const radius=length*(.006+.012*dew()**3)
+          bead.position.fromArray(points,points.length-3)
+          bead.scale.set(radius,radius*1.14,radius)
+          bead.updateMatrix()
+          drops.setMatrixAt(count++,bead.matrix)
+        }
+        const l=(j===3?1.23:j<3?.68:1.04)*(.46+.83*t)*(.82+.34*rand())
         rgb.push(color.r*l,color.g*l,color.b*l)
         const k=base+i*7+j
         if(i && j) faces.push(k-8,k-7,k,k-8,k,k-1)
@@ -324,6 +337,7 @@ function climbers(scene) {
     for(let j=0;j<p.count;j++){
       points.push(p.getX(j),p.getY(j),p.getZ(j))
       rgb.push(.024,.043,.005)
+      uv.push(.03,.07)
     }
     for(const j of stem.index.array) faces.push(j+offset)
     stem.dispose()
@@ -336,7 +350,43 @@ function climbers(scene) {
   geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   geo.setIndex(faces)
-  scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  geo.computeVertexNormals()
+  const leaf=paint(256)
+  leaf.fillStyle='#d3ddc2'
+  leaf.fillRect(0,0,256,256)
+  for(const sign of [-1,1]){
+    for(let i=0;i<11;i++){
+      const y=i*23-12
+      leaf.beginPath()
+      leaf.moveTo(128,y)
+      leaf.bezierCurveTo(128+sign*64,y+17,128+sign*103,y+57,128+sign*129,y+68)
+      leaf.strokeStyle='#4b613f'
+      leaf.lineWidth=6
+      leaf.stroke()
+      leaf.strokeStyle='#faffb8'
+      leaf.lineWidth=3.1
+      leaf.stroke()
+      for(let j=1;j<10;j++){
+        const x=sign*j*13
+        leaf.beginPath()
+        leaf.moveTo(128+x,y+Math.abs(x)*.49)
+        leaf.lineTo(128+x+sign*12,y+Math.abs(x)*.49+23)
+        leaf.strokeStyle='#e2ebb77a'
+        leaf.lineWidth=1
+        leaf.stroke()
+      }
+    }
+  }
+  leaf.fillStyle='#f9ffbb'
+  leaf.fillRect(125,0,6,256)
+  const map=new T.CanvasTexture(leaf.canvas)
+  map.colorSpace=T.SRGBColorSpace
+  const wax=new T.MeshPhongMaterial({map,side:T.DoubleSide,vertexColors:true,specular:0x777e68,shininess:22})
+  const sun=new T.DirectionalLight(0xfff9cd,2.1)
+  sun.position.set(-2,3,2)
+  drops.count=count
+  scene.add(new T.Mesh(geo,wax),sun,drops,new T.HemisphereLight(0xffffff,0xacc470,2.6))
 }
 
 // Reuse the actual canopy, litter and camera in the first paint. The
@@ -356,7 +406,13 @@ export function firstGrowth(scene,cover){
     d[i+3]=255
   })
   const carpet=surfaceLayer(c.canvas,6,1,false)
-  scene.background=new T.Color(0x54773b)
+  const sky=paint(192)
+  pixels(sky,(u,v,d,i)=>{
+    const l=25+141*n(8*u,9*v)+58*n(36*u,37*v)
+    d[i]=l*.61; d[i+1]=l; d[i+2]=l*.39; d[i+3]=255
+  })
+  scene.background=new T.CanvasTexture(sky.canvas)
+  scene.background.colorSpace=T.SRGBColorSpace
   scene.add(carpet.mesh)
   return carpet
 }
