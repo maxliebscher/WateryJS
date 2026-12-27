@@ -2,6 +2,21 @@
 
 Run from the repository root with Node 24 and Blender. The target is Blender 5.2 with an OptiX device. The CPU smoke tests used Blender 4.3.2. Check the console for the OptiX device name. If no OptiX device is available the script uses CPU Cycles. All five views share an export. Re-export from raw data to update the crest continuation, aeration and tube track. Older WWF1 files remain readable but retain their original mesh, particles and eye position. Blender 5 uses the Resolution Mode menu on Points to Volume. Blender 4 uses the node property. All paths below are local and disposable except the original solver checkpoints.
 
+## Stable spray on an existing phased track
+
+Reuse peel15 and film15. Only the impact export needs to run again for the new fade and persistent selection. Use a fresh directory because the checkpoint manifest changed. Render from the repository root.
+
+```sh
+node tools/film/impact.mjs .barrel-cache/peel15 .barrel-cache/impact16-stable 32 79 8000000
+export WATERY_IMPACT=.barrel-cache/impact16-stable
+export WATERY_DROPS=8000000 WATERY_SHUTTER=0.1
+blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film15 headland 32 79 .barrel-cache/png16/headland 96
+```
+
+Pass 6 keeps the WWA4 binary layout, with ID32 at byte 48 and AGE1 at byte 52. The birth frame is the integer quotient of the label and the population cap. A smoothstep gates optical weight over four frames at birth, the last sixth of a second and the continuous window margin. A fixed hash threshold selects explicit parents over the whole run. Children use the parent label and sibling rank. A fixed ratio to the configured parent capacity sets the sibling count, with deterministic fractional rounding per label. WATERY_DROPS is a nominal budget. The visible count varies and an unchanged parent keeps its sample offsets through compaction. When a parent submerges it stops emitting visible spray. Old unlabelled exports do not provide identity guarantees.
+
+To measure flicker, render the same consecutive crop with WATERY_RENDER_SEED=135 and 271 in separate folders. This changes only the Cycles path sampling seed. Convert each crop to an 8-bit binary grayscale PGM with the same numbered filename in each folder, for example with `convert 00052.png -strip -depth 8 -colorspace Gray 00052.pgm`. Run `python3 tools/film/flicker.py first-folder second-folder`. Use matching sample counts and disable denoising with WATERY_DENOISE=0. The checker estimates symmetric motion from adjacent frames alone by matching 32 px tiles over ±16 px in 4 px steps. It subtracts the average of the aligned neighbours from the centre frame in 8 px blocks. The cross moment of two independent residuals estimates signal variance, while the half variance of their difference estimates noise. Occlusion, guide errors and non-linear motion can still contribute.
+
 ## Two-second headland track
 
 Use a complete 16 m v2 solve (24.raw through 80.raw). Keep the original raw data and use new directories for each derived cache. The GPU command below is only for a missing solve. It resumes the same configuration.
@@ -26,7 +41,7 @@ The phase export reuses material order and fixed transverse labels from frame 24
 
 Contact is a proxy for touchdown. Measure the first two consecutive frames with downward speed above 1.65 m/s in the leading band 2.2–2.78 m above the local height datum. Fit frame against distance along the tank in half-metre bins, omitting 1.5 m at each wall and missing arrivals. Speed is minus 24 divided by the fitted slope. Inspect the reported arrivals for gaps. The fitted track drives the headland camera and the spent-water gate, avoiding a backwards jump when the first impact stops falling. The fitted speed is an average. The track checker reports the nearest stored spray parent to the lens before rendering, median disappearance fraction and velocity prediction residual. Departures include re-entry, expiry and export thinning.
 
-Phased impact exports append a uint32 birth label for each stored spray parent after the WWA4 records, flagged by ID32 at byte 48. Pass 5 checkpoints append the live uint32 labels in compaction order. Label and sibling rank seed the render samples. Births, changes in the number of siblings, and changes of phase can still change coverage.
+Phased impact exports append a uint32 birth label for each stored spray parent after the WWA4 records, flagged by ID32 at byte 48. Pass 5 and 6 checkpoints append the live uint32 labels in compaction order. Label and sibling rank seed the render samples. Births, expiry and changes of phase can still change coverage.
 
 At 14 cells/m allow about 52 GB for the original solve and another 52 GB for the phased frames. Allow about 22 GB for 48 WWF1 frames (estimate), up to 20 GB for labelled sidecars and checkpoints, plus images and scratch space. Budget 100 GB free in addition to the existing solve. Run exports sequentially. The track checker needs Python with NumPy.
 
@@ -39,9 +54,9 @@ export WATERY_IMPACT=.barrel-cache/impact14-v4
 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 49 50 .barrel-cache/r13/outside 96
 ```
 
-Outside the tube the whitewater body consists of Cycles sphere points without a mesh skin. WWA4 provides parent positions, velocities, local optical mass and transported erosion. The renderer resamples those parcels into short ballistic fans, weighting the selection by entrainment. The extra samples are visual subdivisions of simulated parcels. Backtraced metre-scale bands vary parcel sampling density. Rising parcels turn over and spread at the foot while descending spray retains its cached velocity before gravity. Sphere radii follow a truncated inverse-cube law from 2.5 to 15 mm before thinning the fringe and limiting angular size near the camera. Diffuse and translucent scattering provide the body lighting with a small cyan fill. The headland view adds a falling fringe sampled from the extrapolated shoulder. The remaining mist uses unit scatter colour, cubic interpolation and five volume bounces.
+Outside the tube the whitewater body consists of Cycles sphere points without a mesh skin. WWA4 provides parent positions, velocities, local optical mass and transported erosion. The renderer resamples those parcels into short ballistic fans, weighting the selection by entrainment. The extra samples are visual subdivisions of simulated parcels. Backtraced metre-scale bands vary parcel sampling density. Rising parcels turn over and spread at the foot while descending spray retains its cached velocity before gravity. Sphere radii follow a truncated inverse-cube law with an optical size multiplier and a 15 mm radius cap before thinning the fringe and limiting angular size near the camera. Diffuse and translucent scattering provide the body lighting with a small cyan fill. The headland view adds a falling fringe sampled from the extrapolated shoulder. The remaining mist uses unit scatter colour, cubic interpolation and five volume bounces.
 
-`WATERY_DROPS` controls the body budget separately from the simulator cap and fine spray. It defaults to 8000000 and supports up to 20000000. Counts ramp up during impact. Lower it for CPU previews, which will look thinner. Exterior views use linear velocity keys and a shutter of 0.1 frame (1/240 second at 24 fps). Set `WATERY_SHUTTER` to a fraction greater than zero and at most one to override it. The liquid retains a short effective exposure. The tube retains its original shutter and volumetric treatment with subcell offsets on the descending side.
+`WATERY_DROPS` controls the body budget separately from the simulator cap and fine spray. It defaults to 8000000 and supports up to 20000000. The sibling ratio is fixed for labelled runs. Lower it for CPU previews, which will look thinner. Exterior views use linear velocity keys and a shutter of 0.1 frame (1/240 second at 24 fps). Set `WATERY_SHUTTER` to a fraction greater than zero and at most one to override it. The liquid retains a short effective exposure. The tube retains its original shutter and volumetric treatment with subcell offsets on the descending side.
 
 ### Foam diagnostics
 
