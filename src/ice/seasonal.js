@@ -93,6 +93,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         .mul(gust.add(.87)).mul(fetch))
     }
   }
+  let abrasion
+  if(lake){
+    // Wind scours shallow grooves into the upper interface. Keep their
+    // coordinates independent of the refracted volume below them.
+    const along=p.x.add(p.y.mul(.67))
+    const across=p.y.sub(p.x.mul(.67))
+    const comb=noise(vec2(along.mul(.043),across.mul(5.2)))
+    const worn=noise(p.mul(.31)).smoothstep(-.19,.25)
+    abrasion=comb.abs().smoothstep(.19,.42).mul(worn)
+    slope=slope.add(vec2(-.67,1).mul(comb).mul(worn).mul(.17))
+  }
   const normal=vec3(slope.x,1,slope.y).normalize()
   const ray=v.negate().refract(normal,1/1.31)
   const path=thickness.div(ray.y.negate().max(.5)),shift=ray.xz.mul(path.div(size))
@@ -264,6 +275,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     sky=bank
   }
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
+  if(lake){
+    const cloud=noise(reflected.xz.mul(vec2(.019,.051))).smoothstep(-.1,.24)
+    sky=sky.add(vec3(.48,.52,.56).mul(cloud))
+    col=col.add(frost.mul(abrasion).mul(age).mul(.19))
+  }
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()
   if(!vessel)col=mix(col,frost.mul(micro.b.mul(.32).add(.74)),lake?white.mul(.61):white).toVar()

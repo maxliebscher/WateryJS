@@ -95,6 +95,27 @@ if(kind==='puddle'){
     frame=requestAnimationFrame(advance)
   }
 }
+if(kind==='lake'){
+  document.querySelector('span').textContent='· Drag to tilt'
+  const canvas=renderer.domElement,home=camera.position.clone()
+  let start=0
+  canvas.style.touchAction='none'
+  canvas.onpointerdown=e=>{
+    canvas.setPointerCapture(e.pointerId)
+    start=e.clientX
+  }
+  canvas.onpointermove=e=>{
+    if(!canvas.hasPointerCapture(e.pointerId))return
+    camera.position.x=s*.38*(e.clientX-start)/innerWidth
+    camera.lookAt(0,0,0)
+    draw()
+  }
+  canvas.onlostpointercapture=()=>{
+    camera.position.copy(home)
+    camera.lookAt(0,0,0)
+    draw()
+  }
+}
 input.oninput=age
 input.onchange=syncLinks
 window.onresize=()=>{sizeCanvas();draw()}
