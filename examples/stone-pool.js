@@ -201,7 +201,7 @@ function colonies(scene,height,low){
 // Mussels overlap along sheltered joints. A pinched hinge and two
 // ridges flank the dark line where the valves meet.
 function mussels(scene,height,low){
-  const rand=randomStream(271), shell=new T.SphereGeometry(1,12,8)
+  const rand=randomStream(271), shell=new T.SphereGeometry(1,low?6:10,low?4:6,0,Math.PI*2,0,2.38)
   const p=shell.attributes.position, rgb=new T.BufferAttribute(new Float32Array(p.count*3),3)
   for(let i=0;i<p.count;i++){
     const u=p.getX(i),v=p.getY(i),w=p.getZ(i)

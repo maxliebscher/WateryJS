@@ -5,7 +5,7 @@ import { randomStream } from '../src/living/field.js'
 // highlights with the hydraulic surface and extinguish them as it dries.
 export function rills(foam, terrain, low){
   const rand=randomStream(75), side=Math.sqrt(terrain.count)
-  const points=[], cells=[], distance=[], indices=[], weights=[]
+  const points=[], cells=[], distance=[], starts=[], indices=[], weights=[]
   const active=new Vector3(), tangent=new Vector3()
   // Cache the triangle under each edge of the ribbon. A downhill turn
   // can cross a fault even when its centre stays on the upper block.
@@ -23,10 +23,10 @@ export function rills(foam, terrain, low){
     }
   }
   const occupied=new Uint8Array(terrain.count)
-  for(let k=0;k<(low?340:920);k++){
+  for(let k=0;k<(low?510:1700);k++){
     let i=Math.floor(rand()*terrain.count)
     if(terrain.getY(i)>.17||terrain.getY(i)<.067) continue
-    const width=.002+.006*rand(), phase=rand()*6.28
+    const width=.003+.007*rand(), phase=rand()*6.28
     const path=[]
     for(let step=0;step<24;step++){
       if(occupied[i]||terrain.getY(i)<-.03||i<side||i>=terrain.count-side||i%side===0||i%side===side-1) break
@@ -48,6 +48,7 @@ export function rills(foam, terrain, low){
       const base=points.length/3
       anchor(active.x+dx,active.z+dz)
       anchor(active.x-dx,active.z-dz)
+      starts.push(j===0)
       distance.push(phase+t*path.length*2.35)
       if(j) indices.push(base-2,base-1,base,base,base-1,base+1)
     }
@@ -64,22 +65,30 @@ export function rills(foam, terrain, low){
   mesh.renderOrder=3
   foam.add(mesh)
   const surface=foam.geometry.attributes.position
+  // Retain a short trail down faces too steep to hold a horizontal
+  // foam cap. Read the previous upstream sample before overwriting it.
+  const trail=new Float32Array(p.count)
   let time=0
   return dt=>{
     time+=dt
-    for(let k=0;k<p.count;k++){
+    const decay=Math.exp(-dt*2.9), travel=Math.min(1,dt*(low?13:32))
+    for(let k=p.count-1;k>=0;k--){
       let y=0, head=0
       for(let j=3*k;j<3*k+3;j++){
         const i=anchors[j], h=surface.getY(i)
         y+=h*bary[j]
         head+=(h-terrain.getY(i))*bary[j]
       }
-      p.setY(k,y+.0007)
-      const wet=Math.max(0,Math.min(1,(head-.003)*580,1.35-head*31))
+      const upstream=starts[k>>1]?0:trail[k-2]
+      const flow=decay*(trail[k]+travel*(upstream-trail[k]))
+      const feed=Math.max(0,Math.min(1,(head-.003)*490))
+      trail[k]=Math.max(flow,feed)
+      const wet=trail[k]*Math.max(0,Math.min(1,1.35-head*31))
+      p.setY(k,y+.0007+.0018*wet)
       if(k%2) color.setXYZW(k,.02,.1,.13,wet*.54)
       else {
         const glint=Math.max(0,Math.cos(distance[k>>1]-time*8))**3
-        color.setXYZW(k,.82,.91,.94,wet*(.21+.73*glint))
+        color.setXYZW(k,.82,.91,.94,wet*(.37+.63*glint))
       }
     }
     color.needsUpdate=p.needsUpdate=true
