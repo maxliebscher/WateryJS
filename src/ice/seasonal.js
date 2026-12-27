@@ -148,11 +148,20 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const blade=edge.div(aa).smoothstep(-1,1).oneMinus()
     const vein=rib.smoothstep(.01,.065).oneMinus().mul(.24)
       .mul(t.abs().smoothstep(.14,.43).oneMinus())
-    const stem=t.abs().smoothstep(.006,.026).oneMinus()
+    const stemWidth=u.smoothstep(-1.3,1).mul(-.016).add(.024)
+    const stem=t.abs().div(stemWidth).smoothstep(.12,1.22).oneMinus()
       .mul(u.smoothstep(-1.38,-1.34)).mul(u.smoothstep(.84,1).oneMinus())
-    const tissue=vec3(.31,.104,.032).mul(t.smoothstep(-.04,.04).mul(.58).add(.52))
-      .mul(micro.b.add(.42)).mul(bite.mul(2.6).oneMinus())
-      .add(vec3(.32,.23,.09).mul(vein.add(stem)))
+    // Decay progresses between veins first. Retain the rib network
+    // through the translucent patches and punch holes in the weakest cells.
+    const cells=noise(p.mul(3.2)).add(noise(p.mul(15)).mul(.46))
+    const weak=cells.add(rib.mul(.19)).sub(vein).sub(stem)
+    const holes=weak.smoothstep(.31,.42)
+    const tarnish=weak.abs().smoothstep(.08,.38)
+    const fibres=phaseSide.mul(4.5).add(t.mul(32)).fract().sub(.5).abs()
+      .smoothstep(.02,.115).oneMinus().mul(rib.smoothstep(.08,.34).oneMinus()).mul(.12)
+    const tissue=vec3(.27,.088,.027).mul(t.smoothstep(-.04,.04).mul(.58).add(.52))
+      .mul(micro.b.add(.42)).mul(bite.mul(2.6).oneMinus()).mul(tarnish.mul(-.61).add(1))
+      .add(vec3(.31,.19,.078).mul(vein.add(stem.mul(.69)).add(fibres)))
     // Gas rejected by the early freeze front gathers just beyond
     // the blade. Leave a transparent zone inside this beaded boundary.
     const border=t.abs().sub(u.mul(u).oneMinus().mul(.41))
@@ -162,7 +171,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       .mul(micro.b.smoothstep(.38,.72))
     const amber=base.mul(vec3(.55,.65,.69)).add(vec3(.012,.024,.026))
     base=mix(base,amber,clearLeaf).add(frost.mul(bead).mul(.31))
-    base=mix(base,tissue,blade.max(stem).mul(.88))
+    base=mix(base,tissue,blade.mul(holes.oneMinus()).max(stem).mul(.88))
   }
   let col=base.mul(trans).add(vec3(.002,.038,.045).mul(trans.oneMinus())).toVar()
   const extinction=[]
