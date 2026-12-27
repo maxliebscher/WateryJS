@@ -9,6 +9,14 @@ export function travertine(noise, random, low){
     const t=Math.max(0,Math.min(1,x))
     return t*t*(3-2*t)
   }
+  // Runoff fans separate deposits along each ledge. Winding cuts
+  // direct fresh water across both the old lip and the outer bank.
+  function channel(x,z){
+    const u=x+.19*noise(4*x,3*z)+.08*z
+    const v=z+.28*noise(3*x,4*z)
+    const line=noise(3*u,2*v)+.14*noise(u*14,v*10)
+    return rise(1-10*Math.abs(line-.57))
+  }
   function elevation(x,z){
     const fault=noise(1.7*x,1.9*z)-.5
     const cut=.22*fault+.077*(noise(6*x,6*z)-.5)
@@ -17,7 +25,10 @@ export function travertine(noise, random, low){
     const shelf=.36*rise((b-.66+.09*noise(x*3,z*3))*11)
     const lip=.21*rise((b-.86)*16)
     const bank=.18*rise((b-1.04)*16)+.31*rise((b-1.18)*3)*noise(x,z)
-    return -1.285+bowl+shelf+lip+bank+.048*noise(13*x,13*z)+.019*noise(39*x,39*z)
+    const rim=rise((b-.79)*6)
+    const ledge=rise((b-1.11+.17*fault)*12)*.15*noise(x*2,z*3)
+    const runoff=rim*channel(x,z)
+    return -1.285+bowl+shelf+lip+bank+ledge+.048*noise(13*x,13*z)+.019*noise(39*x,39*z)-.083*runoff
   }
   const strata=paint(low?768:1536)
   pixels(strata,(u,v,d,i)=>{
@@ -26,9 +37,11 @@ export function travertine(noise, random, low){
     const seam=Math.sin(128*h+5*noise(x*6,z*6))
     const rim=Math.exp(-18*Math.abs(h-.04))
     const mineral=noise(3*x,4*z)+.23*grain
-    const mat=rise((mineral-.48)*3)*Math.exp(-14*Math.abs(h+.041))
-    const rust=rise((mineral-.53)*4)*Math.exp(-9*Math.abs(h-.13))
-    const l=141+57*grain+23*seam+39*rim+28*random()
+    const fan=channel(x,z)
+    const mat=rise((mineral-.58+.39*fan)*4)*Math.exp(-10*Math.abs(h+.049))
+    const oxide=rise((mineral+.38*fan-.77)*5)
+    const rust=oxide*Math.exp(-7*Math.abs(h-.115+.053*fan))
+    const l=133+60*grain+15*seam+51*rim+32*random()-31*fan
     d[i]=l+17-103*mat
     d[i+1]=l-13-103*rust-45*mat
     d[i+2]=l-31-112*rust-119*mat
