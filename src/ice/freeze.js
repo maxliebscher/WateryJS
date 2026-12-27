@@ -23,13 +23,16 @@ export function gasLayers(seed,n,count,vessel){
     for(let j=Math.max(0,Math.floor(y-h));j<Math.min(n,y+h);j++)
       for(let i=Math.max(0,Math.floor(x-w));i<Math.min(n,x+w);i++){
         const u=((i-x)*c+(j-y)*s)/a,v=((j-y)*c-(i-x)*s)/b
-        const d=Math.sqrt(u*u+v*v)+.06*Math.sin(phase+u*5+v*2)
+        // One end of a needle pinches off as dissolved gas is exhausted.
+        const needle=vessel&&a>b*3
+        const transverse=needle?v-.29*Math.sin(phase+u*4)-.2*u*u:v
+        const d=Math.hypot(u,transverse)+.06*Math.sin(phase+u*5+v*2)
         if(d>1.3)continue
         const id=(j*n+i)*2,f=Math.min(1,b)
-        if(vessel&&a>b*3){
-          const wall=ramp(1.18,.76,d)
+        if(needle){
+          const wall=ramp(1.18,.76,d)*(.81+.19*Math.sin(phase+u*19))
           p[id]=Math.max(p[id],wall*130)
-          p[id+1]=Math.max(p[id+1],wall*ramp(-.36,.62,v)*184)
+          p[id+1]=Math.max(p[id+1],wall*ramp(-.36,.62,transverse)*208)
           continue
         }
         p[id]=Math.max(p[id],255*f*ramp(1,.54,d))
@@ -70,7 +73,16 @@ export function gasLayers(seed,n,count,vessel){
           const length=.0017+r()**1.5*.013*(1+.6*Math.sin(phase+d*27))*envelope
           const deflect=(1-envelope)*(.32+.45*wobble)*(i===1?-1:1)
           if(r()<.14)lens(layer,u*n,v*n,n*.0015,n*.0013,t)
-          lens(layer,u*n,v*n,length*n,n*(n<1500?.001:.00079),t+bend+deflect+.12*Math.cos(d*12+4*t))
+          const yaw=t+bend+deflect+.12*Math.cos(d*12+4*t)
+          lens(layer,u*n,v*n,length*n,n*(n<1500?.001:.00079),yaw)
+          if(length>.005&&r()<.65){
+            const dx=Math.cos(yaw),dy=Math.sin(yaw)
+            for(let j=1;j<=4;j++){
+              const gap=length+j*.0017
+              const radius=n*(.00045+.0006*r())
+              lens(layer,(u+dx*gap)*n,(v+dy*gap)*n,radius,radius*.92,yaw)
+            }
+          }
         }
       }
     }
