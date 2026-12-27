@@ -122,3 +122,22 @@ edges look polygonal. The other views retain visible repetition in the turf
 and coral tips. The Roots offscreen WebGPU frame completed at 512 × 288.
 All 443 tests passed. Garden medians across three SwiftShader frames were
 6457.5 ms on High and 903.8 ms on Light at the buffer sizes in the study guide.
+
+## Fourth portfolio review
+
+Four fresh 1280 × 720 eye views and 150% details at 1.5 s. Cut Roots first.
+The repeated cages and brilliant ledges overpower the attachments on the wood.
+
+1. Roots and the Garden background repeat the same closed cage of bent rods.
+2. The dark root sleeves merge into each other even on open sides.
+3. The root slope reads as sharp yellow paper discs with luminous sawtooth rims.
+4. Green round masses interrupt the folds and leave gaps across the root slope.
+5. The meadow has a smooth bald patch around the star and evenly round pebbles.
+6. Grass clumps look like disconnected bunches planted at random.
+7. Garden has conspicuous bare green balls among the polyps.
+8. The worm fan resembles a rigid comb on an exposed straight handle.
+9. Both thorn crowns appear as radial brushes without a distinct central disc.
+10. The offshore shoals form dotted lines of pale flat silhouettes.
+
+### Render passes
+59. Roots and Garden. Closed arches, equal spacing, fork tips above uneven slopes. Grew families from four knees with individual drop to the bed. The near tree opens to the left and the distant fork separates. The central column remains dark.

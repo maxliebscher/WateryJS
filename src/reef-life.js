@@ -511,7 +511,8 @@ export function createReefLife({seed=423,light=false}={}){
     const rise=.33+.18*sin(phase)
     const at=t=>{
       const bow=t*(1-t)
-      const reach=l*(1-(1-t)**(2.42+.86*cos(a)))
+      const knee=.36+.23*cos(phase)
+      const reach=l*(1-(1-t)**(1.38+.52*cos(a)))+.17*sin(PI*t)*sin(5*t+knee*6)
       return o.clone().add(radial(a,reach,(y-o.y-.08)*t+rise*bow*3))
         .add(radial(a+1.57,bow*(.59*sin(phase+4*t)+.18*cos(9*t+a)),.15*bow*sin(12*t+a)))
     }
@@ -530,7 +531,9 @@ export function createReefLife({seed=423,light=false}={}){
     limb(at,.065+.026*sin(phase),20)
     if(l>.87){
       const start=.26+.12*cos(phase)
-      const fork=t=>at(start+t*(1-start)).add(radial(a+1.2,.52*t*(2-t),-.22*t))
+      const heel=toe.clone().add(radial(a+1.2,.52))
+      const drop=bed(heel.x,heel.z)-y
+      const fork=t=>at(start+t*(1-start)).add(radial(a+1.2,.52*t*(2-t),drop*t*t))
       limb(fork,.039,10)
     }
     // The sponge crust follows the last curved section of wet wood.
@@ -578,6 +581,7 @@ export function createReefLife({seed=423,light=false}={}){
         mound(q,w,w*.89,pick([0x876b56,0xb49274,0x806059,0xd1bea6]),6)
       }
     }
+    return at
   }
   const trees=[V(9.42,2.27,-.8),V(12.88,2.8,-2.16),V(10.43,2.62,-4.65),V(6.88,2.76,-3.23)]
   for(let i=0;i<trees.length;i++){
@@ -588,9 +592,17 @@ export function createReefLife({seed=423,light=false}={}){
       const w=(.14+.091*(1-t)**3)*Math.min(1,t*9)*(1+.12*sin(7*a+3*t))
       return [o.clone().add(radial(a,w,2.65*t-.81)).add(V(.32*t*t,0,-.17*t)),.81+.22*sin(14*a+2*t)]
     })
+    const knees=[]
     for(let j=0;j<13;j++){
-      const foot=o.clone().add(V(.08*sin(j),-.36+.33*sin(8*j+i),.08*cos(j)))
-      root(foot,j*2.4+.22*sin(j*i),(.32+rand()*1.33)*(i===0?.97:.71))
+      // Descend in families from a few load-bearing knees. Leave a
+      // different open sector between families on each tree.
+      const family=j%4, tier=Math.floor(j/4)
+      const a=i*1.72+family*1.39+.22*sin(4*family+i)
+      const parent=o.clone().add(V(.07*sin(a),-.19+.34*sin(family*8+i),.07*cos(a)))
+      const foot=tier===0?parent:knees[family](.12+.094*tier)
+      const length=(tier===0?1.22+.58*rand():.34+.87*rand())*(i===0?1:.76)
+      const path=root(foot,a+(tier%2?1:-1)*tier*.39,length)
+      if(!tier)knees.push(path)
     }
   }
   // Project leaf clusters into the plane traversed by rays leaving the
