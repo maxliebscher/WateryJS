@@ -1576,6 +1576,24 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     return V(5+r*cos(a)-.17*t,.12+.85*t+.048*sin(6*a+t),.04+.9*r*sin(a))
   }
   grid(96,36,new Color(0x93585b),(u,t)=>[shoulder(tau*u,t),.25+.43*t,0,1])
+  // Crusts advance sideways below the table. Follow the limestone
+  // tangent and turn the free margin outward like a small bracket.
+  for(let i=0;i<78;i++){
+    const a=.39+2.17*(i*.618%1),t=.706+.272*(i*.473%1)
+    if(a>1.16&&a<1.53)continue
+    const c=new Color([0xac6752,0xae804e,0x986878,0x75663a][i%4])
+    const lip=c.clone().lerp(new Color(0xf1c497),.46)
+    grid(light?16:28,6,c,(u,v)=>{
+      const b=u*tau,d=sin(PI*v)
+      const reach=d*(1+.17*sin(5*b+i)+.1*cos(9*b-i))
+      const angle=a+.157*reach*cos(b)
+      const level=Math.min(1,t+.052*reach*sin(b))
+      const q=shoulder(angle,level)
+      const projection=.025+.047*cos(PI*v)+.034*d*d+.012*sin(i+b*4)*d
+      q.add(radial(angle,projection,projection*.83+.009*d*sin(b+i)))
+      return [q,.57+.61*d+.15*cos(17*d+i),0,.87,v===.5?lip:c]
+    })
+  }
   for(let i=0;i<64;i++){
     const a=rand()*PI,t=.07+rand()*.84
     const q=shoulder(a,t)
