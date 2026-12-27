@@ -302,7 +302,7 @@ fn stand( p: vec2f, terrain: vec4f ) -> vec4f {
 
 }
 
-fn woodland( site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
+fn woodland( p: vec2f, site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
 
 	let wooded: f32 = 1. - smoothstep( 3., 4., site );
 	let dry: f32 = smoothstep( .55, 1.52, rise );
@@ -313,9 +313,11 @@ fn woodland( site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
 		// Alder stands occupy drained ridges above the wet swales.
 
 		let levee: f32 = smoothstep( .19, .62, rise ) * ( 1. - smoothstep( 1.02, 1.43, rise ) );
-		let groves: f32 = smoothstep( -.13, .14, ( n.z + ( .54 * shrub.z ) ) + ( .22 * shrub.w ) );
+		let lots: vec4f = noiseAt( ( ( p + ( 81. * n.xy ) ) + ( 12. * shrub.xy ) ) / 897. );
+		let clearing: f32 = smoothstep( -.17, .09, ( lots.y + ( .35 * n.z ) ) + ( .38 * shrub.z ) );
+		let groves: f32 = smoothstep( -.16, .11, ( n.z + ( .41 * shrub.z ) ) + ( .53 * lots.w ) );
 
-		return max( ( .7 * dry ) * opening, levee * groves );
+		return clearing * max( dry, levee * ( .39 + ( .61 * groves ) ) );
 
 	}
 
@@ -349,7 +351,7 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let top: vec4f = noiseAt( shore / 29. );
 	let marsh: f32 = 1. - smoothstep( .15, .83, abs( place - 1. ) );
 	let tree: vec4f = stand( shore, coarse );
-	let grove: f32 = woodland( place, ground, coarse, scrub );
+	let grove: f32 = woodland( shore, place, ground, coarse, scrub );
 	let gap: f32 = smoothstep( .04, .31, tree.x );
 	let crowns: f32 = ( ( ( gap * ( 1. - marsh ) ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( 1.3 + ( 8.8 * tree.x ) ) + ( 1.6 * top.w ) );
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
@@ -1335,7 +1337,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	if ( ( d < -.25 ) && ( place < 3.5 ) ) {
 
 		let tree: vec4f = stand( p, n );
-		var cover: f32 = woodland( place, -d, n, f ) * ( 1. - bare );
+		var cover: f32 = woodland( p, place, -d, n, f ) * ( 1. - bare );
 
 		if ( place < .5 ) {
 
@@ -1344,7 +1346,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		}
 
 		let visibleTree: f32 = 1. - smoothstep( 1.7, 4.6, footprint );
-		let mask: f32 = cover * mix( .58, smoothstep( .06, .32, tree.x ), visibleTree );
+		var mask: f32 = cover * mix( .58, smoothstep( .06, .32, tree.x ), visibleTree );
 		let crownNormal: vec3f = normalize( vec3f( ( 2. * tree.yz ) - vec2f( 1. ), .67 ) );
 		let diffuse: f32 = sat( dot( crownNormal, sun ) );
 		var foliage: vec3f = mix( vec3f( .065, .139, .085 ), vec3f( .275, .366, .138 ), mix( .5, tree.w, visibleTree ) );
@@ -1353,7 +1355,20 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let caster: vec4f = stand( p + ( sun.xy * 5.4 ), n );
 		let upper: vec4f = stand( p + ( sun.xy * 10.8 ), n );
 		let obstruction: f32 = max( caster.x - .15, upper.x - .39 ) - tree.x;
-		let shade: f32 = ( cover * visibleTree ) * smoothstep( -.06, .31, obstruction );
+		var shade: f32 = ( cover * visibleTree ) * smoothstep( -.06, .31, obstruction );
+
+		if ( place > 2.5 ) {
+
+			// Low sun picks out individual crowns even at survey scale.
+
+			let back: f32 = smoothstep( -.41, .56, dot( ( tree.yz * 2. ) - 1., normalize( sun.xy ) ) );
+			foliage *= mix( vec3f( .54, .65, .76 ), vec3f( 1.16, 1.14, 1.02 ), back );
+			land *= 1. - ( .27 * cover );
+			shade = max( shade, cover * smoothstep( .04, .44, obstruction ) );
+			mask = max( mask, cover * smoothstep( .08, .38, tree.x ) );
+
+		}
+
 		land = mix( land, foliage, mask ) * mix( vec3f( 1. ), vec3f( .39, .48, .61 ), shade );
 
 	}

@@ -204,15 +204,17 @@ float wake(vec2 q,float detail){
 vec4 stand(vec2 p,vec4 terrain){
   return crownAt((p+43.*terrain.zw)/283.);
 }
-float woodland(float site,float rise,vec4 n,vec4 shrub){
+float woodland(vec2 p,float site,float rise,vec4 n,vec4 shrub){
   float wooded=1.-smoothstep(3.,4.,site);
   float dry=smoothstep(.55,1.52,rise);
   float opening=smoothstep(-.21,.19,shrub.y+n.w+.32*n.z);
   if(site>2.5 && site<3.5){
     // Alder stands occupy drained ridges above the wet swales.
     float levee=smoothstep(.19,.62,rise)*(1.-smoothstep(1.02,1.43,rise));
-    float groves=smoothstep(-.13,.14,n.z+.54*shrub.z+.22*shrub.w);
-    return max(.7*dry*opening,levee*groves);
+    vec4 lots=noiseAt((p+81.*n.xy+12.*shrub.xy)/897.);
+    float clearing=smoothstep(-.17,.09,lots.y+.35*n.z+.38*shrub.z);
+    float groves=smoothstep(-.16,.11,n.z+.41*shrub.z+.53*lots.w);
+    return clearing*max(dry,levee*(.39+.61*groves));
   }
   return dry*opening*wooded*(1.-smoothstep(.0,.8,1.-abs(site-1.)));
 }
@@ -235,7 +237,7 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   vec4 top=noiseAt(shore/29.);
   float marsh=1.-smoothstep(.15,.83,abs(place-1.));
   vec4 tree=stand(shore,coarse);
-  float grove=woodland(place,ground,coarse,scrub);
+  float grove=woodland(shore,place,ground,coarse,scrub);
   float gap=smoothstep(.04,.31,tree.x);
   float crowns=gap*(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(1.3+8.8*tree.x+1.6*top.w);
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
@@ -990,7 +992,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   if(place<.5){land*=mix(1.,canopy,max(trees,stone));}
   if(d<-.25 && place<3.5){
     vec4 tree=stand(p,n);
-    float cover=woodland(place,-d,n,f)*(1.-bare);
+    float cover=woodland(p,place,-d,n,f)*(1.-bare);
     if(place<.5){cover*=smoothstep(10.,17.,mole(p));}
     float visibleTree=1.-smoothstep(1.7,4.6,footprint);
     float mask=cover*mix(.58,smoothstep(.06,.32,tree.x),visibleTree);
@@ -1003,6 +1005,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec4 upper=stand(p+sun.xy*10.8,n);
     float obstruction=max(caster.x-.15,upper.x-.39)-tree.x;
     float shade=cover*visibleTree*smoothstep(-.06,.31,obstruction);
+    if(place>2.5){
+      // Low sun picks out individual crowns even at survey scale.
+      float back=smoothstep(-.41,.56,dot(tree.yz*2.-1.,normalize(sun.xy)));
+      foliage*=mix(vec3(.54,.65,.76),vec3(1.16,1.14,1.02),back);
+      land*=1.-.27*cover;
+      shade=max(shade,cover*smoothstep(.04,.44,obstruction));
+      mask=max(mask,cover*smoothstep(.08,.38,tree.x));
+    }
     land=mix(land,foliage,mask)*mix(vec3(1.),vec3(.39,.48,.61),shade);
   }
   // Compare occupied height with the sun ray at a footprint-sized step.
