@@ -13,15 +13,17 @@ export function rock(scene,quality,dry){
     // An exposed bedding plane continues inland. Two joint sets break
     // the seaward lip and feed narrow gullies between tilted blocks.
     const warp=.19*(n(4*x,4*z)-.5)+.038*n(17*x,17*z)
-    const u=1.47*x+.62*z+warp, v=2.06*z-.78*x+warp
+    const u=1.15*x+.64*z+warp+.62*n(x*1.6,z)
+    const v=1.61*z-.73*x+warp+.47*n(x,z*2)+.55*n(Math.floor(u),32)
     const a=u-Math.floor(u), b=v-Math.floor(v)
-    const joint=Math.min(a,1-a,b,1-b)
+    const joint=Math.min(a,1-a,b*.68,(1-b)*.68)
+    const intact=n(2.4*x,3.8*z)
     const block=n(Math.floor(u),Math.floor(v))
     const edge=z+1.12-.29*x-.38*Math.abs(x)+.71*(n(2*x,z)-.5)+warp
     const lip=Math.min(1,Math.max(0,edge*4+.52*block))
     const hollow=Math.max(0,n(x*2.35,z*2.35)-.46)
-    return -.36+.46*lip+.076*block+.052*(a-b)+.057*z
-      -.105*Math.exp(-32*joint)-.18*hollow+.033*(n(x*12,z*15)-.5)+.012*n(x*46,z*46)
+    return -.36+.46*lip+.036*block+.021*(a-b)+.057*z
+      -(.012+.148*intact**2)*Math.exp(-38*joint)-.24*hollow+.036*n(6*x,8*z)+.033*(n(x*12,z*15)-.5)+.012*n(x*46,z*46)
   }
   pixels(ctx,(u,v,d,i)=>{
     const x=6*u-3,z=6*v-3
@@ -44,7 +46,7 @@ export function rock(scene,quality,dry){
       return
     }
     const grains=n(x*71,z*71)+.52*n(x*144,z*144)
-    const l=15+92*n(5*x,6*z)+88*(grains-.76)+rand()*46+3000*(height(x,z)-height(x-.008,z-.008))
+    const l=19+78*n(5*x,6*z)+126*(grains-.76)+rand()*63+63*(n(31*x,42*z)-.5)
     d[i]=l; d[i+1]=l*.89; d[i+2]=l*.77; d[i+3]=255
   })
   if(dry){
@@ -85,6 +87,7 @@ export function rock(scene,quality,dry){
   for(let i=0;i<p.count;i++) p.setY(i,height(p.getX(i),p.getZ(i)))
   if(!dry){
     shelter(stone.mesh.geometry)
+    colonies(scene,height,quality==='low')
     stone.mesh.material.vertexColors=true
   }
   scene.add(stone.mesh)
@@ -178,4 +181,42 @@ function efflorescence(scene, terrain, low) {
   const light=new T.DirectionalLight(0xfffaf0,2.4)
   light.position.set(-4,2,1.3)
   scene.add(mesh,light,new T.HemisphereLight(0xebffff,0x335064,1.3))
+}
+
+// A fluted shell with a recessed aperture. Only colonies inside the
+// intertidal strip survive, and young shells collect around older ones.
+function colonies(scene,height,low){
+  const rand=randomStream(918)
+  const profile=[[1,-.76, .27],[.84,.31,.61],[.51,.94,1],[.32,.81,.56],[.23,.43,.045],[0,.38,.015]]
+  const shell=new T.LatheGeometry(profile.map(([r,y])=>new T.Vector2(r,y)),10)
+  const p=shell.attributes.position, rgb=new T.BufferAttribute(new Float32Array(p.count*3),3)
+  for(let i=0;i<p.count;i++){
+    const rib=Math.floor(i/profile.length)%2
+    const l=profile[i%profile.length][2]*(1-.29*rib)
+    p.setY(i,p.getY(i)+.15*rib)
+    rgb.setXYZ(i,l,l*.85,l*.59)
+  }
+  shell.setAttribute('color',rgb)
+  const mesh=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?650:2400)
+  const t=new T.Object3D(), up=new T.Vector3(0,1,0), normal=new T.Vector3(), tint=new T.Color()
+  let count=0
+  for(let k=0;k<450 && count<mesh.count;k++){
+    const cx=rand()*4-2, cz=rand()*1.9-1.28
+    const span=5+rand()**2*42
+    for(let j=0;j<span && count<mesh.count;j++){
+      const a=j*2.4, r=.019*Math.sqrt(j)
+      const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r,h=height(x,z)
+      if(h<.017||h>.126||rand()<.19) continue
+      normal.set(height(x-.014,z)-height(x+.014,z),.028,height(x,z-.014)-height(x,z+.014)).normalize()
+      const s=.008+.014*rand()*(1-.64*j/span)
+      t.position.set(x,h-.002,z)
+      t.quaternion.setFromUnitVectors(up,normal)
+      t.scale.set(s,s*(.63+rand()*.54),s)
+      t.updateMatrix()
+      mesh.setMatrixAt(count,t.matrix)
+      mesh.setColorAt(count++,tint.setScalar(.32+.73*rand()))
+    }
+  }
+  mesh.count=count
+  scene.add(mesh)
 }
