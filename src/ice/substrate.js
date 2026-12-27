@@ -18,9 +18,13 @@ export function iceSubstrate(kind,green,quality,seed){
     let slope=1,relief=.25,r,g,h,ice=1,rim=0,water=0
     if(vessel){
       const d=Math.hypot(x,y)
-      const caustic=ramp(.066,.008,Math.abs(d-.321))
-      const shade=ramp(.27,.356,d)*ramp(.12,-.14,y)
-      const light=144-135*x+grain*23+78*caustic-99*shade+Math.sin(11*x+4*y)*21
+      // Project the curved wall onto the floor along the incoming
+      // window direction. The opposite arc gathers a narrow caustic.
+      const facing=(y*.91-x*.41)/Math.max(d,.001)
+      const focus=.333-.031*Math.max(0,facing)+.009*b
+      const caustic=ramp(.041,.003,Math.abs(d-focus))*ramp(-.26,.85,facing)
+      const shade=ramp(.236,.36,d)*ramp(.4,-.78,facing)
+      const light=138-95*x+grain*23+72*caustic-76*shade+Math.sin(11*x+4*y)*19
       // Concentric turning marks and a diffuse reflection on the base
       // give the air lenses a substrate to displace.
       const brush=noise(d*1560,3*x)*14+noise(d*231,2*y)*12
