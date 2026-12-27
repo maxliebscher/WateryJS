@@ -818,6 +818,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	}
 
+	var wetGravel: vec3f = vec3f( 0. );
+
 	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
 
 		// Sand ribbons and gravel runs fan out with the distributaries.
@@ -880,6 +882,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let mixing: f32 = smoothstep( .02, .74, cloudLoad ) * exp( -travel * .0026 );
 		let river: f32 = 1. - smoothstep( 262., 459., -p.y );
 		bottom = mix( vec3f( .298, .38, .319 ), vec3f( .846, .681, .391 ), bedload );
+
+		// Continue the same clast mix below the wetted perimeter.
+
+		let sorting: f32 = smoothstep( -.28, .29, ( strata.w + ( .69 * runnels.y ) ) + ( .26 * g.x ) );
+		wetGravel = mix( vec3f( .436, .43, .359 ), vec3f( .683, .599, .423 ), sorting );
+		bottom = mix( wetGravel, bottom, smoothstep( .03, 1.24, d ) );
 		let clear: vec3f = mix( vec3f( .024, .218, .268 ), vec3f( .064, .373, .387 ), river + ( .22 * eddy.y ) );
 		deep = mix( clear, vec3f( .736, .51, .233 ), mix( mixing, .56 * milk, river ) );
 		absorb = vec3f( 1.35, 1.14, 1.26 );
@@ -1203,12 +1211,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let ridge: f32 = driftLines.z + ( ( .43 * coarse.x ) * ( 1. - smoothstep( .4, 2., footprint ) ) );
 		let litter: f32 = 1. - smoothstep( .01, .069, abs( ridge - .12 ) );
 		let dry: vec3f = vec3f( .594, .493, .351 ) * ( 1. + ( .32 * ridge ) );
-		var pebbles: vec3f = mix( vec3f( .294, .284, .256 ), dry, smoothstep( .04, .64, -d + ( .34 * ridge ) ) );
+		var pebbles: vec3f = mix( wetGravel, dry, smoothstep( .07, .87, -d + ( .34 * ridge ) ) );
 		pebbles *= 1. - ( ( .26 * litter ) * ( 1. - smoothstep( .15, .83, footprint ) ) );
 		let damp: f32 = smoothstep( 265., 529., abs( wash.x ) ) * ( 1. - smoothstep( .72, 1.54, -d ) );
 		let willow: vec3f = mix( vec3f( .214, .297, .133 ), vec3f( .417, .35, .209 ), sat( ( .42 + n.z ) + f.x ) );
 		land = mix( land, willow, damp );
-		land = mix( land, pebbles, gravel );
+		land = mix( land, pebbles, max( gravel, 1. - smoothstep( .0, .49, -d ) ) );
 
 	}
 
@@ -1398,8 +1406,17 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let leafHeight: f32 = wood * mix( 1.65, 7.8, marine );
 		let here: f32 = max( 0., -d ) + ( ( leafHeight * smoothstep( .43, 1.56, -d + ( .51 * f.x ) ) ) * ( .83 + f.w ) );
 		let there: f32 = max( 0., rise ) + ( ( leafHeight * smoothstep( .43, 1.56, rise + ( .51 * litF.x ) ) ) * ( .83 + litF.w ) );
-		let grade: f32 = ( here - there ) / strideM;
-		let shadeAmount: f32 = smoothstep( .0, .54, -grade );
+		var grade: f32 = ( here - there ) / strideM;
+		var shadeAmount: f32 = smoothstep( .0, .54, -grade );
+
+		if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
+
+			let gravelSlope: f32 = smoothstep( .05, .81, abs( d ) );
+			grade *= gravelSlope;
+			shadeAmount *= gravelSlope;
+
+		}
+
 		land *= 1. + ( .19 * clamp( grade * 2., -.8, 1. ) );
 		land = mix( land, land * vec3f( .54, .65, .76 ), shadeAmount );
 		water *= 1. - ( ( .31 * shadeAmount ) * ( 1. - smoothstep( .0, 1.6, d ) ) );

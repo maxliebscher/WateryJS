@@ -581,6 +581,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     bottom=mix(vec3(.133,.184,.131),vec3(.297,.287,.182),deposition);
     slope+=vec2(ribbons.x,.31*ribbons.w)*.031*influence*velocity;
   }
+  vec3 wetGravel=vec3(0.);
   if(place>1.5 && place<2.5){
     // Sand ribbons and gravel runs fan out with the distributaries.
     float station=p.y+48.*n.y;
@@ -629,6 +630,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float mixing=smoothstep(.02,.74,cloudLoad)*exp(-travel*.0026);
     float river=1.-smoothstep(262.,459.,-p.y);
     bottom=mix(vec3(.298,.38,.319),vec3(.846,.681,.391),bedload);
+    // Continue the same clast mix below the wetted perimeter.
+    float sorting=smoothstep(-.28,.29,strata.w+.69*runnels.y+.26*g.x);
+    wetGravel=mix(vec3(.436,.43,.359),vec3(.683,.599,.423),sorting);
+    bottom=mix(wetGravel,bottom,smoothstep(.03,1.24,d));
     vec3 clear=mix(vec3(.024,.218,.268),vec3(.064,.373,.387),river+.22*eddy.y);
     deep=mix(clear,vec3(.736,.51,.233),mix(mixing,.56*milk,river));
     absorb=vec3(1.35,1.14,1.26);
@@ -884,12 +889,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float ridge=driftLines.z+.43*coarse.x*(1.-smoothstep(.4,2.,footprint));
     float litter=1.-smoothstep(.01,.069,abs(ridge-.12));
     vec3 dry=vec3(.594,.493,.351)*(1.+.32*ridge);
-    vec3 pebbles=mix(vec3(.294,.284,.256),dry,smoothstep(.04,.64,-d+.34*ridge));
+    vec3 pebbles=mix(wetGravel,dry,smoothstep(.07,.87,-d+.34*ridge));
     pebbles*=1.-.26*litter*(1.-smoothstep(.15,.83,footprint));
     float damp=smoothstep(265.,529.,abs(wash.x))*(1.-smoothstep(.72,1.54,-d));
     vec3 willow=mix(vec3(.214,.297,.133),vec3(.417,.35,.209),sat(.42+n.z+f.x));
     land=mix(land,willow,damp);
-    land=mix(land,pebbles,gravel);
+    land=mix(land,pebbles,max(gravel,1.-smoothstep(.0,.49,-d)));
   }
   if(place>2.5 && place<3.5){
     float age=riverHistory(p,n,f).w;
@@ -1038,6 +1043,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float there=max(0.,rise)+leafHeight*smoothstep(.43,1.56,rise+.51*litF.x)*(.83+litF.w);
     float grade=(here-there)/strideM;
     float shadeAmount=smoothstep(.0,.54,-grade);
+    if(place>1.5 && place<2.5){
+      float gravelSlope=smoothstep(.05,.81,abs(d));
+      grade*=gravelSlope;
+      shadeAmount*=gravelSlope;
+    }
     land*=1.+.19*clamp(grade*2.,-.8,1.);
     land=mix(land,land*vec3(.54,.65,.76),shadeAmount);
     water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
