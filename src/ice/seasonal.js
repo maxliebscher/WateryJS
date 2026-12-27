@@ -106,7 +106,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const across=p.y.sub(p.x.mul(.67))
     const comb=noise(vec2(along.mul(.043),across.mul(5.2)))
     const worn=noise(p.mul(.31)).smoothstep(-.19,.25)
-    abrasion=comb.abs().smoothstep(.19,.42).mul(worn)
+    const grooves=noise(vec2(along.mul(.12),across.mul(13).add(comb.mul(.047))))
+    const shoulder=comb.abs().smoothstep(.09,.31)
+    abrasion=grooves.abs().smoothstep(.125,.34).mul(worn).mul(shoulder)
     slope=slope.add(vec2(-.67,1).mul(comb).mul(worn).mul(.17))
   }
   const normal=vec3(slope.x,1,slope.y).normalize()
