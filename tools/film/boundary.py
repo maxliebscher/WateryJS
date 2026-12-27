@@ -30,10 +30,10 @@ class Solid:
         # Continue that skin through the collision boundary. The mapping
         # remains monotone along a planar distance gradient.
         gap = self.distance(vertices)
-        ids = np.flatnonzero(gap < 2.1*self.cell)
+        ids = np.flatnonzero(gap < 3.1*self.cell)
         p = vertices[ids,:3]
         delta = np.eye(3,dtype=np.float32)*(.65/self.res)
         grad = np.stack([self.distance(p+d)-self.distance(p-d) for d in delta],1)
         grad /= np.maximum(1e-8,np.linalg.norm(grad,axis=1,keepdims=True))
-        t = np.clip(1-gap[ids]/(2.1*self.cell),0,1)
-        vertices[ids,:3] -= grad*(t*t*(3-2*t)*1.42*self.cell)[:,None]
+        t = np.clip(1-gap[ids]/(3.1*self.cell),0,1)
+        vertices[ids,:3] -= grad*(t*t*(3-2*t)*2.05*self.cell)[:,None]

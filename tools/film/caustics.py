@@ -63,8 +63,11 @@ class Caustics:
                 valid = (x>=0)&(x<side)&(y>=0)&(y<side)
                 np.add.at(energy,(x+side*y)[valid],flux[valid])
         grid = energy.reshape(side,side)*(side/steps)**2/(-4*self.ray[2])
-        for axis in (0,1,0,1):
-            grid = (np.roll(grid,1,axis)+2*grid+np.roll(grid,-1,axis))*.25
+        for axis in (0,1)*4:
+            lo,hi = np.roll(grid,1,axis),np.roll(grid,-1,axis)
+            lo.swapaxes(axis,0)[0] = grid.swapaxes(axis,0)[0]
+            hi.swapaxes(axis,0)[-1] = grid.swapaxes(axis,0)[-1]
+            grid = (lo+2*grid+hi)*.25
         rgba = np.ones((side,side,4),np.float32)
         rgba[:,:,:3] = (.57+.43*grid.clip(0,4))[:,:,None]
         self.image.pixels.foreach_set(rgba.ravel())
