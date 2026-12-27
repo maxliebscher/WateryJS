@@ -271,3 +271,16 @@ Inspected all four fixed views from low angles and in detail at 368 to 400 px. C
 97. Vessel 416 px light and tip macro, high close 480 px. Pixelated centres, jagged branches and wasted texture area outside the pan. Remapped gas generation and refraction gradients to the wetted interior with a small gutter. High retains finer branches at the same memory cost. Extreme light enlargements still resolve texels.
 98. Vessel 512 px overall and enlarged, 400 px at film height. Circular glare, lost growth boundary and weak wall shadow. Projected the window onto the curved rim and focused the returning light on a shorter arc. The distant needle families separate more clearly. The bright near arc remains strong.
 99. Compared 140 percent crops of the 720p impact at 0.81 and 1.25 seconds. Dark patches pierced both supported plates, obscured their terraces and appeared during rebound. Separated binary opening coverage from load weights before mip filtering. Both patches disappeared in the same frame. Added a coverage regression.
+
+### Eighth review checks
+
+Inspected all four views in software WebGL 2 at 1280 × 720, with additional crops of the lake, vessel and impact. Checked three lateral camera positions and multiple points through the break and recovery. The light views rendered on Chromium software WebGPU. The full suite passed 452 tests. The final focused run passed 11 tests.
+
+Timed the overhead lake in Chromium SwiftShader WebGL 2 with lateral motion and a synchronous one pixel readback. Values in milliseconds exclude setup and the median omits the first draw.
+
+| Tier | First | Six subsequent draws | Median |
+| --- | --- | --- | --- |
+| High | 8008 | 3806, 3429, 3927, 4322, 3562, 3597 | 3701.5 |
+| Light | 5283 | 2233, 1590, 2099, 2017, 2367, 2002 | 2058 |
+
+Both medians rose from the previous review. These software measurements cannot establish hardware cost. The opening still has polygonal sides, moving plates lack collision response, and close vessel shots on light still lose small branches.
