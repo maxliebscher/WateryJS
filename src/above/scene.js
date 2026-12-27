@@ -220,6 +220,12 @@ float woodland(float site,float rise,vec4 n,vec4 shrub){
   float opening=smoothstep(-.21,.19,shrub.y+n.w+.32*n.z);
   return dry*opening*wooded*(1.-smoothstep(.0,.8,1.-abs(site-1.)));
 }
+// Tussocks break up the contact line at metre scale. The same patches
+// affect the skyline, the rush canopy and the water in their lee.
+float tussocks(vec2 p,vec4 f){
+  vec4 tuft=crownAt((p+2.7*f.xy)/vec2(48.,71.));
+  return smoothstep(.08,.72,tuft.x)*smoothstep(-.28,.25,f.z+.24*tuft.w);
+}
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
@@ -236,8 +242,10 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float grove=woodland(place,ground,coarse,scrub);
   float crowns=(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(1.3+8.8*tree.x+1.6*top.w);
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
+  float rushes=marsh*tussocks(shore,scrub);
   float bluff=min(ground*(1.-.43*salt),6.+coarse.y*6.)*(1.-.61*marsh);
   float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
+  height+=rushes*.83*smoothstep(-.14,.11,ground);
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
@@ -614,7 +622,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float dormant=smoothstep(-.17,.29,patchwork.x+.49*n.z+.17*g.z);
     vec3 canopyTone=mix(vec3(.148,.251,.139),vec3(.361,.352,.22),dormant);
     land=mix(land,canopyTone*(.92+.48*patchwork.w+.32*tuft.w),.63*lush);
-    float highWater=-d+.12*f.y+.09*tuft.w;
+    float resolvedTuft=1.-smoothstep(.17,1.8,footprint);
+    float clump=tussocks(p,f)*resolvedTuft;
+    float lee=tussocks(p+sun.xy*1.7,f)*resolvedTuft;
+    float highWater=-d+.12*f.y+.09*tuft.w+.14*clump;
     float wrack=1.-smoothstep(.018,.056,abs(highWater-.13));
     float marshEdge=smoothstep(.04,.31,highWater);
     float reeds=smoothstep(-.19,.13,tuft.y+f.w+.67*n.x);
@@ -624,6 +635,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(mix(mud,stems,marshEdge),land,sat(smoothstep(.23,.89,highWater)+.44*smoothstep(.32,3.,footprint)));
     land*=1.-.25*wrack*(1.-smoothstep(.45,3.,footprint));
     water=mix(water,mud,.63*(1.-smoothstep(.04,.54,d)));
+    float fringe=1.-smoothstep(.15,.83,abs(d));
+    float shade=fringe*max(0.,lee-clump);
+    land=mix(land,stems*(.79+.55*clump),fringe*clump)*(1.-.51*shade);
+    water=mix(water,stems,clump*(1.-smoothstep(.0,.17,d)))*(1.-.46*shade);
   }
   if(place>1.5 && place<2.5){
     float oldBed=abs(p.x+.67*p.y+288.+162.*n.y+57.*sin(.011*p.y+2.*n.x));

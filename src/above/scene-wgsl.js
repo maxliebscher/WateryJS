@@ -308,6 +308,17 @@ fn woodland( site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
 
 }
 
+// Tussocks break up the contact line at metre scale. The same patches
+// affect the skyline, the rush canopy and the water in their lee.
+
+fn tussocks( p: vec2f, f: vec4f ) -> f32 {
+
+	let tuft: vec4f = crownAt( ( p + ( 2.7 * f.xy ) ) / vec2f( 48., 71. ) );
+
+	return smoothstep( .08, .72, tuft.x ) * smoothstep( -.28, .25, f.z + ( .24 * tuft.w ) );
+
+}
+
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 
@@ -326,8 +337,10 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let grove: f32 = woodland( place, ground, coarse, scrub );
 	let crowns: f32 = ( ( ( 1. - marsh ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( 1.3 + ( 8.8 * tree.x ) ) + ( 1.6 * top.w ) );
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
+	let rushes: f32 = marsh * tussocks( shore, scrub );
 	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 6. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
 	var height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
+	height += ( rushes * .83 ) * smoothstep( -.14, .11, ground );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
 	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
@@ -826,7 +839,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let dormant: f32 = smoothstep( -.17, .29, ( patchwork.x + ( .49 * n.z ) ) + ( .17 * g.z ) );
 		let canopyTone: vec3f = mix( vec3f( .148, .251, .139 ), vec3f( .361, .352, .22 ), dormant );
 		land = mix( land, canopyTone * ( ( .92 + ( .48 * patchwork.w ) ) + ( .32 * tuft.w ) ), .63 * lush );
-		let highWater: f32 = ( -d + ( .12 * f.y ) ) + ( .09 * tuft.w );
+		let resolvedTuft: f32 = 1. - smoothstep( .17, 1.8, footprint );
+		let clump: f32 = tussocks( p, f ) * resolvedTuft;
+		let lee: f32 = tussocks( p + ( sun.xy * 1.7 ), f ) * resolvedTuft;
+		let highWater: f32 = ( ( -d + ( .12 * f.y ) ) + ( .09 * tuft.w ) ) + ( .14 * clump );
 		let wrack: f32 = 1. - smoothstep( .018, .056, abs( highWater - .13 ) );
 		let marshEdge: f32 = smoothstep( .04, .31, highWater );
 		let reeds: f32 = smoothstep( -.19, .13, ( tuft.y + f.w ) + ( .67 * n.x ) );
@@ -836,6 +852,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		land = mix( mix( mud, stems, marshEdge ), land, sat( smoothstep( .23, .89, highWater ) + ( .44 * smoothstep( .32, 3., footprint ) ) ) );
 		land *= 1. - ( ( .25 * wrack ) * ( 1. - smoothstep( .45, 3., footprint ) ) );
 		water = mix( water, mud, .63 * ( 1. - smoothstep( .04, .54, d ) ) );
+		let fringe: f32 = 1. - smoothstep( .15, .83, abs( d ) );
+		let shade: f32 = fringe * max( 0., lee - clump );
+		land = mix( land, stems * ( .79 + ( .55 * clump ) ), fringe * clump ) * ( 1. - ( .51 * shade ) );
+		water = mix( water, stems, clump * ( 1. - smoothstep( .0, .17, d ) ) ) * ( 1. - ( .46 * shade ) );
 
 	}
 
