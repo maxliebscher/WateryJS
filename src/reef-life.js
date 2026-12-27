@@ -734,13 +734,20 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     const toe=o.clone().add(radial(a,l))
     const y=bed(toe.x,toe.z)
     const phase=7*l+o.x
-    const rise=.33+.18*sin(phase)
+    // Emerge along a shoulder, turn at a knee, then descend towards
+    // the anchor. Adjacent props differ in both knee height and sweep.
+    const sweep=sin(phase*3.1+a)
+    const knee=.36+.17*sweep
+    const rise=.34+.17*cos(phase*2-a)
+    const elbow=t=>.5*(t-knee+Math.hypot(t-knee,.085))
+    const offset=elbow(0),scale=elbow(1)-offset
     const at=t=>{
       const bow=t*(1-t)
-      const knee=.36+.23*cos(phase)
-      const reach=l*(1-(1-t)**(1.38+.52*cos(a)))+.17*sin(PI*t)*sin(5*t+knee*6)
-      return o.clone().add(radial(a,reach,(y-o.y-.08)*t+rise*bow*3))
-        .add(radial(a+1.57,bow*(.59*sin(phase+4*t)+.18*cos(9*t+a)),.15*bow*sin(12*t+a)))
+      const drop=(elbow(t)-offset)/scale
+      const reach=l*(t+.82*(t-drop)*(1+.38*sweep))
+      const sway=bow*(.58*sin(a+phase+5*t)+.21*cos(10*t+phase))
+      const height=(y-o.y-.08)*t+rise*(t-drop)+.11*bow*sin(12*t+a)
+      return o.clone().add(radial(a,reach,height)).add(radial(a+PI/2,sway))
     }
     function limb(path,r,n){
       const distant=o.z< -1.9
@@ -890,7 +897,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       const level=.27+.17*sin(family*8+i)+.09*cos(i*3+family)
       const parent=i===0?o.clone().add(V(.07*sin(a),-.19+.34*sin(family*8),.07*cos(a)))
         :axis(level).add(radial(a,.088))
-      const foot=tier===0?parent:knees[family](.12+.094*tier+(i===0?0:.18*sin(j+i)))
+      const foot=tier===0?parent:knees[family](.12+.094*tier+(i===0?.103:.18)*sin(j+i))
       const length=(tier===0?1.22+.58*rand():.34+.87*rand())*(i===0?1:.76)
       const path=root(foot,a+(tier%2?1:-1)*tier*.39,length)
       if(!tier)knees.push(path)

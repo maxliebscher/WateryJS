@@ -258,3 +258,23 @@ detail at 50.14 s. Garden medians across three measured frames were
 12,348.5 ms on High and 2,022.7 ms on Light. High regressed slightly
 from the preceding review and Light improved. See the study page for
 buffer sizes and individual samples. Hardware performance is unverified.
+
+## Portfolio review after pass 101
+
+Fresh High eye views at 1280 × 720, enlarged centres, upper props and
+meadow. Fixed stops at 2.7 s, Dive at 13.6 s. Cut Roots first. The central
+structure reads as a single cage and smooth sleeves hide most of the wood.
+
+1. Prop families trace similar arches and descend at the same rate.
+2. Secondary arms meet the trunk in abrupt blunt cylinders.
+3. Root sponge sleeves lack large, irregular breaks in the crust.
+4. Square barnacle mouths repeat as pale dots on smooth columns.
+5. The root slope is dominated by stacked flat petals with few upright folds.
+6. In Garden a dark plum wall shows through behind the central encrusting colony.
+7. The bright fan on Dive has evenly spaced forks and a flat top.
+8. The crown has a thin upright comb of spines with a sparse centre.
+9. Meadow rays lack strong ordered marginal plates and raised central bosses.
+10. Fish bunch at the adjacent turns between Thorns and Garden.
+
+### Render passes
+102. Roots, enlarged shoulder. Shared arch shape, equal launch heights and symmetric drop. Gave each anchor its own knee and shifted branch origins along the parent curve. More water shows between props, though the centre still forms a steep triangle.
