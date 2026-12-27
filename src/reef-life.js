@@ -1187,6 +1187,36 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       })
     }
   }
+  // Calcified pads grow at the joints of the previous segment.
+  // The thinner red algae branch more often along the same current.
+  function thallus(origin,extent,red){
+    const pigment=pick(red?[0xb34739,0x92334a,0xd66a48]:[0x91a938,0x7b9633,0xb4b84b])
+    function joint(base,a,b,length,order){
+      const axis=radial(a,sin(b),cos(b))
+      const side=radial(a+1.57,1)
+      const normal=axis.clone().cross(side)
+      const end=base.clone().addScaledVector(axis,length)
+      const weight=p=>.18*Math.max(0,p.y-origin.y)
+      grid(red?5:8,red?3:6,pigment,(u,t)=>{
+        const arc=tau*u
+        const w=red?.102-.042*t:.045+.48*sin(PI*t)**.52*(.61+.62*t)
+        const q=base.clone().lerp(end,t)
+        q.addScaledVector(side,length*w*cos(arc))
+        q.addScaledVector(normal,length*((red?w:.059)*sin(arc)+.091*sin(PI*t)))
+        return [q,.46+.86*t+.19*cos(arc),weight(q),red?-.27:.43]
+      })
+      if(!order)return
+      joint(end,a+.44,b*.69+.25*rand(),length*.86,order-1)
+      if(rand()<.69)joint(end,a-2.27,.45+.64*rand(),length*.74,order-1)
+    }
+    for(let i=0;i<5;i++)joint(origin,2.4*i+origin.x,.24+.73*rand(),extent*(.61+.39*rand()),red?4:3)
+  }
+  for(let i=0;i<50;i++){
+    const x=13.33+rand()*3.4,z=-1.9+rand()*2.75
+    if(scour(x,z)>.47)continue
+    const height=(.053+.066*rand())*(1-.73*exp(-((x-15)**2)*12-((z-.77)**2)*21))
+    thallus(V(x,pavement(x,z)-.014,z),height,i%3===0)
+  }
   seed=afterSquirts
   // Flexible gorgonians fork in a fan. Keep the bend weight continuous
   // through every junction, including the terminal polyp whorls.
