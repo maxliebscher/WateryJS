@@ -129,10 +129,10 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 2.5 ) {
 
-		let fanUV: vec2f = ( p + vec2f( ( ( .31 * p.y ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) ), 72. * n.x ) ) + ( 7. * f.xy );
+		let fanUV: vec2f = ( p + vec2f( ( ( .31 * p.y ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) ), 72. * n.x ) ) + ( 5. * f.xy );
 		let braid: f32 = ( ( 255. * basin( fanUV ).g ) - 64. ) / 32.;
 		let flood: f32 = smoothstep( 113., 548., -p.y + ( 139. * n.z ) );
-		let edge: f32 = -.012 * ( ( ( p.y + 331. ) + ( 163. * n.z ) ) + ( 41. * sin( .012 * p.x ) ) );
+		let edge: f32 = -.012 * ( ( ( ( ( ( p.y + 298. ) + ( 221. * n.z ) ) + ( 99. * n.w ) ) + ( 32. * f.y ) ) + ( 52. * sin( .009 * p.x ) ) ) + ( 81. * exp( -abs( fanUV.x ) * .005 ) ) );
 		let terrace: f32 = ( ( -.66 - ( ( .000011 * fanUV.x ) * fanUV.x ) ) + ( .43 * n.w ) ) + ( .13 * f.x );
 
 		return max( edge, max( terrace, ( braid + ( .12 * f.y ) ) + ( .39 * flood ) ) );
@@ -620,18 +620,35 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let station: f32 = p.y + ( 48. * n.y );
 		let spread: f32 = 1. + ( 1.72 * smoothstep( -430., 380., -station ) );
 		let lateral: f32 = ( ( ( p.x + ( .35 * station ) ) + ( 106. * n.y ) ) + ( 68. * sin( .006 * station ) ) ) / spread;
-		let floodway: f32 = ( ( ( p.x - ( .52 * p.y ) ) - 306. ) + ( 251. * n.z ) ) + ( 61. * sin( .008 * p.y ) );
-		let sideChannel: f32 = smoothstep( 95., 238., p.x ) * ( 1. - smoothstep( 50., 161., abs( floodway ) ) );
-		let stream: vec2f = vec2f( mix( lateral, floodway, sideChannel ), station );
+		let stream: vec2f = vec2f( lateral, station );
 		let strata: vec4f = noiseAt( stream / vec2f( 149., 638. ) );
 		let runnels: vec4f = noiseAt( ( stream + ( strata.xy * 12. ) ) / vec2f( 46., 290. ) );
 		let bedload: f32 = smoothstep( -.18, .22, strata.y + ( .42 * runnels.w ) );
 		let suspendedLoad: vec4f = noiseAt( ( stream + vec2f( 6. * strata.x, 1.12 * t ) ) / vec2f( 83., 880. ) );
 		let milk: f32 = smoothstep( -.26, .26, suspendedLoad.y + ( .17 * runnels.x ) );
-		let river: f32 = 1. - smoothstep( 256., 611., -p.y );
-		bottom = mix( vec3f( .228, .207, .178 ), vec3f( .692, .597, .464 ), bedload );
-		deep = mix( deep, vec3f( .437, .512, .434 ), river * ( .21 + ( .53 * milk ) ) );
-		absorb = mix( absorb, vec3f( .83, .64, .79 ), river );
+
+		// Sample the submerged extensions of the actual distributaries.
+		// Spread their load across the shelf with distance and cross-current.
+
+		let travel: f32 = max( 0., -p.y - 302. );
+		let jetUV: vec2f = p + vec2f( ( ( .31 * p.y ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) ), 72. * n.x );
+		let trace: vec2f = jetUV + ( travel * ( ( .43 * eddy.xy ) + ( .26 * flow.xy ) ) );
+		var transport: f32 = 0.;
+
+		for ( var j: i32 = -3; j <= 3; j = j + 1 ) {
+
+			let stepX: f32 = f32( j ) * ( .9 + ( .13 * travel ) );
+			transport += max( 0., basin( trace + vec2f( stepX, 0. ) ).g - .19 ) * ( 1. - ( .21 * abs( f32( j ) ) ) );
+
+		}
+
+		let cloudLoad: f32 = sat( ( ( transport * .67 ) + ( .26 * milk ) ) + ( .16 * flow.w ) );
+		let mixing: f32 = smoothstep( .04, .83, cloudLoad ) * exp( -travel * .0028 );
+		let river: f32 = 1. - smoothstep( 262., 459., -p.y );
+		bottom = mix( vec3f( .298, .38, .319 ), vec3f( .846, .681, .391 ), bedload );
+		let clear: vec3f = mix( vec3f( .024, .218, .268 ), vec3f( .064, .373, .387 ), river + ( .22 * eddy.y ) );
+		deep = mix( clear, vec3f( .736, .51, .233 ), mix( mixing, .46 * milk, river ) );
+		absorb = vec3f( 1.35, 1.14, 1.26 );
 
 	}
 
@@ -828,15 +845,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
 
-		let oldBed: f32 = abs( ( ( ( p.x + ( .67 * p.y ) ) + 288. ) + ( 162. * n.y ) ) + ( 57. * sin( ( .011 * p.y ) + ( 2. * n.x ) ) ) );
-		var gravel: f32 = 1. - smoothstep( .09, .96, ( -d + ( .56 * n.z ) ) + ( .17 * f.w ) );
-		gravel = max( gravel, .69 * ( 1. - smoothstep( 54., 141., oldBed + ( 62. * f.x ) ) ) );
+		let gravel: f32 = 1. - smoothstep( .09, .96, ( -d + ( .56 * n.z ) ) + ( .17 * f.w ) );
 		let wash: vec2f = vec2f( ( ( p.x + ( .34 * p.y ) ) + ( 108. * n.y ) ) + ( 31. * n.x ), p.y );
 		let driftLines: vec4f = noiseAt( ( wash + ( 6. * f.zw ) ) / vec2f( 37., 312. ) );
 		let coarse: vec4f = noiseAt( ( wash + ( 4.5 * g.xw ) ) / vec2f( 11., 79. ) );
 		let ridge: f32 = driftLines.z + ( ( .43 * coarse.x ) * ( 1. - smoothstep( .4, 2., footprint ) ) );
 		let litter: f32 = 1. - smoothstep( .01, .069, abs( ridge - .12 ) );
-		let dry: vec3f = vec3f( .726, .684, .579 ) * ( 1. + ( .47 * ridge ) );
+		let dry: vec3f = vec3f( .594, .493, .351 ) * ( 1. + ( .32 * ridge ) );
 		var pebbles: vec3f = mix( vec3f( .294, .284, .256 ), dry, smoothstep( .04, .64, -d + ( .34 * ridge ) ) );
 		pebbles *= 1. - ( ( .26 * litter ) * ( 1. - smoothstep( .15, .83, footprint ) ) );
 		land = mix( land, pebbles, gravel );

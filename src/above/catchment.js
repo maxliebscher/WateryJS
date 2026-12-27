@@ -120,7 +120,7 @@ function fan(map,noise){
         const i=y*N+x,j=i-N,q=flux[i]
         if(q<.00001)continue
         const gradient=h[j-4]-h[j+4]
-        const speed=.81*momentum[i]/q+.27*Math.tanh(gradient*5)+.095*(x-256)/175
+        const speed=.81*momentum[i]/q+.27*Math.tanh(gradient*5)+.052*(x-256)/175
         const left=.16+Math.min(.86,Math.max(0,-speed))*.65
         const right=.16+Math.min(.86,Math.max(0,speed))*.65
         const centre=1-left-right
@@ -135,7 +135,8 @@ function fan(map,noise){
     for(let i=4;i<h.length-4;i++){
       const q=flux[i],local=(flux[i-4]+flux[i+4])*.5
       h[i]+=.046*Math.tanh(.6*local-q)
-      const depth=Math.log1p(q*2.7)*1.44-.97-Math.max(0,.15-q)*6
+      const discharge=.41*q+.29*local+.15*(flux[i-2]+flux[i+2])
+      const depth=Math.log1p(discharge*3.2)*1.62-.82-Math.max(0,.15-discharge)*6
       const k=i*4+1
       map[k]=Math.max(encode(depth),map[k]*.91)
     }

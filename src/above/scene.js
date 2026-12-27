@@ -84,10 +84,10 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return max(seaEdge,max(level,creek-4.*margin));
   }
   if(place<2.5){
-    vec2 fanUV=p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x)+7.*f.xy;
+    vec2 fanUV=p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x)+5.*f.xy;
     float braid=(255.*basin(fanUV).g-64.)/32.;
     float flood=smoothstep(113.,548.,-p.y+139.*n.z);
-    float edge=-.012*(p.y+331.+163.*n.z+41.*sin(.012*p.x));
+    float edge=-.012*(p.y+298.+221.*n.z+99.*n.w+32.*f.y+52.*sin(.009*p.x)+81.*exp(-abs(fanUV.x)*.005));
     float terrace=-.66-.000011*fanUV.x*fanUV.x+.43*n.w+.13*f.x;
     return max(edge,max(terrace,braid+.12*f.y+.39*flood));
   }
@@ -445,18 +445,29 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float station=p.y+48.*n.y;
     float spread=1.+1.72*smoothstep(-430.,380.,-station);
     float lateral=(p.x+.35*station+106.*n.y+68.*sin(.006*station))/spread;
-    float floodway=p.x-.52*p.y-306.+251.*n.z+61.*sin(.008*p.y);
-    float sideChannel=smoothstep(95.,238.,p.x)*(1.-smoothstep(50.,161.,abs(floodway)));
-    vec2 stream=vec2(mix(lateral,floodway,sideChannel),station);
+    vec2 stream=vec2(lateral,station);
     vec4 strata=noiseAt(stream/vec2(149.,638.));
     vec4 runnels=noiseAt((stream+strata.xy*12.)/vec2(46.,290.));
     float bedload=smoothstep(-.18,.22,strata.y+.42*runnels.w);
     vec4 suspendedLoad=noiseAt((stream+vec2(6.*strata.x,1.12*t))/vec2(83.,880.));
     float milk=smoothstep(-.26,.26,suspendedLoad.y+.17*runnels.x);
-    float river=1.-smoothstep(256.,611.,-p.y);
-    bottom=mix(vec3(.228,.207,.178),vec3(.692,.597,.464),bedload);
-    deep=mix(deep,vec3(.437,.512,.434),river*(.21+.53*milk));
-    absorb=mix(absorb,vec3(.83,.64,.79),river);
+    // Sample the submerged extensions of the actual distributaries.
+    // Spread their load across the shelf with distance and cross-current.
+    float travel=max(0.,-p.y-302.);
+    vec2 jetUV=p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x);
+    vec2 trace=jetUV+travel*(.43*eddy.xy+.26*flow.xy);
+    float transport=0.;
+    for(int j=-3;j<=3;j++){
+      float stepX=float(j)*(.9+.13*travel);
+      transport+=max(0.,basin(trace+vec2(stepX,0.)).g-.19)*(1.-.21*abs(float(j)));
+    }
+    float cloudLoad=sat(transport*.67+.26*milk+.16*flow.w);
+    float mixing=smoothstep(.04,.83,cloudLoad)*exp(-travel*.0028);
+    float river=1.-smoothstep(262.,459.,-p.y);
+    bottom=mix(vec3(.298,.38,.319),vec3(.846,.681,.391),bedload);
+    vec3 clear=mix(vec3(.024,.218,.268),vec3(.064,.373,.387),river+.22*eddy.y);
+    deep=mix(clear,vec3(.736,.51,.233),mix(mixing,.46*milk,river));
+    absorb=vec3(1.35,1.14,1.26);
   }
   if(place>2.5 && place<3.5){
     // Map the two reaches and the turning channel to a common moving strip.
@@ -614,15 +625,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     water=mix(water,stems,clump*(1.-smoothstep(.0,.17,d)))*(1.-.46*shade);
   }
   if(place>1.5 && place<2.5){
-    float oldBed=abs(p.x+.67*p.y+288.+162.*n.y+57.*sin(.011*p.y+2.*n.x));
+
     float gravel=1.-smoothstep(.09,.96,-d+.56*n.z+.17*f.w);
-    gravel=max(gravel,.69*(1.-smoothstep(54.,141.,oldBed+62.*f.x)));
+
     vec2 wash=vec2(p.x+.34*p.y+108.*n.y+31.*n.x,p.y);
     vec4 driftLines=noiseAt((wash+6.*f.zw)/vec2(37.,312.));
     vec4 coarse=noiseAt((wash+4.5*g.xw)/vec2(11.,79.));
     float ridge=driftLines.z+.43*coarse.x*(1.-smoothstep(.4,2.,footprint));
     float litter=1.-smoothstep(.01,.069,abs(ridge-.12));
-    vec3 dry=vec3(.726,.684,.579)*(1.+.47*ridge);
+    vec3 dry=vec3(.594,.493,.351)*(1.+.32*ridge);
     vec3 pebbles=mix(vec3(.294,.284,.256),dry,smoothstep(.04,.64,-d+.34*ridge));
     pebbles*=1.-.26*litter*(1.-smoothstep(.15,.83,footprint));
     land=mix(land,pebbles,gravel);
