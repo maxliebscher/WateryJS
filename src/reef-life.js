@@ -472,23 +472,36 @@ export function createReefLife({seed=423,light=false}={}){
   }
   function flower(p,r,c,worm){
     const o=p.clone().addScaledVector(up,r*.88)
-    rod(p,o,r*.18,r*.16,c)
+    if(worm){
+      o.x-=.21*r
+      grid(14,18,new Color(0x986544),(u,t)=>{
+        const w=r*(.148+.033*cos(31*t)+.062*t**7)
+        const q=p.clone().lerp(o,t).add(radial(tau*u,w))
+        q.x+=r*.13*sin(t*PI)
+        return [q,.57+.55*t+.23*cos(31*t),0,-.8]
+      })
+    }else rod(p,o,r*.18,r*.16,c)
     for(let i=0;i<48;i++){
       const a=i*2.4,d=worm?1:sqrt(rand()),l=r*(.52+.5*rand())
       if(worm){
         // Paired fans of radioles with fine, banded pinnules.
         const side=i%2?1:-1,phi=PI*(Math.floor(i/2)+.5)/24
-        const reach=l*.31+r*.68
-        const plume=t=>o.clone().add(V(side*reach*t*sin(phi),
-          reach*(.53+.48*cos(phi))*t+.1*r*sin(t*PI),r*t*(.18+.31*cos(phi))))
-        const tangent=V(side*cos(phi),-.48*sin(phi),-.31*sin(phi))
-        grid(1,8,c,(u,t)=>[plume(t).addScaledVector(tangent,(u-.5)*r*.058),
+        const reach=l*.52+r*.49
+        const plume=t=>{
+          const turn=phi+.26*t*t+.06*sin(i)
+          const spread=sin(turn)*(.095+.905*t)
+          return o.clone().add(V(reach*(side*spread-.24*t*t),
+            reach*t*(.88+.44*cos(turn)+.18*side-.27*t*t),
+            r*t*(.29+.59*cos(turn)+.14*sin(4*t+i))))
+        }
+        const tangent=V(side*cos(phi),-.38*sin(phi),-.59*sin(phi))
+        grid(1,8,c,(u,t)=>[plume(t).addScaledVector(tangent,(u-.5)*r*.035*(1-.82*t**5)),
           1.36+.87*cos(t*PI*6),r*.18*t*t],false)
-        if(r>.12&&!light)for(let k=2;k<13;k++){
-          const v=k/13
+        if(r>.12&&!light)for(let k=2;k<25;k++){
+          const v=k/25
           grid(1,1,c,(u,t)=>{
             const f=v+t*.04+u*.012
-            return [plume(f).addScaledVector(tangent,t*r*.082*v),.96+.64*cos(v*PI*6),r*.18*f*f]
+            return [plume(f).addScaledVector(tangent,(k%2?1:-1)*t*r*.075*sin(PI*v)),.96+.64*cos(v*PI*6),r*.18*f*f]
           },false)
         }
       }else{
