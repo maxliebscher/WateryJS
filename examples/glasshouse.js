@@ -3,6 +3,7 @@ import { surfaceLayer } from '../src/living/layers.js'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
 export function glasshouse(scene,quality) {
+  ferns(scene,quality==='low')
   const c=paint(1536), r=randomStream(73)
   c.scale(1.5,1.5)
   const sky=c.createLinearGradient(0,0,0,560)
@@ -60,7 +61,7 @@ export function glasshouse(scene,quality) {
   water.drawImage(c.canvas,0,-1024,1024,1670)
   const bank=paint(2048)
   bank.scale(2,2)
-  for(let i=0;i<950;i++){
+  for(let i=0;i<460;i++){
     const x=r()*1024, y=880+r()*54
     const length=(.12+r()**3)*56*(1.05+.6*Math.cos(.012*x))
     const lean=r()*3-1.5, light=6+r()*29+14*Math.sin(x*.021)
@@ -91,13 +92,13 @@ export function glasshouse(scene,quality) {
   for(let i=0;i<26;i++){
     const length=.18+r()*.84
     const stem=new T.Mesh(new T.CylinderGeometry(.003,.011,length,6),new T.MeshBasicMaterial({color:0x364319}))
-    stem.position.set((i%2?1:-1)*(1.26+r()*1.14),length*.45,-2+r()*2.2)
+    stem.position.set((i%2?1:-1)*(1.52+r()*1.14),length*.45,-2+r()*2.2)
     stem.rotation.z=(r()-.5)*.81
     scene.add(stem)
   }
   const edge=surfaceLayer(bank.canvas,9,1)
   edge.mesh.rotation.x=Math.PI/2
-  edge.mesh.position.set(0,3.68,-2.62)
+  edge.mesh.position.set(0,3.55,-2.62)
   scene.add(edge.mesh)
   for(const sign of [-1,1]){
     const side=edge.mesh.clone()
@@ -145,4 +146,53 @@ export function litter(scene,layer){
     shadow.renderOrder=2
     scene.add(shadow)
   }
+}
+
+// A rosette sends arching fronds out of the bank. Fold the two halves of
+// each pinna separately to catch the broad light from the roof.
+function ferns(scene, low) {
+  const rand=randomStream(137), vertices=[], colors=[], indices=[]
+  const color=new T.Color()
+  function blade(x,y,z,dx,dy,dz,width,l){
+    const base=vertices.length/3, magnitude=Math.hypot(dx,dz)||1
+    const nx=-dz/magnitude, nz=dx/magnitude
+    color.setHSL(.19+.084*rand(),.72,l)
+    for(let i=0;i<5;i++){
+      const t=i*.25, w=width*(.036+Math.sin(Math.PI*t)**.54)
+      for(let j=-1;j<=1;j++){
+        vertices.push(x+dx*t+nx*w*j,y+dy*t+w*(j===0?.37:0),z+dz*t+nz*w*j)
+        const shade=(j===0?1.32:j===1?.67:1)*(.51+.57*t)
+        colors.push(color.r*shade,color.g*shade,color.b*shade)
+        if(i && j>-1){
+          const k=base+i*3+j+1
+          indices.push(k-4,k-3,k,k-4,k,k-1)
+        }
+      }
+    }
+  }
+  for(let i=0;i<26;i++){
+    const x=rand()*5.4-2.7,z=-2.44+rand()*.41
+    const scale=.24+rand()*.74, sunny=.22+.27*Math.cos(3*x)+.22*rand()
+    for(let j=0;j<(low?6:11);j++){
+      const angle=rand()*Math.PI, dx=Math.cos(angle),dz=Math.sin(angle)
+      const reach=(.4+.74*rand())*scale, rise=(.52+.71*rand())*scale
+      const light=Math.max(.08,sunny)*(.77+.49*rand())
+      let px=x, py=0, pz=z
+      for(let k=1;k<=17;k++){
+        const t=k/17,s=t*t*reach, u=x+s*dx,v=z+s*dz,h=rise*t*(1.9-1.6*t)
+        blade(px,py,pz,u-px,h-py,v-pz,.005,light)
+        px=u; py=h; pz=v
+        if(k<4) continue
+        for(let side=-1;side<=1;side+=2){
+          const a=.126*scale*Math.sin(t*2.98)*(.75+.48*rand())
+          blade(u,h,v,(dx*.51-side*dz)*a,(.29-t)*a,(dz*.51+side*dx)*a,.205*a,light*(.6+.47*t))
+        }
+      }
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setIndex(indices)
+  scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
 }

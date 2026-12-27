@@ -33,11 +33,11 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
       atlas.fillRect(.75,-.38,.54,.16)
     }
   }
-  for (let i=0;i<190000;i++) {
+  for (let i=0;i<214000;i++) {
     const x=rand(), y=rand(), zone=noise(x*6,y*6), detail=noise(x*39,y*39)
     const trail=Math.abs(x-.42-.14*Math.sin(y*8)+.065*(noise(22*y,8)-.5))
     if (zone+.23*detail < .345 || trail<.035*detail**2 || rand()>.65+zone*.6) continue
-    const light=.3+1.7*noise(x*5+9,y*5)**2+.19*detail
+    const light=.2+1.94*noise(x*5+9,y*5)**2+.21*detail+.24*noise(17*x,14*y)
     const r=(.0007+rand()*.0012)*(1+zone*.35), species=rand()
     const k=Math.min(31,Math.floor(light*(12+rand()*14)))
     const w=5*r*n
