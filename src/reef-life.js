@@ -551,12 +551,24 @@ export function createReefLife({seed=423,light=false}={}){
       root(foot,j*2.4+.22*sin(j*i),(.32+rand()*1.33)*(i===0?.97:.71))
     }
   }
+  // Project leaf clusters into the plane traversed by rays leaving the
+  // surface. This also covers canopy outside the screen-space reflection.
+  const canopySize=512,leaves=new Uint8Array(canopySize*canopySize*4)
   for(let i=0;i<120;i++){
     const j=i%4,trunk=trees[j].clone().add(V(.09,.39+rand()*.61,-.04))
     const tip=trunk.clone().add(radial(rand()*tau,1+rand()*2.2,rand()*.85))
     rod(trunk,tip,.042,.009,new Color(0x524432))
     for(let k=0;k<16;k++){
       const a=rand()*tau,p=trunk.clone().lerp(tip,.43+.57*rand())
+      const cx=(p.x-3)*40,cz=(p.z+8)*40
+      for(let y=0;y<18;y++)for(let x=-5;x<=5;x++){
+        if(Math.abs(x)>4.4*sin(y*PI/18))continue
+        const u=Math.round(cx+y*cos(a)-x*sin(a)),v=Math.round(cz+y*sin(a)+x*cos(a))
+        if(u<0||u>=canopySize||v<0||v>=canopySize)continue
+        const index=(v*canopySize+u)*4
+        leaves[index]=245
+        leaves[index+1]=76+65*cos(a)+Math.abs(x)*19
+      }
       grid(4,2,pick([0x427b24,0x899e35,0x254920]),(u,t)=>[
         p.clone().add(radial(a,u*.48,.18*u)).add(radial(a+1.57,.23*(t-.5)*sin(PI*u))),1.2+t],false)
     }
@@ -578,6 +590,11 @@ export function createReefLife({seed=423,light=false}={}){
     const o=V(x,bed(x,z)+.24+.09*sin(8*x+4*z),z)
     lettuce(o,.065+rand()*.16,pick([0xeab573,0xbd863e,0xffdb94,0x927547]))
   }
+  const foliage=new DataTexture(leaves,canopySize,canopySize)
+  foliage.magFilter=LinearFilter
+  foliage.minFilter=LinearMipmapLinearFilter
+  foliage.generateMipmaps=true
+  foliage.needsUpdate=true
   const surface=patch()
   surface.grid(light?152:320,light?108:220,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
   const film=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
@@ -591,12 +608,20 @@ export function createReefLife({seed=423,light=false}={}){
   const chop=w.z.mul(17).sub(time.mul(2)).add(w.x.mul(3)).cos().mul(.012)
   const capillary=w.x.mul(32).sub(w.z.mul(37)).add(time.mul(3))
     .add(w.x.mul(22).add(time).sin().mul(2)).add(w.z.mul(26).sin()).cos()
-  const slopeX=swell.mul(7).add(chop.mul(3)).add(capillary.mul(.047))
-  const slopeZ=swell.mul(5).add(chop.mul(17)).sub(capillary.mul(.061))
+  const ripple=w.x.mul(84).add(w.z.mul(56)).sub(time.mul(4))
+    .add(w.z.mul(21).add(time).cos().mul(2.4)).sin()
+  const wash=w.z.mul(95).sub(w.x.mul(69)).add(time.mul(5)).add(ripple.mul(1.7)).cos()
+  const shore=w.sub(cameraPosition).length().smoothstep(.2,1.65).oneMinus()
+  const slopeX=swell.mul(7).add(chop.mul(3)).add(capillary.mul(.047)).add(ripple.mul(.124).mul(shore))
+  const slopeZ=swell.mul(5).add(chop.mul(17)).sub(capillary.mul(.061)).sub(wash.mul(.155).mul(shore))
   const n=vec3(slopeX.negate(),1,slopeZ.negate()).normalize()
   const reflection=eye.reflect(n)
   const facing=eye.dot(n).abs()
-  const window=facing.smoothstep(.22,.72)
+  const escape=eye.refract(n.negate(),1.333)
+  const crossing=w.xz.add(escape.xz.mul(w.y.negate().add(3.46)).div(escape.y.max(.14)))
+  const canopy=texture(foliage,crossing.sub(vec2(3,-8)).div(12.8))
+  const daylight=mix(vec3(1.45,2,2.1),vec3(.11,.38,.068).mul(canopy.g.add(.31)),canopy.r)
+  const window=facing.smoothstep(.61,.79)
   // A broad sky reflection and a narrow solar lobe avoid periodic lines
   // when the eye passes just beneath a crest.
   const glint=reflection.dot(vec3(-.29,.35,-.89)).max(0).pow(46)
@@ -609,10 +634,10 @@ export function createReefLife({seed=423,light=false}={}){
   const valid=ndc.abs().x.max(ndc.abs().y).smoothstep(.76,1).oneMinus()
     .mul(projected.w.smoothstep(.04,.25))
   const reflected=viewportSharedTexture(ndc.mul(vec2(.5,-.5)).add(.5).clamp()).rgb
-  const mirror=mix(tint,reflected.mul(vec3(.72,.93,.97)),valid.mul(.87).mul(w.sub(cameraPosition).length().smoothstep(.45,2.1).oneMinus()))
-  film.colorNode=mirror.add(vec3(.66,.91,.85).mul(glint.mul(.39).add(window.mul(.48))))
+  const mirror=mix(tint,reflected.min(vec3(.4,.68,.77)).mul(vec3(.58,.8,.91)),valid.mul(.87).mul(w.sub(cameraPosition).length().smoothstep(.45,2.1).oneMinus()))
+  film.colorNode=mix(mirror,daylight,window).add(vec3(.54,.91,.85).mul(glint.mul(.19)))
   film.forceSinglePass=true
-  film.opacityNode=facing.smoothstep(.56,.75).mul(-.81).add(.965).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
+  film.opacityNode=window.mul(-.17).add(.965).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
   group.add(surface.finish(film,false))
   // A continuous carbonate pavement supports both the small chips and
   // the exposed root runners. Use the same height field for animal contact.
@@ -1040,6 +1065,7 @@ export function createReefLife({seed=423,light=false}={}){
     mat.dispose()
     sky.dispose()
     film.dispose()
+    foliage.dispose()
     for(const school of schools)school.mesh.dispose()
     scales.dispose()
     motes.dispose()

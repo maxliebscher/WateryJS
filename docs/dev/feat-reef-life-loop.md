@@ -107,3 +107,4 @@ slope is pushed against the bottom edge. The band of water hides the junction.
 ### Render passes
 49. Roots. Cropped fork, shallow bank, symmetric viewpoint. Reshaped the bank around a displaced crest and eased the eye to a three-quarter view. The plates now cross the foreground diagonally and the first fork is visible. The high lip still hides some attachments.
 50. Roots. Bare poles, sheared cuffs, featureless dark bark. Aligned porous sleeves to the wood tangent and layered pale feeding lips and nodules on each sleeve. The bases now merge into the bank, still dark in the canopy shadow.
+51. Roots, two capillary profiles. Silver smears, no canopy detail, clipped highlights. Projected foliage onto an overhead plane and sampled it along refracted rays with a perturbed surface normal. The ceiling breaks into fine ripples. Some glint aliasing persists.
