@@ -140,3 +140,19 @@ test('drift returns to survey framing without a camera jump',()=>{
     pose(125).forEach((v,i)=>assert.ok(Math.abs(v-pose(25)[i])<1e-10))
   }
 })
+
+test('the beacon stays in the left half of the harbour eye at the flight turnaround',()=>{
+  const renderer={render(...args){return args}}
+  for(const time of [98,100,102]){
+    const [,,x,y,z,pitch,yaw]=drawFlight(renderer,time,0,1)
+    const dx=-332-x,dy=-196-y
+    const along=dx*Math.sin(yaw)+dy*Math.cos(yaw)
+    const across=dx*Math.cos(yaw)-dy*Math.sin(yaw)
+    for(const level of [2.56,9.12]){
+      const depth=along*Math.cos(pitch)-(level-z)*Math.sin(pitch)
+      const up=along*Math.sin(pitch)+(level-z)*Math.cos(pitch)
+      assert.ok(depth>0 && across/depth>-.56*16/9 && across/depth<0)
+      assert.ok(Math.abs(up/depth)<.56)
+    }
+  }
+})

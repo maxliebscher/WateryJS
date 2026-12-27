@@ -692,6 +692,23 @@ fn farBanks( background: vec3f, origin: vec3f, ray: vec3f, place: f32, offset: f
 
 }
 
+// Shared navigation mark material for the eye and water bounce.
+
+fn beaconPaint( level: f32, across: f32, aa: f32 ) -> vec3f {
+
+	let red: f32 = smoothstep( 6.41 - aa, 6.41 + aa, level );
+	var paint: vec3f = mix( vec3f( .903, .861, .756 ), vec3f( .746, .137, .071 ), red );
+	let ledge: f32 = 1. - smoothstep( .067, .067 + aa, abs( level - 8.28 ) );
+	let joint: f32 = 1. - smoothstep( .018, .018 + aa, abs( level - 4.83 ) );
+	let wear: vec4f = noiseAt( vec2f( across, level ) / vec2f( 4., 12. ) );
+	paint *= ( ( ( .86 - ( .31 * across ) ) + ( .13 * wear.z ) ) - ( .26 * joint ) ) - ( .51 * ledge );
+	paint *= .61 + ( .39 * smoothstep( 2.61, 3.54, level + ( .36 * wear.w ) ) );
+	let lens: f32 = 1. - smoothstep( .21, .21 + aa, length( vec2f( across, level - 8.93 ) ) );
+
+	return mix( paint, vec3f( 1., .742, .433 ), lens );
+
+}
+
 fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	let t: f32 = env.x;
@@ -880,8 +897,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 			let aa: f32 = max( .053, ( along * .89 ) / env.w );
 			var mask: f32 = 1. - smoothstep( -aa, aa, max( side - radius, max( 2.56 - level, level - 9.12 ) ) );
 			mask *= 1. - smoothstep( 42., 80., cam.z );
-			var paint: vec3f = mix( vec3f( .903, .861, .756 ), vec3f( .746, .137, .071 ), smoothstep( 6.41, 6.41 + aa, level ) );
-			paint *= .86 - ( .35 * across );
+			mask *= smoothstep( -.54, -.35, ray.z ) * ( 1. - smoothstep( .28, .39, ray.z ) );
+			let paint: vec3f = beaconPaint( level, across, aa );
 			bankColor = mix( bankColor, paint, mask );
 			groundHit = mix( groundHit, cam.xy + ( bearing * shaft ), mask );
 			occlusionWeight = mix( occlusionWeight, 1., mask );
@@ -1445,6 +1462,26 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let distant: vec3f = farBanks( radiance, vec3f( p, 0. ), reflected, place, along, .008 + ( .021 * meanWeight ) );
 		radiance = mix( radiance, distant, fade );
 		let clearSky: vec3f = radiance;
+
+		if ( place < .5 ) {
+
+			let direction: vec2f = normalize( mirrorRay.xy );
+			let mark: vec2f = vec2f( -332., -196. ) - p;
+			let travel: f32 = dot( mark, direction );
+			let across: f32 = dot( mark, vec2f( direction.y, -direction.x ) );
+			let level: f32 = ( abs( mirrorRay.z ) * travel ) / length( mirrorRay.xy );
+
+			if ( ( ( travel > 0. ) && ( travel < 360. ) ) && ( abs( across ) < 9. ) ) {
+
+				let blur: f32 = .12 + ( travel * ( .009 + ( .037 * meanWeight ) ) );
+				let edge: f32 = max( abs( across ) - 1.21, max( 2.73 - level, level - 9.12 ) );
+				let hit: f32 = 1. - smoothstep( -blur, blur, edge );
+				let markColour: vec3f = beaconPaint( level, clamp( across, -1., 1. ), blur );
+				radiance = mix( radiance, markColour, ( hit * fade ) * min( 1., 1.61 / blur ) );
+
+			}
+
+		}
 
 		for ( var k: i32 = 47; k >= 0; k -= 2 ) {
 

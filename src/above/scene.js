@@ -477,6 +477,18 @@ vec3 farBanks(vec3 background,vec3 origin,vec3 ray,float place,float offset,floa
   }
   return colour;
 }
+// Shared navigation mark material for the eye and water bounce.
+vec3 beaconPaint(float level,float across,float aa){
+  float red=smoothstep(6.41-aa,6.41+aa,level);
+  vec3 paint=mix(vec3(.903,.861,.756),vec3(.746,.137,.071),red);
+  float ledge=1.-smoothstep(.067,.067+aa,abs(level-8.28));
+  float joint=1.-smoothstep(.018,.018+aa,abs(level-4.83));
+  vec4 wear=noiseAt(vec2(across,level)/vec2(4.,12.));
+  paint*=.86-.31*across+.13*wear.z-.26*joint-.51*ledge;
+  paint*=.61+.39*smoothstep(2.61,3.54,level+.36*wear.w);
+  float lens=1.-smoothstep(.21,.21+aa,length(vec2(across,level-8.93)));
+  return mix(paint,vec3(1.,.742,.433),lens);
+}
 vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float t=env.x;
   float place=env.y;
@@ -615,8 +627,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       float aa=max(.053,along*.89/env.w);
       float mask=1.-smoothstep(-aa,aa,max(side-radius,max(2.56-level,level-9.12)));
       mask*=1.-smoothstep(42.,80.,cam.z);
-      vec3 paint=mix(vec3(.903,.861,.756),vec3(.746,.137,.071),smoothstep(6.41,6.41+aa,level));
-      paint*=.86-.35*across;
+      mask*=smoothstep(-.54,-.35,ray.z)*(1.-smoothstep(.28,.39,ray.z));
+      vec3 paint=beaconPaint(level,across,aa);
       bankColor=mix(bankColor,paint,mask);
       groundHit=mix(groundHit,cam.xy+bearing*shaft,mask);
       occlusionWeight=mix(occlusionWeight,1.,mask);
@@ -1047,6 +1059,20 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec3 distant=farBanks(radiance,vec3(p,0.),reflected,place,along,.008+.021*meanWeight);
     radiance=mix(radiance,distant,fade);
     vec3 clearSky=radiance;
+    if(place<.5){
+      vec2 direction=normalize(mirrorRay.xy);
+      vec2 mark=vec2(-332.,-196.)-p;
+      float travel=dot(mark,direction);
+      float across=dot(mark,vec2(direction.y,-direction.x));
+      float level=abs(mirrorRay.z)*travel/length(mirrorRay.xy);
+      if(travel>0. && travel<360. && abs(across)<9.){
+        float blur=.12+travel*(.009+.037*meanWeight);
+        float edge=max(abs(across)-1.21,max(2.73-level,level-9.12));
+        float hit=1.-smoothstep(-blur,blur,edge);
+        vec3 markColour=beaconPaint(level,clamp(across,-1.,1.),blur);
+        radiance=mix(radiance,markColour,hit*fade*min(1.,1.61/blur));
+      }
+    }
     for(int k=47;k>=0;k-=2){
       float row=float(k)+.5;
       float radius=bankRange(row);
