@@ -407,21 +407,40 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function star(x,z,r){
-    const o=V(x,bed(x,z)+.285,z)
-    const c=new Color(0xff7331)
-    mound(o,r*.33,r*.16,c,16)
+    const c=new Color(0xe77138)
+    const bumps=[]
+    // Each arm starts at the same five shared valleys. The back arches
+    // above a substrate sampled along the full length of the ray.
     for(let i=0;i<5;i++){
-      const a=1.257*i+x
-      const bumps=[]
-      grid(12,12,c,(u,t)=>{
-        const w=r*(.228-.196*t)
-        const q=o.clone().add(radial(a+.12*sin(4*t+i),t*r,-r*.115*t*t))
-        q.add(radial(a+1.57,w*cos(tau*u),.62*w*sin(tau*u)))
-        if(Math.abs(u-.25)<.052&&t>.18)bumps.push(q)
-        return [q,1.65]
-      })
-      for(const q of bumps)mound(q,.006,.009,new Color(0xffe6ad),6)
+      const a=tau*i/5+x
+      const length=.88+.12*sin(7*x+4*i)
+      const sample=(s,t)=>{
+        const root=.26*Math.abs(s)
+        const along=root*cos(PI/5)*(1-t)+length*t
+        const width=.26*sin(PI/5)*(1-t**1.45)**.71
+        const side=width*s+.052*sin(5*t+i)*t
+        const q=V(x,0,z).add(radial(a,r*along)).add(radial(a+PI/2,r*side))
+        const h=.11*(1-t*t)*sqrt(1-s*s)+.038*(1-t)**3
+        q.y=bed(q.x,q.z)+.119+r*h+.009*sin(q.x*31+q.z*17)
+        return q
+      }
+      grid(14,24,c,(u,t)=>{
+        const s=u*2-1
+        const rim=.95+.72*Math.abs(s)**6
+        return [sample(s,t),rim*(1+.14*cos(t*92+s*3))]
+      },false)
+      for(const side of [-1,1])grid(1,24,c,(u,t)=>{
+        const q=sample(side,t)
+        q.y-=u*.048
+        return [q,1.52-1.28*u]
+      },false)
+      for(const row of [-1,0,1])for(let j=1;j<16;j++){
+        const t=(j+.26*rand())/17
+        const q=sample(row*.61+.1*sin(j),t)
+        bumps.push([q,r*(row?.009:.017)*(1-t*.54)])
+      }
     }
+    for(const [q,w] of bumps)mound(q,w,w*.92,new Color(0xffeda1),6)
   }
   function squirt(o,r){
     const c=pick([0x952953,0xc34c32,0x673f86])
