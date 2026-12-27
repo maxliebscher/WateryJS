@@ -636,7 +636,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec2 a=bend-current*(76.*(cycle-.5));
     vec2 b=bend-current*(76.*(fract(cycle+.5)-.5));
     vec4 strand=mix(noiseAt(a/628.),noiseAt(b/628.),abs(2.*cycle-1.));
-    float shoaling=1.-smoothstep(.0,3.8,d);
+    float shoaling=(1.-smoothstep(.0,3.8,d))*(1.-smoothstep(.107,.165,activeBed.w));
     float suspension=(.13+.19*shoaling)*smoothstep(-.28,.34,strand.y+.36*strand.z);
     float relic=smoothstep(.219,.33,activeBed.w);
     suspension=mix(suspension,.06+.09*n.w,relic);
@@ -644,8 +644,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec4 bedforms=noiseAt(bend/159.);
     float gravel=smoothstep(-.25,.25,bedforms.x+.33*g.z);
     bottom=mix(vec3(.235,.228,.175),mix(vec3(.497,.433,.309),vec3(.739,.653,.475),gravel),shoaling);
-    deep=mix(deep,vec3(.144,.242,.112),relic);
-    bottom=mix(bottom,vec3(.224,.244,.124)+.087*f.z,relic);
+    deep=mix(deep,vec3(.06,.194,.16),relic);
+    bottom=mix(bottom,vec3(.135,.257,.19)+.087*f.z,relic);
     absorb=vec3(.94,.74,.83)+relic*.68;
   }
   if(place>3.5){
@@ -882,13 +882,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   }
   if(place>2.5 && place<3.5){
     float age=riverHistory(p,n,f).w;
-    float point=smoothstep(.004,.035,age)*(1.-smoothstep(.057,.104,age));
+
     float scrub=smoothstep(.26,.64,age+.29*f.x);
     float wet=smoothstep(.03,.41,age)*(1.-smoothstep(.14,.46,-d));
     land=mix(land,mix(vec3(.179,.128,.097),vec3(.275,.319,.118),sat(.37+f.z+n.x)),wet);
     land=mix(land,mix(vec3(.384,.302,.211),vec3(.143,.255,.087),scrub),.32*smoothstep(.25,.39,age));
-    float levee=smoothstep(-.05,.14,-d)*(1.-smoothstep(.25,1.02,-d));
-    land=mix(land,vec3(.75,.672,.517),point*levee*smoothstep(-.25,.25,n.w+f.y*.35));
+    float bar=smoothstep(.004,.016,age)*(1.-smoothstep(.079,.121,age));
+    float scroll=sin(301.*age+.72*f.y+1.6*n.x);
+    float swale=smoothstep(.25,.82,scroll+.39*f.z);
+    vec3 alluvium=mix(vec3(.71,.638,.48),vec3(.44,.381,.264),swale);
+    float bench=1.-smoothstep(.68,1.56,-d+.49*n.z);
+    land=mix(land,alluvium*(.89+.14*g.z+.13*f.w),bar*bench);
+    float bluff=smoothstep(.151,.178,age)*(1.-smoothstep(.227,.244,age));
+    land=mix(land,vec3(.268,.193,.129)+.084*f.w,bluff*bench);
   }
   if(place>3.5){
     float rim=-d+.38*f.y+.14*g.z+1.45*n.w;

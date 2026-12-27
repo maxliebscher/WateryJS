@@ -890,7 +890,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let a: vec2f = bend - ( current * ( 76. * ( cycle - .5 ) ) );
 		let b: vec2f = bend - ( current * ( 76. * ( fract( cycle + .5 ) - .5 ) ) );
 		let strand: vec4f = mix( noiseAt( a / 628. ), noiseAt( b / 628. ), abs( ( 2. * cycle ) - 1. ) );
-		let shoaling: f32 = 1. - smoothstep( .0, 3.8, d );
+		let shoaling: f32 = ( 1. - smoothstep( .0, 3.8, d ) ) * ( 1. - smoothstep( .107, .165, activeBed.w ) );
 		var suspension: f32 = ( .13 + ( .19 * shoaling ) ) * smoothstep( -.28, .34, strand.y + ( .36 * strand.z ) );
 		let relic: f32 = smoothstep( .219, .33, activeBed.w );
 		suspension = mix( suspension, .06 + ( .09 * n.w ), relic );
@@ -898,8 +898,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let bedforms: vec4f = noiseAt( bend / 159. );
 		let gravel: f32 = smoothstep( -.25, .25, bedforms.x + ( .33 * g.z ) );
 		bottom = mix( vec3f( .235, .228, .175 ), mix( vec3f( .497, .433, .309 ), vec3f( .739, .653, .475 ), gravel ), shoaling );
-		deep = mix( deep, vec3f( .144, .242, .112 ), relic );
-		bottom = mix( bottom, vec3f( .224, .244, .124 ) + ( .087 * f.z ), relic );
+		deep = mix( deep, vec3f( .06, .194, .16 ), relic );
+		bottom = mix( bottom, vec3f( .135, .257, .19 ) + ( .087 * f.z ), relic );
 		absorb = vec3f( .94, .74, .83 ) + ( relic * .68 );
 
 	}
@@ -1202,13 +1202,18 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
 		let age: f32 = riverHistory( p, n, f ).w;
-		let point: f32 = smoothstep( .004, .035, age ) * ( 1. - smoothstep( .057, .104, age ) );
 		let scrub: f32 = smoothstep( .26, .64, age + ( .29 * f.x ) );
 		let wet: f32 = smoothstep( .03, .41, age ) * ( 1. - smoothstep( .14, .46, -d ) );
 		land = mix( land, mix( vec3f( .179, .128, .097 ), vec3f( .275, .319, .118 ), sat( ( .37 + f.z ) + n.x ) ), wet );
 		land = mix( land, mix( vec3f( .384, .302, .211 ), vec3f( .143, .255, .087 ), scrub ), .32 * smoothstep( .25, .39, age ) );
-		let levee: f32 = smoothstep( -.05, .14, -d ) * ( 1. - smoothstep( .25, 1.02, -d ) );
-		land = mix( land, vec3f( .75, .672, .517 ), ( point * levee ) * smoothstep( -.25, .25, n.w + ( f.y * .35 ) ) );
+		let bar: f32 = smoothstep( .004, .016, age ) * ( 1. - smoothstep( .079, .121, age ) );
+		let scroll: f32 = sin( ( ( 301. * age ) + ( .72 * f.y ) ) + ( 1.6 * n.x ) );
+		let swale: f32 = smoothstep( .25, .82, scroll + ( .39 * f.z ) );
+		let alluvium: vec3f = mix( vec3f( .71, .638, .48 ), vec3f( .44, .381, .264 ), swale );
+		let bench: f32 = 1. - smoothstep( .68, 1.56, -d + ( .49 * n.z ) );
+		land = mix( land, alluvium * ( ( .89 + ( .14 * g.z ) ) + ( .13 * f.w ) ), bar * bench );
+		let bluff: f32 = smoothstep( .151, .178, age ) * ( 1. - smoothstep( .227, .244, age ) );
+		land = mix( land, vec3f( .268, .193, .129 ) + ( .084 * f.w ), bluff * bench );
 
 	}
 

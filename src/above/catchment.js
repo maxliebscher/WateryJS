@@ -239,6 +239,7 @@ function migration(map){
         const height=.43+.53*Math.tanh(advance/56)
         // Fine sediment plugs the abandoned necks before the deep bend.
         const station=k+u
+        const accretion=13+12*Math.sin(station*3.1)+8*Math.cos(station*1.9)
         const pool=2.38-3.1*Math.exp(-(((station-4.86)/.59)**2))
           -2.91*Math.exp(-(((station-7.57)/.68)**2))+.43*Math.cos(station*5)
         const half=64+14*Math.sin((k+u)*2.1+t*4)+7*Math.cos(k*3+u*3)
@@ -256,7 +257,7 @@ function migration(map){
               ? pool-.082*Math.abs(bank+4*Math.sin(station*3))
                 -.93*Math.exp(-((x+790)**2)/19500)
               : epoch===18
-              ? Math.min((half-bank)*.16,(half+bank+14)*.044,5)
+              ? Math.min((half-bank)*.29,(half+bank+6-accretion)*.051+.33*Math.sin(.31*bank+.8*station),5)
               : -.31-height*Math.exp(-((bank+39)**2)/(width*width))
                 +.41*Math.sin(.013*x+.008*y+epoch)+.18*age
             const former=previous[4*i+3]
