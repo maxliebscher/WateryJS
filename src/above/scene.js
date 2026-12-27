@@ -122,6 +122,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 bottom=mix(sand,vec3(.135,.23,.145),grass);
   float stone=(1.-smoothstep(2.,6.,d))*(1.-smoothstep(-540.,-465.,p.x))*smoothstep(-.13,.14,f.y+.47*g.z);
   bottom=mix(bottom,vec3(.132,.178,.14),stone);
+  if(place<.5){
+    float rubble=1.-smoothstep(10.,21.,mole(p)+3.*g.z+2.*f.w);
+    bottom=mix(bottom,vec3(.159,.216,.193)+.18*g.w,rubble);
+  }
   vec3 deep=vec3(.012,.095,.15);
   vec3 absorb=vec3(.38,.16,.135);
   vec2 drift=vec2(.32,-.61)*t;
@@ -155,6 +159,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 refl=reflect(ray,normal);
   float fresnel=.022+.91*pow(1.-sat(dot(-ray,normal)),5.);
   water+=vec3(.013,.022,.021)*(cos(phase)+.42*cos(phase*1.38+f.y+3.*n.x))*(1.-.6*shadow)*(1.-.84*resolved)*(.14+.72*shoal+.7*exp(-length(tip)*.006))*(1.-smoothstep(.5,1.5,place));
+  if(place<.5){
+    // Outgoing cylindrical wave from the end of the breakwater.
+    float radius=length(tip);
+    float around=.183*radius-t*1.05+1.23*n.w+.37*f.y;
+    float envelope=exp(-radius*.009)*(1.-smoothstep(10.,86.,-tip.y));
+    float incoming=cos(phase)*(1.-shadow);
+    float scattered=cos(around)*(.38+.62*shadow);
+    water+=vec3(.043,.061,.055)*envelope*(incoming+scattered);
+  }
   water=mix(water,mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z)),fresnel);
   float shine=sat(dot(refl,normalize(vec3(.32,.85,.39))));
   water+=vec3(1.,.94,.76)*(pow(shine,468.)*1.28*resolved+pow(shine,42.)*.125);
@@ -201,7 +214,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(place<.5){
     float wall=mole(p);
-    land=mix(land,mix(vec3(.274,.268,.258),vec3(.69,.66,.59),1.-smoothstep(3.,4.,wall)),1.-smoothstep(8.,11.,wall));
+    float cobble=noiseAt(p/6.2).w;
+    vec3 armor=vec3(.274,.268,.258)+.28*cobble;
+    land=mix(land,mix(armor,vec3(.69,.66,.59),1.-smoothstep(3.,4.,wall)),1.-smoothstep(9.,11.,wall));
+    trees*=smoothstep(9.,14.,wall);
   }
   vec4 climate=noiseAt(p/9820.+vec2(.132*place,.46));
   float climateWeight=smoothstep(530.,1750.,length(p));

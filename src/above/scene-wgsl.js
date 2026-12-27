@@ -179,6 +179,14 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var bottom: vec3f = mix( sand, vec3f( .135, .23, .145 ), grass );
 	let stone: f32 = ( ( 1. - smoothstep( 2., 6., d ) ) * ( 1. - smoothstep( -540., -465., p.x ) ) ) * smoothstep( -.13, .14, f.y + ( .47 * g.z ) );
 	bottom = mix( bottom, vec3f( .132, .178, .14 ), stone );
+
+	if ( place < .5 ) {
+
+		let rubble: f32 = 1. - smoothstep( 10., 21., ( mole( p ) + ( 3. * g.z ) ) + ( 2. * f.w ) );
+		bottom = mix( bottom, vec3f( .159, .216, .193 ) + ( .18 * g.w ), rubble );
+
+	}
+
 	var deep: vec3f = vec3f( .012, .095, .15 );
 	var absorb: vec3f = vec3f( .38, .16, .135 );
 	let drift: vec2f = vec2f( .32, -.61 ) * t;
@@ -222,6 +230,20 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let refl: vec3f = reflect( ray, normal );
 	let fresnel: f32 = .022 + ( .91 * pow( 1. - sat( dot( -ray, normal ) ), 5. ) );
 	water += ( ( ( ( vec3f( .013, .022, .021 ) * ( cos( phase ) + ( .42 * cos( ( ( phase * 1.38 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - ( .6 * shadow ) ) ) * ( 1. - ( .84 * resolved ) ) ) * ( ( .14 + ( .72 * shoal ) ) + ( .7 * exp( -length( tip ) * .006 ) ) ) ) * ( 1. - smoothstep( .5, 1.5, place ) );
+
+	if ( place < .5 ) {
+
+		// Outgoing cylindrical wave from the end of the breakwater.
+
+		let radius: f32 = length( tip );
+		let around: f32 = ( ( ( .183 * radius ) - ( t * 1.05 ) ) + ( 1.23 * n.w ) ) + ( .37 * f.y );
+		let envelope: f32 = exp( -radius * .009 ) * ( 1. - smoothstep( 10., 86., -tip.y ) );
+		let incoming: f32 = cos( phase ) * ( 1. - shadow );
+		let scattered: f32 = cos( around ) * ( .38 + ( .62 * shadow ) );
+		water += ( vec3f( .043, .061, .055 ) * envelope ) * ( incoming + scattered );
+
+	}
+
 	water = mix( water, mix( vec3f( .79, .86, .89 ), vec3f( .23, .48, .68 ), sat( refl.z ) ), fresnel );
 	let shine: f32 = sat( dot( refl, normalize( vec3f( .32, .85, .39 ) ) ) );
 	water += vec3f( 1., .94, .76 ) * ( ( ( pow( shine, 468. ) * 1.28 ) * resolved ) + ( pow( shine, 42. ) * .125 ) );
@@ -248,7 +270,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	var land: vec3f = mix( sand * .68, sand, smoothstep( .05, .95, -d ) );
 	land = mix( land, vec3f( .285, .256, .214 ) + ( .22 * g.y ), stone * ( 1. - smoothstep( 1., 4., -d ) ) );
-	let trees: f32 = smoothstep( .92, 2.6, ( ( -d + ( 1.9 * n.z ) ) + f.x ) + g.x );
+	var trees: f32 = smoothstep( .92, 2.6, ( ( -d + ( 1.9 * n.z ) ) + f.x ) + g.x );
 	land = mix( land, mix( vec3f( .102, .183, .092 ), vec3f( .41, .428, .228 ), sat( ( .38 + n.w ) + f.y ) ), trees );
 
 	if ( ( place > .5 ) && ( place < 3.5 ) ) {
@@ -283,7 +305,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( place < .5 ) {
 
 		let wall: f32 = mole( p );
-		land = mix( land, mix( vec3f( .274, .268, .258 ), vec3f( .69, .66, .59 ), 1. - smoothstep( 3., 4., wall ) ), 1. - smoothstep( 8., 11., wall ) );
+		let cobble: f32 = noiseAt( p / 6.2 ).w;
+		let armor: vec3f = vec3f( .274, .268, .258 ) + ( .28 * cobble );
+		land = mix( land, mix( armor, vec3f( .69, .66, .59 ), 1. - smoothstep( 3., 4., wall ) ), 1. - smoothstep( 9., 11., wall ) );
+		trees *= smoothstep( 9., 14., wall );
 
 	}
 
