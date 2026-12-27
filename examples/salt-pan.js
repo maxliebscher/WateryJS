@@ -1,8 +1,11 @@
+import * as T from 'three'
 import { BufferAttribute } from 'three'
 import { noiseField, randomStream, pixels, paint } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 
-export function saltPan(low){
+export function saltPan(scene,low){
+  scene.background=new T.Color(0xd4e5e6)
+  scene.fog=new T.FogExp2(0xd4e5e6,.073)
   const n=noiseField(486),rand=randomStream(73)
   const atlas=paint(low?768:1536)
   // Distance to the bisector of the closest two brine pockets. Keep a
@@ -32,10 +35,10 @@ export function saltPan(low){
     height=.042*crest*(.56+.64*grain)+.014*rim+.006*dry*grain
     const pink=Math.min(1,Math.max(0,(n(.61*x,.75*z)+cell*.53-.54)*3))
     const light=69*cell+29*grain+23*salt
-    const crust=158+52*grain+47*crest
-    red=(48+123*pink+light*.43)*(1-rim)+crust*rim
-    green=(108-63*pink+light)*(1-rim)+(crust+5)*rim
-    blue=(122-59*pink+light*.91)*(1-rim)+(crust+2)*rim
+    const crust=146+47*grain+39*crest
+    red=(37+109*pink+light*.43)*(1-rim)+crust*rim
+    green=(93-57*pink+light)*(1-rim)+(crust+5)*rim
+    blue=(113-53*pink+light*.91)*(1-rim)+(crust+2)*rim
   }
   pixels(atlas,(u,v,d,i)=>{
     deposit(6*u-3,6*v-3)
@@ -56,5 +59,50 @@ export function saltPan(low){
   }
   geo.setAttribute('color',rgb)
   layer.mesh.material.vertexColors=true
+  hoppers(layer.mesh,low)
   return {...layer,update(){}}
+}
+
+// Square growth fronts leave an open staircase descending into each
+// crystal. Duplicate corners for hard facets and alternating illumination.
+function hoppers(ground,low){
+  const profile=[[1,-.58],[1,.65],[.84,.65],[.84,.39],[.61,.39],[.61,.21],[.36,.21],[.36,.08],[0,.08]]
+  const vertex=[],color=[],indices=[]
+  for(let i=1;i<profile.length;i++) for(let side=0;side<4;side++){
+    const start=vertex.length/3
+    for(const k of [i-1,i]){
+      const [radius,y]=profile[k]
+      for(let j=side;j<=side+1;j++){
+        const a=Math.PI*.5*j+.785
+        vertex.push(radius*Math.cos(a),y,radius*Math.sin(a))
+        const l=(i%2?[.35,.61,.82,.46][side]:1.21)*(1-.052*i)
+        color.push(l*.96,l,l*1.04)
+      }
+    }
+    indices.push(start,start+2,start+1,start+2,start+3,start+1)
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  geo.setIndex(indices)
+  const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({vertexColors:true}),low?490:1850)
+  const rand=randomStream(788),t=new T.Object3D(), tint=new T.Color()
+  const {position:p,normal}=ground.geometry.attributes
+  const up=new T.Vector3(0,1,0), axis=new T.Vector3()
+  let count=0
+  for(let k=0;k<20000 && count<mesh.count;k++){
+    const i=Math.floor(rand()*p.count)
+    if(p.getY(i)<.008||Math.abs(p.getX(i))>2.66||Math.abs(p.getZ(i))>1.91) continue
+    const radius=.006+.026*rand()**3
+    t.position.fromBufferAttribute(p,i)
+    t.quaternion.setFromUnitVectors(up,axis.fromBufferAttribute(normal,i))
+    t.rotateY(.54+rand()*.63+Math.sin(t.position.z*5))
+    t.scale.set(radius,radius*(.33+.47*rand()),radius)
+    t.position.addScaledVector(axis,-radius*.065)
+    t.updateMatrix()
+    mesh.setMatrixAt(count,t.matrix)
+    mesh.setColorAt(count++,tint.setScalar(.48+.44*rand()))
+  }
+  mesh.count=count
+  ground.add(mesh)
 }

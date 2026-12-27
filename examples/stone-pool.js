@@ -7,7 +7,7 @@ import { surfaceLayer } from '../src/living/layers.js'
 import { createClingingFoam } from '../src/living/foam.js'
 
 export function rock(scene,quality,dry){
-  if(dry) return saltPan(quality==='low')
+  if(dry) return saltPan(scene,quality==='low')
   const ctx=paint(1024), n=noiseField(49), rand=randomStream(48)
   function height(x,z){
     // An exposed bedding plane continues inland. Two joint sets break
