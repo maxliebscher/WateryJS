@@ -103,7 +103,7 @@ export function gasLayers(seed,n,count,vessel){
     for(let i=0;i<families.length;i++){
       const [x,y,start,end]=families[i]
       for(let t=start;t<end;t+=.0018+r()*.004){
-        const phase=r()*6.28,layer=Math.floor(r()*count)
+        const layer=Math.floor(r()*count)
         const density=.47+.31*Math.sin(t*21)+.16*Math.sin(66*t)
         for(let d=.16+r()*.03;d<1;d+=.008+.021*r()){
           const bend=.018*Math.sin(d*12+4*t)
@@ -112,9 +112,14 @@ export function gasLayers(seed,n,count,vessel){
           const front=u-.06*Math.sin(v*13)-v*.29+.16*wobble
           const margin=Math.min(Math.abs(front-.26),Math.abs(front-.51))
           const zone=front<.26?0:front<.51?1:2
-          if(i!==zone||r()>density||Math.hypot(u-.5,v-.5)>.36)continue
-          const envelope=ramp(0,.068,margin)
-          const length=.0017+r()**1.5*.013*(1+.6*Math.sin(phase+d*27))*envelope
+          if(i!==zone||Math.hypot(u-.5,v-.5)>.36)continue
+          // Pulses of rejected gas affect neighbouring rows together.
+          // A quiet interval leaves clear film between the fans.
+          const pulse=boundary(d*35+t*3,t*6)+.52*boundary(d*72,t*11)
+          const supply=ramp(-.26,.21,pulse)
+          const envelope=ramp(.004,.061,margin)
+          if(r()>density*(.27+1.23*supply)*(.38+.62*envelope))continue
+          const length=.0017+r()**1.5*.018*(.55+.83*supply)*envelope
           const deflect=(1-envelope)*(.32+.45*wobble)*(i===1?-1:1)
           if(r()<.14)lens(layer,u*n,v*n,n*.0015,n*.0013,t)
           const yaw=t+bend+deflect+.12*Math.cos(d*12+4*t)
