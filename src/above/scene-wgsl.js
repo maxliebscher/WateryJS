@@ -117,10 +117,10 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 1.5 ) {
 
-		let flood: vec2f = ( ( p + ( 182. * n.xy ) ) + ( 13. * f.zw ) ) + vec2f( 53. * sin( .009 * p.y ), 0. );
+		let flood: vec2f = ( ( ( p + ( 193. * n.xy ) ) + ( 17. * f.zw ) ) + ( noiseAt( p / 624. ).yx * 64. ) ) + vec2f( 53. * sin( .009 * p.y ), 0. );
 		let creek: f32 = ( ( 255. * basin( flood ).r ) - 64. ) / 32.;
-		let level: f32 = ( ( -.54 + ( .81 * n.w ) ) + ( .26 * f.x ) ) - ( .00034 * flood.y );
-		let seaEdge: f32 = -.017 * ( ( flood.y + 228. ) + ( 65. * n.z ) );
+		let level: f32 = ( ( -.46 + ( .98 * n.w ) ) + ( .26 * f.x ) ) - ( .00034 * flood.y );
+		let seaEdge: f32 = -.017 * ( ( ( flood.y + 206. ) + ( 155. * n.z ) ) + ( 66. * sin( p.x * .006 ) ) );
 		let margin: f32 = smoothstep( 847., 1020., max( abs( flood.x ), flood.y ) );
 
 		return max( seaEdge, max( level, creek - ( 4. * margin ) ) );
@@ -624,17 +624,15 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > .5 ) && ( place < 1.5 ) ) {
 
-		// Ebb streaks follow the same meandering coordinate as the channel.
-
-		let throat: vec2f = ( p + ( 67. * n.xy ) ) + ( 5. * f.xy );
-		let offset: f32 = ( throat.x + ( 92. * sin( .009 * throat.y ) ) ) + ( 93. * n.z );
-		let influence: f32 = ( 1. - smoothstep( 42., 83., abs( offset ) ) ) * smoothstep( -230., -99., p.y );
+		let throat: vec2f = ( ( p + ( 193. * n.xy ) ) + ( 17. * f.zw ) ) + ( noiseAt( p / 624. ).yx * 64. );
+		let offset: f32 = throat.x + ( 53. * sin( .009 * p.y ) );
+		let influence: f32 = smoothstep( .15, 1.3, d ) * smoothstep( -295., -89., p.y );
 		let velocity: f32 = .16 + ( .72 * smoothstep( .22, 2.4, d ) );
 		let ebb: vec2f = vec2f( offset, throat.y + ( t * velocity ) );
 		let curl: vec4f = noiseAt( ebb / vec2f( 171., 462. ) );
 		let ribbons: vec4f = noiseAt( ( ebb + ( curl.xy * 9. ) ) / vec2f( 27., 343. ) );
 		let tidalLoad: f32 = smoothstep( -.24, .32, curl.x + ( .58 * ribbons.y ) );
-		let channel: vec3f = mix( vec3f( .045, .126, .118 ), vec3f( .317, .286, .179 ), .49 * tidalLoad );
+		let channel: vec3f = mix( vec3f( .043, .194, .201 ), vec3f( .39, .349, .221 ), .55 * tidalLoad );
 		deep = mix( deep, channel, influence );
 		let deposition: f32 = smoothstep( -.34, .26, ( f.z + ( .53 * g.y ) ) + ( .46 * curl.w ) );
 		bottom = mix( vec3f( .214, .195, .133 ), vec3f( .503, .442, .316 ), deposition );
@@ -839,14 +837,15 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let lee: f32 = tussocks( p + ( sun.xy * 1.7 ), f ) * resolvedTuft;
 		let highWater: f32 = ( ( -d + ( .12 * f.y ) ) + ( .09 * tuft.w ) ) + ( .14 * clump );
 		let wrack: f32 = 1. - smoothstep( .018, .056, abs( highWater - .13 ) );
-		let marshEdge: f32 = smoothstep( .04, .31, highWater );
 		let reeds: f32 = smoothstep( -.19, .13, ( tuft.y + f.w ) + ( .67 * n.x ) );
 		var stems: vec3f = mix( vec3f( .217, .25, .124 ), vec3f( .398, .374, .219 ), reeds );
 		stems *= ( .84 + ( .71 * tuft.w ) ) + ( .32 * g.z );
-		let mud: vec3f = mix( vec3f( .202, .181, .144 ), vec3f( .433, .397, .328 ), smoothstep( .0, .26, highWater ) );
-		land = mix( mix( mud, stems, marshEdge ), land, sat( smoothstep( .23, .89, highWater ) + ( .44 * smoothstep( .32, 3., footprint ) ) ) );
-		land *= 1. - ( ( .25 * wrack ) * ( 1. - smoothstep( .45, 3., footprint ) ) );
-		water = mix( water, mud, .63 * ( 1. - smoothstep( .04, .54, d ) ) );
+		let mud: vec3f = mix( vec3f( .51, .461, .366 ), vec3f( .314, .246, .174 ), smoothstep( .0, .32, highWater ) );
+		let mudFlat: f32 = 1. - smoothstep( .12, .43, highWater + ( .12 * patchwork.x ) );
+		let pioneer: vec3f = mix( vec3f( .363, .304, .172 ), vec3f( .157, .271, .134 ), smoothstep( .21, .56, highWater ) );
+		land = mix( mix( pioneer, land, smoothstep( .39, .83, highWater ) ), mud, mudFlat );
+		land *= 1. - ( .25 * wrack );
+		water = mix( water, mud, .42 * ( 1. - smoothstep( .04, .31, d ) ) );
 		let fringe: f32 = 1. - smoothstep( .15, .83, abs( d ) );
 		let shade: f32 = fringe * max( 0., lee - clump );
 		land = mix( land, stems * ( .79 + ( .55 * clump ) ), fringe * clump ) * ( 1. - ( .51 * shade ) );

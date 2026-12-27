@@ -65,7 +65,7 @@ function tidal(map,noise){
   const outlets=[49,252,433]
   for(let i=0;i<h.length;i++){
     const x=i%N,y=i>>9,k=4*(base*N+i)
-    const distance=Math.min(...outlets.map(o=>Math.abs(x-o)))
+    const distance=Math.min(Math.abs(x-outlets[0]),Math.abs(x-outlets[1]),Math.abs(x-outlets[2]))
     h[i]=.002*y+.004*distance+.0026*noise[k]+.002*noise[k+3]
   }
   let flow
@@ -75,15 +75,15 @@ function tidal(map,noise){
   }
   const depth=new Float32Array(N*N).fill(-2)
   for(let i=0;i<h.length;i++){
-    if(flow[i]<28)continue
+    if(flow[i]<50)continue
     const scale=Math.sqrt(flow[i])
-    const radius=.92+.057*scale
+    const radius=.82+.045*scale
     const reach=Math.ceil(radius*1.6)
     for(let dy=-reach;dy<=reach;dy++)for(let dx=-reach;dx<=reach;dx++){
       if(i%N+dx<0 || i%N+dx>=N)continue
       const j=i+(base+dy)*N+dx
       const u=(dx*dx+dy*dy)/(radius*radius)
-      const cut=(.49+.017*scale)*(1-u)-.21
+      const cut=(.58+.025*scale)*(1-u)-.21
       if(cut>depth[j])depth[j]=cut
     }
   }
