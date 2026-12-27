@@ -226,9 +226,23 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         const upstream=noise(drift.sub(vec2(.25,.956).mul(thickness.div(size)).mul(.38))
           .mul(vec2(.115,.065)).add(vec2(.12,.22)))
         const shade=upstream.sub(sheet).smoothstep(-.09,.19)
-        const scatter=cloud.mul(age).mul(shade.mul(-.53).add(1.07)).mul((light?1.19:1)*(.87-.46*depth))
+        // A folded inclusion has two boundaries. The lower return
+        // travels farther through ice and sits in the upper lip's shadow.
+        const span=cloud.mul(.52/(count-1)).mul(1-depth)
+        const lower=drift.add(shift.mul(span))
+        const backing=noise(lower.mul(vec2(.115,.065)).add(vec2(.12,.22)))
+        const fissure=noise(lower.mul(vec2(1.74,.61))).add(pores.mul(.43))
+        const density=backing.add(fissure.mul(.39)).smoothstep(.043,.26)
+        const voids=fissure.add(silk.mul(.38)).smoothstep(-.16,.024)
+        const melt=noise(drift.mul(vec2(.43,.29))).add(fissure.mul(.41))
+        const throat=melt.smoothstep(-.19,.06)
+        const ceiling=cloud.mul(voids.mul(.79).add(.21)).mul(throat)
+        const floor=cloud.mul(density).mul(ceiling.oneMinus()).mul(.43)
+        const scatter=ceiling.add(floor).mul(age).mul((light?1.19:1)*(.87-.46*depth))
           .mul(shadow.oneMinus()).clamp()
-        col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
+        const selfShade=shade.mul(.44).add(floor.mul(1.38)).clamp()
+        const tint=mix(frost,vec3(.18,.37,.43),selfShade)
+        col=mix(col,tint.mul(trans.pow(depth*2.7)),scatter).toVar()
         extinction.push({depth,opacity:scatter.oneMinus().mul(lens.x.oneMinus()).oneMinus().toVar()})
       }
       if(vessel){
