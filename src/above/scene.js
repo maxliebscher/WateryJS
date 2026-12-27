@@ -107,10 +107,14 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
   // Linked fault depressions and an interrupted ridge across the playa.
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
   float core=line(fault,vec2(-188.,-231.),vec2(24.,38.))-175.+88.*n.x;
-  float throat=line(fault,vec2(6.,0.),vec2(79.,346.))-46.-105.*n.y+36.*n.x;
+  vec2 spur=fault+vec2(52.*sin(fault.y*.014)+119.*n.w,42.*n.x);
+  float throat=line(spur,vec2(6.,0.),vec2(106.,286.))-33.-84.*n.y+26.*n.x;
+  float northPan=length((fault-vec2(206.,313.))*vec2(.75,1.43))-99.-92.*n.z;
+  float ravine=line(spur,vec2(152.,242.),vec2(43.,481.))-17.+61.*n.y;
+  throat=min(throat,min(northPan,ravine));
   float lagoon=line(fault,vec2(-264.,-218.),vec2(-378.,-119.))-25.+47.*n.z;
   float ridge=line(fault,vec2(-97.,-32.),vec2(-96.,127.))-42.;
-  float islet=length(fault-vec2(-203.,-173.))-24.-29.*n.w;
+  float islet=line(fault,vec2(-199.,-156.),vec2(-141.,-37.))-16.-34.*n.w;
   float basin=max(min(core,min(throat,lagoon)),-min(ridge,islet));
   float pan=line(fault,vec2(439.,96.),vec2(561.,239.))-107.-83.*n.w;
   float pool=min(basin,pan);
@@ -402,13 +406,18 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(place>3.5){
     float rim=-d+.38*f.y+.14*g.z+1.45*n.w;
-    float terrace=rim+3.*n.x+1.3*f.w;
+    float drainage=abs(n.y+.12*f.x+.025*g.w);
+    float terrace=rim+6.*n.x+1.3*f.w+6.*n.z;
+    float fan=smoothstep(.015,.115,drainage)*smoothstep(-52.,552.,-p.x+365.*n.w);
     float crust=smoothstep(.15,.43,rim)*(1.-smoothstep(2.,11.,terrace));
     float seam=abs(fract(.44*rim+.31*n.z)-.5);
     float apron=1.-smoothstep(5.,16.,terrace);
     land=mix(vec3(.396,.341,.235),vec3(.664,.565,.455),smoothstep(.4,2.,rim));
     land=mix(land,vec3(.924,.92,.865),crust*(.88+.12*sin(12.*rim)));
     land=mix(land,vec3(.39,.436,.447),apron*smoothstep(1.,6.,rim)*(.43+.56*n.z));
+    vec4 minerals=noiseAt((p+27.*n.xy+f.zw*5.)/vec2(182.,351.));
+    float salt=smoothstep(.5,4.,rim)*fan;
+    land=mix(land,vec3(.76,.792,.784)+.12*minerals.w,salt);
     land*=.98-.17*(1.-smoothstep(.01,.08,seam))*apron+.18*n.w;
   }
   if(place<.5){
