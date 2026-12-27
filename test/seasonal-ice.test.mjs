@@ -127,3 +127,15 @@ test('lake hoar grows above the plane with stable colony thresholds',async t=>{
     assert.ok(uv.getY(i)>0&&uv.getY(i)<1)
   }
 })
+
+test('winter skyline preserves three seeded crown bands and open sky',async()=>{
+  const {winterSkyline}=await import('../src/ice/treeline.js')
+  const {data,width,height}=winterSkyline(6138,2048)
+  assert.deepEqual(data,winterSkyline(6138,width).data)
+  assert.notDeepEqual(data,winterSkyline(6139,width).data)
+  assert.equal(data.length,width*height*4)
+  for(let layer=0;layer<3;layer++){
+    assert.ok(data.some((value,i)=>i%4===layer&&value>128))
+  }
+  assert.ok(data.subarray(-width*4).every(value=>value===0))
+})

@@ -462,8 +462,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const wood=noise(woodUV.mul(vec2(.08,1.22)))
       .add(noise(woodUV.mul(vec2(.29,7.6))).mul(.48))
       .add(rings.mul(.17).sub(.21).mul(curl)).add(micro.b.sub(.5).mul(.42))
-    const seam=grainUV.y.mul(2.4).add(micro.r.sub(.5).mul(.009)).fract().sub(.5).abs()
-    const gap=seam.smoothstep(.003,.013).add(seam.sub(.016).abs().smoothstep(.001,.008).oneMinus().mul(.19))
+    const boards=grainUV.y.mul(2.4).add(micro.r.sub(.5).mul(.009))
+    const seam=boards.fract().sub(.5).abs()
+    // Filter the joint before wrapping to avoid unstable derivatives
+    // where a pixel straddles the boundary between two boards.
+    const footprintWidth=boards.fwidth().max(.009)
+    const gap=seam.div(footprintWidth).smoothstep(0,1).oneMinus()
+      .mul(.009).div(footprintWidth).oneMinus()
     const contact=d.smoothstep(.36,.49)
     const shadow=radial.sub(vec2(.065,.18)).length().smoothstep(.28,.51)
     const board=vec3(.24,.164,.112).mul(wood.add(.84)).mul(gap.mul(.8).add(.2))
