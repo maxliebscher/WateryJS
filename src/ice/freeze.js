@@ -187,7 +187,21 @@ export function impactField(seed,n=512){
     const tip=ramp(.117,.012,radius)
     const open=seam+.0008*(r()-.5)
     data[k]=255*p[2]*tip
-    data[k+1]=255*ramp(.0024,.00047,open)*ramp(.33,.096,radius)
+    // Stress splits outwards from selected shared bisectors. Only the
+    // optical seam branches, leaving the load-bearing cells unchanged.
+    const falloff=ramp(.33,.096,radius)
+    const spine=ramp(.0011+.0013*falloff,.00035,open)
+    let split=0
+    if(!p[2]&&!q[2]&&seam<.052){
+      const on=.113+.011*((a*17+b*23)%9)
+      const length=.028+.008*((a+7*b)%6)
+      const travel=radius-on
+      if(travel>=0&&travel<length){
+        const deviation=travel*(.26+.034*(a%9))+.00083*Math.sin(travel*195)
+        split=ramp(.00165,.00018,Math.abs(open-deviation))*ramp(length,0,travel)
+      }
+    }
+    data[k+1]=255*Math.max(spine,.69*split)*falloff
     // Coverage is binary even for lightly loaded cells. Filtering plate
     // weights here would lift isolated water triangles through a slab.
     data[k+2]=p[2]>0?255:0
