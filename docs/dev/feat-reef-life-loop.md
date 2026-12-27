@@ -86,3 +86,23 @@ Garden reads best at a distance but loses the illusion at close range.
 46. Dive at 12.8, 16, 19.5 and 23 seconds. Floating canopy fragment, excessive attenuation above water, hard horizon. Limited clear transmission to the overhead window and computed the submerged part of the ray. The black fragment no longer appears beyond Garden. Exposed stones persist along the crossing.
 47. Dive at 0, 7, 16 and 23 seconds. Oversized round stones, abrupt stalk ends, blank margins. Eroded the larger rubble into ledges and joined buds into tapered surfaces. More cover is visible on the crossing but close buds look too pointed. Garden medians were 5583 ms high and 1218 ms light on SwiftShader.
 48. Dive at 1.8, 7.1, 16.3 and 23.1 seconds. Pointed buds, isolated growth, uniform radial spacing. Grouped fluted cups around displaced centres and recessed their mouths. The crossing is less regular but some rounded bases and repeated cups remain. SwiftShader Garden median was 5460 ms high and 1022 ms light. The higher detail has a measurable high-quality cost.
+
+## Third portfolio review
+
+Rendered the four eye views again at 1280 × 720 and examined 155% crops.
+Cut Roots. The arches occupy the entire middle plane while most of the living
+slope is pushed against the bottom edge. The band of water hides the junction.
+
+1. Roots needs a receding slope, a visible low fork and an asymmetric skyline.
+2. Smooth bare wooden legs lack the dense colony cuffs and delicate skirts at their feet.
+3. The near ceiling smears into silver streaks without broken views of sun or leaves.
+4. The meadow star is a swollen orange glove with mechanically spaced white pins.
+5. The meadow repeats straight squat tubes with sealed mouths and a dark side peg.
+6. In Garden, rigid red forks, spiky anemones and nearly invisible worm crowns share one silhouette.
+7. Garden polyps read as identical six-pointed stamps at close range.
+8. The table over Thorns is a shallow green tray with a level crop of upright buds.
+9. Distant colony domes repeat in bright rows, losing the shadowed channels between banks.
+10. Fish follow identical circuits through solid branches and have no cover response.
+
+### Render passes
+49. Roots. Cropped fork, shallow bank, symmetric viewpoint. Reshaped the bank around a displaced crest and eased the eye to a three-quarter view. The plates now cross the foreground diagonally and the first fork is visible. The high lip still hides some attachments.

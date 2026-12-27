@@ -6,7 +6,8 @@ const V=(x,y,z)=>new Vector3(x,y,z)
 const up=V(0,1,0)
 const radial=(a,r,h=0)=>V(r*cos(a),h,r*sin(a))
 const bed=(x,z)=>-.18+.09*sin(3*x+z)*cos(z*2)+.052*sin(6*z-x*3)
-  +.75*exp(-((x-5)**2+z*z)*.55)+.94*exp(-((x-10)**2)/5-(z+.22)**2*.52)
+  +.75*exp(-((x-5)**2+z*z)*.55)+1.02*exp(-((x-9.78)**2)/4.3-(z+.08)**2*.67)
+  +.25*exp(-((x-10.85)**2)/1.8-(z-.83)**2*2.7)
 
 // Orthographic depth in the sun basis. Rasterise once so even broad
 // triangles cast onto the much finer tissue beneath them.
@@ -465,7 +466,7 @@ export function createReefLife({seed=423,light=false}={}){
     const toe=o.clone().add(radial(a,l))
     const y=bed(toe.x,toe.z)
     const phase=7*l+o.x
-    const rise=.39+.18*sin(phase)
+    const rise=.33+.18*sin(phase)
     const at=t=>{
       const bow=t*(1-t)
       const reach=l*(1-(1-t)**(2.42+.86*cos(a)))
@@ -508,7 +509,7 @@ export function createReefLife({seed=423,light=false}={}){
       }
     }
   }
-  const trees=[V(9.54,2.38,-.55),V(12.88,2.8,-2.16),V(10.43,2.62,-4.65),V(6.88,2.76,-3.23)]
+  const trees=[V(9.42,2.27,-.8),V(12.88,2.8,-2.16),V(10.43,2.62,-4.65),V(6.88,2.76,-3.23)]
   for(let i=0;i<trees.length;i++){
     const o=trees[i]
     // A fluted buttress narrows into the fork instead of ending in a cut cylinder.
@@ -519,7 +520,7 @@ export function createReefLife({seed=423,light=false}={}){
     })
     for(let j=0;j<13;j++){
       const foot=o.clone().add(V(.08*sin(j),-.36+.33*sin(8*j+i),.08*cos(j)))
-      root(foot,j*2.4+.22*sin(j*i),(.32+rand()*1.33)*(i===0?1.06:.71))
+      root(foot,j*2.4+.22*sin(j*i),(.32+rand()*1.33)*(i===0?.97:.71))
     }
   }
   for(let i=0;i<120;i++){
