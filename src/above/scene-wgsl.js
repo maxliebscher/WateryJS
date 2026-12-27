@@ -196,6 +196,35 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 }
 
+// Approximate the boundary of each drying polygon by the distance gap
+// between its nearest and second nearest nucleation sites.
+
+fn saltCracks( p: vec2f, width: f32 ) -> f32 {
+
+	let cell: vec2f = floor( p );
+	let local: vec2f = fract( p );
+	var nearD: f32 = 8.;
+	var nextD: f32 = 8.;
+
+	for ( var j: i32 = -1; j <= 1; j = j + 1 ) {
+
+		for ( var i: i32 = -1; i <= 1; i = i + 1 ) {
+
+			let neighbour: vec2f = vec2f( f32( i ), f32( j ) );
+			let seed: vec2f = noiseAt( ( cell + neighbour ) * .197 ).xy;
+			let v: vec2f = ( ( neighbour + vec2f( .5 ) ) + clamp( 1.63 * seed, vec2f( -.45 ), vec2f( .45 ) ) ) - local;
+			let d: f32 = dot( v, v );
+			nextD = min( nextD, max( d, nearD ) );
+			nearD = min( nearD, d );
+
+		}
+
+	}
+
+	return 1. - smoothstep( .0, width, sqrt( nextD ) - sqrt( nearD ) );
+
+}
+
 // A translating planing hull, divergent wave trains and fading prop wash.
 
 fn wake( q: vec2f, detail: f32 ) -> f32 {
@@ -231,8 +260,8 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let grove: f32 = smoothstep( -.19, .14, ( scrub.y + coarse.w ) + ( .44 * top.z ) );
 	let crowns: f32 = ( ( 1. - marsh ) * grove ) * ( ( ( 5.8 + ( 3. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 3.4 * top.w ) );
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
-	let bluff: f32 = min( ground * ( 1. + salt ), 9. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
-	let height: f32 = exposed * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
+	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 9. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
+	let height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
 	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
@@ -529,6 +558,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		deep = mix( vec3f( .021, .076, .048 ), vec3f( .525, .235, .148 ), brine );
 		bottom = mix( vec3f( .48, .56, .248 ), vec3f( .94, .73, .47 ), brine );
 		absorb = vec3f( 1.45, .82, 1.18 );
+		let edge: f32 = 1. - smoothstep( .0, 3.8, d );
+		let mat: vec4f = noiseAt( ( p + ( f.yz * 3. ) ) / vec2f( 91., 126. ) );
+		bottom = mix( bottom, vec3f( .764, .745, .465 ), edge * smoothstep( -.13, .37, mat.w + n.x ) );
+		deep += ( vec3f( .021, .071, .037 ) * smoothstep( .0, .32, flow.y + ( .38 * mat.z ) ) ) * edge;
 
 	}
 
@@ -694,6 +727,17 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let minerals: vec4f = noiseAt( ( ( p + ( 27. * n.xy ) ) + ( f.zw * 5. ) ) / vec2f( 182., 351. ) );
 		let salt: f32 = smoothstep( .5, 4., rim ) * fan;
 		land = mix( land, vec3f( .76, .792, .784 ) + ( .12 * minerals.w ), salt );
+
+		if ( ( d < 0. ) && ( footprint < 3. ) ) {
+
+			let plate: vec2f = ( ( p + ( 79. * n.zw ) ) + ( 8.1 * f.zw ) ) + ( 1.9 * g.xy );
+			let crack: f32 = saltCracks( plate / 13., .033 + ( .045 * footprint ) );
+			let brackish: f32 = smoothstep( .12, 1., rim ) * ( 1. - smoothstep( 8., 17., terrace ) );
+			land *= 1. - ( ( ( ( crack * .31 ) * brackish ) * smoothstep( -.19, .25, ( minerals.x + f.z ) + .08 ) ) * ( 1. - smoothstep( .19, 3., footprint ) ) );
+			land += ( vec3f( .09, .078, .061 ) * minerals.y ) * brackish;
+
+		}
+
 		land *= ( .98 - ( ( .17 * ( 1. - smoothstep( .01, .08, seam ) ) ) * apron ) ) + ( .18 * n.w );
 
 	}

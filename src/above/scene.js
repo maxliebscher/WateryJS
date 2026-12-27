@@ -143,6 +143,25 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
   pool=min(pool,530.-farField*(1450.*region.z+420.*n.w+660.*region.x));
   return -.035*pool+2.6*n.z+.42*f.z;
 }
+// Approximate the boundary of each drying polygon by the distance gap
+// between its nearest and second nearest nucleation sites.
+float saltCracks(vec2 p,float width){
+  vec2 cell=floor(p);
+  vec2 local=fract(p);
+  float nearD=8.;
+  float nextD=8.;
+  for(int j=-1;j<=1;j++){
+    for(int i=-1;i<=1;i++){
+      vec2 neighbour=vec2(float(i),float(j));
+      vec2 seed=noiseAt((cell+neighbour)*.197).xy;
+      vec2 v=neighbour+vec2(.5)+clamp(1.63*seed,vec2(-.45),vec2(.45))-local;
+      float d=dot(v,v);
+      nextD=min(nextD,max(d,nearD));
+      nearD=min(nearD,d);
+    }
+  }
+  return 1.-smoothstep(.0,width,sqrt(nextD)-sqrt(nearD));
+}
 // A translating planing hull, divergent wave trains and fading prop wash.
 float wake(vec2 q,float detail){
   float age=max(0.,-q.x);
@@ -171,8 +190,8 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float grove=smoothstep(-.19,.14,scrub.y+coarse.w+.44*top.z);
   float crowns=(1.-marsh)*grove*(5.8+3.*coarse.x+3.1*scrub.w+3.4*top.w);
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
-  float bluff=min(ground*(1.+salt),9.+coarse.y*6.)*(1.-.61*marsh);
-  float height=exposed*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
+  float bluff=min(ground*(1.-.43*salt),9.+coarse.y*6.)*(1.-.61*marsh);
+  float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
@@ -399,6 +418,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     deep=mix(vec3(.021,.076,.048),vec3(.525,.235,.148),brine);
     bottom=mix(vec3(.48,.56,.248),vec3(.94,.73,.47),brine);
     absorb=vec3(1.45,.82,1.18);
+    float edge=1.-smoothstep(.0,3.8,d);
+    vec4 mat=noiseAt((p+f.yz*3.)/vec2(91.,126.));
+    bottom=mix(bottom,vec3(.764,.745,.465),edge*smoothstep(-.13,.37,mat.w+n.x));
+    deep+=vec3(.021,.071,.037)*smoothstep(.0,.32,flow.y+.38*mat.z)*edge;
   }
   vec3 water=mix(deep,bottom,exp(-absorb*max(d,0.)/max(.68,-ray.z)));
   vec4 gust=noiseAt((p-vec2(2.1,.71)*t)/426.);
@@ -527,6 +550,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     vec4 minerals=noiseAt((p+27.*n.xy+f.zw*5.)/vec2(182.,351.));
     float salt=smoothstep(.5,4.,rim)*fan;
     land=mix(land,vec3(.76,.792,.784)+.12*minerals.w,salt);
+    if(d<0. && footprint<3.){
+      vec2 plate=p+79.*n.zw+8.1*f.zw+1.9*g.xy;
+      float crack=saltCracks(plate/13.,.033+.045*footprint);
+      float brackish=smoothstep(.12,1.,rim)*(1.-smoothstep(8.,17.,terrace));
+      land*=1.-crack*.31*brackish*smoothstep(-.19,.25,minerals.x+f.z+.08)*(1.-smoothstep(.19,3.,footprint));
+      land+=vec3(.09,.078,.061)*minerals.y*brackish;
+    }
     land*=.98-.17*(1.-smoothstep(.01,.08,seam))*apron+.18*n.w;
   }
   if(place<.5){
