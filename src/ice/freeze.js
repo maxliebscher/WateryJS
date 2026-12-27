@@ -18,24 +18,35 @@ export function gasLayers(seed,n,count,vessel){
   const layers=Array.from({length:count},()=>new Uint8ClampedArray(n*n*2))
   const r=randomStream(seed)
   function lens(k,x,y,a,b,t){
-    const p=layers[k],c=Math.cos(t),s=Math.sin(t),w=Math.ceil(Math.abs(c)*a+b),h=Math.ceil(Math.abs(s)*a+b)
+    const p=layers[k],c=Math.cos(t),s=Math.sin(t)
+    const needle=vessel&&a>b*3
+    const margin=needle?b*1.65+1:b
+    const w=Math.ceil(Math.abs(c)*a+margin),h=Math.ceil(Math.abs(s)*a+margin)
     const phase=r()*6
     for(let j=Math.max(0,Math.floor(y-h));j<Math.min(n,y+h);j++)
       for(let i=Math.max(0,Math.floor(x-w));i<Math.min(n,x+w);i++){
         const u=((i-x)*c+(j-y)*s)/a,v=((j-y)*c-(i-x)*s)/b
         // One end of a needle pinches off as dissolved gas is exhausted.
-        const needle=vessel&&a>b*3
         const taper=.82-.36*u+.16*Math.sin(phase+u*8)
         const transverse=needle?(v-.29*Math.sin(phase+u*4)-.2*u*u)/taper:v
         const d=Math.hypot(u,transverse)+.06*Math.sin(phase+u*5+v*2)
-        if(d>1.3)continue
         const id=(j*n+i)*2,f=Math.min(1,b)
         if(needle){
-          const wall=ramp(1.18,.76,d)*(.81+.19*Math.sin(phase+u*19))
-          p[id]=Math.max(p[id],wall*130)
-          p[id+1]=Math.max(p[id+1],wall*ramp(-.36,.62,transverse)*208)
+          // Integrate the tapered section over a texel, including narrow
+          // tips whose centre line falls between adjacent rows.
+          if(Math.abs(u)>1)continue
+          const radius=Math.sqrt(1-u*u)*b*taper
+          const offset=transverse*b*taper
+          const lower=Math.max(-radius,offset-.63),upper=Math.min(radius,offset+.63)
+          if(upper<=lower)continue
+          const coverage=(upper-lower)/1.26
+          const wall=coverage*(.86+.14*Math.sin(phase+u*19))
+          const bright=ramp(-.35,.49,(upper+lower)*.5/Math.max(radius,.01))
+          p[id]=Math.max(p[id],wall*147)
+          p[id+1]=Math.max(p[id+1],wall*(56+bright*165))
           continue
         }
+        if(d>1.3)continue
         p[id]=Math.max(p[id],255*f*ramp(1,.54,d))
         // Transform the elliptical rim back to sheet coordinates so every
         // gas disc catches the same raking sun, regardless of its rotation.
