@@ -19,7 +19,7 @@ export const vesselGasExtent=.74
 export function gasLayers(seed,n,count,vessel){
   const layers=Array.from({length:count},()=>new Uint8ClampedArray(n*n*2))
   const r=randomStream(seed)
-  function lens(k,x,y,a,b,t){
+  function lens(k,x,y,a,b,t,shaft=false){
     // Concentrate the atlas on the wetted interior. Preserve a gutter
     // around the meniscus and keep physical lengths in sheet units.
     if(vessel){
@@ -29,7 +29,7 @@ export function gasLayers(seed,n,count,vessel){
       b/=vesselGasExtent
     }
     const p=layers[k],c=Math.cos(t),s=Math.sin(t)
-    const needle=vessel&&a>b*3
+    const needle=shaft||vessel&&a>b*3
     const margin=needle?b*1.65+1:b
     const w=Math.ceil(Math.abs(c)*a+margin),h=Math.ceil(Math.abs(s)*a+margin)
     const phase=r()*6
@@ -38,15 +38,15 @@ export function gasLayers(seed,n,count,vessel){
         const u=((i-x)*c+(j-y)*s)/a,v=((j-y)*c-(i-x)*s)/b
         if(needle&&(Math.abs(u)>1||Math.abs(v)>2.1+.63/b))continue
         // One end of a needle pinches off as dissolved gas is exhausted.
-        const taper=.82-.36*u+.16*Math.sin(phase+u*8)
-        const transverse=needle?(v-.29*Math.sin(phase+u*4)-.2*u*u)/taper:v
+        const taper=shaft?1:.82-.36*u+.16*Math.sin(phase+u*8)
+        const transverse=shaft?v:needle?(v-.29*Math.sin(phase+u*4)-.2*u*u)/taper:v
         const d=Math.hypot(u,transverse)+.06*Math.sin(phase+u*5+v*2)
         const id=(j*n+i)*2,f=Math.min(1,b)
         if(needle){
           // Integrate the tapered section over a texel, including narrow
           // tips whose centre line falls between adjacent rows.
           if(Math.abs(u)>1)continue
-          const radius=Math.sqrt(1-u*u)*b*taper
+          const radius=shaft?b:Math.sqrt(1-u*u)*b*taper
           const offset=transverse*b*taper
           const lower=Math.max(-radius,offset-.63),upper=Math.min(radius,offset+.63)
           if(upper<=lower)continue
@@ -113,27 +113,27 @@ export function gasLayers(seed,n,count,vessel){
     // Each freeze front starts on the wetted rim. Integrate along a
     // gently turning axis and keep daughter arms on the parent plane.
     const stream=randomStream(seed+372)
-    function stroke(layer,x,y,a,length,width){
+    function stroke(layer,x,y,a,length,width,shaft=false){
       const half=length*.5
       lens(layer,(x+Math.cos(a)*half)*n,(y+Math.sin(a)*half)*n,
-        (half+width*.52)*n,width*n,a)
+        (half+width*.52)*n,width*n,a,shaft)
     }
     for(const [angle,arc,reach,turn] of [
-      [-1.76,.49,.39,-.18],[-.42,.64,.27,.25],[.92,.56,.35,-.3],
+      [-1.76,.49,.414,.17],[-.42,.64,.27,.25],[.92,.56,.38,.26],
       [2.91,.73,.24,.14],[-2.52,.23,.12,-.36],[1.92,.18,.1,.25]
     ]){
       for(let j=0;j<39;j++){
         const f=stream()-.5,t=angle+f*arc
         const layer=Math.floor(stream()*count)
         const span=reach*(.32+.67*stream())*(1-2.1*f*f)
-        const breadth=.00054+.00093*stream()**2
+        const breadth=.00072+.00107*stream()**2
         let x=.5+.351*Math.cos(t),y=.5+.351*Math.sin(t)
         const steps=Math.ceil(span/.013)
         for(let i=0;i<steps;i++){
           const u=i/steps
           const a=t+Math.PI+turn*u-f*arc*.67+.018*Math.sin(9*u+3*t)
           const length=span/steps,w=breadth*(1-.63*u)
-          stroke(layer,x,y,a,length,w)
+          stroke(layer,x,y,a,length,w,i<steps-1)
           if(stream()<.78){
             const side=stream()<.5?-1:1
             const arm=a+side*(.29+.48*stream())
@@ -194,8 +194,9 @@ export function gasLayers(seed,n,count,vessel){
           }
           if(length>.005&&r()<.65){
             const dx=Math.cos(yaw),dy=Math.sin(yaw)
-            for(let j=1;j<=4;j++){
-              const gap=length+j*.0017
+            const beads=1+Math.floor(r()*3)
+            for(let j=1;j<=beads;j++){
+              const gap=length+j*.0024+.001*r()
               const radius=n*(.00045+.0006*r())
               lens(layer,(u+dx*gap)*n,(v+dy*gap)*n,radius,radius*.92,yaw)
             }
