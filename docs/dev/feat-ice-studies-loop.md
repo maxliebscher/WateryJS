@@ -343,3 +343,7 @@ All four active views rendered at 1280 × 720 on software WebGL 2 high and 480 �
 All 453 tests passed. Replaced the retired preset tests with coverage of persistent gas columns and crest shadow projection. The vent check samples a neighbourhood at 1024 px because a drifting disc can miss the nominal centre texel.
 
 Final lake timing on SwiftShader WebGL 2 at 1280 × 720, with a small camera step and synchronous single pixel readback. Discarded the first draw in each sequence. High took 4045, 3263, 3892, 3824, 3575 and 4769 ms (median 3858 ms). Light took 1511, 1262, 1504, 1400, 1514 and 1653 ms (median 1507.5 ms). High includes multisampling. Hardware throughput and startup remain unverified.
+
+## Finishing review
+
+125. Puddle overview and bank macro 400 px. Unused module imports, needless contours over dry land and slow initial compilation. Loaded the seasonal entry directly and skipped dry shelf generation. The bank retains gravel and fern tips. The local harness drops from 42 to 17 requests for Lake, but cold software startup still exceeds six seconds.

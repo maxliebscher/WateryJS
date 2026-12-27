@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu'
-import {createSeasonalIce} from '../src/ice/index.js'
+import {createSeasonalIce} from '../src/ice/seasonal.js'
 
 const params=new URLSearchParams(location.search),views=['Lake','Grazing','Puddle','Vessel']
 const view=views.find(name=>name.toLowerCase()===params.get('view'))?.toLowerCase()||'lake'

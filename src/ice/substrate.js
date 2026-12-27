@@ -33,7 +33,7 @@ export function iceSubstrate(kind,green,quality,seed){
       r=floor;g=floor-4;h=floor-6
     }else{
       const u=x+.16*a+.032*b,v=y+.094*b+.038*c+.046*Math.sin(12*x)
-      const d=Math.hypot(u*2.94,v*5.78)+.51*a+.31*b+.18*c+.07*grit
+      const d=puddle?0:Math.hypot(u*2.94,v*5.78)+.51*a+.31*b+.18*c+.07*grit
       slope=ramp(.97,1.42,d)
       const soil=.88+grain*1.34
       r=93*soil;g=(puddle?72:85)*soil;h=(puddle?59:66)*soil
@@ -61,50 +61,53 @@ export function iceSubstrate(kind,green,quality,seed){
         const damp=ramp(1.3,1.01,rough)
         const stain=.99-.39*damp+.14*grit
         r*=stain;g*=stain;h*=stain
-        const basin=ramp(.427,.35,m+.12*b+.049*c+.033*fissure)
-        const pocket=ramp(-.18,.19,b+c*.56+fissure*.63)
-        // Silt touches the underside in islands. A draining tongue traps
-        // small lenses between those contacts underneath a smooth skin.
-        const seep=noise(x*32+y*15,y*93+3*b)
-        const seal=ramp(-.042,.038,seep+.46*c+.22*fissure+.49*b-.036)
-        const backing=ramp(.38,.57,m+.16*b+.072*c)
-        water=backing*(.14+.36*pocket+.32*seal)
-        let lip=0,shadow=0,cavity=0
-        for(let k=0;k<4;k++){
-          const level=levels[k]
-          const contour=m-level+.009*fissure+.003*grit+.011*Math.sin(27*x+3*k)+.036*a*k+.013*b+.005*c+.032*Math.sin(13*y+k+4*x)
-          const width=.0028+.0025*ramp(-.2,.3,b)
-          const strength=ramp(-.14,.18,c*.38+a+.18*Math.sin(k+y*24)+.055)
-          lip+=strength*ramp(width,0,Math.abs(contour))
-          // A draining cavity extends inwards until a tongue of mud
-          // reconnects the shelf to the bed. The next level seals it.
-          const span=.016+.071*pocket+.023*b
-          const sealed=ramp(.009,.007,span)*ramp(-.49,-.29,contour)
-          const gap=Math.max(sealed,ramp(-Math.max(.012,span),-.008,contour))*ramp(.006,-.006,contour)
-          const hollow=gap*ramp(-.23,.14,a+fissure+.36*c+.11)
-          cavity=Math.max(cavity,hollow)
-          shadow+=strength*ramp(.006,0,Math.abs(contour-.006))*(.33+.67*pocket)
-          shadow+=.23*ramp(.005,0,Math.abs(contour+span))*(1-pocket)
-          lip+=.18*ramp(.69,.98,hollow)*ramp(.002,0,Math.abs(contour+span*.85))
-          lip+=.34*pocket*ramp(.003,0,Math.abs(contour+.019+.021*b))
-          relief+=.009*ramp(-.002,.003,contour)
+        // Beyond the high-water mark only soil displacement is needed.
+        if(rough<1.09){
+          const basin=ramp(.427,.35,m+.12*b+.049*c+.033*fissure)
+          const pocket=ramp(-.18,.19,b+c*.56+fissure*.63)
+          // Silt touches the underside in islands. A draining tongue traps
+          // small lenses between those contacts underneath a smooth skin.
+          const seep=noise(x*32+y*15,y*93+3*b)
+          const seal=ramp(-.042,.038,seep+.46*c+.22*fissure+.49*b-.036)
+          const backing=ramp(.38,.57,m+.16*b+.072*c)
+          water=backing*(.14+.36*pocket+.32*seal)
+          let lip=0,shadow=0,cavity=0
+          for(let k=0;k<4;k++){
+            const level=levels[k]
+            const contour=m-level+.009*fissure+.003*grit+.011*Math.sin(27*x+3*k)+.036*a*k+.013*b+.005*c+.032*Math.sin(13*y+k+4*x)
+            const width=.0028+.0025*ramp(-.2,.3,b)
+            const strength=ramp(-.14,.18,c*.38+a+.18*Math.sin(k+y*24)+.055)
+            lip+=strength*ramp(width,0,Math.abs(contour))
+            // A draining cavity extends inwards until a tongue of mud
+            // reconnects the shelf to the bed. The next level seals it.
+            const span=.016+.071*pocket+.023*b
+            const sealed=ramp(.009,.007,span)*ramp(-.49,-.29,contour)
+            const gap=Math.max(sealed,ramp(-Math.max(.012,span),-.008,contour))*ramp(.006,-.006,contour)
+            const hollow=gap*ramp(-.23,.14,a+fissure+.36*c+.11)
+            cavity=Math.max(cavity,hollow)
+            shadow+=strength*ramp(.006,0,Math.abs(contour-.006))*(.33+.67*pocket)
+            shadow+=.23*ramp(.005,0,Math.abs(contour+span))*(1-pocket)
+            lip+=.18*ramp(.69,.98,hollow)*ramp(.002,0,Math.abs(contour+span*.85))
+            lip+=.34*pocket*ramp(.003,0,Math.abs(contour+.019+.021*b))
+            relief+=.009*ramp(-.002,.003,contour)
+          }
+          // Adjacent terraces can seal the same pocket. Its ceiling
+          // displaces once, independent of how many contours overlap.
+          water=Math.max(water,.88*cavity)
+          relief+=.008*cavity*(.75+.41*c+.19*grit)
+          const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
+          const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
+          const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
+          const l=93+grain*29+39*a+54*water-39*shadow+104*Math.min(1,lip)+21*chalk
+          if(ice>.24){
+            const mud=Math.min(1,basin*.75+ingress*.91+.15*(1-water)*(1-pocket)+.18*grit+.18*c)
+            r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
+          }
+          const angle=Math.atan2(across,along)
+          const needles=noise(angle*147,3*m)+noise(329*angle,9*m)*.56
+          const lace=ramp(.12,.32,needles)*ramp(.68,.95,rough)
+          rim=chalk*(.13+.67*needles)+lip*.14+lace*(.51+.46*fissure)
         }
-        // Adjacent terraces can seal the same pocket. Its ceiling
-        // displaces once, independent of how many contours overlap.
-        water=Math.max(water,.88*cavity)
-        relief+=.008*cavity*(.75+.41*c+.19*grit)
-        const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
-        const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
-        const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
-        const l=93+grain*29+39*a+54*water-39*shadow+104*Math.min(1,lip)+21*chalk
-        if(ice>.24){
-          const mud=Math.min(1,basin*.75+ingress*.91+.15*(1-water)*(1-pocket)+.18*grit+.18*c)
-          r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
-        }
-        const angle=Math.atan2(across,along)
-        const needles=noise(angle*147,3*m)+noise(329*angle,9*m)*.56
-        const lace=ramp(.12,.32,needles)*ramp(.68,.95,rough)
-        rim=chalk*(.13+.67*needles)+lip*.14+lace*(.51+.46*fissure)
       }else if(d<1){
         water=1
         const edge=ramp(.81,1,d)
