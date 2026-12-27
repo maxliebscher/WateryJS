@@ -249,13 +249,13 @@ export function frostFlowers(grain,size,seed,light){
       const threshold=.08+wind()*.18
       for(let i=0;i<=steps;i++){
         const t=i/steps,u=centre+span*(t-.5)
-        const v=offset+.26*(u-x)+w*.31*Math.sin(8*t+ridge)+w*.16*wind()
-        const profile=Math.sin(Math.PI*t)**.73*(.51+.32*Math.sin(t*16+ridge)+.44*wind())
-        const breadth=w*profile,h=breadth*(.23+.12*wind())
+        const v=offset+.26*(u-x)+w*.31*Math.sin(8*t+ridge)+w*.061*Math.sin(32*t+ridge)
+        const profile=Math.sin(Math.PI*t)**.73*(.73+.22*Math.sin(t*14+ridge)+.078*Math.sin(t*47+offset*81))
+        const breadth=w*profile,h=breadth*(.175+.047*Math.sin(22*t+ridge))
         const base=uv.length/2
-        for(const [across,rise,shade] of [[-1,0,.49],[-.31,.71,.83],[.12,1,1.08],[.36,.74,.57],[.5,0,.24]]){
+        for(const [across,rise,shade] of [[-1,0,.37],[-.31,.71,.74],[.12,1,.96],[.36,.74,.32],[.5,0,.12]]){
           xyz.push(u*size,-(v+across*breadth)*size,h*size*rise+(across===.5?.00002:0))
-          uv.push(2+shade*profile**.19,threshold)
+          uv.push(4+shade*profile**.31*(.65+.54*wind()),threshold)
         }
         for(let j=0;j<5;j++){
           const f=j/4
