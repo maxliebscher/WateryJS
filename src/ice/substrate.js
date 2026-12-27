@@ -46,6 +46,12 @@ export function iceSubstrate(kind,green,quality,seed){
         const fissure=noise(x*54+2*a,y*112)
         const rough=m+.29*b+.15*c+.086*grit+.08*fissure
         ice=ramp(1.026,.965,rough)
+        // The high-water mark lies on the grade, not at a cliff.
+        // Embed the outer lip in saturated silt and isolated mud hummocks.
+        slope=ramp(.97,1.31,m+.16*b+.048*c)
+        const damp=ramp(1.3,1.01,rough)
+        const stain=.99-.39*damp+.14*grit
+        r*=stain;g*=stain;h*=stain
         const basin=ramp(.43,.34,m+.07*b)
         const pocket=ramp(-.18,.19,b+c*.56+fissure*.63)
         water=ramp(.4,.91,m+.27*b+.14*c)*(.32+.68*pocket)
@@ -69,7 +75,7 @@ export function iceSubstrate(kind,green,quality,seed){
           r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
         }
         const angle=Math.atan2(across,along)
-        const needles=noise(angle*184,4*m)+noise(410*angle,17*m)*.56
+        const needles=noise(angle*147,3*m)+noise(329*angle,9*m)*.56
         rim=chalk*(.29+1.24*needles)+lip*.14
       }else if(d<1){
         water=1
@@ -131,7 +137,7 @@ export function iceSubstrate(kind,green,quality,seed){
     }
     // Signed displacement stored separately from colour and optical coverage.
     if(!vessel){
-      const land=puddle?1-ice:slope*(1-water)
+      const land=puddle?(1-ice)*slope:slope*(1-water)
       const bank=.34+.29*a+.24*b+.22*c+.12*grit
       relief+=land*Math.max(.015,bank)
       if(!puddle)relief+=ice*(.013+.018*rim)
