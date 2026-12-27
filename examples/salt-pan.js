@@ -3,7 +3,7 @@ import { BufferAttribute } from 'three'
 import { noiseField, randomStream, pixels, paint } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 
-export function saltPan(scene,low){
+export function saltPan(scene,low,camera){
   scene.background=new T.Color(0xd4e5e6)
   scene.fog=new T.FogExp2(0xd4e5e6,.073)
   const n=noiseField(486),rand=randomStream(73)
@@ -32,7 +32,8 @@ export function saltPan(scene,low){
     const crest=Math.exp(-((edge/width)**2))
     const dry=Math.max(0,Math.min(1,(salt-.95+.42*cell-.53*edge)*5))
     const rim=Math.max(dry,Math.min(1,crest*2.7))
-    height=.042*crest*(.56+.64*grain)+.014*rim+.006*dry*grain
+    const pit=.008+.041*cell+.013*n(x*5,z*5)
+    height=.042*crest*(.56+.64*grain)+.014*rim+.006*dry*grain-pit*(1-rim)
     const pink=Math.min(1,Math.max(0,(n(.61*x,.75*z)+cell*.53-.54)*3))
     const light=69*cell+29*grain+23*salt
     const crust=146+47*grain+39*crest
@@ -60,7 +61,8 @@ export function saltPan(scene,low){
   geo.setAttribute('color',rgb)
   layer.mesh.material.vertexColors=true
   hoppers(layer.mesh,low)
-  return {...layer,update(){}}
+  const update=brine(layer.mesh,n,low,camera)
+  return {...layer,update}
 }
 
 // Square growth fronts leave an open staircase descending into each
@@ -105,4 +107,40 @@ function hoppers(ground,low){
   }
   mesh.count=count
   ground.add(mesh)
+}
+
+// The opaque bed occludes the liquid wherever crust breaches the level.
+// A shallow broken sky reflection strengthens at grazing incidence.
+function brine(ground,noise,low,camera){
+  const count=low?74:140
+  const geo=new T.PlaneGeometry(6,6,count,count).rotateX(-Math.PI/2)
+  const p=geo.attributes.position
+  const color=new BufferAttribute(new Float32Array(p.count*4),4)
+  const phase=new Float32Array(p.count), cloud=phase.slice()
+  geo.setAttribute('color',color)
+  const sheet=new T.Mesh(geo,new T.MeshBasicMaterial({transparent:true,vertexColors:true,depthWrite:false}))
+  ground.add(sheet)
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i)
+    phase[i]=noise(x*5,z*7)*4.1
+    cloud[i]=noise(x*1.5,z*2.7)+.39*noise(x*7,z*9)
+  }
+  let time=0
+  return dt=>{
+    time+=dt
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i)
+      const a=17*x+33*z+phase[i]-time*1.73
+      const b=23*z-11*x+time*1.38
+      const ripple=Math.sin(a)+.52*Math.cos(b)
+      p.setY(i,.0012*ripple)
+      const gleam=Math.max(0,1-Math.abs(ripple-1.11)*4)**4
+      const sky=cloud[i]+.16*ripple
+      const vx=camera.position.x-x, vy=camera.position.y, vz=camera.position.z-z
+      const cosine=vy/Math.sqrt(vx*vx+vy*vy+vz*vz)
+      const fresnel=.72*(1-cosine)**5
+      color.setXYZW(i,.33+.39*sky,.55+.34*sky,.69+.26*sky,fresnel+.057+.06*sky+.19*gleam)
+    }
+    p.needsUpdate=color.needsUpdate=true
+  }
 }

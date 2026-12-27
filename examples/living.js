@@ -1,3 +1,4 @@
+import { saltPan } from './salt-pan.js'
 import { striders } from './striders.js'
 import { pondReflection } from './pond-reflection.js'
 import { tarn, vessel } from './vessel.js'
@@ -25,7 +26,7 @@ if(view==='rock'||view==='salt'){
   if(view==='rock') camera.position.set(.58,1.79,1.53)
   else camera.position.set(0,3.24,.65)
   camera.lookAt(0,0,0)
-  layer=rock(scene,quality,view==='salt')
+  layer=view==='salt'?saltPan(scene,quality==='low',camera):rock(scene,quality)
 }else
 if(view==='film'||view==='pollen'){
   if(view==='pollen') vessel(scene,camera,true)

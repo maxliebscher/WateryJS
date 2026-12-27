@@ -6,7 +6,7 @@ Run `npm run dev` and open [the study](../examples/living.html). Drag across the
 | --- | --- |
 | [Pond](../examples/living.html?view=pond) and [eye level](../examples/living.html?view=eye) | Touch the carpet. The short wave travels ahead of the slowly closing opening. |
 | [Film](../examples/living.html?view=film) and [pollen](../examples/living.html?view=pollen) | Follow a particular fold through the eddies. Rafts coalesce at the perimeter. |
-| [Rock](../examples/living.html?view=rock) and [salt](../examples/living.html?view=salt) | The ledge floods every 14 simulation seconds. Salt shows a static evaporite pan with raised divides and concentrated brine. |
+| [Rock](../examples/living.html?view=rock) and [salt](../examples/living.html?view=salt) | The ledge floods every 14 simulation seconds. Salt shows a rippled evaporite pan with raised divides and concentrated brine. |
 | [Deep](../examples/living.html?view=deep) and [spring](../examples/living.html?view=spring) | Fog attenuates the shafts. In the spring, gas rises from four submerged vents and disappears at the surface. |
 
 The default renderer uses WebGL 2. Append `&webgpu` to request Three.js WebGPURenderer, which can fall back to WebGL 2. Check `document.querySelector("canvas").dataset.backend` in the browser console to confirm the active backend. Append `&quality=low` for smaller textures, coarser displacement and drainage grids, fewer bubbles and no MSAA.

@@ -1,4 +1,3 @@
-import { saltPan } from './salt-pan.js'
 import { rills } from './rills.js'
 import { tide } from './tide.js'
 import * as T from 'three'
@@ -6,8 +5,7 @@ import { noiseField, paint, pixels, randomStream } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 import { createClingingFoam } from '../src/living/foam.js'
 
-export function rock(scene,quality,dry){
-  if(dry) return saltPan(scene,quality==='low')
+export function rock(scene,quality){
   const ctx=paint(1024), n=noiseField(49), rand=randomStream(48)
   function height(x,z){
     // An exposed bedding plane continues inland. Two joint sets break
