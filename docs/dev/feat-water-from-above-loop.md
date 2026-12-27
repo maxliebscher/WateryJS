@@ -152,3 +152,7 @@ Ranked defects
 SwiftShader WebGL 2 high, median of six timed draws per view after two warm-ups, one pixel synchronous readback, advancing time at 60 Hz. At 640 × 360 the spit survey took 644 ms, tidal eye 731 ms, delta survey 408 ms, bend survey 617 ms and salt survey 322 ms. At 1280 × 720 from second 65 with profile updates the tidal flight took 1581 ms and bend 1174 ms. Hardware performance remains unknown.
 
 The bend stays off the portfolio shortlist. The bank detail improves the close view but the far floodplain and merged tree silhouettes still lack convincing scale.
+
+## Catchment and coastal revision
+
+63. Four surveys at 8 s, 400 × 225. Compressed marsh values, lost bend banks and absent solar path. Shifted the sun sideways into the aerial reflection cone, broadened glints and added a bounded exposure curve. Banks separate from the water but the flat plain and pale delta seams are clearer too. Baseline 5/50/95 luminance percentiles in place order were 21/44/182, 39/60/82, 45/63/128 and 34/57/77.

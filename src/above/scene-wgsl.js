@@ -405,7 +405,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let place: f32 = env.y;
 	let pitch: f32 = cam.w;
 	let ray: vec3f = normalize( vec3f( uv.x, cos( pitch ) + ( uv.y * sin( pitch ) ), -sin( pitch ) + ( uv.y * cos( pitch ) ) ) );
-	let sun: vec3f = normalize( vec3f( .32 * cos( place * 1.72 ), .85, .32 + ( .085 * cos( place * 2.7 ) ) ) );
+	let sun: vec3f = normalize( vec3f( .58 + ( .18 * cos( place * 2.1 ) ), .43 * cos( place * 2.8 ), .91 ) );
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
 	var occlusionWeight: f32 = 0.;
 	var bankColor: vec3f = vec3f( 0. );
@@ -807,7 +807,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let variance: f32 = ( ( lost * ( .002 + ( .004 * wind ) ) ) * shelter ) + ( .007 * ( 1. - glancing ) );
 	let peak: f32 = 1. / ( 1. + ( sharpness * variance ) );
 	let flash: f32 = ( pow( shine, sharpness * peak ) * peak ) * resolved;
-	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( 1.48 * flash ) + ( pow( shine, 72. ) * .1 ) );
+	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( ( 1.48 + ( 1.35 * lost ) ) * flash ) + ( pow( shine, 72. ) * .1 ) );
 	var foam: f32 = 0.;
 
 	if ( place < .5 ) {
@@ -1008,7 +1008,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let here: f32 = max( 0., -d ) + ( ( leafHeight * smoothstep( .43, 1.56, -d + ( .51 * f.x ) ) ) * ( .83 + f.w ) );
 		let there: f32 = max( 0., rise ) + ( ( leafHeight * smoothstep( .43, 1.56, rise + ( .51 * litF.x ) ) ) * ( .83 + litF.w ) );
 		let grade: f32 = ( here - there ) / strideM;
-		let shadeAmount: f32 = smoothstep( .06, .68, -grade );
+		let shadeAmount: f32 = smoothstep( .0, .54, -grade );
 		land *= 1. + ( .19 * clamp( grade * 2., -.8, 1. ) );
 		land = mix( land, land * vec3f( .54, .65, .76 ), shadeAmount );
 		water *= 1. - ( ( .31 * shadeAmount ) * ( 1. - smoothstep( .0, 1.6, d ) ) );
@@ -1018,6 +1018,11 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
 	let illumination: vec3f = mix( vec3f( 1.05, 1.021, .975 ), vec3f( .743, .822, .922 ), cloud );
 	col *= mix( illumination, vec3f( 1. ), fresnel * smoothstep( .0, .35, d ) );
+
+	// Lift midtones with a shoulder that retains bright surf and salt.
+
+	let gain: f32 = mix( 1.19, 1.83, smoothstep( .0, 1., place ) * ( 1. - smoothstep( 3., 4., place ) ) );
+	col = ( col * gain ) / ( vec3f( 1. ) + ( max( col, vec3f( 0. ) ) * ( gain - 1. ) ) );
 	let topView: f32 = roof * ( 1. - smoothstep( -.8, .14, d ) );
 	occlusionWeight *= 1. - topView;
 

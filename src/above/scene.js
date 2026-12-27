@@ -288,7 +288,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float place=env.y;
   float pitch=cam.w;
   vec3 ray=normalize(vec3(uv.x,cos(pitch)+uv.y*sin(pitch),-sin(pitch)+uv.y*cos(pitch)));
-  vec3 sun=normalize(vec3(.32*cos(place*1.72),.85,.32+.085*cos(place*2.7)));
+  vec3 sun=normalize(vec3(.58+.18*cos(place*2.1),.43*cos(place*2.8),.91));
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
 
   float occlusionWeight=0.;
@@ -595,7 +595,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float variance=lost*(.002+.004*wind)*shelter+.007*(1.-glancing);
   float peak=1./(1.+sharpness*variance);
   float flash=pow(shine,sharpness*peak)*peak*resolved;
-  water+=vec3(1.,.94,.76)*daylight*(1.48*flash+pow(shine,72.)*.1);
+  water+=vec3(1.,.94,.76)*daylight*((1.48+1.35*lost)*flash+pow(shine,72.)*.1);
   float foam=0.;
   if(place<.5){
     float wash=1.-smoothstep(.1,2.25,d);
@@ -758,7 +758,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float here=max(0.,-d)+leafHeight*smoothstep(.43,1.56,-d+.51*f.x)*(.83+f.w);
     float there=max(0.,rise)+leafHeight*smoothstep(.43,1.56,rise+.51*litF.x)*(.83+litF.w);
     float grade=(here-there)/strideM;
-    float shadeAmount=smoothstep(.06,.68,-grade);
+    float shadeAmount=smoothstep(.0,.54,-grade);
     land*=1.+.19*clamp(grade*2.,-.8,1.);
     land=mix(land,land*vec3(.54,.65,.76),shadeAmount);
     water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
@@ -766,6 +766,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
   vec3 illumination=mix(vec3(1.05,1.021,.975),vec3(.743,.822,.922),cloud);
   col*=mix(illumination,vec3(1.),fresnel*smoothstep(.0,.35,d));
+  // Lift midtones with a shoulder that retains bright surf and salt.
+  float gain=mix(1.19,1.83,smoothstep(.0,1.,place)*(1.-smoothstep(3.,4.,place)));
+  col=col*gain/(vec3(1.)+max(col,vec3(0.))*(gain-1.));
   float topView=roof*(1.-smoothstep(-.8,.14,d));
   occlusionWeight*=1.-topView;
   return mix(mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.021,-ray.z))),bankColor,occlusionWeight);
