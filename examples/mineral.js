@@ -34,17 +34,20 @@ export function mineral(scene, camera) {
   const milk=paint(768)
   pixels(milk,(u,v,d,i)=>{
     const fog=n(u*9,v*9)+.34*n(u*30,v*30)
-    const light=145*(.83-v)+52*fog
+    const x=10*u-5,z=10*v-5
+    const path=Math.max(0,-elevation(x,z))
+    const scatter=1-Math.exp(-path*(1.2+fog))
+    const light=187*(.78-v)+39*fog+26*scatter
     d[i]=light+25
     d[i+1]=light+115
     d[i+2]=light+118
-    d[i+3]=69+72*fog
+    d[i+3]=24+scatter*(113+54*fog)
   })
   const water=surfaceLayer(milk.canvas,10,96)
   scene.add(water.mesh)
   scene.background=new T.Color(0xd5efeb)
   scene.fog=new T.FogExp2(0xcceae6,.094)
-  camera.position.set(.35,3.8,2.4)
+  camera.position.set(.6,2.65,2.72)
   camera.lookAt(0,0,.03)
   const uv=water.mesh.geometry.attributes.uv, base=uv.array.slice()
   const rise=vents(scene,camera,elevation,random)
@@ -82,9 +85,9 @@ function vents(scene, camera, elevation, random) {
     const sync=suspension(scene,camera,p,map,[.006,.014,.028,.052][k],k?.83:.44)
     const origin=new Float32Array(count*3)
     for(let i=0;i<count;i++){
-      const vent=i%4
-      const x=k?[-.82,.33,.06,1][vent]+(random()-.5)*.51:random()*4-2
-      const z=k?[.46,-.65,.23,.5][vent]+(random()-.5)*.48:random()*3-1.5
+      const vent=i%4, width=.06+.44*random()**2
+      const x=k?[-.82,.33,.06,1][vent]+(random()-.5)*width:random()*4-2
+      const z=k?[.46,-.65,.23,.5][vent]+(random()-.5)*width:random()*3-1.5
       origin.set([x,Math.min(-.05,elevation(x,z)),z],3*i)
       p.setXYZ(i,x,random()*origin[i*3+1],z)
     }
@@ -96,7 +99,9 @@ function vents(scene, camera, elevation, random) {
       for(let i=0;i<p.count;i++){
         const y=p.getY(i)+dt*(.014+.082*k)*(1+(i%13)*.053)
         const phase=time*(.34+k)+i
-        p.setXYZ(i,origin[i*3]+.052*Math.sin(phase),y>0?origin[i*3+1]:y,origin[i*3+2]+.051*Math.cos(phase*.75))
+        const reach=1-y/origin[i*3+1]
+        const drift=.19*reach*Math.sin(2*origin[i*3+2]+time*.48)
+        p.setXYZ(i,origin[i*3]+drift+.067*Math.sin(phase)*reach,y>0?origin[i*3+1]:y,origin[i*3+2]+.12*reach*Math.cos(phase*.75))
       }
       sync()
     }
@@ -106,7 +111,7 @@ function vents(scene, camera, elevation, random) {
 // Successive water levels deposit overlapping flanges. Each grows outward
 // from a point on the bank, with its long axis tangent to the contour.
 function accretions(scene, elevation) {
-  const rand=randomStream(768), matrix=new T.Matrix4(), tint=new T.Color()
+  const rand=randomStream(768), tint=new T.Color()
   const geo=new T.IcosahedronGeometry(1,1)
   const p=geo.attributes.position
   for(let i=0;i<p.count;i++){
@@ -121,13 +126,13 @@ function accretions(scene, elevation) {
     const x=rand()*6-3,z=rand()*5-2.5,h=elevation(x,z)
     if(h<-.28 || h>.32 || rand()<1.9*Math.abs(h)) continue
     const a=elevation(x+.025,z)-h,b=elevation(x,z+.025)-h
-    const span=.018+.126*rand()**3
-    transform.position.set(x,h,z)
-    transform.rotation.set(.16*rand(),Math.atan2(a,b),.25*(rand()-.5))
-    transform.scale.set(span,span*(.14+.27*rand()),span*(.42+.5*rand()))
+    const span=.016+.087*rand()**2
+    const tilt=Math.atan(40*Math.sqrt(a*a+b*b))
+    transform.position.set(x,h-span*.26,z)
+    transform.rotation.set(-tilt*.73,Math.atan2(a,b),.36*(rand()-.5),'YXZ')
+    transform.scale.set(span,span*(.45+.42*rand()),span*(.42+.5*rand()))
     transform.updateMatrix()
-    matrix.copy(transform.matrix)
-    crust.setMatrixAt(count,matrix)
+    crust.setMatrixAt(count,transform.matrix)
     const value=(.18+.63*rand())*Math.exp(-4*Math.abs(h))
     crust.setColorAt(count++,tint.setRGB(value,value*1.04,value*.95))
   }

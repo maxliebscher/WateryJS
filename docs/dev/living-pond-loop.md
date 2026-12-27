@@ -73,3 +73,4 @@ Rendered the eight 416 × 234 views again with a 13° lens and a low camera. Cut
 10. Salt crystals repeat as little forks with low coverage and weak directional spray.
 
 34. Spring wide, detail and low. Uniform band, stretched cliff, absent strata. Built contour-aligned deposits at several water levels. Relief breaks the outline, but discs project too far from steep faces.
+35. Spring at three angles. Protruding discs, constant opacity, parallel gas trails. Buried deposits and tilted them with slope, integrated extinction over water depth and spread plumes as they rise. Gas separates from the rim. Steep facets still show detached specks.
