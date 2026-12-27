@@ -1275,7 +1275,8 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         const count=row?28:16
         const hue=row?margin:new Color(0xf19a49)
         for(let j=0;j<count;j++){
-          const t=(j+.63)/count
+          // Keep the entire footprint inside the fractional-power ray profile.
+          const t=(j+.5)/count
           grid(light?6:9,4,hue,(u,v)=>{
             const a=tau*u,d=sin(PI*v)
             const s=.83*row+(row?.14:.18)*cos(a)*d
