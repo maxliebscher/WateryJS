@@ -156,8 +156,10 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let plain: f32 = ( -1.24 + ( .85 * n.w ) ) + ( .26 * f.z );
 		let inner: f32 = smoothstep( .002, .021, history.w ) * ( 1. - smoothstep( .047, .132, history.w ) );
 		let shoal: f32 = inner * ( ( .34 + ( 1.07 * sin( ( ( .025 * p.y ) + ( .014 * p.x ) ) + ( 4. * n.x ) ) ) ) + ( .64 * n.w ) );
+		let floodAge: f32 = smoothstep( .22, .39, history.w ) * ( 1. - smoothstep( .85, .99, history.w ) );
+		let ponding: f32 = floodAge * smoothstep( -.17, .23, n.w + ( .64 * f.z ) );
 
-		return max( plain, ( ( scar + ( .87 * n.z ) ) + ( .28 * f.w ) ) - shoal );
+		return max( plain, ( ( ( scar + ( .87 * n.z ) ) + ( .28 * f.w ) ) - shoal ) + ( .46 * ponding ) );
 
 	}
 
@@ -242,6 +244,17 @@ fn woodland( site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
 	let wooded: f32 = 1. - smoothstep( 3., 4., site );
 	let dry: f32 = smoothstep( .55, 1.52, rise );
 	let opening: f32 = smoothstep( -.21, .19, ( shrub.y + n.w ) + ( .32 * n.z ) );
+
+	if ( ( site > 2.5 ) && ( site < 3.5 ) ) {
+
+		// Alder stands occupy drained ridges above the wet swales.
+
+		let levee: f32 = smoothstep( .19, .62, rise ) * ( 1. - smoothstep( 1.02, 1.43, rise ) );
+		let groves: f32 = smoothstep( -.13, .14, ( n.z + ( .54 * shrub.z ) ) + ( .22 * shrub.w ) );
+
+		return max( ( .7 * dry ) * opening, levee * groves );
+
+	}
 
 	return ( ( dry * opening ) * wooded ) * ( 1. - smoothstep( .0, .8, 1. - abs( site - 1. ) ) );
 
@@ -930,7 +943,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		let age: f32 = riverHistory( p, n, f ).w;
 		let point: f32 = smoothstep( .004, .035, age ) * ( 1. - smoothstep( .057, .104, age ) );
-		let scrub: f32 = smoothstep( .26, .64, age );
+		let scrub: f32 = smoothstep( .26, .64, age + ( .29 * f.x ) );
+		let wet: f32 = smoothstep( .03, .41, age ) * ( 1. - smoothstep( .14, .46, -d ) );
+		land = mix( land, mix( vec3f( .179, .128, .097 ), vec3f( .275, .319, .118 ), sat( ( .37 + f.z ) + n.x ) ), wet );
 		land = mix( land, mix( vec3f( .384, .302, .211 ), vec3f( .143, .255, .087 ), scrub ), .32 * smoothstep( .25, .39, age ) );
 		let levee: f32 = smoothstep( -.05, .14, -d ) * ( 1. - smoothstep( .25, 1.02, -d ) );
 		land = mix( land, vec3f( .75, .672, .517 ), ( point * levee ) * smoothstep( -.25, .25, n.w + ( f.y * .35 ) ) );

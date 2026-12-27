@@ -104,7 +104,9 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float plain=-1.24+.85*n.w+.26*f.z;
     float inner=smoothstep(.002,.021,history.w)*(1.-smoothstep(.047,.132,history.w));
     float shoal=inner*(.34+1.07*sin(.025*p.y+.014*p.x+4.*n.x)+.64*n.w);
-    return max(plain,scar+.87*n.z+.28*f.w-shoal);
+    float floodAge=smoothstep(.22,.39,history.w)*(1.-smoothstep(.85,.99,history.w));
+    float ponding=floodAge*smoothstep(-.17,.23,n.w+.64*f.z);
+    return max(plain,scar+.87*n.z+.28*f.w-shoal+.46*ponding);
   }
   vec2 pans=saltPans(q,n);
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
@@ -162,6 +164,12 @@ float woodland(float site,float rise,vec4 n,vec4 shrub){
   float wooded=1.-smoothstep(3.,4.,site);
   float dry=smoothstep(.55,1.52,rise);
   float opening=smoothstep(-.21,.19,shrub.y+n.w+.32*n.z);
+  if(site>2.5 && site<3.5){
+    // Alder stands occupy drained ridges above the wet swales.
+    float levee=smoothstep(.19,.62,rise)*(1.-smoothstep(1.02,1.43,rise));
+    float groves=smoothstep(-.13,.14,n.z+.54*shrub.z+.22*shrub.w);
+    return max(.7*dry*opening,levee*groves);
+  }
   return dry*opening*wooded*(1.-smoothstep(.0,.8,1.-abs(site-1.)));
 }
 // Tussocks break up the contact line at metre scale. The same patches
@@ -692,7 +700,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   if(place>2.5 && place<3.5){
     float age=riverHistory(p,n,f).w;
     float point=smoothstep(.004,.035,age)*(1.-smoothstep(.057,.104,age));
-    float scrub=smoothstep(.26,.64,age);
+    float scrub=smoothstep(.26,.64,age+.29*f.x);
+    float wet=smoothstep(.03,.41,age)*(1.-smoothstep(.14,.46,-d));
+    land=mix(land,mix(vec3(.179,.128,.097),vec3(.275,.319,.118),sat(.37+f.z+n.x)),wet);
     land=mix(land,mix(vec3(.384,.302,.211),vec3(.143,.255,.087),scrub),.32*smoothstep(.25,.39,age));
     float levee=smoothstep(-.05,.14,-d)*(1.-smoothstep(.25,1.02,-d));
     land=mix(land,vec3(.75,.672,.517),point*levee*smoothstep(-.25,.25,n.w+f.y*.35));
