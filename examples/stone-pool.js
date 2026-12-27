@@ -176,7 +176,7 @@ function colonies(scene,height,low){
     rgb.setXYZ(i,l,l*.85,l*.59)
   }
   shell.setAttribute('color',rgb)
-  const mesh=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?380:1100)
+  const mesh=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?240:780)
   const t=new T.Object3D(), up=new T.Vector3(0,1,0), normal=new T.Vector3(), tint=new T.Color()
   let count=0
   for(let k=0;k<450 && count<mesh.count;k++){
@@ -216,7 +216,7 @@ function mussels(scene,height,low){
     rgb.setXYZ(i,l*.71,l,l*1.29)
   }
   shell.setAttribute('color',rgb)
-  const bed=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?1800:5600)
+  const bed=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?950:2800)
   const t=new T.Object3D(), normal=new T.Vector3(), up=new T.Vector3(0,1,0), tint=new T.Color()
   let count=0
   for(let k=0;k<2200 && count<bed.count;k++){

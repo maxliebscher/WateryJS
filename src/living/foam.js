@@ -72,8 +72,8 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     // Round pores expand into their neighbours as the lamella thins.
     // The bisector limits expansion only at actual points of contact.
     const warp=noise(x*54,y*68)
-    const u=x*159+1.35*noise(x*32,y*32)+.35*warp
-    const v=y*181+1.44*noise(x*29+17,y*26)-.4*warp
+    const u=x*236+1.75*noise(x*32,y*32)+.71*warp
+    const v=y*274+2.01*noise(x*29+17,y*26)-.39*warp
     const ix=Math.floor(u), iy=Math.floor(v)
     let nearest=4, second=4, radius=0
     for(let j=iy-1;j<=iy+1;j++) for(let k=ix-1;k<=ix+1;k++){
@@ -90,13 +90,16 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     const rupture=Math.max(0,.53-thickness)
     const wall=second-nearest
     const bubble=Math.sqrt(nearest)-radius-.12
-    const rim=Math.exp(-318*bubble*bubble)
+    const rim=Math.exp(-172*bubble*bubble)
     const web=Math.max(0,1-wall*(7+11*rupture))
     const clusters=Math.min(1,Math.max(0,(thickness-.6)*2.6))
     const wet=Math.max(0,1-rupture*4)
-    const froth=Math.max(web,rim*.92,clusters*(.54+.46*rand()))
+    const fine=noise(x*610,y*667)
+    const cluster=clusters*(.41+.36*rand()+.48*fine)
+    const ruptureFront=Math.max(0,Math.min(1,3*(fine+.51*warp-.54)))
+    const froth=Math.max(web*ruptureFront,rim*(.25+.68*fine),cluster)
     // Keep the mask monochrome across WebGL and WebGPU channel selection.
-    d[i]=d[i+1]=d[i+2]=255*wet*Math.min(1,froth+.08)
+    d[i]=d[i+1]=d[i+2]=255*wet*Math.min(1,froth+.035)
     d[i+3]=255
   })
   const layer=surfaceLayer(ctx.canvas,size,n-1), geo=layer.mesh.geometry
