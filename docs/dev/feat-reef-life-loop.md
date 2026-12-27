@@ -241,3 +241,20 @@ animals, substrate and sense of scale under one continuous dark canopy.
 99. Thorns and Dive. Flat blue boundary, disconnected ledges, shallow skyline. Built tiered offshore pinnacles. The first silhouette looked suspended, so joined tiers with a continuous tapered core and lowered the left ridge. The break over the main table remains open.
 100. Roots and Grass schools. Bright fish in shade, flat red at distance, no canopy response. Reused the sun projection as a four-depth fish shadow map and applied distance absorption. Orange flanks lose brightness as they turn below cover. The transfer test verifies refinement replaces the coarse map.
 101. Garden and Roots, enlarged mound edges. Duplicate pole vertices, collapsed triangles and split normals. Joined closed mounds and ledges with a single fan at each pole and checked index triples in the tile test. No visible seams on the close encrusted heads.
+
+### Verification after pass 101
+
+Reviewed all four eye views at 2.7 s and Dive at 13.6 s in WebGL 2 at
+1280 × 720, plus enlarged crops. All three meadow stars now read. Roots
+would be the first cut now. Its central arches still have too similar a
+curvature, and close shell groups repeat. Light motion strips of Roots
+and Grass at 1.500, 1.51667, 1.53333 and 2.100 s show jagged small fins.
+Independent schools still cross. Held further expansion for these issues.
+Checked Roots offscreen on WebGPU. All 445 tests passed.
+
+The closed fans reduced High terrain from 9,668,914 to 8,830,246 triangles.
+On SwiftShader the first animated Roots readback took 8.02 s, with fine
+detail at 50.14 s. Garden medians across three measured frames were
+12,348.5 ms on High and 2,022.7 ms on Light. High regressed slightly
+from the preceding review and Light improved. See the study page for
+buffer sizes and individual samples. Hardware performance is unverified.

@@ -13,8 +13,8 @@ Use `quality=light` for fewer subdivisions, plants and fish, no MSAA and
 75% linear resolution. A seed is repeatable within a quality level.
 
 Animated High starts with a coarse but live version of the same colonies.
-A module worker builds the full terrain and transfers its typed buffers
-and fish clearance profiles. The swap can cause a visible change in detail
+A module worker builds the full terrain and transfers its typed buffers,
+fish clearance profiles and a compact copy of the sun depth map. The swap can cause a visible change in detail
 and a pause while uploading buffers. Light and fixed-time views build
 their requested geometry directly.
 
@@ -64,13 +64,20 @@ The generator stitches rings into folded plates, branching skeletons,
 hollow chimneys and soft tissue. Plate margins carry pale ridges, calices
 and patches of worn skeleton. The shared swell drives ribbons and fans.
 A second current travels diagonally through the meadow. Short blades sprout in pairs
-on the runners between mature shoots. Mangrove props share branching knees
+on the runners between mature shoots. Channels through the meadow expose
+shell sand and gravel around the stars. Jointed green algae and branching
+red algae grow along the edges. Mangrove props share branching knees
 and take separate paths down to the local bed. A coverage field around each
 root leaves channels in its sponge crust. Barnacles grow from the local
-wood and sponge surfaces. Meadow star arms follow nearby gravel heights. A height survey estimates
+wood and sponge surfaces. Clusters of ribbed oyster shells follow the props
+down to the bed. Meadow star arms follow nearby gravel heights.
+
+A height survey estimates
 occlusion along eight directions. At construction, the triangles also cast
 into a 2048 × 1280 sun-space depth map. Nine depth comparisons per vertex
-bake cool shadows into the colours. Near the mangroves, a directional fill
+bake cool shadows into the colours. Moving fish sample four depths per texel
+from a 512 × 320 copy of that map. Red light attenuates faster than blue
+with distance from the camera. Near the mangroves, a directional fill
 approximates light entering sideways from the channel. This lighting stays fixed as blades sway.
 A generated texture packs grain, coral calices, sponge pores and caustics.
 High quality also derives local shading normals from the surface gradient.
@@ -102,20 +109,20 @@ surfaces can require a second pass.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 2.93 M | 0.93 M |
-| Garden | 4.34 M | 1.50 M |
-| Roots | 5.31 M | 1.80 M |
-| Grass | 2.69 M | 1.00 M |
+| Thorns | 2.75 M | 0.86 M |
+| Garden | 4.39 M | 1.56 M |
+| Roots | 4.84 M | 1.70 M |
+| Grass | 2.63 M | 1.01 M |
 
 ### Software timing
 
-Timing used revision `6a858b2`.
+Timing used revision `d405738`.
 A cold navigation to animated Roots on High at 640 × 360 used local modules
 and a synchronous one-pixel WebGL readback in headless Chromium on SwiftShader.
 The earlier synchronous build at `84b106b` reached its first image at 19.75 s.
-The progressive build reached its first animated image at 8.45 s, including
-3.18 s constructing the coarse geometry. With rendering continuing during
-construction, the first refined readback completed at 45.45 s. This saves
+The progressive build reached its first animated image at 8.02 s, including
+3.63 s constructing the coarse geometry. With rendering continuing during
+construction, the first refined readback completed at 50.14 s. This saves
 time to first interaction at the expense of additional work before full detail.
 The single-run comparison includes shader compilation and software rendering.
 
@@ -127,8 +134,8 @@ rendering and a synchronous one-pixel WebGL readback. It excludes setup.
 
 | Setting | Drawing buffer | Samples (ms) | Median (ms) |
 | --- | --- | --- | ---: |
-| High | 640 × 360 | 12149.6, 12076.0, 11210.8 | 12076.0 |
-| Light | 480 × 270 | 2366.8, 2335.1, 2022.9 | 2335.1 |
+| High | 640 × 360 | 12670.2, 12348.5, 10347.1 | 12348.5 |
+| Light | 480 × 270 | 2082.7, 1527.4, 2022.7 | 2022.7 |
 
 The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU
