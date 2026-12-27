@@ -58,5 +58,31 @@ export function winterSkyline(seed,width=4096){
       }
     }
   }
+  // Store the bank in the fourth channel. Reeds occlude both its
+  // snow cap and the trees behind it, including in the reflected ray.
+  const grass=randomStream(seed+798)
+  for(let x=0;x<width;x++){
+    const a=2*Math.PI*x/width
+    const drift=Math.max(.006,.026+.022*Math.sin(a*19)+.011*Math.cos(a*117)+.015*grass())
+    const top=Math.floor(height*drift)
+    for(let j=0;j<=top;j++){
+      const k=(j*width+x)*4
+      data[k+3]=j===0?78:Math.min(255,91+114*j/top+grass()*39)
+      data[k+2]=239
+    }
+  }
+  for(let i=0;i<94;i++){
+    const x=grass()*width,reach=height*(.028+.119*grass()**2)
+    for(let stem=0;stem<13;stem++){
+      const root=x+height*.19*(grass()-.5),lean=grass()-.38
+      const length=reach*(.32+.68*grass())
+      for(let j=0;j<length;j++){
+        const k=Math.floor(root+width+j*lean)%width
+        const pixel=(j*width+k)*4
+        data[pixel+2]=209
+        data[pixel+3]=26+grass()*51
+      }
+    }
+  }
   return {data,width,height}
 }

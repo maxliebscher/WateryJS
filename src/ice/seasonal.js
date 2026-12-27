@@ -412,7 +412,10 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       }
       sky=mix(air,vec3(.29,.343,.37),stand(210).r)
       sky=mix(sky,vec3(.133,.193,.198),stand(84).g)
-      sky=mix(sky,vec3(.032,.067,.067),stand(32).b)
+      const near=stand(32)
+      sky=mix(sky,vec3(.032,.067,.067),near.b)
+      const reeds=mix(vec3(.091,.069,.042),vec3(.38,.433,.47),near.a.smoothstep(.33,.86))
+      sky=mix(sky,reeds,near.a.smoothstep(.02,.13).mul(polished?.58:.89))
       // A low layer of vapour sits between the first stand and the eye.
       // Evaluate at a common world distance for ice and sky rays.
       const mistPoint=origin.xz.add(bearing.mul(19))
@@ -421,13 +424,12 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const fog=altitude.sub(lift).abs().smoothstep(.03,.61).oneMinus()
         .mul(noise(mistPoint.mul(.012)).add(.55)).mul(.49)
       sky=mix(sky,vec3(.55,.54,.49),fog)
-      const shore=dir.y.sub(relief(.26).mul(.014)).smoothstep(.002,.012)
       if(puddle){
         const earth=vec3(.096,.058,.032).mul(relief(1.47).add(.77))
         const scrub=noise(vec2(theta.mul(26),dir.y.mul(2.4)))
         const bank=dir.y.add(scrub.mul(.035)).add(relief(.31).mul(.061))
         sky=mix(earth.mul(scrub.add(.81)),sky,bank.smoothstep(-.032,.026))
-      }else sky=mix(vec3(.073,.092,.084).add(relief(.81).mul(.071)),sky,shore)
+      }
     }
     const sun=dir.dot(vec3(-.25,.153,-.956).normalize()).clamp()
     return sky.add(vec3(1,.72,.41).mul(sun.pow(85).mul(.63).add(sun.pow(polished?1760:3200).mul(3.2))))
