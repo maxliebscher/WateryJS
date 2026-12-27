@@ -715,6 +715,25 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	slope *= .91 + ( .66 * gust.x );
 	let ripples: vec4f = noiseAt( ( windSpace - ( vec2f( .34, .08 ) * t ) ) / vec2f( 1.7, 4.9 ) );
 	slope += ( ( shelter * ( 1. - smoothstep( .01, .27, footprint ) ) ) * ( .026 + ( .059 * wind ) ) ) * ( ( ripples.x * axis ) + ( ripples.y * crosswind ) );
+
+	// Reorient a second short spectral band in the moving frame of
+	// the current. A fixed drift avoids stretching the field over time.
+
+	if ( span < .54 ) {
+
+		let river: f32 = smoothstep( .5, 1.8, place ) * ( 1. - smoothstep( 3., 4., place ) );
+		let stream: f32 = smoothstep( .3, 2.4, d ) * river;
+		let flowAxis: vec2f = normalize( mix( vec2f( .29, -1. ), vec2f( 1., .18 ), smoothstep( 2., 3., place ) ) );
+		let parcel: vec2f = p - ( ( ( t * .53 ) * river ) * flowAxis );
+		let lee: vec2f = normalize( mix( axis, flowAxis, .64 * river ) + vec2f( .17, .13 ) );
+		let transverse: vec2f = vec2f( -lee.y, lee.x );
+		let packet: vec2f = ( vec2f( dot( parcel, lee ), dot( parcel, transverse ) ) + ( .64 * f.xy ) ) + ( .23 * g.yx );
+		let facets: vec2f = wave( packet / vec2f( 3.76, 5.48 ), t / 4.5, 1. ).xy;
+		let strength: f32 = ( shelter * ( ( .51 + ( .98 * wind ) ) + ( .51 * stream ) ) ) * ( .86 + ( .67 * gust.y ) );
+		slope += ( strength * ( ( facets.x * lee ) + ( facets.y * transverse ) ) ) * ( 1. - smoothstep( .06, .54, span ) );
+
+	}
+
 	let detailWeight: f32 = .16 + ( .84 * glancing );
 	slope = mix( slope, slope * detailWeight, smoothstep( .0, .97, 1. + ray.z ) );
 	let normal: vec3f = normalize( vec3f( -slope, 1. ) );

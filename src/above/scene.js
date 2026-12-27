@@ -519,6 +519,20 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   slope*=.91+.66*gust.x;
   vec4 ripples=noiseAt((windSpace-vec2(.34,.08)*t)/vec2(1.7,4.9));
   slope+=shelter*(1.-smoothstep(.01,.27,footprint))*(.026+.059*wind)*(ripples.x*axis+ripples.y*crosswind);
+  // Reorient a second short spectral band in the moving frame of
+  // the current. A fixed drift avoids stretching the field over time.
+  if(span<.54){
+    float river=smoothstep(.5,1.8,place)*(1.-smoothstep(3.,4.,place));
+    float stream=smoothstep(.3,2.4,d)*river;
+    vec2 flowAxis=normalize(mix(vec2(.29,-1.),vec2(1.,.18),smoothstep(2.,3.,place)));
+    vec2 parcel=p-t*.53*river*flowAxis;
+    vec2 lee=normalize(mix(axis,flowAxis,.64*river)+vec2(.17,.13));
+    vec2 transverse=vec2(-lee.y,lee.x);
+    vec2 packet=vec2(dot(parcel,lee),dot(parcel,transverse))+.64*f.xy+.23*g.yx;
+    vec2 facets=wave(packet/vec2(3.76,5.48),t/4.5,1.).xy;
+    float strength=shelter*(.51+.98*wind+.51*stream)*(.86+.67*gust.y);
+    slope+=strength*(facets.x*lee+facets.y*transverse)*(1.-smoothstep(.06,.54,span));
+  }
   float detailWeight=.16+.84*glancing;
   slope=mix(slope,slope*detailWeight,smoothstep(.0,.97,1.+ray.z));
   vec3 normal=normalize(vec3(-slope,1.));
