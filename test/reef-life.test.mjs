@@ -66,3 +66,34 @@ test('schools anticipate moving cover and pass a tall obstacle without a seam',(
     assert.ok(lane[1]+shoalLift(fish,a)>tree(Math.sin(a),lane[2]+.55*Math.cos(a)))
   }
 })
+
+test('progressive terrain replacement preserves fish, clock poses and shared geometry',()=>{
+  const full=createReefLife({light:true})
+  const first=createReefLife({light:true,preview:true})
+  const fish=reef=>reef.group.children.filter(m=>m.isInstancedMesh)
+  const original=fish(first)
+  const detail=full.detail()
+  assert.ok(first.detail().attributes.position.array.length<detail.attributes.position.array.length)
+  const transfer=Object.values(detail.attributes).map(a=>a.array.buffer)
+  for(const s of detail.sections)transfer.push(s.indices.buffer)
+  const payload=structuredClone(detail,{transfer})
+  first.refine(payload)
+  const tiles=first.group.children.filter(m=>m.geometry.attributes.relief)
+  assert.equal(tiles.length,payload.sections.length)
+  for(const m of tiles)assert.equal(m.geometry.attributes.position.array,payload.attributes.position.array)
+  const upgraded=fish(first),expected=fish(full)
+  assert.ok(upgraded.some(m=>m.count===1))
+  assert.equal(upgraded.length,8)
+  for(const t of [0,5.75,-.4]){
+    first.update(t)
+    full.update(t)
+    upgraded.forEach((m,i)=>{
+      assert.equal(m,original[i])
+      assert.deepEqual(m.position,expected[i].position)
+      assert.deepEqual(m.instanceMatrix.array,expected[i].instanceMatrix.array)
+      assert.ok(m.instanceMatrix.array.every(Number.isFinite))
+    })
+  }
+  first.dispose()
+  full.dispose()
+})

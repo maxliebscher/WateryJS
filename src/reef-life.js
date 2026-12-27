@@ -57,7 +57,7 @@ function sunlight(positions,index){
 }
 
 // Stitch rings, sharing seams for continuous normals on the living margins.
-function patch(coarse=false){
+function patch(coarse=false,preview=false){
   // Reserve one contiguous block per attribute. Geometric growth also
   // covers custom seeds without boxing millions of vertex components.
   let positions=new Float32Array(0),colors=positions,flow=positions,relief=positions
@@ -68,7 +68,12 @@ function patch(coarse=false){
     return result
   }
   function grid(n,m,c,point,loop=true){
-    if(coarse&&loop){
+    if(preview&&loop){
+      // Keep every colony and every random draw. Coarsen only the
+      // parameter grids so a finer mesh can replace them in place.
+      n=Math.max(3,Math.round(n*.34))
+      m=m<=2?m:Math.max(2,2*Math.round(m*.19))
+    }else if(coarse&&loop){
       n=Math.max(3,Math.round(n*.68))
       if(m>=5)m=Math.ceil(m*.68)
     }
@@ -340,7 +345,7 @@ function tissue(time,lightLevel){
   return mat
 }
 
-export function createReefLife({seed=423,light=false}={}){
+export function createReefLife({seed=423,light=false,preview=false}={}){
   const group=new Group(), time=uniform(0),mat=tissue(time,light)
   const sky=new MeshBasicNodeMaterial({side:BackSide})
   const skyRay=positionWorld.sub(cameraPosition)
@@ -351,7 +356,7 @@ export function createReefLife({seed=423,light=false}={}){
   const pick=list=>new Color(list[Math.floor(rand()*list.length)])
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
-  const {grid,finish}=patch(light)
+  const {grid,finish}=patch(light,preview)
   const colonies=[],boulders=[],reefFaces=[],outcrops=[]
   function rockPoint(p,r,h,s,a,b){
     const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
@@ -417,7 +422,7 @@ export function createReefLife({seed=423,light=false}={}){
         return [edgePoint(a,t),(.23+.82*reach+.39*edge+bands)*(t>.5?.54:1),0,.94,tone]
       })
       // Small raised calices along the living growth front.
-      if(near&&!light)for(let k=0;k<57;k++){
+      if(near&&!light&&!preview)for(let k=0;k<57;k++){
         const a=tau*(k+.28*sin(k*7))/57,t=.32+.09*sin(2.4*k+s)
         if(sin(3*a+s+2*sin(PI*t))>.73)continue
         const base=edgePoint(a,t),size=.003+r*.009
@@ -457,7 +462,7 @@ export function createReefLife({seed=423,light=false}={}){
             })
             mound(tip,w*.75,w*.94,c.clone().lerp(new Color(0xfffbc3),.58),8)
             // Radial corallites bud along the outer face below the axial tip.
-            if(!light)for(let m=0;m<4;m++){
+            if(!light&&!preview)for(let m=0;m<4;m++){
               const azimuth=b+2.4*m
               const origin=fork.clone().lerp(tip,.29+.155*m)
               grid(6,4,c,(u,t)=>{
@@ -778,7 +783,7 @@ export function createReefLife({seed=423,light=false}={}){
   // Crusting colonies spread as contiguous patches on the exposed
   // face of each boulder. Reuse its deformation so the bases stay buried.
   const afterSlope=seed
-  for(const {p,r,h,s,shelf} of reefFaces){
+  if(!preview)for(const {p,r,h,s,shelf} of reefFaces){
     const c=pick([0xe5a179,0xc57850,0xe6ceb5,0xb7878d,0xc89864])
     const bearing=.5+rand()*2.2
     for(let i=0;i<(light?22:57);i++){
@@ -869,7 +874,7 @@ export function createReefLife({seed=423,light=false}={}){
   }
   // Short filamentous algae colonise the cracks between larger blades.
   const beforeTurf=seed
-  for(let i=0;i<(light?670:1800);i++){
+  for(let i=0;i<(preview?180:light?670:1800);i++){
     const x=13.45+rand()*3.15,z=rand()*2.2-1.08
     const growth=.47+.31*sin(x*17+2*cos(z*11))+.22*cos(z*34+9*x)
     if(growth<.21)continue
@@ -902,7 +907,7 @@ export function createReefLife({seed=423,light=false}={}){
     const o=V(x,bed(x,z)+.04,z)
     // Older shoots trail a short rhizome. Successive nodes alternate
     // left and right with progressively shorter juvenile blade pairs.
-    if(z> -1.7&&i%2===0){
+    if(!preview&&z> -1.7&&i%2===0){
       let base=o
       const heading=1.2*sin(x*5+z*2)+i*2.4
       for(let j=1;j<=4;j++){
@@ -1195,6 +1200,7 @@ export function createReefLife({seed=423,light=false}={}){
       const q=p.clone().add(radial(a,r*sin(b),r*.75*cos(b)))
       const side=radial(a+1.57,1),cross=side.clone().cross(axis)
       const phase=tau*rand(),gain=.86+.37*rand()
+      if(preview&&i%5)continue
       grid(7,5,c,(v,t)=>{
         const angle=v*tau
         const flute=sin(3*angle+phase)
@@ -1234,7 +1240,7 @@ export function createReefLife({seed=423,light=false}={}){
   for(let j=0;j<21;j++){
     const a=1.11+.23*(j%3)+.044*sin(j),height=.39+.082*Math.floor(j/3)
     const c=pick([0x957283,0x765460,0x95513a,0xd66a48,0xb88570,0x8065a1])
-    const count=light?17:44
+    const count=preview?7:light?17:44
     for(let i=0;i<count;i++){
       const radius=.127*sqrt((i+.5)/count)*(1+.17*sin(5*i+2*j))
       const u=a+cos(i*2.4)*radius*1.52,v=height+sin(i*2.4)*radius*.76
@@ -1272,7 +1278,7 @@ export function createReefLife({seed=423,light=false}={}){
     else if(i%3===0)lettuce(q,r,pick(rose))
     else mound(q,r,r*.79,pick(earth),10)
   }
-  for(const {p,r,h,s} of boulders){
+  if(!preview)for(const {p,r,h,s} of boulders){
     const c=pick([0x957444,0x985446,0x848538,0xb67e69])
     for(let i=0;i<(light?22:64);i++){
       const a=rand()*PI,b=rand()*1.5
@@ -1309,7 +1315,7 @@ export function createReefLife({seed=423,light=false}={}){
       }
     }
   }
-  for(const {p,r,h,s} of outcrops){
+  if(!preview)for(const {p,r,h,s} of outcrops){
     const surface=(a,b)=>rockPoint(p,r,h,s,a,b)
     for(let i=0;i<5;i++)veneer(surface,.23+i*.61,.41+.65*rand(),.48,.29,i===2)
     veneer(surface,rand()*PI,1.18,.81,.24,true)
@@ -1415,7 +1421,41 @@ export function createReefLife({seed=423,light=false}={}){
     if(!fry)planShoal(lanes[k],members,clearance)
     schools.push({mesh,lateral,members})
   }
-  return {group,update(seconds){time.value=seconds
+  // Only terrain and baked clearance profiles need to cross a worker
+  // boundary. Materials, clocks and animated instance buffers stay live.
+  function detail(){
+    const tiles=group.children.filter(mesh=>mesh.material===mat)
+    const attributes={}
+    for(const [name,attr] of Object.entries(tiles[0].geometry.attributes)){
+      attributes[name]={array:attr.array,itemSize:attr.itemSize}
+    }
+    const sections=tiles.map(({geometry:g})=>({
+      indices:g.index.array,center:g.boundingSphere.center.toArray(),radius:g.boundingSphere.radius
+    }))
+    return {attributes,sections,lanes,profiles:schools.map(s=>s.members.map(f=>f.climb))}
+  }
+  function refine(data){
+    const attrs={}
+    for(const [name,attr] of Object.entries(data.attributes)){
+      attrs[name]=new BufferAttribute(attr.array,attr.itemSize)
+    }
+    for(const mesh of group.children.slice())if(mesh.material===mat){
+      group.remove(mesh)
+      mesh.geometry.dispose()
+    }
+    for(const {indices,center,radius} of data.sections){
+      const g=new BufferGeometry()
+      for(const name in attrs)g.setAttribute(name,attrs[name])
+      g.setIndex(new BufferAttribute(indices,1))
+      g.boundingSphere=new Sphere(new Vector3().fromArray(center),radius)
+      group.add(new Mesh(g,mat))
+    }
+    schools.forEach((s,i)=>{
+      lanes[i]=data.lanes[i]
+      s.members.forEach((f,j)=>{f.climb=data.profiles[i][j]})
+    })
+  }
+  return {group,detail,refine,update(seconds){time.value=seconds
     for(let i=0;i<schools.length;i++){
       const school=schools[i],lane=lanes[i],speed=i===6?.19:.31+.032*i
       if(i===7){

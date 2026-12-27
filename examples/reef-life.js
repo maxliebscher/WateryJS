@@ -7,7 +7,8 @@ const renderer=new WebGPURenderer({forceWebGL:query.get('gpu')!=='1',antialias:!
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new Scene(), camera=new PerspectiveCamera(58,1,.025,60)
-const life=createReefLife({light})
+const progressive=!query.has('time')&&!light&&typeof Worker!=='undefined'
+const life=createReefLife({light,preview:progressive})
 scene.add(life.group)
 function resize(){
   camera.aspect=innerWidth/innerHeight
@@ -47,6 +48,24 @@ function draw(t){
   camera.lookAt(target)
   life.update(t)
   renderer.render(scene,camera)
+}
+if(progressive){
+  // Let the first frame reach the compositor before starting the fine pass.
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+    const worker=new Worker(new URL('./reef-detail.js',import.meta.url),{type:'module'})
+    worker.onmessage=({data})=>{
+      life.refine(data)
+      worker.terminate()
+      performance.mark('reef-detail-ready')
+    }
+    worker.onerror=()=>{
+      worker.terminate()
+      const full=createReefLife()
+      life.refine(full.detail())
+      full.dispose()
+    }
+    worker.postMessage(null)
+  }))
 }
 if(query.has('time')){
   draw(+query.get('time'))
