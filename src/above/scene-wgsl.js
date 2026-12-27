@@ -827,18 +827,23 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( place < .5 ) {
 
 		let wash: f32 = 1. - smoothstep( .1, 2.25, d );
-		let impactPhase: f32 = ( ( ( phase + ( 1.6 * n.y ) ) + ( .54 * f.w ) ) + ( .27 * ledge ) ) + ( .57 * sin( ( ( .093 * arc ) + ( .007 * p.x ) ) + ( t * .72 ) ) );
+		let running: vec2f = p + ( vec2f( -2.2, .83 ) * t );
+		let packet: vec4f = noiseAt( ( running + ( 31. * n.zw ) ) / vec2f( 306., 172. ) );
+		let peel: f32 = ( 1.38 * packet.x ) + ( .51 * sin( ( ( .019 * p.x ) - ( .23 * t ) ) + ( 2. * n.w ) ) );
+		let impactPhase: f32 = ( ( ( ( phase + peel ) + ( 1.6 * n.y ) ) + ( .54 * f.w ) ) + ( .27 * ledge ) ) + ( .57 * sin( ( ( .093 * arc ) + ( .007 * p.x ) ) + ( t * .72 ) ) );
 		let age: f32 = fract( impactPhase * .159155 );
 		let advance: vec2f = normalize( cape + vec2f( .001 ) );
-		let driftUV: vec2f = ( p + ( advance * ( ( t * 1.85 ) + ( age * 7. ) ) ) ) - ( vec2f( .87, .41 ) * t );
+		let driftUV: vec2f = ( ( p + ( advance * ( age * 8. ) ) ) + ( vec2f( -.36, 1.48 ) * t ) ) - ( vec2f( .87, .41 ) * t );
 		let lace: f32 = noiseAt( ( driftUV + ( 5. * f.xy ) ) / 46. ).w;
 		let pores: f32 = noiseAt( driftUV / 9.3 ).w;
-		let breaking: f32 = smoothstep( .15, .83, d ) * ( 1. - smoothstep( 2.4, 6.8, d ) );
+		let breakerDepth: f32 = ( d - ( .84 * packet.w ) ) - ( .48 * f.y );
+		let breaking: f32 = smoothstep( .15, .83, d ) * ( 1. - smoothstep( 2.4, 6.8, breakerDepth ) );
+		let spill: f32 = smoothstep( -.34, .13, ( packet.z + ( .42 * lace ) ) + ( .18 * f.w ) );
 		let crest: f32 = 1. - smoothstep( .018, .089, abs( age - .11 ) );
 		let decay: f32 = ( smoothstep( .07, .16, age ) * exp( -4.1 * max( 0., age - .16 ) ) ) * ( 1. - smoothstep( .69, .99, age ) );
 		let aeration: f32 = smoothstep( -.23, .25, ( lace + ( .53 * pores ) ) + ( .24 * f.w ) );
 		let power: f32 = ( ( mix( .095, .93, cliff ) * ( .57 + ( .51 * group ) ) ) * sat( exposed ) ) * ( 1. - ( .94 * shadow ) );
-		foam = ( power * breaking ) * ( ( crest * ( .71 + ( .38 * aeration ) ) ) + ( ( decay * aeration ) * 1.25 ) );
+		foam = ( power * breaking ) * ( ( crest * ( ( .24 + ( .54 * spill ) ) + ( .31 * aeration ) ) ) + ( ( decay * aeration ) * ( .72 + ( .65 * spill ) ) ) );
 		foam += ( wash * ( ( .19 + ( .57 * aeration ) ) + ( .12 * pores ) ) ) * ( .14 + ( .86 * sat( exposed ) ) );
 		foam += ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( 1. - ( .42 * age ) );
 		foam += wake( p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. ), g.w );

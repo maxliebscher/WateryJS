@@ -603,18 +603,23 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float foam=0.;
   if(place<.5){
     float wash=1.-smoothstep(.1,2.25,d);
-    float impactPhase=phase+1.6*n.y+.54*f.w+.27*ledge+.57*sin(.093*arc+.007*p.x+t*.72);
+    vec2 running=p+vec2(-2.2,.83)*t;
+    vec4 packet=noiseAt((running+31.*n.zw)/vec2(306.,172.));
+    float peel=1.38*packet.x+.51*sin(.019*p.x-.23*t+2.*n.w);
+    float impactPhase=phase+peel+1.6*n.y+.54*f.w+.27*ledge+.57*sin(.093*arc+.007*p.x+t*.72);
     float age=fract(impactPhase*.159155);
     vec2 advance=normalize(cape+vec2(.001));
-    vec2 driftUV=p+advance*(t*1.85+age*7.)-vec2(.87,.41)*t;
+    vec2 driftUV=p+advance*(age*8.)+vec2(-.36,1.48)*t-vec2(.87,.41)*t;
     float lace=noiseAt((driftUV+5.*f.xy)/46.).w;
     float pores=noiseAt(driftUV/9.3).w;
-    float breaking=smoothstep(.15,.83,d)*(1.-smoothstep(2.4,6.8,d));
+    float breakerDepth=d-.84*packet.w-.48*f.y;
+    float breaking=smoothstep(.15,.83,d)*(1.-smoothstep(2.4,6.8,breakerDepth));
+    float spill=smoothstep(-.34,.13,packet.z+.42*lace+.18*f.w);
     float crest=1.-smoothstep(.018,.089,abs(age-.11));
     float decay=smoothstep(.07,.16,age)*exp(-4.1*max(0.,age-.16))*(1.-smoothstep(.69,.99,age));
     float aeration=smoothstep(-.23,.25,lace+.53*pores+.24*f.w);
     float power=mix(.095,.93,cliff)*(.57+.51*group)*sat(exposed)*(1.-.94*shadow);
-    foam=power*breaking*(crest*(.71+.38*aeration)+decay*aeration*1.25);
+    foam=power*breaking*(crest*(.24+.54*spill+.31*aeration)+decay*aeration*(.72+.65*spill));
     foam+=wash*(.19+.57*aeration+.12*pores)*(.14+.86*sat(exposed));
     foam+=stone*(wash+.32*breaking)*(.21+.69*aeration)*(1.-.42*age);
     foam+=wake(p-vec2(mod(t*5.2+296.,2600.)-480.,-274.),g.w);
