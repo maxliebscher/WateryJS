@@ -141,3 +141,12 @@ python3 -B tools/film/transport_check.py
 The hollow checks cover a ray passing through a shared triangle edge, clearance inside the air gap, local dent attenuation and preservation of tube parcel data. Inspect tube frames 48–53 in sequence after changing the camera.
 
 For consecutive wall motion, use WATERY_WIDTH=288 and WATERY_CROP=8,24,94,100 for frames 48–53 at 24 samples. Convert both sets to binary 8-bit grayscale PGM files numbered 00048.pgm through 00053.pgm. Run `python3 -B tools/film/wall_motion.py before after`. The top-left 90 × 96 pixels exclude the opening. The checker smooths luma with a 1.5 px Gaussian and estimates forward flow independently for each 16 px tile within ±10 px. It reports RMS after matching and overall luma standard deviation. Spray, occlusion and sampling noise remain in this measure.
+
+### Calm-water geometry check
+
+Run `blender -b --factory-startup --python-exit-code 1 -P tools/film/apron_check.py`
+to exercise two rows of folded facets at 28 samples per metre. The exterior
+renderer replaces steep and inverted patches on the low outer water with
+constrained triangles before building the Blender mesh. It keeps the original
+oriented boundary. If the boundary cannot be projected without intersections,
+the renderer logs a warning and retains the original mesh for that frame.

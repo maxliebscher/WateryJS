@@ -65,8 +65,19 @@ export async function startBarrel(){
     void main(){gl_FragColor=vec4(sky(normalize(world-cameraPosition)),1.);}`
   })))
 
-  const basalt=new T.ShaderMaterial({uniforms,vertexShader,fragmentShader:light+`
-    varying vec3 N;
+  const basalt=new T.ShaderMaterial({uniforms,vertexShader:`
+    uniform float tube;
+    varying vec3 world;
+    void main(){
+      world=(modelMatrix*vec4(position,1.)).xyz;
+      // Let the two distant benches descend into the water at the inlet.
+      if(tube>.5 && world.z < -104.){
+        float reach=world.x+1.6*sin(world.z*.7)+.8*sin(world.x*1.7);
+        float taper=smoothstep(24.,53.,reach);
+        world.y*=1.-.96*taper;
+      }
+      gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+    }`,fragmentShader:light+`
     void main(){
       vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
       float rim=max(0.,dot(normal,sunDir));
