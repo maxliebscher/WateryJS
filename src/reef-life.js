@@ -1201,7 +1201,8 @@ export function createReefLife({seed=423,light=false}={}){
         const w=l*(.146+.029*sin(i))*sin(PI*t)**.75*(.6+t)
         const q=origin.clone().add(V(l*(t-.5),w*cos(tau*u),w*.44*sin(tau*u)))
         const bar=i%3===0&&t>.32&&t<.69?.45+.55*sin(31*t):1
-        const flank=.94-.38*cos(tau*u)+.25*sin(t*PI)
+        const flank=.79-.46*cos(tau*u)+.21*sin(t*PI)
+          +.37*exp(-((cos(tau*u)-.12)**2)*44)
         return [q,t>.74&&t<.84?.28:flank*bar,l*.15*(1-t)**2]
       })
       fish.grid(6,4,c,(u,t)=>{
@@ -1214,6 +1215,11 @@ export function createReefLife({seed=423,light=false}={}){
         return [q,.6,l*.05*u]
       },false)
       for(const side of [-1,1]){
+        fish.grid(5,2,c,(u,t)=>{
+          const spread=sin(PI*u)*t
+          const q=V(.19-.095*u-.18*spread,-.034-.083*spread,side*(.064+.096*spread))
+          return [q,.38+.39*u,.021+.039*t]
+        },false)
         fish.grid(6,4,new Color(0x101419),(u,t)=>[origin.clone().add(V(l*(.34+.035*cos(u*tau)*sin(PI*t)),l*(.033+.035*sin(u*tau)*sin(PI*t)),side*l*(.056+.03*cos(PI*t)))),1,0])
       }
       return fish.finish(scales,false).geometry
@@ -1241,7 +1247,7 @@ export function createReefLife({seed=423,light=false}={}){
       const c=pick(k%2?[0xffbf21,0xff9832]:[0x72d9ed,0x68adcc])
       tint.setXYZ(i,c.r,c.g,c.b)
       phase.setX(i,tau*rand())
-      members.push({length:.062+.078*rand(),delay:(i/count-.5)*1.46,
+      members.push({length:.062+.078*rand(),delay:(i/count-.5)*1.32+.14*sin(i*1.73+k),
         offset:rand()*.33-.165,radius:.73+.42*rand(),beat:rand()*tau})
     }
     group.add(mesh)
@@ -1259,10 +1265,13 @@ export function createReefLife({seed=423,light=false}={}){
         const x=lane[3]*f.radius,z=lane[4]*f.radius
         const yaw=Math.atan2(z*sin(a),x*cos(a))
         const rise=shoalLift(f,a+.07)-shoalLift(f,a-.07)
-        const pitch=.115*cos(beat)+.14*cos(3*center+i)+Math.atan2(rise,.14*x)
+        const speedAlong=Math.hypot(x*cos(a),z*sin(a))
+        const pitch=.115*cos(beat)+.14*cos(3*center+i)+Math.atan2(rise,.14*speedAlong)
+        // Roll towards the inside of a turn as angular speed rises.
+        const roll=-.29*speed*x*z/(speedAlong*speedAlong)+.064*sin(2*beat)
         pose.position.set(x*sin(a),f.offset+.039*sin(beat)+shoalLift(f,a),z*cos(a))
         pose.scale.setScalar(f.length)
-        pose.rotation.set(0,yaw,pitch,'YZX')
+        pose.rotation.set(roll,yaw,pitch,'YZX')
         pose.updateMatrix()
         school.mesh.setMatrixAt(j,pose.matrix)
         school.lateral.setXYZ(j,sin(yaw)*f.length,0,cos(yaw)*f.length)
