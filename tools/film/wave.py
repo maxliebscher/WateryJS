@@ -947,12 +947,15 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
         plug(nodes,node(nodes,"NewGeometry").outputs["Position"],height.inputs[0])
         clearance = ramp(nodes,height.outputs[2],2.05,2.43,(.34,)*3,(1,)*3)
         light = calc(nodes,"MULTIPLY",clearance,ramp(nodes,slope,-.02,.18,(0,)*3,(1,)*3))
-        scatter = node(nodes,"MixRGB")
+        # The legacy MixRGB node crashes Cycles 5.3 while it optimizes a
+        # volume output, so the colour mix uses the current Mix node.
+        scatter = node(nodes,"Mix")
+        scatter.data_type = "RGBA"
         plug(nodes,light,scatter.inputs[0])
-        plug(nodes,ramp(nodes,body,.3,1.6,(.63,.995,.94),(.92,.99,1)),scatter.inputs[1])
-        scatter.inputs[2].default_value = (1,.975,.91,1)
-        plug(nodes,scatter.outputs[0],volume.inputs["Color"])
-        plug(nodes,scatter.outputs[0],fill.inputs["Color"])
+        plug(nodes,ramp(nodes,body,.3,1.6,(.63,.995,.94),(.92,.99,1)),scatter.inputs[6])
+        scatter.inputs[7].default_value = (1,.975,.91,1)
+        plug(nodes,scatter.outputs[2],volume.inputs["Color"])
+        plug(nodes,scatter.outputs[2],fill.inputs["Color"])
         bounce = ramp(nodes,slope,-.04,.18,(.018,)*3,(.44,)*3)
         # Scatter at the small, exposed bubble caps without filling
         # empty space or washing out the contact shadow.
