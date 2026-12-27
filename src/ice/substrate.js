@@ -21,7 +21,12 @@ export function iceSubstrate(kind,green,quality,seed){
       const caustic=ramp(.066,.008,Math.abs(d-.321))
       const shade=ramp(.27,.356,d)*ramp(.12,-.14,y)
       const light=144-135*x+grain*23+78*caustic-99*shade+Math.sin(11*x+4*y)*21
-      r=light;g=light-4;h=light-6
+      // Concentric turning marks and a diffuse reflection on the base
+      // give the air lenses a substrate to displace.
+      const brush=noise(d*1560,3*x)*14+noise(d*231,2*y)*12
+      const pane=ramp(-.068,.064,x+.37*y+.115)*ramp(.18,.034,x+.37*y)
+      const floor=light+brush-35*pane+11*b
+      r=floor;g=floor-4;h=floor-6
     }else{
       const u=x+.16*a+.032*b,v=y+.094*b+.038*c+.046*Math.sin(12*x)
       const d=Math.hypot(u*2.94,v*5.78)+.51*a+.31*b+.18*c+.07*grit

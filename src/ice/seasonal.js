@@ -171,7 +171,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
       }
       const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
-      col=col.mul(lens.x.mul(vessel?.4:.97).oneMinus()).toVar()
+      if(vessel){
+        // Reconstruct a transverse normal from the optical depth of
+        // each inclusion. Deeper lenses have less room to bend the ray.
+        const right=texture(t,q.add(vec2(1/n,0))).r
+        const down=texture(t,q.add(vec2(0,1/n))).r
+        const gradient=vec2(right,down).sub(texture(t,q).r)
+        const offset=gradient.mul(thickness.div(size)).mul(1.7-depth)
+        const transmitted=texture(bed,p.add(shift).add(offset)).rgb.mul(trans)
+        col=mix(col,transmitted,lens.x.mul(.81)).toVar()
+      }
+      col=col.mul(lens.x.mul(vessel?.58:.97).oneMinus()).toVar()
       const energy=vessel?frost.mul(1.08):frost.mul(trans.pow(depth)).mul(.91-.34*depth)
       col=col.add(energy.mul(lens.y)).toVar()
     }
