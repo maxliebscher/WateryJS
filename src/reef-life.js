@@ -225,7 +225,8 @@ export function createReefLife({seed=423,light=false}={}){
   },false)
   for(let i=0;i<5000;i++){
     const x=rand()*23-4,z=rand()*8-6,p=V(x,bed(x,z),z)
-    mound(p,.08+rand()*.26,.06+rand()*.15,pick(earth),8)
+    const scale=x>13?.52:1
+    mound(p,(.08+rand()*.26)*scale,(.06+rand()*.15)*scale,pick(earth),8)
   }
   for(let i=0;i<435;i++){
     const x=rand()*17-4,z=rand()*6-5,p=V(x,bed(x,z)+.06,z)
@@ -380,18 +381,28 @@ export function createReefLife({seed=423,light=false}={}){
   film.colorNode=mix(vec3(.004,.126,.159),vec3(.43,.94,.92),glance.smoothstep(.11,.76))
   film.opacityNode=glance.smoothstep(.02,.32).mul(-.64).add(.75).mul(positionWorld.sub(cameraPosition).length().smoothstep(5,9).oneMinus())
   group.add(surface.finish(film,false))
-  for(let i=0;i<(light?580:1250);i++){
+  // Crushed carbonate, small encrusting patches and exposed root runners.
+  for(let i=0;i<(light?1400:4000);i++){
+    const x=13+rand()*4.6,z=rand()*3.8-2.6
+    const q=V(x,bed(x,z)+.035+rand()*.038,z)
+    const r=.012+rand()**3*.068
+    mound(q,r,r*(.39+rand()*.61),pick([0x988a69,0xbfad80,0x697331,0x776451,0x716548]),6)
+  }
+  for(let i=0;i<(light?420:940);i++){
     const x=12.8+rand()*6,z=rand()*6-5
     if(Math.hypot(x-15,z-.25)<.45&&rand()<.88)continue
     const o=V(x,bed(x,z)+.04,z)
-    const length=.12+rand()*.42
+    const patchiness=.5+.5*sin(4*x+z*2)*cos(3*z+sin(7*x))
+    const length=.085+(.15+rand()*.49)*patchiness
     for(let j=0;j<7;j++){
       const a=rand()*tau,l=length*(.55+.45*rand()),w=.013+rand()*.027
       const c=pick([0x78972b,0x557c1f,0x96a83b,0x33572a])
-      grid(1,7,c,(u,t)=>{
-        const q=o.clone().add(radial(a,l*t*t*.65,l*sin(t*(1.3+w*15))))
+      grid(2,8,c,(u,t)=>{
+        const q=o.clone().add(radial(a,l*t*t*(.35+.46*sin(j)),l*sin(t*(1.2+w*19))))
+        q.x+=l*t*t*(.28+.18*sin(5*z))
+        q.y+=u===.5?w*.09:0
         q.add(radial(a+1.57+t,w*(u-.5)*(1-t**6)))
-        return [q,.15+1.16*t,l*t*t*.26]
+        return [q,.22+1.4*t+(u===.5?.22:0),l*t*t*.26]
       },false)
     }
   }
@@ -413,16 +424,19 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function squirt(o,r){
-    const c=pick([0x813886,0xa13d39,0x51449a])
+    const c=pick([0x952953,0xc34c32,0x673f86])
     grid(16,12,c,(u,t)=>{
-      const w=r*(.48+.38*sin(PI*t*1.27))*(t>.91?.56:1)
-      return [o.clone().add(radial(tau*u,w,r*(t===1?1.32:2*t))).addScaledVector(up,.004*sin(tau*u*6)),t===1?.01:t>.9?5:.45+t]
+      const w=r*(.33+.13*sin(PI*t*1.73)+.08*t)*(t>.92?.45:1)
+      return [o.clone().add(radial(tau*u,w,r*(t===1?1.4:2.41*t))).addScaledVector(up,.004*sin(tau*u*6)),t===1?.01:t>.9?4:.45+t]
     })
-    rod(o.clone().addScaledVector(up,r),o.clone().add(V(r*.72,r*1.62,0)),r*.3,r*.24,c)
+    const neck=o.clone().addScaledVector(up,r*1.19)
+    const vent=o.clone().add(V(r*.49,r*1.94,.04*r))
+    rod(neck,vent,r*.23,r*.14,c,10)
+    mound(vent,r*.12,r*.03,new Color(0x331627),8)
   }
   for(let i=0;i<80;i++){
     const x=13+rand()*5,z=rand()*3-2
-    if(Math.hypot(x-15,z-.25)>.48)squirt(V(x,bed(x,z)+.12,z),.045+rand()*.083)
+    if(Math.hypot(x-15,z-.25)>.48)squirt(V(x,bed(x,z)+.044,z),.044+rand()*.11)
   }
   star(15,.27,.39)
   star(15.56,-.44,.27)
