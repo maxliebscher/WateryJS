@@ -20,7 +20,7 @@ export function rock(scene,quality,dry){
     if(dry){
       const oxide=n(x*1.6,z*1.4)+.38*n(x*6,z*6)+.14*n(x*31,z*31)
       const pit=Math.min(1,Math.max(0,(oxide-.91)*12))
-      const l=19+rand()*39+55*n(x*3,z*3)+2900*(height(x,z)-height(x-.005,z-.005))
+      const l=12+rand()*28+43*n(x*3,z*3)+2900*(height(x,z)-height(x-.005,z-.005))
       d[i]=l+43*pit
       d[i+1]=l+12-9*pit
       d[i+2]=l+25-27*pit
@@ -32,32 +32,34 @@ export function rock(scene,quality,dry){
     d[i]=l; d[i+1]=l*.89; d[i+2]=l*.77; d[i+3]=255
   })
   if(dry){
-    // Wind packs spray along a rough evaporation front. Larger grains
-    // nucleate branches with smaller crystals at the tips.
-    function crystal(x,y,length,angle,depth){
-      const dx=length*Math.cos(angle), dy=length*Math.sin(angle)
-      ctx.strokeStyle=depth>1?'#eaffffae':'#a0e3e1a1'
-      ctx.lineWidth=.36+depth*.34
+    // An oblique spray fan breaks up into ribbons. Brine beads along
+    // the outer front leave a narrow rim as their centres evaporate.
+    for(let i=0;i<630000;i++){
+      const x=rand(), y=rand(), u=x+.37*y, v=y-.37*x
+      const curl=.19*n(4*u,5*v)+.06*n(9*u,16*v)
+      const band=n(8*(u+curl),3*v)+.29*n(43*(u+curl),14*v)
+      const density=band+.21*n(82*u,53*v)+.09*n(x*227,y*227)
+      if(rand()>.92*Math.max(0,density-.4)**1.5) continue
+      const radius=.31+rand()**6*1.52
+      const tilt=.32+.63*(n(4*x,4*y)-.5)
+      const shade=rand()
+      ctx.fillStyle=shade<.34?'#e7ffffda':shade<.7?'#8bdfedf0':'#6aaebaad'
       ctx.beginPath()
-      ctx.moveTo(x,y)
-      ctx.lineTo(x+dx,y+dy)
-      ctx.stroke()
-      if(!depth) return
-      for(let j=0;j<3;j++){
-        const f=.28+j*.32
-        crystal(x+dx*f,y+dy*f,length*(.38+.28*rand()),angle+(j===2?0:j?1:-1)*.86,depth-1)
+      ctx.ellipse(x*1024,y*1024,radius,radius*(1.15+rand()),tilt,0,Math.PI*2)
+      if(radius>1.46 && shade<.61){
+        ctx.strokeStyle=ctx.fillStyle
+        ctx.lineWidth=.48+rand()*.63
+        ctx.stroke()
+      }else ctx.fill()
+      if(shade>.94 && band>.82){
+        const run=rand()**2*32
+        for(let j=0;j<run;j++){
+          const dx=Math.sin(tilt)*j+(rand()-.5)*Math.sqrt(j)
+          const dy=Math.cos(tilt)*j
+          ctx.fillStyle=j%3?'#8de6ed8f':'#eaffffa5'
+          ctx.fillRect(x*1024-dx,y*1024+dy,1.22,1.46)
+        }
       }
-    }
-    for(let i=0;i<340000;i++){
-      const x=rand(),y=rand()
-      const band=n(5*x+1.6*n(3*x,4*y),3*y)+.26*n(19*x,16*y)+.11*n(x*74,y*62)
-      if(rand()>Math.max(0,band-.39)**2*1.6) continue
-      const radius=.28+rand()**5*1.7
-      ctx.fillStyle=rand()<.4?'#d8ffffdc':'#83d3d5bb'
-      ctx.beginPath()
-      ctx.ellipse(x*1024,y*1024,radius,radius*1.36,-.5,0,Math.PI*2)
-      ctx.fill()
-      if(rand()<.022) crystal(x*1024,y*1024,3+rand()*12,rand()*6.28,3)
     }
   }
   const stone=surfaceLayer(ctx.canvas,6,quality==='low'?160:320,false)
