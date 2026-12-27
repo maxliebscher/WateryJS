@@ -358,7 +358,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
   const {grid,finish}=patch(light,preview)
-  const colonies=[],boulders=[],reefFaces=[],outcrops=[]
+  const colonies=[],boulders=[],reefFaces=[],outcrops=[],shelves=[]
   function rockPoint(p,r,h,s,a,b){
     const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
     return p.clone().add(radial(a,r*f*cos(b),h*f*sin(b)))
@@ -376,16 +376,26 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   }
   // Erosion leaves shallow ledges with a broken, undercut lip. Keep
   // broad rubble low enough to expose the next tier of living colonies.
+  const gardenShelf=(o,r)=>r>.18&&o.z>-.3&&o.z<1.6&&Math.abs(o.x-5.4)<2.2
+  function shelfPoint(o,r,h,s,a,t){
+    const w=r*(1+.19*sin(3*a+s)+.12*sin(7*a-s)+.07*cos(13*t+4*a))
+    const q=o.clone().add(radial(a,w*sin(t*PI)**.46,
+      h*(t*1.35-.57+.18*sin(3*a+5*t+s)*sin(t*PI))))
+    q.x+=.45*r*(t-.5)
+    q.z+=.24*r*sin(a+s)*sin(t*PI)
+    if(gardenShelf(o,r)){
+      const ribs=sin(9*a+5*t+s)*cos(14*t+s)+.52*cos(16*a-21*t)
+      q.y+=h*.142*ribs*sin(t*PI)
+    }
+    return q
+  }
   function ledge(o,r,h,c){
     const s=rand()*tau
     if(o.z>-.35&&o.z<1.46&&Math.abs(o.x-10)<1.9)reefFaces.push({p:o,r,h,s,shelf:true})
-    grid(light?10:16,6,c,(u,t)=>{
-      const a=tau*u
-      const w=r*(1+.19*sin(3*a+s)+.12*sin(7*a-s)+.07*cos(13*t+4*a))
-      const q=o.clone().add(radial(a,w*sin(t*PI)**.46,
-        h*(t*1.35-.57+.18*sin(3*a+5*t+s)*sin(t*PI))))
-      q.x+=.45*r*(t-.5)
-      q.z+=.24*r*sin(a+s)*sin(t*PI)
+    const detailed=gardenShelf(o,r)
+    if(detailed)shelves.push({o,r,h,s})
+    grid(detailed?28:light?10:16,detailed?10:6,c,(u,t)=>{
+      const q=shelfPoint(o,r,h,s,tau*u,t)
       return [q,(.46+.76*t)*(.81+.19*cos(18*t+s)),0,.53]
     })
   }
@@ -899,15 +909,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     for(let i=0;i<(light?22:57);i++){
       const d=sqrt(i/(light?22:57))
       const a=bearing+1.15*d*cos(2.4*i),b=.64+.68*d*sin(2.4*i)
-      const q=rockPoint(p,r,h,s,a,b)
-      if(shelf){
-        const t=.52+.31*b
-        const reach=r*(1+.19*sin(3*a+s)+.12*sin(7*a-s)+.07*cos(13*t+4*a))
-        q.copy(p).add(radial(a,reach*sin(t*PI)**.46,
-          h*(t*1.35-.57+.18*sin(3*a+5*t+s)*sin(t*PI))))
-        q.x+=.45*r*(t-.5)
-        q.z+=.24*r*sin(a+s)*sin(t*PI)
-      }
+      const q=shelf?shelfPoint(p,r,h,s,a,.52+.31*b):rockPoint(p,r,h,s,a,b)
       const l=.012+.029*rand()
       if(i%5===0)lettuce(q,l*1.72,c)
       else mound(q,l,l*(.48+rand()),c,6)
@@ -1535,6 +1537,15 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     veneer(surface,rand()*PI,1.18,.81,.24,true)
   }
   for(let i=0;i<24;i++)veneer(shoulder,1.77+.9*rand(),.39+.54*rand(),.21,.074,i%5===0)
+  if(!preview)for(const {o,r,h,s} of shelves){
+    const surface=(a,t)=>shelfPoint(o,r,h,s,a,Math.min(1,Math.max(0,t)))
+    veneer(surface,s,.898,2.4,.075,true)
+    for(let i=0;i<4;i++){
+      const bearing=(i+.28+.4*rand())*PI/4
+      veneer(surface,bearing,.71+.09*rand(),.45,.124,i===1)
+      if(i%2===0)lettuce(surface(bearing,.79),r*.36,pick(rose))
+    }
+  }
   seed=resume
   const clearance=finish(mat,true,group)
   const plankton=patch()
