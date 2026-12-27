@@ -21,7 +21,7 @@ if(view==='deep'||view==='spring'){
   layer=depth(scene,camera,view==='spring',quality==='low')
 }else
 if(view==='rock'||view==='salt'){
-  if(view==='rock') camera.position.set(.66,2.14,1.98)
+  if(view==='rock') camera.position.set(.58,1.79,1.53)
   else camera.position.set(0,3.24,.65)
   camera.lookAt(0,0,0)
   layer=rock(scene,quality,view==='salt')

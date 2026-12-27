@@ -95,3 +95,19 @@ All eight studies rendered in WebGL 2 at 1280 × 720 with the main, magnified an
 WebGL 2 software timing used the same 512 × 288 low settings, centre touch, four warmup frames and ten synchronized samples as pass 32. Median milliseconds including update, draw and one-pixel readback were 273.9 pond, 274.6 eye, 63.3 film, 60.5 pollen, 265.8 rock, 138.0 salt, 277.8 deep and 379.3 spring. Timing ran separately from the tests. The RTX 3080 target remains unverified.
 
 Hold the spring and rock out of the portfolio. The spring has a more credible crust but still shows streaking on steep walls. The rock has a simple wash front and insufficient breakup in deep puddles. Lamp cores still saturate from low angles. Further studies deferred.
+
+## Fourth portfolio review
+
+Re-rendered all eight views at 400 × 225, with a second 13° lens and a grazing camera. Cut rock first. Its full silhouette floats above a patterned sea, and the large white patches look stationary at water level. Hold spring and eye as well.
+
+1. The rock has no convincing water contact or reflected sky. The entire perimeter is visible.
+2. The crest crosses each row on cue regardless of obstacles or channels.
+3. Foam in deep hollows never splits as the wash ages. Water and surviving bubbles need distinct states.
+4. The spring cliff has stretched vertical streaks and a regular top edge.
+5. The spring surface has no moving reflection over the plumes.
+6. In the eye view a straight ceiling cuts the frame. The canopy and its mirror look like a flat lid.
+7. Narrow leaves hover above the carpet at their curled ends and repeat a single lance shape.
+8. The deep view loses hardware detail to overlapping blue light and bright uniform lamp discs.
+9. Pollen bubbles are isolated caps with identical hard windows. The free slick ends at an empty horizon.
+10. Salt spray reads as pale flat rings at grazing angles. A raised drying front is missing.
+49. Rock wide, macro and eye. Floating perimeter, tiled sea and no contact. Tightened the framing, concentrated mesh samples near shore and shaded moving slopes with a depth-driven breaking edge. Contact reads better. Bright wave trains are too regular.

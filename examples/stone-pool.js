@@ -1,3 +1,4 @@
+import { tide } from './tide.js'
 import * as T from 'three'
 import { noiseField, paint, pixels, randomStream } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
@@ -70,25 +71,11 @@ export function rock(scene,quality,dry){
     stone.mesh.material.vertexColors=true
   }
   scene.add(stone.mesh)
-  let water,base
+  let water
   if(!dry){
     scene.background=new T.Color(0xc0d6df)
     scene.fog=new T.FogExp2(0xacc7cb,.072)
-    const sea=paint(1536)
-    pixels(sea,(x,y,d,i)=>{
-      const h=n(x*7,y*13), v=n(x*21+h*3,y*42+h*3)
-      const filament=n(49*x+v,52*y+h)
-      const crest=Math.max(0,1-12*Math.abs(v-.54+.17*filament))
-      const l=15+h*67+v*36+178*crest*(.08+filament)*n(x*12,y*17)**2+150*Math.max(0,filament+v+rand()*.36-1.42)+rand()*22
-      d[i]=l*.82; d[i+1]=l+35; d[i+2]=l+44; d[i+3]=255
-    })
-    water=surfaceLayer(sea.canvas,28,192,false)
-    const map=water.mesh.material.map
-    map.wrapS=map.wrapT=T.RepeatWrapping
-    map.repeat.set(4,4)
-    base=water.mesh.geometry.attributes.uv.array.slice()
-    water.mesh.position.y=-.065
-    scene.add(water.mesh)
+    water=tide(scene,height,quality==='low')
   }
   const foam=createClingingFoam({quality,height})
   if(dry) foam.wash(.194)
@@ -96,20 +83,10 @@ export function rock(scene,quality,dry){
   if(dry) for(let i=0;i<126;i++) foam.update(.15)
   else for(let i=0;i<102;i++) foam.update(.033)
   if(water){
-    const advance=foam.update, uv=water.mesh.geometry.attributes.uv
-    const position=water.mesh.geometry.attributes.position
-    let time=0
+    const advance=foam.update
     foam.update=dt=>{
       advance(dt)
-      time+=dt
-      for(let i=0;i<position.count;i++){
-        const u=base[2*i],v=base[2*i+1]
-        const swell=Math.sin(u*96+v*76+time*2.7), chop=Math.cos(v*292-u*56-time*4.6)
-        position.setY(i,.042*swell+.017*chop)
-        uv.setXY(i,u+.0015*chop,v+.002*swell)
-      }
-      position.needsUpdate=true
-      uv.needsUpdate=true
+      water(dt)
     }
   }
   return foam
