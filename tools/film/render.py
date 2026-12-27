@@ -18,6 +18,12 @@ directory, output = Path(directory), Path(output)
 meta = json.loads((directory / "scene.json").read_text())
 if meta["format"] != "WIC2" or not 0 <= int(first) <= int(last) < len(meta["views"][view]):
     raise ValueError("Invalid cache or frame range")
+frames = range(int(first),int(last)+1)
+if "WATERY_FRAMES" in os.environ:
+    selected = sorted(set(map(int,os.environ["WATERY_FRAMES"].split(","))))
+    if any(i not in frames for i in selected):
+        raise ValueError("Selected frame outside requested range")
+    frames = selected
 output.mkdir(exist_ok=True, parents=True)
 rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 bounds = json.loads(Path(__file__).with_name("lake.json").read_text())
@@ -95,23 +101,38 @@ sun.data.energy = 9.5
 sun.data.color = (1, .79, .53)
 sun.data.angle = .014
 if own:
-    sun.location = (-5,-1.7,1.42)
+    sun.location = (-6,.36,1.24)
     aim(sun,(0,0,0))
-    sun.data.energy = 11
-    sun.data.color = (1,.56,.27)
+    sun.data.energy = 14.8
+    sun.data.color = (1,.68,.4)
     sky = scene.world.node_tree
     direction = sky.nodes.new("ShaderNodeTexCoord")
     altitude = sky.nodes.new("ShaderNodeSeparateXYZ")
     sky.links.new(direction.outputs["Normal"],altitude.inputs[0])
     gradient = sky.nodes.new("ShaderNodeMapRange")
-    gradient.inputs[1].default_value = -.08
-    gradient.inputs[2].default_value = -.56
+    gradient.inputs[1].default_value = -.176
+    gradient.inputs[2].default_value = -.344
     sky.links.new(altitude.outputs[2],gradient.inputs[0])
     horizon = sky.nodes.new("ShaderNodeMixRGB")
-    horizon.inputs[1].default_value = (.95,.48,.26,1)
-    horizon.inputs[2].default_value = (.031,.18,.72,1)
-    sky.links.new(gradient.outputs[0],horizon.inputs[0])
-    sky.links.new(horizon.outputs[0],background.inputs[0])
+    horizon.inputs[1].default_value = (.8,.44,.175,1)
+    horizon.inputs[2].default_value = (.002,.059,.43,1)
+    ease = sky.nodes.new("ShaderNodeMath")
+    ease.operation = "POWER"
+    ease.inputs[1].default_value = .46
+    sky.links.new(gradient.outputs[0],ease.inputs[0])
+    sky.links.new(ease.outputs[0],horizon.inputs[0])
+    # Confine the warm horizon to visible and reflected sky. Diffuse
+    # skylight lights the shaded snow from the blue upper hemisphere.
+    rays = sky.nodes.new("ShaderNodeLightPath")
+    visible = sky.nodes.new("ShaderNodeMath")
+    visible.operation = "MAXIMUM"
+    sky.links.new(rays.outputs["Is Camera Ray"],visible.inputs[0])
+    sky.links.new(rays.outputs["Is Glossy Ray"],visible.inputs[1])
+    skylight = sky.nodes.new("ShaderNodeMixRGB")
+    skylight.inputs[1].default_value = (.135,.31,.73,1)
+    sky.links.new(visible.outputs[0],skylight.inputs[0])
+    sky.links.new(horizon.outputs[0],skylight.inputs[2])
+    sky.links.new(skylight.outputs[0],background.inputs[0])
 
 # Limit the halo to overexposed ice chips. Blender 5 uses a compositor
 # node group and exposes glare controls as sockets.
@@ -281,10 +302,10 @@ connect(ice, glaze.outputs[0], layers.inputs[2])
 # Wind polish changes the reflection more than the transmitted image.
 facing = node(ice, "LayerWeight")
 gloss = node(ice, "BsdfGlossy")
-gloss.inputs["Roughness"].default_value = .046
+gloss.inputs["Roughness"].default_value = .024 if own else .046
 connect(ice, ripple.outputs[0], gloss.inputs["Normal"])
 mirror = node(ice, "MixShader")
-connect(ice, remap(ice,facing.outputs["Facing"],.65,1,0,.19), mirror.inputs[0])
+connect(ice, remap(ice,facing.outputs["Facing"],(.39 if own else .65),1,0,.82 if own else .19), mirror.inputs[0])
 connect(ice,layers.outputs[0],mirror.inputs[1])
 connect(ice,gloss.outputs[0],mirror.inputs[2])
 connect(ice,mirror.outputs[0],ice_out.inputs[0])
@@ -550,17 +571,31 @@ def stream(index, channel):
 
 
 def tendril(origin, tangent, length, radius, turn):
-    # Rotate progressively in the local hook plane. Sag the fine tip.
+    # Successive forks follow the parent with a short kink or a broken tip.
     p = origin
-    lateral = tangent.cross(Vector((.41,.7,-.38))).normalized()
+    axis = tangent.cross(Vector((.41,.7,-.38))).normalized()
     for j in range(10):
-        angle = turn*j/10
-        q = p+(tangent*math.cos(angle)+lateral*math.sin(angle))*length/10
-        q.z -= length*j*.004
+        drift = Vector(tips.normal(0,.085,3))
+        tangent = (tangent+axis*turn*tips.uniform(.018,.138)+drift).normalized()
+        q = p+tangent*length*tips.uniform(.063,.124)
+        q.z -= length*j*.003
         if q.z > -h-.025:
             break
-        fibres.append((*p,*q,radius*(1-.076*j)))
+        width = radius*(1-.094*j)
+        fibres.append((*p,*q,width))
+        if j in (2,5) and tips.random()<.54:
+            lateral = (tangent+Vector(tips.normal(0,.92,3))).normalized()
+            point = q
+            for k in range(3):
+                tip = point+lateral*length*.073
+                if tip.z > -h-.02:
+                    break
+                fibres.append((*point,*tip,width*(.61-.19*k)))
+                lateral = (lateral+Vector(tips.normal(0,.21,3))).normalized()
+                point = tip
         p = q
+        if j>3 and tips.random()<.11:
+            break
 
 def branch(origin, direction, radius, length, curl, fork=False):
     a = origin
@@ -665,70 +700,96 @@ white_bs.inputs["Emission Color"].default_value = (1, .86, .62, 1)
 spark = node(white, "Attribute")
 spark.attribute_name = "glint"
 connect(white, spark.outputs["Fac"], white_bs.inputs["Emission Strength"])
-bubble, air, out = shader("Air", "Glass", (1, 1, 1), .04)
-air.inputs["IOR"].default_value = 1/1.31
-# White microbubbles accumulate throughout the compressed gas pockets.
-frost = node(bubble, "BsdfDiffuse")
-frost.inputs["Color"].default_value = (.78, .96, 1, 1)
-edge = node(bubble, "MixShader")
-gas = field(bubble, node(bubble, "NewGeometry").outputs["Position"], 46)
-connect(bubble, remap(bubble, gas, .28,.67,.045,.30), edge.inputs[0])
-connect(bubble, air.outputs[0], edge.inputs[1])
-connect(bubble, frost.outputs[0], edge.inputs[2])
-veil(bubble,out,edge,.57)
 detail = stream(0,4)
-for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"])):
-    if mat == white:
-        # A low fractured wedge with a biased tip, oriented along the spray.
-        xyz = np.array([[-1,-.28,0],[.45,-.46,0],[1,.18,0],[-.49,.47,0],[.08,.04,.62]])
-        faces = np.array([[0,2,1],[0,3,2],[0,1,4],[1,2,4],[2,3,4],[3,0,4]])
-        cloud = np.array([row if len(row)==4 else [*row, i*2.4] for i,row in enumerate(data)])
-        size, angle = cloud[:,2:3], cloud[:,3:4]
-        # Form a friable lip around large fragments. All pieces rest on
-        # the sheet, with heights tapering away from the contact point.
-        large = np.flatnonzero(size[:,0] > .0032)
-        shard_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
-        splinters = []
-        for j in large:
-            x,z,r,a = cloud[j]
-            for _ in range(6):
-                d = shard_rng.uniform(.45,2.4)*r
-                t = a+shard_rng.normal(0,.64)
-                splinters.append((x+d*math.cos(t), -z-d*math.sin(t), .00008,
-                                  x+(d+r*.22)*math.cos(t),-z-(d+r*.22)*math.sin(t),
-                                  r*shard_rng.uniform(.14,.46),r*shard_rng.uniform(.08,.31)))
-        if splinters:
-            rod("Angular spray", splinters, 3, white, .21)
-        size = np.minimum(size,.008)
-        # Irregular dust coverage, constant in world space across the shot.
-        frost_light = (.22+shard_rng.random(size.shape)**4*2.7).astype(np.float32)
-        along = xyz[None,:,0]*size*detail.uniform(.85,1.75,size.shape)
-        across = xyz[None,:,1]*size*detail.uniform(1,1.7,size.shape)
-        points = np.stack((cloud[:,0:1]+along*np.cos(angle)-across*np.sin(angle),
-                           -cloud[:,1:2]-along*np.sin(angle)-across*np.cos(angle),
-                           size*xyz[None,:,2]+.00004), axis=2)
-    else:
-        bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3)
-        source = bpy.context.object
-        xyz = np.array([v.co[:] for v in source.data.vertices])
-        faces = np.array([f.vertices[:] for f in source.data.polygons])
-        bpy.data.objects.remove(source, do_unlink=True)
-        # Compute normals after flattening. A scaled sphere with smooth
-        # pre-flattened normals would lens the entire disk.
-        cloud = np.array(data)
-        points = xyz[None]*cloud[:, None, [3,3,4]]
-        phase = np.random.default_rng((meta["seed"] & 0xffffffff) ^ 617).uniform(0,math.tau,(len(data),1))
-        angle = np.arctan2(xyz[:,1],xyz[:,0])
-        lobes = .83+.045*np.sin(3*angle+phase)+.035*np.cos(7*angle-phase)
-        points[:,:,:2] *= lobes[:,:,None]
-        points[:,:,1] *= .83
-        points += cloud[:, None, [0,2,1]]*[1,-1,1]
-    ids = faces[None]+np.arange(len(data))[:, None, None]*len(xyz)
-    ob = geometry(mat.name, points.reshape(-1, 3), ids.reshape(-1, 3), mat, mat == bubble)
-    ob.visible_shadow = mat == white
-    if mat == white:
-        highlights = ob.data.attributes.new("glint", "FLOAT", "POINT")
-        emission = np.empty((len(data), len(xyz)), dtype=np.float32)
+data = meta["marks"]["chips"]
+# A low fractured wedge with a biased tip, oriented along the spray.
+xyz = np.array([[-1,-.28,0],[.45,-.46,0],[1,.18,0],[-.49,.47,0],[.08,.04,.62]])
+faces = np.array([[0,2,1],[0,3,2],[0,1,4],[1,2,4],[2,3,4],[3,0,4]])
+cloud = np.array([row if len(row)==4 else [*row, i*2.4] for i,row in enumerate(data)])
+size, angle = cloud[:,2:3], cloud[:,3:4]
+# Form a friable lip around large fragments. All pieces rest on
+# the sheet, with heights tapering away from the contact point.
+large = np.flatnonzero(size[:,0] > .0032)
+shard_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
+splinters = []
+for j in large:
+    x,z,r,a = cloud[j]
+    for _ in range(6):
+        d = shard_rng.uniform(.45,2.4)*r
+        t = a+shard_rng.normal(0,.64)
+        splinters.append((x+d*math.cos(t), -z-d*math.sin(t), .00008,
+                          x+(d+r*.22)*math.cos(t),-z-(d+r*.22)*math.sin(t),
+                          r*shard_rng.uniform(.14,.46),r*shard_rng.uniform(.08,.31)))
+if splinters:
+    rod("Angular spray", splinters, 3, white, .21)
+size = np.minimum(size,.008)
+# Irregular dust coverage, constant in world space across the shot.
+frost_light = (.22+shard_rng.random(size.shape)**4*2.7).astype(np.float32)
+along = xyz[None,:,0]*size*detail.uniform(.85,1.75,size.shape)
+across = xyz[None,:,1]*size*detail.uniform(1,1.7,size.shape)
+points = np.stack((cloud[:,0:1]+along*np.cos(angle)-across*np.sin(angle),
+                   -cloud[:,1:2]-along*np.sin(angle)-across*np.cos(angle),
+                   size*xyz[None,:,2]+.00004), axis=2)
+ids = faces[None]+np.arange(len(data))[:, None, None]*len(xyz)
+ob = geometry("Rime", points.reshape(-1, 3), ids.reshape(-1, 3), white, False)
+highlights = ob.data.attributes.new("glint", "FLOAT", "POINT")
+emission = np.empty((len(data), len(xyz)), dtype=np.float32)
+
+
+def gas_lenses(rows):
+    # Latitude rings provide a smooth silhouette even for shallow discs.
+    # Per-vertex radial position confines frost to the rolled edge.
+    bubble, air, out = shader("Air","Glass",(1,1,1),.072)
+    air.inputs["IOR"].default_value = 1/1.31
+    radius = node(bubble,"Attribute")
+    radius.attribute_name = "radial"
+    frost = node(bubble,"BsdfDiffuse")
+    frost.inputs[0].default_value = (.86,.96,1,1)
+    edge = node(bubble,"MixShader")
+    connect(bubble,remap(bubble,radius.outputs["Fac"],.925,.995,.045,.58),edge.inputs[0])
+    connect(bubble,air.outputs[0],edge.inputs[1])
+    connect(bubble,frost.outputs[0],edge.inputs[2])
+    frostiness = field(bubble,node(bubble,"NewGeometry").outputs["Position"],57)
+    value = product(bubble,remap(bubble,frostiness,.28,.7,.43,1),
+                    remap(bubble,radius.outputs["Fac"],.91,1,.145,.49))
+    veil(bubble,out,edge,value)
+    for large,sides in ((False,16),(True,96)):
+        cloud = np.array([a for a in rows if (a[3]>=.005)==large])
+        if not len(cloud):
+            continue
+        rng = stream(sides,617)
+        angle = np.arange(sides)*math.tau/sides
+        phase = rng.uniform(0,math.tau,(len(cloud),1))
+        ring = .935+.033*np.sin(3*angle+phase)+.022*np.cos(5*angle-phase)
+        ring += .01*np.cos(11*angle+phase)
+        latitude = np.linspace(-math.pi/2,math.pi/2,13)[1:-1]
+        radii = np.cos(latitude)
+        stride = len(latitude)*sides+2
+        pts = np.zeros((len(cloud),stride,3))
+        band = pts[:,1:-1].reshape(len(cloud),-1,sides,3)
+        band[:,:,:,0] = radii[None,:,None]*(ring*np.cos(angle))[:,None,:]
+        band[:,:,:,1] = radii[None,:,None]*(ring*np.sin(angle))[:,None,:]
+        band[:,:,:,2] = np.sin(latitude)[None,:,None]
+        pts[:,0,2],pts[:,-1,2] = -1,1
+        pts *= cloud[:,None,[3,3,4]]
+        pts += cloud[:,None,[0,2,1]]*[1,-1,1]
+        faces = []
+        for j in range(sides):
+            i,k = j+1,(j+1)%sides+1
+            faces.append((0,k,i))
+            for _ in range(len(latitude)-1):
+                faces.extend(((i,k,i+sides),(i+sides,k,k+sides)))
+                i,k = i+sides,k+sides
+            faces.append((i,k,stride-1))
+        ids = np.array(faces)[None]+np.arange(len(cloud))[:,None,None]*stride
+        ob = geometry("Lenses",pts.reshape(-1,3),ids.reshape(-1,3),bubble)
+        ob.visible_shadow = False
+        radial = np.r_[0,np.repeat(radii,sides),0]
+        attr = ob.data.attributes.new("radial","FLOAT","POINT")
+        attr.data.foreach_set("value",np.tile(radial,len(cloud)).astype(np.float32))
+
+
+gas_lenses(meta["marks"]["air"])
 
 # Porous snow skins follow a wind streak. The gaps at the trailing
 # edge cast broken shadows independently of the gas below.
@@ -846,44 +907,108 @@ rod("Trapped air", seams, 3, cut, .5).visible_shadow = False
 if own:
     # The bay terrain is sampled in the bake, including planting elevations.
     land = meta["land"]
-    xs,ys = np.meshgrid(land["xs"],-np.array(land["zs"]))
-    heights = np.array(land["cm"]).reshape(xs.shape)*.01
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from relief import refine
+    sys.path.pop(0)
+    xs,ys,heights,cover = refine(land,meta["seed"])
     grid = np.arange(xs.size).reshape(xs.shape)[:-1,:-1].ravel()
     w = xs.shape[1]
     faces = np.stack((grid,grid+1,grid+w,grid+w,grid+1,grid+w+1),axis=1)
     snow, snow_bs, _ = shader("High snow","Principled",(.86,.91,1),.87)
     geom = node(snow,"NewGeometry")
-    slope = node(snow,"SeparateXYZ")
-    connect(snow,geom.outputs["Normal"],slope.inputs[0])
-    drift = field(snow,geom.outputs["Position"],.37,5)
+    deposit = node(snow,"Attribute")
+    deposit.attribute_name = "retention"
+    drift = field(snow,geom.outputs["Position"],2.7,4)
     limit = node(snow,"Math")
     limit.operation = "ADD"
-    connect(snow,slope.outputs[2],limit.inputs[0])
-    connect(snow,drift,limit.inputs[1])
+    connect(snow,deposit.outputs["Fac"],limit.inputs[0])
+    connect(snow,remap(snow,drift,.28,.74,-.13,.13),limit.inputs[1])
     mix = node(snow,"MixRGB")
-    mix.inputs[1].default_value = (.052,.048,.067,1)
-    mix.inputs[2].default_value = (.94,.96,1,1)
-    connect(snow,remap(snow,limit.outputs[0],1.04,1.24,0,1),mix.inputs[0])
+    strata = node(snow,"VectorMath")
+    strata.operation = "MULTIPLY"
+    strata.inputs[1].default_value = (.58,.54,3.8)
+    connect(snow,geom.outputs["Position"],strata.inputs[0])
+    lamina = field(snow,strata.outputs[0],.85,5)
+    rock_tone = node(snow,"MixRGB")
+    rock_tone.inputs[1].default_value = (.023,.025,.033,1)
+    rock_tone.inputs[2].default_value = (.19,.16,.135,1)
+    connect(snow,remap(snow,lamina,.32,.71,0,1),rock_tone.inputs[0])
+    connect(snow,rock_tone.outputs[0],mix.inputs[1])
+    mix.inputs[2].default_value = (.87,.94,1,1)
+    connect(snow,remap(snow,limit.outputs[0],-.032,.058,0,1),mix.inputs[0])
     connect(snow,mix.outputs[0],snow_bs.inputs[0])
-    geometry("Cirque",np.stack((xs,ys,heights),axis=2).reshape(-1,3),
-             faces.reshape(-1,3),snow,False)
+    grain(snow,snow_bs,19,.012)
+    cirque = geometry("Cirque",np.stack((xs,ys,heights),axis=2).reshape(-1,3),
+                      faces.reshape(-1,3),snow)
+    attr = cirque.data.attributes.new("retention","FLOAT","POINT")
+    attr.data.foreach_set("value",np.ascontiguousarray(cover,dtype=np.float32).ravel())
+    # Broken scree accumulates at the foot of the steep runs.
+    gravel = stream(0,231)
+    sites = np.argwhere((ys>96)&(heights>13)&(heights<31)&(cover<.065))
+    if len(sites):
+        rows,cols = sites[gravel.choice(len(sites),min(27500,len(sites)),replace=False)].T
+        origin = np.stack((xs[rows,cols],ys[rows,cols],heights[rows,cols]),axis=1)
+        radius = .042+.26*gravel.random((len(rows),1,1))**3
+        shards = np.array([[-1,-.46,-.22],[.72,-.67,-.4],[.35,1,-.25],[.13,.1,.79]])
+        debris = origin[:,None]+shards*radius*gravel.uniform(.72,1.4,(len(rows),4,3))
+        tris = np.array([[0,2,1],[0,1,3],[1,2,3],[2,0,3]])+4*np.arange(len(rows))[:,None,None]
+        rubble, _, _ = shader("Scree","Principled",(.155,.14,.133),.95)
+        geometry("Scree",debris.reshape(-1,3),tris.reshape(-1,3),rubble,False)
+    del xs,ys,heights,cover,grid,faces
     stone, rock, _ = shader("Granite","Principled",(.14,.126,.112),.86)
-    grain(stone,rock,38,.012)
-    strata = field(stone,node(stone,"NewGeometry").outputs["Position"],5.4,5)
+    # Metre-space cracks and mineral grains stay isotropic on scaled blocks.
+    position = node(stone,"NewGeometry").outputs["Position"]
+    minerals = field(stone,position,144,3)
+    seams = node(stone,"TexVoronoi")
+    seams.feature = "DISTANCE_TO_EDGE"
+    seams.inputs["Scale"].default_value = 1.02
+    drift = node(stone,"VectorMath")
+    drift.operation = "ADD"
+    connect(stone,position,drift.inputs[0])
+    connect(stone,remap(stone,field(stone,position,6),.2,.8,-.028,.028),drift.inputs[1])
+    connect(stone,drift.outputs[0],seams.inputs[0])
+    joint = remap(stone,seams.outputs["Distance"],.0005,.004,.52,1)
+    relief = node(stone,"Bump")
+    relief.inputs["Distance"].default_value = .0026
+    connect(stone,product(stone,joint,minerals),relief.inputs["Height"])
+    connect(stone,relief.outputs[0],rock.inputs["Normal"])
     granite = node(stone,"MixRGB")
-    granite.inputs[1].default_value = (.046,.04,.038,1)
-    granite.inputs[2].default_value = (.36,.32,.26,1)
-    connect(stone,remap(stone,strata,.34,.69,0,1),granite.inputs[0])
-    connect(stone,granite.outputs[0],rock.inputs[0])
-    blocks = []
+    granite.inputs[1].default_value = (.071,.074,.082,1)
+    granite.inputs[2].default_value = (.245,.22,.19,1)
+    connect(stone,minerals,granite.inputs[0])
+    lichen = node(stone,"MixRGB")
+    connect(stone,remap(stone,field(stone,position,8,5),.62,.72,0,.65),lichen.inputs[0])
+    connect(stone,granite.outputs[0],lichen.inputs[1])
+    lichen.inputs[2].default_value = (.24,.28,.085,1)
+    tone = node(stone,"VectorMath")
+    tone.operation = "SCALE"
+    connect(stone,lichen.outputs[0],tone.inputs[0])
+    connect(stone,joint,tone.inputs["Scale"])
+    connect(stone,tone.outputs[0],rock.inputs[0])
+    crust, packed, _ = shader("Packed snow","Principled",(.86,.95,1),.83)
+    grain(crust,packed,64,.009)
+    blocks,caps = [],[]
     for shape in meta["rocks"]:
         xyz = np.array(shape["positions"]).reshape(-1,3)[:,[0,2,1]]*[1,-1,1]
-        blocks.append(geometry("Block",xyz,np.array(shape["indices"]).reshape(-1,3),stone,False))
+        tri = np.array(shape["indices"]).reshape(-1,3)
+        blocks.append(geometry("Block",xyz,tri,stone))
+        # Sink the margins into the rock and build up sheltered upper faces.
+        cap = xyz.copy()
+        # A narrower skirt avoids coincident walls on vertical joints.
+        cap[:,:2] *= .91
+        cap[:,2] += .15*np.clip((xyz[:,2]-.12)*3,0,1)-.065
+        cap[:,2] += .013*np.sin(12*xyz[:,0]+4*xyz[:,1])
+        caps.append(geometry("Snow cap",cap,tri[xyz[tri,2].min(axis=1)>.024],crust))
     for k,x,z,y,w,hgt,d,yaw in meta["blocks"]:
         ob = obj("Talus",blocks[k].data)
         ob.location = (x,-z,y)
         ob.scale = (w,d,hgt)
         ob.rotation_euler.z = yaw
+        if y>=0:
+            cover = obj("Drift",caps[k].data)
+            cover.location,cover.scale,cover.rotation_euler = ob.location,ob.scale,ob.rotation_euler
+    for ob in caps:
+        bpy.data.objects.remove(ob,do_unlink=True)
     for ob in blocks:
         bpy.data.objects.remove(ob,do_unlink=True)
 else:
@@ -968,7 +1093,7 @@ spruce_rng = np.random.default_rng(meta["seed"] & 0xffffffff)
 def spruce(kind):
     dead = kind == 12
     tint = spruce_rng.uniform(.54,1.28)
-    color = (.4,.4,.39) if dead else ((.057,.091,.049) if kind%3==0 else (.142*tint,.108*tint,.027*tint))
+    color = (.4,.4,.39) if dead else ((.023,.055,.041) if kind%3==0 else (.034*tint,.077*tint,.026*tint))
     fir, needles, _ = shader("Needles", "Principled", color, .86)
     mottling = field(fir, node(fir, "NewGeometry").outputs["Position"], 16, 2)
     variation = node(fir, "ValToRGB")
@@ -1050,8 +1175,8 @@ haze.use_nodes = True
 haze.node_tree.nodes.clear()
 haze_out = node(haze, "OutputMaterial")
 aerosol = node(haze, "VolumeScatter")
-aerosol.inputs["Color"].default_value = (.61,.76,1,1)
-aerosol.inputs["Density"].default_value = .00185 if own else .0017
+aerosol.inputs["Color"].default_value = (.33,.56,1,1)
+aerosol.inputs["Density"].default_value = .00092 if own else .0017
 aerosol.inputs["Anisotropy"].default_value = .32
 connect(haze, aerosol.outputs[0], haze_out.inputs["Volume"])
 if own:
@@ -1145,7 +1270,7 @@ def render_frame(index):
         print(f"Frame {index:05} {elapsed:.2f} s, sampled peak {report}", flush=True)
 
 
-for index in range(int(first), int(last)+1):
+for index in frames:
     path = output.resolve()/f"{index:05}.png"
     if os.getenv("WATERY_RESUME") == "1" and complete_png(path):
         continue
