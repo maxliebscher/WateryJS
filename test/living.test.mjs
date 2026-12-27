@@ -81,3 +81,20 @@ test('bubble trajectories follow the same pigment through overlapping eddies', (
     for (let i=0;i<anchors.length;i++) assert.ok(Math.abs(anchors[i]-pigment[i])<1e-12)
   }
 })
+
+import { crestPaths } from '../src/living/crest.js'
+
+test('a crest detours around a sill and leaves sealed hollows dry', () => {
+  const h=new Float32Array(25)
+  h[6]=h[7]=h[8]=h[17]=h[11]=h[13]=2
+  const paths=crestPaths(h,5), seen=[]
+  paths.start(1,2)
+  paths.advance(2,i=>seen.push(i))
+  assert.ok(!seen.includes(12))
+  assert.ok(seen.indexOf(10)<seen.indexOf(22))
+  assert.equal(new Set(seen).size,18)
+  paths.start(3,1)
+  paths.advance(1,i=>seen.push(i))
+  assert.ok(seen.includes(12))
+  assert.throws(()=>paths.start(1,0),RangeError)
+})

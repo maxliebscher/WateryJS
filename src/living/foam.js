@@ -1,3 +1,4 @@
+import { crestPaths } from './crest.js'
 import { BufferAttribute } from 'three'
 import { surfaceLayer } from './layers.js'
 import { paint, noiseField, randomStream, pixels } from './field.js'
@@ -30,7 +31,7 @@ export function runoff(height,n){
       }else wet[i]=Math.max(0,wet[i]-dt*.14)
     }
   }
-  return {water,wet,salt,wash,step}
+  return {water,peak,wet,salt,wash,step}
 }
 
 export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={}){
@@ -67,19 +68,17 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
   geo.computeVertexNormals()
   const normal=geo.attributes.normal
   const state=runoff(h,n)
-  let front=n, crest=0, rate=0
+  const paths=crestPaths(h,n)
+  let crest=0
   function surge(level,seconds){
-    if(!(Number.isFinite(seconds) && seconds>0)) throw new RangeError('Expected positive crossing time')
-    front=0
+    paths.start(level,seconds)
     crest=level
-    rate=n/seconds
+  }
+  function wetCell(i){
+    state.peak[i]=state.water[i]=Math.max(state.water[i],crest-h[i])
   }
   function update(dt){
-    if(front<n){
-      const next=Math.min(n,front+rate*dt)
-      state.wash(crest,Math.floor(front),Math.floor(next))
-      front=next
-    }
+    paths.advance(dt,wetCell)
     state.step(dt)
     for(let i=0;i<h.length;i++){
       const d=state.water[i], w=state.wet[i], s=state.salt[i]*(1-w)
@@ -93,5 +92,5 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
     p.needsUpdate=true
     color.needsUpdate=true
   }
-  return {...layer,update,wash:level=>{front=n; state.wash(level)},surge}
+  return {...layer,update,wash:level=>{paths.stop(); state.wash(level)},surge}
 }

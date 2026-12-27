@@ -111,3 +111,4 @@ Re-rendered all eight views at 400 × 225, with a second 13° lens and a grazing
 9. Pollen bubbles are isolated caps with identical hard windows. The free slick ends at an empty horizon.
 10. Salt spray reads as pale flat rings at grazing angles. A raised drying front is missing.
 49. Rock wide, macro and eye. Floating perimeter, tiled sea and no contact. Tightened the framing, concentrated mesh samples near shore and shaded moving slopes with a depth-driven breaking edge. Contact reads better. Bright wave trains are too regular.
+50. Rock, close and eye. Straight flooding, disconnected basins filling, repeated sea glints. Solved first arrival from the seaward edge with depth-dependent travel times and perturbed offshore phase. Closed depressions stay dry until overtopped. Pooled foam is still solid.
