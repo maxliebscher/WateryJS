@@ -88,13 +88,15 @@ test('spill tree drains enclosed pits without losing discharge or wrapping rows'
 test('catchment preserves wet oxbows outside the active channel and dry scrolls',()=>{
   const map=catchment()
   assert.equal(map.length,512*512*4)
-  let pools=0,bars=0,river=0
+  let pools=0,bars=0,river=0,drains=0
   for(let i=0;i<map.length;i+=4){
     const age=map[i+3],wet=map[i+2]>64
     if(age===255 && wet)pools++
+    if(age===0 && wet)drains++
     if(age>64 && age<255 && !wet)bars++
     if(age>0 && age<64 && wet)river++
   }
+  assert.ok(drains>100)
   assert.ok(pools>500 && bars>1000 && river>5000)
 })
 

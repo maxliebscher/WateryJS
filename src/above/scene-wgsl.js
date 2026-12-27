@@ -142,7 +142,17 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 	if ( place < 3.5 ) {
 
 		let history: vec4f = riverHistory( p, n, f );
-		let scar: f32 = ( ( history.b * 255. ) - 64. ) / 32.;
+		var scar: f32 = ( ( history.b * 255. ) - 64. ) / 32.;
+
+		if ( history.w < .001 ) {
+
+			let terrace: vec2f = ( p + ( 175. * n.zw ) ) + ( 21. * f.xy );
+			let side: vec4f = riverHistory( terrace, n, f );
+			let edgeFade: f32 = smoothstep( 770., 1018., max( abs( terrace.x ), abs( terrace.y ) ) );
+			scar = mix( ( ( side.b * 255. ) - 64. ) / 32., -1.6, max( edgeFade, smoothstep( .0, .01, side.w ) ) );
+
+		}
+
 		let plain: f32 = ( -1.24 + ( .85 * n.w ) ) + ( .26 * f.z );
 		let inner: f32 = smoothstep( .002, .021, history.w ) * ( 1. - smoothstep( .047, .132, history.w ) );
 		let shoal: f32 = inner * ( ( .34 + ( 1.07 * sin( ( ( .025 * p.y ) + ( .014 * p.x ) ) + ( 4. * n.x ) ) ) ) + ( .64 * n.w ) );

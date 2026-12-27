@@ -119,6 +119,7 @@ export function catchment(){
   tidal(data,noise)
   fan(data,noise)
   migration(data)
+  floodplain(data,noise)
   return data
 }
 
@@ -233,6 +234,36 @@ function migration(map){
           }
         }
       }
+    }
+  }
+}
+
+// Route overbank water back towards the live channel. Retain the old
+// belt as a boundary so side drainage cannot erase its scroll record.
+function floodplain(map,noise){
+  const height=new Float32Array(N*N)
+  const outlets=[]
+  for(let i=0;i<height.length;i++){
+    const k=4*i,age=map[k+3]
+    const slope=Math.abs((i>>9)-256)*.003
+    height[i]=slope+.003*noise[k+1]+.0014*noise[k+3]
+    if(age>0 && age<64 && map[k+2]>64){
+      height[i]=-1
+      outlets.push(i)
+    }
+  }
+  const {flux}=drainage(height,N,outlets)
+  for(let i=0;i<height.length;i++){
+    if(flux[i]<700 || map[4*i+3])continue
+    const scale=Math.sqrt(flux[i])
+    const radius=1.1+.018*scale
+    const reach=Math.ceil(radius*2)
+    for(let v=-reach;v<=reach;v++)for(let u=-reach;u<=reach;u++){
+      if(i%N+u<0 || i%N+u>=N)continue
+      const k=4*(i+N*v+u)
+      if(k<0 || k>=map.length || map[k+3])continue
+      const incision=Math.min(1.05,.006*scale)-.49-.55*(u*u+v*v)/(radius*radius)
+      map[k+2]=Math.max(map[k+2],encode(incision))
     }
   }
 }

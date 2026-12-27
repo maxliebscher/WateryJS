@@ -95,6 +95,12 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
   if(place<3.5){
     vec4 history=riverHistory(p,n,f);
     float scar=(history.b*255.-64.)/32.;
+    if(history.w<.001){
+      vec2 terrace=p+175.*n.zw+21.*f.xy;
+      vec4 side=riverHistory(terrace,n,f);
+      float edgeFade=smoothstep(770.,1018.,max(abs(terrace.x),abs(terrace.y)));
+      scar=mix((side.b*255.-64.)/32.,-1.6,max(edgeFade,smoothstep(.0,.01,side.w)));
+    }
     float plain=-1.24+.85*n.w+.26*f.z;
     float inner=smoothstep(.002,.021,history.w)*(1.-smoothstep(.047,.132,history.w));
     float shoal=inner*(.34+1.07*sin(.025*p.y+.014*p.x+4.*n.x)+.64*n.w);

@@ -209,3 +209,4 @@ All five surveys, eyes and details rendered again at 576 × 324, second 16, with
 9. The mole ends in a flat deck without visible wave runup.
 10. The rocky shore foam obscures relief and has a hard white core.
 84. Bend survey, eye, shore, detail and flights at 39 and 55 s, 400–448. Angular shoulder, isolated pool and clipped cutoff ends. Repositioned migration stations, lengthened the avulsion interval and tapered the first sediment plug. A broader pool and paired old arms survive. The main turn is smoother but one end remains abrupt.
+85. Bend survey and wider flight at 25 s, 384–448. Blank floodplain, no secondary drainage and no intermediate wet elevations. Routed rainfall to active course cells and carved only outside the migration record. The first result had oversized angular branches. Capped incision, displaced the low ground and faded the map boundary. Smaller swales now break up the outer banks.
