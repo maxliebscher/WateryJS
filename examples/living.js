@@ -1,3 +1,4 @@
+import { createSurfaceFilm } from '../src/living/film.js'
 import { glasshouse, litter } from './glasshouse.js'
 import * as T from 'three'
 import { createDuckweed } from '../src/living/layers.js'
@@ -8,9 +9,17 @@ document.body.append(renderer.domElement)
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
 camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
-glasshouse(scene)
-litter(scene)
-const layer=createDuckweed({quality})
+let layer
+if(view==='film'||view==='pollen'){
+  camera.position.set(0,3.55,.001)
+  camera.lookAt(0,0,0)
+  scene.background=new T.Color(view==='film'?0x021317:0x502704)
+  layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
+}else{
+  glasshouse(scene)
+  litter(scene)
+  layer=createDuckweed({quality})
+}
 scene.add(layer.mesh)
 function resize(){
   camera.aspect=innerWidth/innerHeight
@@ -32,7 +41,7 @@ const plane=new T.Plane(new T.Vector3(0,1,0),0)
 function disturb(e){
   pointer.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
   ray.setFromCamera(pointer,camera)
-  if(ray.ray.intersectPlane(plane,hit)) layer.touch(hit.x,hit.z)
+  if(ray.ray.intersectPlane(plane,hit)) layer.touch?.(hit.x,hit.z)
 }
 addEventListener('pointerdown',disturb)
 addEventListener('pointermove',e=>{ if(e.buttons) disturb(e) })

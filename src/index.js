@@ -185,3 +185,4 @@ export function createWaterModule({ id = 'wateryjs', baseLevel = 0 } = {}) {
   }
 }
 export { createDuckweed } from './living/layers.js'
+export { createSurfaceFilm } from './living/film.js'
