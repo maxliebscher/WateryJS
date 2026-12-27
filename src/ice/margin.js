@@ -193,7 +193,7 @@ export function frostFlowers(grain,size,seed,light){
     const deposit=density(.56*x,1.3*y)+.32*density(.6*x,4*y)
     if(deposit<.26)continue
     const threshold=Math.max(.055,.54-deposit)
-    const radius=.002+r()**2*.008
+    const radius=.002+r()**2*.012
     const origin=(x-.5)*size,z=(.5-y)*size
     const branches=5+Math.floor(6*r())
     for(let j=0;j<branches;j++){
@@ -204,6 +204,24 @@ export function frostFlowers(grain,size,seed,light){
       xyz.push(origin,z,0,u+s*w,v-c*w,h*.41,u,v,h*.78,
         u-s*w,v+c*w,h*.41,origin+c*length,z+s*length,h)
       for(const shade of [.14,.39,.87,.58,1.22])uv.push(2+shade,threshold)
+      // Dendrites split at sixty degrees along the folded spine.
+      if(length>(light?.010:.006)){
+        const pairs=light?2:4
+        for(let m=0;m<pairs;m++)for(const side of [-1,1]){
+          const t=.28+.52*(m+.34*side)/pairs
+          const rootX=origin+c*length*t,rootY=z+s*length*t
+          const rise=h*(t<.53?.78*t/.53:.78+.22*(t-.53)/.47)
+          const b=a+side*1.047,dx=Math.cos(b),dy=Math.sin(b)
+          const reach=length*(1-t)*.62,thick=reach*.134
+          const x=rootX+dx*reach*.54,y=rootY+dy*reach*.54
+          const start=uv.length/2,peak=rise+h*.26
+          xyz.push(rootX,rootY,rise,x+dy*thick,y-dx*thick,rise,
+            x,y,rise+h*.18,x-dy*thick,y+dx*thick,rise+h*.08,
+            rootX+dx*reach,rootY+dy*reach,peak)
+          for(const shade of [.32,.45,.93,.69,1.12])uv.push(2+shade,threshold)
+          for(const k of [0,1,2,0,2,3,1,4,2,2,4,3])ids.push(start+k)
+        }
+      }
       // Project each raised blade onto the sheet along the low sun.
       // Keep the footprint just above the plane to avoid depth ties.
       const tx=c*length+h*1.6,ty=s*length-h*6.2

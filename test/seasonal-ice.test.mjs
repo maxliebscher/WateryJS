@@ -123,8 +123,9 @@ test('lake hoar grows above the plane with stable colony thresholds',async t=>{
   assert.equal(uv.count,position.count)
   assert.ok(ice.margin.index.array.every(i=>i<position.count))
   for(let i=0;i<position.count;i+=5){
-    assert.equal(position.getZ(i),0)
-    assert.ok(position.getZ(i+4)>0)
+    const root=position.getZ(i)
+    assert.ok(root>=0&&position.getZ(i+4)>root)
+    if(root>0)assert.ok(uv.getX(i)>2)
     assert.equal(uv.getY(i),uv.getY(i+4))
     assert.ok(uv.getY(i)>0&&uv.getY(i)<1)
   }
