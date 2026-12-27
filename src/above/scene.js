@@ -39,12 +39,17 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     head+=smoothstep(740.,2250.,length(q))*(1150.*cape.w+730.*cape.x);
     float tongue=sin(.028*r+.008*x+2.6*n.y+.6*f.z);
     float bars=tongue*smoothstep(8.,94.,spit)*(.92+1.6*n.w);
-    float hook=min(line(q,vec2(407.,-183.),vec2(477.,-281.))-23.,
-                   line(q,vec2(477.,-281.),vec2(310.,-358.))-19.);
-    float ledge=line(q,vec2(397.,-369.),vec2(120.,-539.));
-    float floodBar=line(q,vec2(539.,-257.),vec2(843.,-125.));
-    float shoal=min(ledge*.041+.53,floodBar*.034+1.23)+2.4*n.w;
-    float beach=min(min(spit*.036+bars*2.35,hook*.064),shoal)+.72*f.y;
+    vec2 end=q-vec2(367.,-253.);
+    float curl=length(end*vec2(.89,1.07));
+    float arc=abs(curl-94.+22.*n.z)-17.+9.*f.y;
+    float hook=arc+max(0.,-end.x-.32*end.y-25.);
+    float ledge=line(q+vec2(0.,54.*sin(x*.012)),vec2(397.,-369.),vec2(120.,-539.));
+    vec2 shelf=q+vec2(58.*n.z,79.*sin(x*.011+.65)+87.*n.x);
+    float floodBar=line(shelf,vec2(513.,-223.),vec2(843.,-125.));
+    float shoal=min(ledge*.034+.73,floodBar*.032+1.23)+2.4*n.w;
+    float gut=abs(y+274.+.24*(x-265.)+48.*n.y);
+    shoal+=2.6*exp(-gut*.024);
+    float beach=min(confluence(spit*.036+bars*2.35,hook*.064,.74),shoal)+.72*f.y;
     float cut=abs(y+299.+.24*(x-265.)+48.*n.y);
     float scour=3.65*exp(-cut*.029)*smoothstep(68.,262.,x)*(1.-smoothstep(372.,465.,x));
     return min(min(beach+scour,head*.113),.52*(mole(p)-9.+3.*f.z));

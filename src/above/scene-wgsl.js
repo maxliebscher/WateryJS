@@ -68,11 +68,17 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		head += smoothstep( 740., 2250., length( q ) ) * ( ( 1150. * cape.w ) + ( 730. * cape.x ) );
 		let tongue: f32 = sin( ( ( ( .028 * r ) + ( .008 * x ) ) + ( 2.6 * n.y ) ) + ( .6 * f.z ) );
 		let bars: f32 = ( tongue * smoothstep( 8., 94., spit ) ) * ( .92 + ( 1.6 * n.w ) );
-		let hook: f32 = min( line( q, vec2f( 407., -183. ), vec2f( 477., -281. ) ) - 23., line( q, vec2f( 477., -281. ), vec2f( 310., -358. ) ) - 19. );
-		let ledge: f32 = line( q, vec2f( 397., -369. ), vec2f( 120., -539. ) );
-		let floodBar: f32 = line( q, vec2f( 539., -257. ), vec2f( 843., -125. ) );
-		let shoal: f32 = min( ( ledge * .041 ) + .53, ( floodBar * .034 ) + 1.23 ) + ( 2.4 * n.w );
-		let beach: f32 = min( min( ( spit * .036 ) + ( bars * 2.35 ), hook * .064 ), shoal ) + ( .72 * f.y );
+		let end: vec2f = q - vec2f( 367., -253. );
+		let curl: f32 = length( end * vec2f( .89, 1.07 ) );
+		let arc: f32 = ( abs( ( curl - 94. ) + ( 22. * n.z ) ) - 17. ) + ( 9. * f.y );
+		let hook: f32 = arc + max( 0., ( -end.x - ( .32 * end.y ) ) - 25. );
+		let ledge: f32 = line( q + vec2f( 0., 54. * sin( x * .012 ) ), vec2f( 397., -369. ), vec2f( 120., -539. ) );
+		let shelf: vec2f = q + vec2f( 58. * n.z, ( 79. * sin( ( x * .011 ) + .65 ) ) + ( 87. * n.x ) );
+		let floodBar: f32 = line( shelf, vec2f( 513., -223. ), vec2f( 843., -125. ) );
+		var shoal: f32 = min( ( ledge * .034 ) + .73, ( floodBar * .032 ) + 1.23 ) + ( 2.4 * n.w );
+		let gut: f32 = abs( ( ( y + 274. ) + ( .24 * ( x - 265. ) ) ) + ( 48. * n.y ) );
+		shoal += 2.6 * exp( -gut * .024 );
+		let beach: f32 = min( confluence( ( spit * .036 ) + ( bars * 2.35 ), hook * .064, .74 ), shoal ) + ( .72 * f.y );
 		let cut: f32 = abs( ( ( y + 299. ) + ( .24 * ( x - 265. ) ) ) + ( 48. * n.y ) );
 		let scour: f32 = ( ( 3.65 * exp( -cut * .029 ) ) * smoothstep( 68., 262., x ) ) * ( 1. - smoothstep( 372., 465., x ) );
 
