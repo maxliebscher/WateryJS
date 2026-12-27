@@ -188,18 +188,22 @@ export function frostFlowers(grain,size,seed,light){
   const {data,width:n}=grain.image,r=randomStream(seed+811)
   const xyz=[],uv=[],ids=[]
   const density=(x,y)=>data[4*((Math.floor(x*n)&(n-1))+n*(Math.floor(y*n)&(n-1)))+2]/255-.5
-  for(let i=0;i<(light?5800:16800);i++){
-    const x=r(),y=.18+r()*.68
+  // Hoar colonizes sheltered pockets at the end of the windrows.
+  const colony=randomStream(seed+3471)
+  for(let i=-54;i<(light?5800:16800);i++){
+    const draw=i<0?colony:r
+    const x=i<0?.622+.081*(draw()-.5):draw()
+    const y=i<0?.553+.31*(x-.622)+.014*(draw()-.5):.18+draw()*.68
     const deposit=density(.56*x,1.3*y)+.32*density(.6*x,4*y)
-    if(deposit<.26)continue
-    const threshold=Math.max(.055,.54-deposit)
-    const radius=.002+r()**2*.012
+    if(i>=0&&deposit<.26)continue
+    const threshold=i<0?.09+.18*draw():Math.max(.055,.54-deposit)
+    const radius=.002+draw()**2*(i<0?.008:.012)
     const origin=(x-.5)*size,z=(.5-y)*size
-    const branches=5+Math.floor(6*r())
+    const branches=5+Math.floor(6*draw())
     for(let j=0;j<branches;j++){
-      const a=j*2.4+r()*.22,c=Math.cos(a),s=Math.sin(a)
-      const length=radius*(.38+r()),h=radius*(.28+r()*.95)
-      const w=length*(.065+r()*.13),base=uv.length/2
+      const a=j*2.4+draw()*.22,c=Math.cos(a),s=Math.sin(a)
+      const length=radius*(.38+draw()),h=radius*(.28+draw()*.95)
+      const w=length*(.065+draw()*.13),base=uv.length/2
       const u=origin+c*length*.53,v=z+s*length*.53
       xyz.push(origin,z,0,u+s*w,v-c*w,h*.41,u,v,h*.78,
         u-s*w,v+c*w,h*.41,origin+c*length,z+s*length,h)
@@ -240,7 +244,7 @@ export function frostFlowers(grain,size,seed,light){
   // Project the crest onto the ice along the solar direction.
   const gust=randomStream(seed+314)
   for(const [x,y,length,width] of [[.032,.298,.137,.018],[-.115,.21,.115,.011],
-    [.127,.057,.183,.015],[-.14,-.066,.093,.017],[.038,-.18,.21,.012]]){
+    [.127,.057,.102,.008],[-.14,-.066,.093,.017],[.038,-.18,.21,.012]]){
     const steps=light?24:56
     for(let ridge=0;ridge<16;ridge++){
       const wind=randomStream(Math.floor(gust()*1e8))
