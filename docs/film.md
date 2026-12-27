@@ -57,7 +57,7 @@ seconds. Each `00000.wfp` style file has the following consecutive fields.
 | Header | ASCII WFP1 then seven uint32 values for frame, vertex count, triangle count, point count, fps, cells/m and seed modulo 2³² |
 | Vertices | Six float32 per vertex for XYZ and velocity XYZ |
 | Triangles | Three zero-based uint32 vertex indices per face |
-| Points | Nine float32 per point for XYZ, radius, velocity XYZ, age in seconds clamped to one and kind (0 air source, 1 legacy cap ignored by Cycles, 2 drop) |
+| Points | Nine float32 per point for XYZ, radius, velocity XYZ, age in seconds (older files clamp to one) and kind (0 air source, 1 legacy cap ignored by Cycles, 2 drop) |
 | Film | 20480 bytes of rock film as in WFC4 |
 
 The closed mesh is reconstructed at twice the solver resolution.
@@ -75,22 +75,35 @@ float32 values per liquid vertex, in the same order as the mesh.
 | Offset in floats | Meaning |
 | --- | --- |
 | 0 | Resolution-normalized air coverage before optical saturation |
-| 1 | Weighted mean age in seconds clamped to one |
+| 1 | Weighted mean age in seconds (older files clamp to one) |
 | 2 | Signed foam footprint after area limiting, positive inside |
 | 3–5 | First backtraced material position in Blender coordinates |
 | 6–8 | Second backtraced material position in Blender coordinates |
 
 The exporter projects simulated air onto the water field. Compact kernels
 stretch along the current and contract across it by reciprocal factors.
-Air from multiple layers adds to the column. Coverage grows during the
-first quarter second. Connected components of the positive field carry
-a surface area budget. After advection, nearest vertex matches distribute
-each previous budget across descendants. For a matched raft with no
-source younger than 0.35 s, bisection reduces the footprint until its
-clipped triangle area fits the incoming budget. A merge can draw from
+Air from multiple layers adds to the column. With `life: true` in
+`scene.json`, each frame also requires a `.wfl` sidecar, one little-endian
+float32 per liquid vertex. It stores a coverage envelope between zero
+and one. Re-export existing caches to get the new history. Older exports
+remain readable with an envelope of one. WFS1 stores normal Y at offset 2.
+
+For each frame the exporter predicts the next positions of the current
+samples using their 3D velocities. Nearest matches on the next mesh carry
+mass, age and optical history. The initial frame inherits the pre-roll.
+An unmatched old sample cannot restart a raft. Air younger than a second
+can supply new coverage. The envelope rises by at most 1/24 per frame,
+falls by at most 1/96 and the normalized drainage age increases by at most
+1/144 on surviving samples. The WFC4 age channel saturates at 127/24 s.
+Disappearance of the liquid surface, breaks at the rock and changes to
+the triangulation can still cause faster changes to actual pixels.
+
+Connected components of the positive field carry a surface area budget.
+Nearest vertex matches distribute each previous budget across descendants.
+Bisection reduces the footprint of a matched raft without fresh air until
+its clipped triangle area fits the incoming budget. A merge can draw from
 several parents. The limit precedes optical perforations and the contact
-line. A missed match after a fold or disappearance starts a new component.
-WFS1 remains readable without the limiter and stores normal Y at offset 2.
+line. Pores can cross the rim of a film and leave open arcs.
 
 Even subrange exports replay the bake from frame zero to recover area
 history. Export the entire sequence once, then render subranges in parallel.
@@ -109,8 +122,12 @@ scattering and transmission distinguish fresh folds from aged film.
 Detached spray and pinned beads on the rock use sphere geometry. Surface velocities in m/s drive
 both the water and film. The shutter is about 2.71 ms at 24 Hz.
 The bed, rock fractures and blades are geometry. Glass with IOR 1.33
-and volume absorption approximates water. Transparent shadow rays omit
-focused caustics. Two distorted gravity-capillary wave trains vary the
+and volume absorption approximates water. Mesh scenes use a CPU projection of refracted
+sunlight for bed illumination. This samples the current liquid triangles,
+uses smooth vertex normals and deposits flux on a common receiver plane.
+The plane approximates individual stone heights and excludes multiple
+refractions. Shadow rays still pass through the water and intersect the
+foam geometry. Two distorted gravity-capillary wave trains vary the
 front-facing reflections. Fresnel mixes the rippled glossy path with a
 refraction path using smooth mesh normals. Small wind slopes affect only
 the reflection and its weight. The pinned beads are static. The sculpted front has
@@ -136,7 +153,7 @@ upward-facing samples with |X| below 0.7 m and solver Z from 0.44 to
 1.22 m. It measures the geometry feeding refraction. Fine refraction
 details also depend on shadows, denoising and the procedural bed.
 
-The 20 cells/m sequence averaged 0.982 m² of signed footprint area
+The earlier inlet export at 20 cells/m averaged 0.982 m² of signed footprint area
 before contact and perforation. The previous vertex threshold gave
 1.212 m². The area test translates a synthetic island by 1 cm per frame
 while varying density and mesh spacing for 48 frames. It checks geometric

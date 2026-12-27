@@ -148,8 +148,8 @@ def grain(material, bsdf, scale, depth, stretch=(1, 1, 1)):
 water, interface, surface = shader("Sea water", "Refraction", (1, 1, 1), .019)
 interface.inputs["IOR"].default_value = 1.33
 absorb = water.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-absorb.inputs["Color"].default_value = (.07, .72, .73, 1)
-absorb.inputs["Density"].default_value = 3.65
+absorb.inputs["Color"].default_value = (.13,.74,.79,1) if mesh_res else (.07, .72, .73, 1)
+absorb.inputs["Density"].default_value = 2.45*scale if mesh_res else 3.65
 water.node_tree.links.new(absorb.outputs[0], surface.inputs["Volume"])
 # Let direct lighting traverse the dielectric boundary on shadow rays.
 # Absorption still applies throughout the path inside the liquid.
@@ -475,10 +475,37 @@ def refine(data, faces, parents=None):
         np.stack(t,1) for t in ((i,u,w),(u,j,v),(w,v,k),(u,v,w))])
 
 
+def mineral_noise(points, frequency):
+    # Independent random corner values, sampled in object space. No
+    # periodic wrapping or preferred bands along the fracture planes.
+    grid = np.random.default_rng((meta["seed"]+frequency)&0xffffffff).uniform(-1,1,1<<19).astype(np.float32)
+    result = np.empty(len(points),np.float32)
+    for start in range(0,len(points),65536):
+        part = slice(start,start+65536)
+        p = points[part,:3]*frequency
+        cell = np.floor(p).astype(np.int32)
+        t = p-cell
+        x,y,z = (t*t*(3-2*t)).T
+        a,b,c = cell.T
+        out = np.zeros(len(x),np.float32)
+        for i in range(8):
+            idx = ((a+(i&1))*73856093)^((b+((i>>1)&1))*19349663)^((c+(i>>2))*83492791)
+            out += grid[idx&(len(grid)-1)]*(x if i&1 else 1-x)*(y if i&2 else 1-y)*(z if i&4 else 1-z)
+        result[part] = out
+    return result
+
+
 def fracture_detail(xyz,faces,hero):
     # Reuse the same welded midpoint hierarchy for wetness every frame.
     level = (4 if hero else 2) if preview>=720 else (2 if hero else 1)
     parents = []
+    # Relax isolated saw teeth on the collision cage before subdivision.
+    # Limit the shift so the waterline still tracks the same rock.
+    ends = faces.ravel()
+    other = np.roll(faces,1,axis=1).ravel()
+    degree = np.maximum(1,np.bincount(ends,minlength=len(xyz)))
+    mean = np.stack([np.bincount(ends,x[other],minlength=len(xyz))/degree for x in xyz.T],1)
+    xyz = xyz+np.clip(.47*(mean-xyz),-.004,.004).astype(np.float32)
     normals = np.zeros_like(xyz)
     a,b,c = xyz[faces.T]
     for corner in faces.T:
@@ -490,20 +517,17 @@ def fracture_detail(xyz,faces,hero):
     # Dipping fractures split into short secondary cuts. Reduce relief at
     # the waterline to keep the visual boundary near the collision cage.
     x,y,z = data[:,:3].T
-    warp = .004*np.sin(61*x+42*z)+.002*np.cos(117*y-73*z)
+    warp = .006*mineral_noise(data,19)+.002*mineral_noise(data,67)
     bed = z-.32*x+.19*y+warp
     joint = x+.41*z-.16*y+warp
     cut = np.exp(-abs(bed-.081)*140)+np.exp(-abs(joint-.56)*105)
     cut += .54*np.exp(-abs(bed+.35*joint-.317)*230)*np.clip(2-6*abs(x-.37),0,1)
-    # Break long periodic ridges with independent 3D phase offsets.
-    phase = 2.7*np.sin(51*x+36*y+41*z)+1.2*np.sin(122*y-65*z+35*x)
-    grain = np.sin(185*x+95*z+phase)*np.cos(231*y-154*z+warp*940)
-    grain += .6*np.sin(419*x-487*y+239*z-2*phase+warp*580)
-    relief = (.0016*grain-.014*cut)*np.clip((z+.035)*5,.18,1)
+    grit = .00135*mineral_noise(data,92)+.00054*mineral_noise(data,247)
+    relief = (grit-.012*cut)*np.clip((z+.035)*5,.18,1)
     if hero:
         # A detached flake and its dipping seam break up the broad face.
         # Keep the undercut above the tide and fade it at both ends.
-        seam = bed-.17+.16*np.maximum(0,.29-joint)+.004*np.sin(29*joint)
+        seam = bed-.17+.16*np.maximum(0,.29-joint)+.5*warp
         span = np.clip(2.4-6.5*abs(joint-.38),0,1)*np.clip(8*(z-.19),0,1)
         flake = np.clip(.55+93*seam,0,1)*np.maximum(0,.031-.24*abs(seam))
         relief += span*(flake-.012*np.exp(-135*abs(seam+.009)))
@@ -539,6 +563,54 @@ def tide_clusters(xyz,normals):
         geometry("Mussels",np.concatenate(colonies),copies(tris,len(base),len(colonies)),mussel)
 
 
+def shingle(xyz, faces):
+    # Scatter roots over true upward-facing bed area. A mixture of
+    # asymmetric blocks and gravel packs against the buried shoulders.
+    a,b,c = xyz[faces.T]
+    weights = np.maximum(0,np.cross(b-a,c-a)[:,2])
+    if not weights.sum():
+        return
+    weights /= weights.sum()
+    def roots(count):
+        ids = rng.choice(len(a),count,p=weights)
+        u,v = rng.random((2,count,1))
+        return a[ids]*(1-np.sqrt(u))+np.sqrt(u)*(b[ids]*(1-v)+c[ids]*v)
+    colours = [(.15,.128,.097),(.072,.081,.087),(.245,.224,.19)]
+    for colour in colours:
+        mat,shader_node,_ = shader("Shingle","Principled",colour,.62)
+        grain(mat,shader_node,124,.002)
+        caustics.attach(mat,shader_node,colour)
+        for count,lo,hi,level in ((245,.037,.113,3),(1950,.009,.041,2),(5100,.002,.013,1)):
+            base,tris = templates[level]
+            p = roots(count)
+            radius = rng.uniform(lo,hi,(count,1,1))
+            shape = rng.uniform(2.5,5,(count,1,1))
+            unit = base[None]/(np.abs(base[None])**shape).sum(axis=2,keepdims=True)**(1/shape)
+            unit *= rng.uniform(.87,1.08,(count,len(base),1))
+            unit *= radius*rng.uniform((.8,.51,.3),(1.2,.9,.72),(count,1,3))
+            unit[:,:,2] -= .16*unit[:,:,0]+.13*unit[:,:,1]
+            angle = rng.uniform(0,6.283,(count,1))
+            x,y = unit[:,:,0].copy(),unit[:,:,1].copy()
+            unit[:,:,0] = x*np.cos(angle)-y*np.sin(angle)
+            unit[:,:,1] = x*np.sin(angle)+y*np.cos(angle)
+            geometry("Shingle", (p[:,None]+unit).reshape(-1,3),copies(tris,len(base),count),mat)
+
+    blades, strips = [], []
+    for root in roots(145):
+        for _ in range(14):
+            angle,height = rng.uniform(0,6.283),rng.uniform(.043,.16)
+            dx,dy = math.cos(angle),math.sin(angle)
+            for i in range(7):
+                t = i/6
+                j = len(blades)
+                for side in (-1,1):
+                    width = side*.004*(1-.94*t)
+                    blades.append(root+[.052*dx*t-.063*t*t+dy*width,.053*dy*t-dx*width,height*t-.003])
+                if i:
+                    strips.extend([(j-2,j-1,j),(j,j-1,j+1)])
+    geometry("Wrack",blades,strips,shader("Olive kelp","Principled",(.056,.097,.022),.42)[0])
+
+
 mesh_objects = []
 if mesh_res:
     import gzip
@@ -549,7 +621,23 @@ if mesh_res:
     solid = Solid(directory,meta)
     solid_distance = solid.distance
     # Add a second grain scale to catch the grazing side light.
-    grain(stone,rock_bsdf,19,.012)
+    crust = grain(stone,rock_bsdf,19,.009)
+    # A broken olive-grey crust lives only on dry faces.
+    lichen = tree.nodes.new("ShaderNodeValToRGB")
+    lichen.color_ramp.elements[0].position = .594
+    lichen.color_ramp.elements[0].color = (1,1,1,1)
+    lichen.color_ramp.elements[1].position = .653
+    lichen.color_ramp.elements[1].color = (.32,.49,.21,1)
+    tree.links.new(crust.outputs["Fac"],lichen.inputs[0])
+    dry = tree.nodes.new("ShaderNodeMixRGB")
+    dry.blend_type = "MULTIPLY"
+    dry.inputs[0].default_value = 1
+    tree.links.new(tint.outputs[0],dry.inputs[1])
+    tree.links.new(lichen.outputs[0],dry.inputs[2])
+    mottled = tree.nodes.new("ShaderNodeMixRGB")
+    tree.links.new(wet.outputs["Fac"],mottled.inputs[0])
+    tree.links.new(dry.outputs[0],mottled.inputs[1])
+    tree.links.new(tint.outputs[0],mottled.inputs[2])
     # Algae follow sheltered damp rock just above the tide.
     elevation = tree.nodes.new("ShaderNodeSeparateXYZ")
     tree.links.new(tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"],elevation.inputs[0])
@@ -563,14 +651,19 @@ if mesh_res:
     algae.blend_type = "MULTIPLY"
     algae.inputs[2].default_value = (.31,.64,.34,1)
     tree.links.new(tide.outputs[0],algae.inputs[0])
-    tree.links.new(tint.outputs[0],algae.inputs[1])
+    tree.links.new(mottled.outputs[0],algae.inputs[1])
     tree.links.new(algae.outputs[0],rock_bsdf.inputs["Base Color"])
     shadow = stone.copy()
     shadow.name = "Basalt"
     shadow.node_tree.nodes[algae.name].inputs[2].default_value = (.16,.36,.25,1)
     shadow.node_tree.nodes[mineral.name].color_ramp.elements[1].color = (.13,.16,.2,1)
     shadow.node_tree.nodes[tint.name].inputs[0].default_value = .95
-    sand_mat = shader("Sand", "Diffuse", (.29,.218,.14), .7)[0]
+    from caustics import Caustics
+    caustics = Caustics(bpy,sun.location,384 if preview>=720 else 160)
+    sand_colour = (.21,.173,.125)
+    sand_mat,sand_node,_ = shader("Sand","Diffuse",sand_colour,.7)
+    grain(sand_mat,sand_node,325,.001)
+    caustics.attach(sand_mat,sand_node,sand_colour)
     mussel = shader("Shell", "Principled", (.009,.017,.024), .15)[0]
     offset = 0
     for body in bodies:
@@ -590,19 +683,7 @@ if mesh_res:
         if view in ("foam-only","clay"):
             continue
         if bed_body:
-            # Top vertices already share smooth normals. The underside fan
-            # has very high valence and should never enter OpenSubdiv.
-            # Sample by triangle area, including sloping sand patches.
-            a,b,c = xyz[faces.T]
-            weights = np.maximum(0,np.cross(b-a,c-a)[:,2])
-            if weights.sum()>0:
-                ids = rng.choice(len(a),4200,p=weights/weights.sum())
-                u,v = rng.random((2,len(ids),1))
-                centers = a[ids]*(1-np.sqrt(u))+np.sqrt(u)*(b[ids]*(1-v)+c[ids]*v)
-                base,tris = templates[3 if preview>=400 else 2]
-                radius = .004+.05*rng.random((len(ids),1,1))**6
-                stones_xyz = centers[:,None,:]+base[None]*radius*[1,.82,.59]
-                geometry("Shingle",stones_xyz.reshape(-1,3),copies(tris,len(base),len(ids)),dark)
+            shingle(xyz,faces)
             continue
         normals = np.zeros_like(xyz)
         a,b,c = xyz[faces.T]
@@ -823,6 +904,8 @@ for index in range(int(first),int(last)+1):
     vertices, triangles, points, film = read_frame(index)
     if mesh_res:
         solid.embed(vertices)
+        if view not in ("clay","foam-only"):
+            caustics.update(vertices[:,:3],triangles)
         wet = np.fromfile(directory/f"{index:05}.wet",np.uint8).astype(np.float32)/255
         if len(wet)!=offset:
             raise ValueError("Wrong mesh wetness size")
