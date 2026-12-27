@@ -27,7 +27,7 @@ function bubbleMap(warm){
       c.restore()
       continue
     }
-    const windowScale=.55+.38*Math.sin(k*2.7)
+    const windowScale=.96+.32*Math.sin(k*2.7)
     c.fillStyle='#fffeeded'
     for(let i=0;i<6;i++){
       const a=i%3
@@ -92,6 +92,20 @@ export function bubbles(count,size,seed,warm,advect){
       origin[i*2+1]=.51+.094*Math.sin(strip*4.1)+offset*(strip-2)*.49+(rand()-.5)*.038
       radius[i]=.0011+(warm?.009:.004)*rand()**4
     }
+    // Seed close-packed satellites around a larger cap at the meniscus.
+    // Keep these positions in material space so detaching rafts can turn.
+    if(warm && i%4===1 && life[i]===0){
+      const site=(i>>2)%patches.length, slot=Math.floor(i/(4*patches.length))
+      const angle=patches[site]
+      const radial=.359+.009*Math.cos(site*7)
+      const spread=slot?.019+.0049*Math.sqrt(slot):0
+      const turn=slot*2.399+site
+      const along=spread*Math.sin(turn)
+      const inward=Math.min(.392,radial+spread*Math.cos(turn))
+      origin[i*2]=.5+inward*Math.cos(angle)-along*Math.sin(angle)
+      origin[i*2+1]=.5+inward*Math.sin(angle)+along*Math.cos(angle)
+      radius[i]=slot?.002+.0021*rand():.009+.004*rand()
+    }
     life[i]=1+rand()*22
   }
   for(let i=0;i<count;i++){
@@ -141,7 +155,16 @@ export function bubbles(count,size,seed,warm,advect){
     // a merge change area on the same frame.
     for(let i=0;i<count;i++){
       const s=size*radius[i]*Math.min(1,Math.max(0,life[i]*8))
-      const u=size*(x[i]-.5),v=size*(.5-y[i])
+      // Large merged caps roll inward against the circular meniscus.
+      let u=size*(x[i]-.5),v=size*(.5-y[i])
+      if(warm && s>0){
+        const distance=Math.hypot(u,v)
+        const limit=Math.max(0,.395*size-s)
+        if(distance>limit){
+          u*=limit/distance
+          v*=limit/distance
+        }
+      }
       for(let j=0;j<stride;j++){
         p.setXYZ(i*stride+j,u+s*cap[j*3],.001+s*cap[j*3+1],v-s*cap[j*3+2])
       }
