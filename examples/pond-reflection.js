@@ -50,8 +50,8 @@ export function pondReflection(renderer,scene,camera,mirror,cover,low) {
     for(let i=0;i<position.count;i++){
       const x=position.getX(i),z=position.getZ(i)
       const wave=.002*Math.sin(x*11+z*13+time*1.6)+.0017*Math.cos(x*21-z*5-time)
-      const dx=height.getY(Math.min(i+1,height.count-1))-height.getY(i)
-      const dz=height.getY(Math.min(i+side,height.count-1))-height.getY(i)
+      const dx=(i+1)%side?height.getY(i+1)-height.getY(i):0
+      const dz=i+side<height.count?height.getY(i+side)-height.getY(i):0
       const v=rest[2*i+1]+dz+wave*1.7
       uv.setXY(i,rest[2*i]+dx+wave,invertV?1-v:v)
     }

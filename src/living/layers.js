@@ -103,11 +103,15 @@ export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunl
         const a=touches[j+2]
         if(!a) continue
         const u=x-touches[j], v=z-touches[j+1], d=Math.sqrt(u*u+v*v), t=(1-a)/.12
-        const f=.17*a*a*Math.exp(-d*4)/(d+.012)
+        // The leading compression travels with the capillary packet.
+        // Leave an open centre while the trailing blades drift back.
+        const s=d-1.1*t
+        const packet=Math.exp(-s*s*24-1.9*d)
+        const pulse=.037*packet*Math.cos(s*17)
+        const f=(.17*a*a*Math.exp(-d*4)+pulse)/(d+.012)
         alpha=Math.min(alpha,Math.max(0, 1+d*25-2.6*a*a))
         dx+=u*f; dz+=v*f
-        const s=d-1.1*t
-        h+=.026*Math.sin(s*36)*Math.exp(-s*s*24-1.9*d)
+        h+=.022*Math.sin(s*36)*packet
       }
       const limit=Math.max(1,Math.sqrt(dx*dx+dz*dz)*6)
       dx/=limit; dz/=limit
