@@ -89,13 +89,20 @@ export function iceSubstrate(kind,green,quality,seed){
             -.0025*ramp(.002,.021,-flank)*ramp(.3,.02,Math.abs(b))
           const fork=Math.abs(flank+.69*(y+.057)+.005*c)-.001+.029*Math.abs(y+.057)
           const distance=Math.min(lead,y<-.057?fork:1)
+          // A refrozen ledge grows on the sheltered flank. Stress opens
+          // small oblique joints back into the older sheet.
+          const ledge=ramp(.003,-.002,distance)*ramp(-.004,0,distance+.002*b)
+            *ramp(-.21,.19,b+.31*c+flank*19)
           const split=ramp(-.74/n,.74/n,distance)
+          const joint=Math.abs(noise(y*74+flank*31,flank*4))
           const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
-          ice=split*shelf
+          ice=Math.max(split,.53*ledge)*shelf
           const track=lead-.003-.009*b-.005*c
           const ridge=ramp(.0037,0,Math.abs(track))
           const pressure=ramp(.024,0,Math.abs(distance))*(.28+c+.42*grit)+ridge*(.42+worn)
           const lee=ramp(.008,0,Math.abs(track-.006))*(.61+grit)
+          const chips=ramp(.021,.002,distance)*ramp(.041,.002,joint)*split
+          const glaze=ramp(.001,.006,distance+.012*c)*ramp(.017,.004,distance)
           const drift=y-.066+.23*x+.056*a+.011*c
           const seam=ramp(.012,0,Math.abs(drift))*(.64+b)
           const plume=y-.43*x+.03*a+.014*b
@@ -103,8 +110,8 @@ export function iceSubstrate(kind,green,quality,seed){
           const wind=noise(7*x,plume*48)+.4*noise(17*x,plume*136)
           const scour=ramp(.19,.42,wind-.46*b)
           const old=ramp(.16,-.12,a-.4*b+.12*crust+.17)
-          l=ice*(187+grain*43+58*a+27*b+seam*38+pressure*46+crust*33-old*59-scour*46-lee*23)
-          relief+=ice*(seam*.018+pressure*.049)
+          l=ice*(187+grain*43+58*a+27*b+seam*38+pressure*46+crust*33-old*59-scour*46-lee*23-41*chips-38*glaze)
+          relief+=ice*(seam*.018+pressure*.042)-.009*ledge-.005*chips
         }else{
           const fan=x-.24*y+.22*y*y+.024*b
           const drag=noise(102*fan,6*y)+.51*noise(261*fan,18*y)

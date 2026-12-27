@@ -42,6 +42,14 @@ camera.position.set(0,height*s,(grazing?.53:kind==='lake'?.13:.001)*s)
 if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='aerial'?.13:kind==='vessel'?.30:.158)*s)
 if(angle==='close')camera.position.set(0,.188*s,.065*s)
 camera.lookAt(0,0,0)
+if(kind==='aerial'&&angle==='shore'){
+  camera.near=.08
+  camera.updateProjectionMatrix()
+  const x=view==='brash'?0:.044
+  camera.position.set(x*s,1.65,.035*s)
+  camera.lookAt(x*s-14,0,.035*s-45)
+  scene.backgroundNode=ice.backgroundNode
+}
 function draw(){renderer.render(scene,camera)}
 function sizeCanvas(){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()

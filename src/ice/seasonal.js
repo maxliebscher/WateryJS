@@ -38,7 +38,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   // level in the vertex stage to avoid screen-dependent terrain heights.
   if(relief){
     const uv=vec2(positionLocal.x,positionLocal.y.negate()).div(size).add(.5)
-    const height=texture(cover,uv).level(0).a.sub(64/255).mul(size*(puddle?.042:.059))
+    const section=texture(cover,uv).level(0)
+    // The alpha field spans hills and thin plates. Use metre-scale
+    // freeboard on the water side, retaining the full terrain range.
+    const vertical=puddle?.042:mix(.059,.003,section.b)
+    const height=section.a.sub(64/255).mul(size).mul(vertical)
     const local=uv.sub(.5).mul(size).sub(hit).div(.72).add(.5)
     const drop=puddle?texture(fracture,local).level(0).b.smoothstep(.002,.06).mul(damage).mul(.023)
       .mul(texture(cover,uv).level(0).r):0
@@ -69,7 +73,12 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       .mul((puddle?.042:.059)/delta*.5)
     const facing=gradient.dot(vec2(-.25,-.956))
     solar=facing.mul(.42).clamp(-.44,.47).add(1)
-    slope=slope.add(gradient.clamp(-.38,.38).mul(.58))
+    const wet=texture(cover,p).b
+    slope=slope.add(gradient.clamp(-.38,.38).mul(puddle?.58:mix(.58,.038,wet)))
+    if(!puddle){
+      const ripples=texture(grain,positionWorld.xz.mul(vec2(.056,.23))).rg.sub(.5)
+      slope=slope.add(ripples.mul(.13))
+    }
   }
   const normal=vec3(slope.x,1,slope.y).normalize()
   const ray=v.negate().refract(normal,1/1.31)
