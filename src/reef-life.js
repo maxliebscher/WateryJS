@@ -927,13 +927,21 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   group.add(surface.finish(film,false))
   // A continuous carbonate pavement supports both the small chips and
   // the exposed root runners. Use the same height field for animal contact.
-  const pavement=(x,z)=>bed(x,z)+.066+.011*sin(24*x+3*sin(9*z))*cos(31*z-9*x)
-    +.006*sin(65*x+32*z)
+  const sand=(x,z)=>Math.min(1,scour(x,z)*(.89+.25*cos(11*x+7*z)+.27*sin(23*z-4*x)))
+  function pavement(x,z){
+    const fill=sand(x,z)
+    const relief=.011*sin(24*x+3*sin(9*z))*cos(31*z-9*x)+.006*sin(65*x+32*z)
+    const ripples=.004*sin(47*z+2.6*sin(8*x+z))
+    return bed(x,z)+.066+relief*(1-fill)+fill*(.027+ripples)
+  }
+  const shellSand=new Color(0xe5cc98)
   grid(light?92:164,light?88:148,new Color(0xbbb487),(u,t)=>{
     const x=12.65+u*5.9,z=t*6.2-4.6
     const edge=Math.min(u,t,1-u,1-t)
     const algae=.64+.24*sin(x*11+3*sin(z*6))+.12*cos(36*z+12*x)
-    return [V(x,pavement(x,z)-.23*Math.max(0,1-26*edge),z),algae]
+    const fill=sand(x,z)
+    const tone=new Color(0x9a995f).lerp(shellSand,fill)
+    return [V(x,pavement(x,z)-.23*Math.max(0,1-26*edge),z),algae+.64*fill,0,0,tone]
   },false)
   // The flow scours two shallow channels around the meadow hummocks.
   // Leave stubble in the sheltered pockets between their outside bends.
@@ -948,7 +956,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   const gravel=[]
   for(let i=0;i<(light?1400:4000);i++){
     const x=13+rand()*4.6,z=rand()*3.8-2.6
-    const q=V(x,pavement(x,z)-.004+rand()*.005,z)
+    const q=V(x,pavement(x,z)-.004+rand()*.005-.023*sand(x,z),z)
     const r=.012+rand()**3*.045
     const h=r*(.39+rand()*.61),c=pick([0x988a69,0xbfad80,0x697331,0x776451,0x716548])
     const slab=r>.032&&sin(x*14+z*9)>-.46
@@ -960,7 +968,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   const beforeTurf=seed
   for(let i=0;i<(preview?180:light?670:1800);i++){
     const x=13.45+rand()*3.15,z=rand()*2.2-1.08
-    const growth=.47+.31*sin(x*17+2*cos(z*11))+.22*cos(z*34+9*x)
+    const growth=(.47+.31*sin(x*17+2*cos(z*11))+.22*cos(z*34+9*x))*(1-.83*sand(x,z))
     if(growth<.21)continue
     const c=pick([0x898039,0xb6af46,0x678434,0x4c6030,0x735447])
     for(let k=0;k<6;k++){
@@ -1165,7 +1173,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   for(let i=0;i<60;i++){
     const x=13+rand()*4,z=rand()*2.75-1.95
     if(Math.hypot(x-15,z-.25)<.52)continue
-    const base=V(x,pavement(x,z),z),r=.056+.087*rand()
+    const base=V(x,pavement(x,z),z),r=(.056+.087*rand())*(1-.68*scour(x,z))
     if(i%3===0)sponge(base,r,pick([0xb36132,0xc17e34,0x905848]))
     else{
       const c=pick([0x953932,0xb06842,0x915074,0x8c6632])

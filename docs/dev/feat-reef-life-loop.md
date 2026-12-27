@@ -231,3 +231,4 @@ animals, substrate and sense of scale under one continuous dark canopy.
 
 ### Render passes
 91. Grass at 2.7 s. Hidden secondary animals, uniform canopy, abrupt clearing. Split the current around low hummocks and shortened exposed shoots into stubble. Both smaller stars are visible through the gaps, though nearby tubes still obscure two rays.
+92. Grass and enlarged contact patch. Dark channels, exposed round gravel, sponges over smaller animals. Deposited rippled sediment in sheltered pockets, buried stones and reduced exposed sponge height. The three animals now sit on a connected pale bed with dark edges.
