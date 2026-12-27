@@ -2,7 +2,7 @@ import {BufferGeometry,Float32BufferAttribute} from 'three'
 import {randomStream} from './fracture.js'
 
 // One indexed patch in the same local XY frame as the bed. The shader
-// samples its height at every vertex, then adds local Z for rafting.
+// adds local Z to the shared anchor elevation encoded in V.
 // U above 1 marks a relief feature and encodes its baked light level.
 export function iceMargin(cover,size,seed,light,puddle=false){
   const {data,width:n}=cover.image,r=randomStream(seed+8921)
@@ -17,8 +17,9 @@ export function iceMargin(cover,size,seed,light,puddle=false){
   // bilinear texture coordinates used for displacement in the vertex shader.
   const spacing=1.12/(light?192:448)
   function sample(i,j,channel=3){
-    const x=(i*spacing+.5)*n-.5,y=(j*spacing+.5)*n-.5
-    const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v
+    const x=Math.min(n-1,Math.max(0,(i*spacing+.5)*n-.5))
+    const y=Math.min(n-1,Math.max(0,(j*spacing+.5)*n-.5))
+    const u=Math.min(n-2,Math.floor(x)),v=Math.min(n-2,Math.floor(y)),a=x-u,b=y-v
     const k=4*(u+n*v)+channel
     return (data[k]*(1-a)+data[k+4]*a)*(1-b)
       +(data[k+4*n]*(1-a)+data[k+4*n+4]*a)*b

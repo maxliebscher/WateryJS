@@ -99,3 +99,16 @@ test('brash follows repeatable current paths with clear gaps',async()=>{
   assert.ok(field.some(x=>x===0))
   assert.ok(field.some(x=>x>.1))
 })
+
+test('rafted ice follows the wet host plane through the atlas boundary',async()=>{
+  const {iceMargin}=await import('../src/ice/margin.js')
+  const width=16,data=new Uint8Array(width*width*4)
+  for(let i=0;i<width*width;i++)data.set([i%width?0:128,0,255,i%width===width-1?64:164],i*4)
+  const geometry=iceMargin({image:{width,data}},3000,6138,true)
+  const {position,uv}=geometry.attributes
+  assert.ok(uv.count>0)
+  assert.equal(uv.count,position.count)
+  const expected=100/255*.003*3000
+  for(let i=0;i<uv.count;i++)assert.ok(Math.abs(uv.getY(i)-expected)<1e-5)
+  geometry.dispose()
+})
