@@ -153,8 +153,38 @@ function brine(ground,noise,low,camera){
     phase[i]=noise(x*5,z*7)*4.1
     cloud[i]=noise(x*1.5,z*2.7)+.39*noise(x*7,z*9)
   }
+  // Trace the mirror ray towards the opposite lip when the camera
+  // moves. Cache visibility separately from the capillary ripples.
+  const eye=new T.Vector3(Infinity,Infinity,Infinity)
+  const visible=new Float32Array(p.count), reflection=visible.slice(), fresnel=visible.slice()
+  const bed=ground.geometry.attributes.position
+  const side=Math.sqrt(bed.count), step=6/(side-1)
+  function trace(){
+    eye.copy(camera.position)
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i), z=p.getZ(i)
+      const dx=x-eye.x, dz=z-eye.z
+      const length=Math.max(.0001,Math.hypot(dx,dz))
+      const cosine=eye.y/Math.hypot(length,eye.y)
+      fresnel[i]=.86*(1-cosine)**5
+      let horizon=-1
+      for(let j=1;j<=16;j++){
+        const col=Math.round((x+3)/step+j*dx/length)
+        const row=Math.round((z+3)/step+j*dz/length)
+        if(col<0||row<0||col>=side||row>=side) break
+        const k=row*side+col
+        const clearance=bed.getY(k)/(step*j)-eye.y/length
+        if(clearance>horizon){
+          horizon=clearance
+          reflection[i]=ground.geometry.attributes.color.getX(k)*.47
+        }
+      }
+      visible[i]=Math.max(0,Math.min(1,.5-horizon*4))
+    }
+  }
   let time=0
   return dt=>{
+    if(!eye.equals(camera.position)) trace()
     time+=dt
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),z=p.getZ(i)
@@ -164,10 +194,10 @@ function brine(ground,noise,low,camera){
       p.setY(i,.0012*ripple)
       const gleam=Math.max(0,1-Math.abs(ripple-1.11)*4)**4
       const sky=cloud[i]+.16*ripple
-      const vx=camera.position.x-x, vy=camera.position.y, vz=camera.position.z-z
-      const cosine=vy/Math.sqrt(vx*vx+vy*vy+vz*vz)
-      const fresnel=.72*(1-cosine)**5
-      color.setXYZW(i,.33+.39*sky,.55+.34*sky,.69+.26*sky,fresnel+.057+.06*sky+.19*gleam)
+      const open=visible[i], lip=(1-open)*reflection[i]
+      const opacity=Math.min(1,fresnel[i]+.057+.06*sky+.19*gleam*open)
+      color.setXYZW(i,lip+open*(.33+.39*sky),lip+open*(.55+.34*sky),
+        lip+open*(.69+.26*sky),opacity)
     }
     p.needsUpdate=color.needsUpdate=true
   }
