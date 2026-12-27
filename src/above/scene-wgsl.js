@@ -550,6 +550,35 @@ fn cloudCover( point: vec2f, seconds: f32, place: f32 ) -> f32 {
 
 }
 
+// Integrate a few hundred metres of vertical cloud development.
+// At shallow angles the visible base hides the upper, sunlit layer.
+
+fn cloudSky( sky: vec3f, origin: vec3f, ray: vec3f, sun: vec3f, t: f32, place: f32 ) -> vec3f {
+
+	var colour: vec3f = sky;
+
+	if ( ray.z > .019 ) {
+
+		let slope: f32 = max( .062, ray.z );
+		let path: vec2f = ray.xy / slope;
+		let base: vec2f = origin.xy + ( path * max( 0., 1080. - origin.z ) );
+		let humidity: f32 = .97 - ( .43 * smoothstep( 3., 4., place ) );
+		let altitude: f32 = smoothstep( .019, .22, ray.z ) * humidity;
+		let low: f32 = cloudCover( base, t, place );
+		let mid: f32 = cloudCover( ( base + ( path * 96. ) ) - ( sun.xy * 42. ), t, place );
+		let top: f32 = cloudCover( ( base + ( path * 238. ) ) - ( sun.xy * 81. ), t, place );
+		let shade: f32 = cloudCover( base + ( sun.xy * 221. ), t, place );
+		let density: f32 = ( ( .54 * low ) + ( .31 * mid ) ) + ( .15 * top );
+		let light: f32 = sat( ( ( .71 - ( .54 * shade ) ) + ( .43 * ( top - low ) ) ) + ( .22 * dot( ray, sun ) ) );
+		let vapour: vec3f = mix( vec3f( .472, .55, .633 ), vec3f( 1., .974, .891 ), light );
+		colour = mix( colour, vapour, altitude * smoothstep( .06, .74, density ) );
+
+	}
+
+	return colour;
+
+}
+
 fn farBanks( background: vec3f, origin: vec3f, ray: vec3f, place: f32, offset: f32, blur: f32 ) -> vec3f {
 
 	// Terrace silhouettes beyond the polar strip. Sample each range
@@ -706,19 +735,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	}
 
-	if ( ray.z > 0. ) {
-
-		let bearing: vec2f = normalize( ray.xy );
-		let vapor: vec4f = noiseAt( ( bearing * vec2f( .51, .34 ) ) + vec2f( .0003 * t, ray.z * 1.36 ) );
-		let highPoint: vec2f = cam.xy + ( ( ray.xy * max( .0, 1080. - cam.z ) ) / max( .06, ray.z ) );
-		let cover: f32 = cloudCover( highPoint, t, place ) * smoothstep( .0, .225, ray.z );
-		let edgeLight: f32 = cloudCover( highPoint + ( sun.xy * 253. ), t, place );
-		let cloudLight: vec3f = mix( vec3f( 1., .959, .891 ), vec3f( .591, .67, .736 ), edgeLight );
-		sky = mix( sky, cloudLight + ( .15 * vapor.z ), .82 * cover );
-		sky += ( vec3f( .11, .095, .075 ) * smoothstep( .06, .32, vapor.y + ( .45 * vapor.w ) ) ) * smoothstep( .04, .21, ray.z );
-
-	}
-
+	sky = cloudSky( sky, cam.xyz, ray, sun, t, place );
 	sky = farBanks( sky, cam.xyz, ray, place, 0., .00087 + ( 1. / env.w ) );
 
 	if ( ray.z >= 0. ) {
@@ -1233,9 +1250,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	if ( ( cam.z < 80. ) && ( refl.z > .0 ) ) {
 
-		let reflectedSky: vec2f = p + ( refl.xy * ( 1080. / max( .09, refl.z ) ) );
-		let veil: f32 = cloudCover( reflectedSky, t, place ) * smoothstep( .04, .31, refl.z );
-		radiance = mix( radiance, vec3f( .957, .948, .903 ), ( veil * .74 ) * ( 1. - smoothstep( 42., 80., cam.z ) ) );
+		let clouds: vec3f = cloudSky( radiance, vec3f( p, 0. ), refl, sun, t, place );
+		radiance = mix( radiance, clouds, .77 * ( 1. - smoothstep( 42., 80., cam.z ) ) );
 
 	}
 

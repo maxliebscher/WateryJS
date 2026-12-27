@@ -384,6 +384,27 @@ float cloudCover(vec2 point,float seconds,float place){
   float arid=smoothstep(3.,4.,place);
   return smoothstep(.015,.315,moisture-.19*arid);
 }
+// Integrate a few hundred metres of vertical cloud development.
+// At shallow angles the visible base hides the upper, sunlit layer.
+vec3 cloudSky(vec3 sky,vec3 origin,vec3 ray,vec3 sun,float t,float place){
+  vec3 colour=sky;
+  if(ray.z>.019){
+    float slope=max(.062,ray.z);
+    vec2 path=ray.xy/slope;
+    vec2 base=origin.xy+path*max(0.,1080.-origin.z);
+    float humidity=.97-.43*smoothstep(3.,4.,place);
+    float altitude=smoothstep(.019,.22,ray.z)*humidity;
+    float low=cloudCover(base,t,place);
+    float mid=cloudCover(base+path*96.-sun.xy*42.,t,place);
+    float top=cloudCover(base+path*238.-sun.xy*81.,t,place);
+    float shade=cloudCover(base+sun.xy*221.,t,place);
+    float density=.54*low+.31*mid+.15*top;
+    float light=sat(.71-.54*shade+.43*(top-low)+.22*dot(ray,sun));
+    vec3 vapour=mix(vec3(.472,.55,.633),vec3(1.,.974,.891),light);
+    colour=mix(colour,vapour,altitude*smoothstep(.06,.74,density));
+  }
+  return colour;
+}
 vec3 farBanks(vec3 background,vec3 origin,vec3 ray,float place,float offset,float blur){
   // Terrace silhouettes beyond the polar strip. Sample each range
   // in world space so the ridges retain parallax through the approach.
@@ -492,16 +513,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     groundHit/=occlusionWeight;
     bankColor/=occlusionWeight;
   }
-  if(ray.z>0.){
-    vec2 bearing=normalize(ray.xy);
-    vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
-    vec2 highPoint=cam.xy+ray.xy*max(.0,1080.-cam.z)/max(.06,ray.z);
-    float cover=cloudCover(highPoint,t,place)*smoothstep(.0,.225,ray.z);
-    float edgeLight=cloudCover(highPoint+sun.xy*253.,t,place);
-    vec3 cloudLight=mix(vec3(1.,.959,.891),vec3(.591,.67,.736),edgeLight);
-    sky=mix(sky,cloudLight+.15*vapor.z,.82*cover);
-    sky+=vec3(.11,.095,.075)*smoothstep(.06,.32,vapor.y+.45*vapor.w)*smoothstep(.04,.21,ray.z);
-  }
+  sky=cloudSky(sky,cam.xyz,ray,sun,t,place);
   sky=farBanks(sky,cam.xyz,ray,place,0.,.00087+1./env.w);
   if(ray.z>=0.){
     float facing=sat(dot(ray,sun));
@@ -898,9 +910,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   }
   vec3 radiance=mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z));
   if(cam.z<80. && refl.z>.0){
-    vec2 reflectedSky=p+refl.xy*(1080./max(.09,refl.z));
-    float veil=cloudCover(reflectedSky,t,place)*smoothstep(.04,.31,refl.z);
-    radiance=mix(radiance,vec3(.957,.948,.903),veil*.74*(1.-smoothstep(42.,80.,cam.z)));
+    vec3 clouds=cloudSky(radiance,vec3(p,0.),refl,sun,t,place);
+    radiance=mix(radiance,clouds,.77*(1.-smoothstep(42.,80.,cam.z)));
   }
   // Test the reflected ray against the same polar profile. At each
   // range account for its offset from the observer after the bounce.
