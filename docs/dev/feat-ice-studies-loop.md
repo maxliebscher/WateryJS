@@ -149,3 +149,19 @@ Fresh 400 px frames of all fields at low and enlarged angles, including the two 
 60. Clear lake 512 px close and 432 px overall. Isolated rings, constant disc proportions and vertical stacks. Added shrinking bursts with slanted centres and smaller satellite discs. Clusters survive reduction, though the largest rims remain quite round.
 61. Lake at the first skin and 85 percent, overall and enlarged to 480 px, plus three consecutive 320 px grazing frames. Isolated hoar, blunt snow boundaries and absent leeward grains. Sampled upwind snow supply and deposited narrow grain streaks. Old ice gains ragged tails, while young ice remains transparent. Some snow still clumps too evenly.
 62. White shore 400 px and 1280 × 720 basin frames with enlarged brash. Potential edge height jumps, visible steps in reflected terrain and angular raft faces. Clamped host interpolation to the same edge texels as the GPU. A synthetic shore with opposite banks at different elevations failed before and passed after the change. Centre framing remains stable. Grazing reflection steps persist.
+
+### Fifth review checks
+
+Judged high WebGL 2 at 1280 × 720 for the lake, vessel, both basins and the puddle before and after the step. Inspected enlarged leaf, gas, needle and brash crops. Inspected all four light presets at low angles in software WebGPU. The basin remains the weakest at shore height. Reflected terrain has stepped contours, individual rafts are blocky and the green currents are too parallel. The puddle opening needs a finer boundary.
+
+The full suite passed 448 tests. The final focused run passed eight including the new boundary regression. No hardware frame rate or production build was verified.
+
+After the suite and WebGPU checks finished, timed Chromium SwiftShader WebGL 2 at 1280 × 720 with small lateral camera steps and a synchronous one-pixel readback. Values in milliseconds.
+
+| View | Discarded first draw | Six subsequent draws | Median |
+| --- | --- | --- | --- |
+| Lake high | 6273 | 1964, 1195, 1897, 1525, 1461, 1087 | 1493 |
+| Lake light | 3116 | 1007, 1222, 1421, 1410, 926, 938 | 1114.5 |
+| White basin shore light | 2627 | 1414, 1501, 1521, 1685, 1450, 1948 | 1511 |
+
+Both lake medians were slower than the previous run, particularly light. These short software samples include synchronization and are insufficient to attribute that difference to shader cost alone.
