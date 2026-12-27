@@ -18,7 +18,7 @@ export function travertine(noise, random, low){
     const radius=Math.hypot(.43*x,.56*(z-.22))
     const bend=.42*noise(x*3,z*3)+.15*noise(x*11,z*11)
     const stream=Math.sin(9*Math.atan2(z-.22,x)+1.4*radius+bend)
-    const branch=rise(1-3.1*Math.abs(stream))
+    const branch=rise(1-3.1*Math.abs(stream))*rise(3*(noise(.86*x,1.3*z)-.22))
     return Math.max(.69*rise(1-10*Math.abs(line-.57)),branch)
   }
   // Desiccation fractures stop at older joints. The texture and the

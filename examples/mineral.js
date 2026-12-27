@@ -40,6 +40,7 @@ export function mineral(scene, camera, low) {
   camera.lookAt(0,0,.03)
   const uv=water.mesh.geometry.attributes.uv, base=uv.array.slice()
   const rise=vents(scene,camera,elevation,random,low,waves.pop)
+  const runoff=glaze(floor)
   const drift=steam(scene,camera,n,low)
   let time=0
   return dt=>{
@@ -47,6 +48,7 @@ export function mineral(scene, camera, low) {
     rise(dt,time)
     waves.advance(dt)
     drift(time)
+    runoff(time)
     for(let i=0;i<uv.count;i++){
       const u=base[i*2], v=base[i*2+1]
       const x=p.getX(i),z=p.getZ(i)
@@ -129,7 +131,7 @@ function steam(scene,camera,n,low){
   const count=low?20:52, rand=randomStream(929)
   const geo=new T.PlaneGeometry(1,1)
   const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({
-    map:new T.CanvasTexture(c.canvas),transparent:true,depthWrite:false,opacity:.26
+    map:new T.CanvasTexture(c.canvas),transparent:true,depthWrite:false,opacity:.31
   }),count)
   mesh.frustumCulled=false
   mesh.renderOrder=2
@@ -146,10 +148,36 @@ function steam(scene,camera,n,low){
       const spread=Math.sin(Math.PI*age)**.54
       m.position.set(x[i]+age*(.67+.26*Math.sin(i+time)),.02+.56*age,z[i]+.13*Math.cos(i+age*7))
       m.quaternion.copy(camera.quaternion)
-      m.scale.set(spread*(1.17+age),spread*(.43+.5*age),1)
+      m.rotateZ(.24*Math.sin(i+age*3))
+      m.scale.set(spread*(.91+age),spread*(.46+.76*age),1)
       m.updateMatrix()
       mesh.setMatrixAt(i,m.matrix)
     }
     mesh.instanceMatrix.needsUpdate=true
+  }
+}
+
+// Thin water shares terrace vertices. Animate only wet channel samples
+// and let the reflected strip move toward lower elevations.
+function glaze({mesh,channel}){
+  const {position:p,normal,color}=mesh.geometry.attributes
+  const wet=[], field=[], original=[]
+  for(let i=0;i<p.count;i++){
+    const h=p.getY(i)
+    if(h<0||h>.48) continue
+    const x=p.getX(i),z=p.getZ(i)
+    const film=channel(x,z)*Math.min(1,(.48-h)*6)
+    if(film<.1) continue
+    wet.push(i)
+    field.push(film,45*h+4*x+z,Math.max(0,normal.getY(i))**3)
+    original.push(color.getX(i),color.getY(i),color.getZ(i))
+  }
+  return time=>{
+    for(let k=0;k<wet.length;k++){
+      const j=k*3, depth=field[j], shade=1-.36*depth
+      const light=depth*(.08+field[j+2])*Math.max(0,Math.sin(field[j+1]+time*3.1))**12
+      color.setXYZ(wet[k],shade*original[j]+light,shade*original[j+1]+light*1.35,shade*original[j+2]+light*1.8)
+    }
+    color.needsUpdate=true
   }
 }
