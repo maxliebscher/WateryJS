@@ -400,7 +400,8 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   bank*=.94+.37*scrub.x+.37*top.w;
   if(place<.5){
     float wall=1.-smoothstep(7.,10.,mole(shore));
-    height=mix(height,2.4+.68*top.w,wall);
+    float deck=1.-smoothstep(3.4,5.7,mole(shore));
+    height=mix(height,mix(1.81+.94*top.w,2.82,deck),wall);
     bank=mix(bank,vec3(.376,.355,.318)+.22*top.w,wall);
   }
   bank=mix(bank,mix(vec3(.36,.329,.261),vec3(.69,.591,.405),exposed)+.14*top.z,lowBar);
@@ -528,6 +529,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
           vec3 shaded=mix(vec3(.076,.109,.064),vec3(.273,.241,.163),gaps);
           face=mix(face,mix(shaded,vec3(.107,.081,.047),bole),.83*baseShade);
         }
+        if(place<.5 && distanceHit<330.){
+          float armour=1.-smoothstep(8.,13.,mole(point));
+          float cap=smoothstep(1.91,2.34,height);
+          vec3 rubble=vec3(.276,.266,.248)*(.92+.84*fleck.z+.62*fleck.x);
+          rubble*=.61+.39*smoothstep(.15,.83,height+.37*fleck.y);
+          face=mix(face,mix(rubble,vec3(.698,.663,.581)+.084*fleck.w,cap),armour);
+        }
         if(place>2.5 && place<3.5 && distanceHit<230.){
           // A steep scarp exposes layered silt under a thin root mat.
           // Anchor vertical detail at the bank rather than projecting
@@ -590,6 +598,28 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       before=max(0.,clearance);
       previous=bank;
       last=reach;
+    }
+  }
+  // The beacon is narrower than the radial spacing of the bank
+  // profile. Intersect its shaft independently on the final approach.
+  if(place<.5 && cam.z<80. && ray.z>-.54 && ray.z<.39){
+    vec2 bearing=normalize(ray.xy);
+    vec2 tip=vec2(-332.,-196.)-cam.xy;
+    float along=dot(tip,bearing);
+    if(along>0. && along<410.){
+      float across=dot(tip,vec2(bearing.y,-bearing.x));
+      float side=abs(across);
+      float shaft=along-sqrt(max(.0,1.34*1.34-side*side));
+      float level=cam.z+shaft*ray.z/length(ray.xy);
+      float radius=1.36-.06*max(.0,level-2.7)+.39*smoothstep(8.1,8.4,level);
+      float aa=max(.053,along*.89/env.w);
+      float mask=1.-smoothstep(-aa,aa,max(side-radius,max(2.56-level,level-9.12)));
+      mask*=1.-smoothstep(42.,80.,cam.z);
+      vec3 paint=mix(vec3(.903,.861,.756),vec3(.746,.137,.071),smoothstep(6.41,6.41+aa,level));
+      paint*=.86-.35*across;
+      bankColor=mix(bankColor,paint,mask);
+      groundHit=mix(groundHit,cam.xy+bearing*shaft,mask);
+      occlusionWeight=mix(occlusionWeight,1.,mask);
     }
   }
   // Profile samples are accumulated premultiplied. Both the material

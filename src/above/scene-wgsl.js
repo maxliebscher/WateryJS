@@ -576,7 +576,8 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	if ( place < .5 ) {
 
 		let wall: f32 = 1. - smoothstep( 7., 10., mole( shore ) );
-		height = mix( height, 2.4 + ( .68 * top.w ), wall );
+		let deck: f32 = 1. - smoothstep( 3.4, 5.7, mole( shore ) );
+		height = mix( height, mix( 1.81 + ( .94 * top.w ), 2.82, deck ), wall );
 		bank = mix( bank, vec3f( .376, .355, .318 ) + ( .22 * top.w ), wall );
 
 	}
@@ -755,6 +756,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 				}
 
+				if ( ( place < .5 ) && ( distanceHit < 330. ) ) {
+
+					let armour: f32 = 1. - smoothstep( 8., 13., mole( point ) );
+					let cap: f32 = smoothstep( 1.91, 2.34, height );
+					var rubble: vec3f = vec3f( .276, .266, .248 ) * ( ( .92 + ( .84 * fleck.z ) ) + ( .62 * fleck.x ) );
+					rubble *= .61 + ( .39 * smoothstep( .15, .83, height + ( .37 * fleck.y ) ) );
+					face = mix( face, mix( rubble, vec3f( .698, .663, .581 ) + ( .084 * fleck.w ), cap ), armour );
+
+				}
+
 				if ( ( ( place > 2.5 ) && ( place < 3.5 ) ) && ( distanceHit < 230. ) ) {
 
 					// A steep scarp exposes layered silt under a thin root mat.
@@ -845,6 +856,35 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 			before = max( 0., clearance );
 			previous = bank;
 			last = reach;
+
+		}
+
+	}
+
+	// The beacon is narrower than the radial spacing of the bank
+	// profile. Intersect its shaft independently on the final approach.
+
+	if ( ( ( ( place < .5 ) && ( cam.z < 80. ) ) && ( ray.z > -.54 ) ) && ( ray.z < .39 ) ) {
+
+		let bearing: vec2f = normalize( ray.xy );
+		let tip: vec2f = vec2f( -332., -196. ) - cam.xy;
+		let along: f32 = dot( tip, bearing );
+
+		if ( ( along > 0. ) && ( along < 410. ) ) {
+
+			let across: f32 = dot( tip, vec2f( bearing.y, -bearing.x ) );
+			let side: f32 = abs( across );
+			let shaft: f32 = along - sqrt( max( .0, ( 1.34 * 1.34 ) - ( side * side ) ) );
+			let level: f32 = cam.z + ( ( shaft * ray.z ) / length( ray.xy ) );
+			let radius: f32 = ( 1.36 - ( .06 * max( .0, level - 2.7 ) ) ) + ( .39 * smoothstep( 8.1, 8.4, level ) );
+			let aa: f32 = max( .053, ( along * .89 ) / env.w );
+			var mask: f32 = 1. - smoothstep( -aa, aa, max( side - radius, max( 2.56 - level, level - 9.12 ) ) );
+			mask *= 1. - smoothstep( 42., 80., cam.z );
+			var paint: vec3f = mix( vec3f( .903, .861, .756 ), vec3f( .746, .137, .071 ), smoothstep( 6.41, 6.41 + aa, level ) );
+			paint *= .86 - ( .35 * across );
+			bankColor = mix( bankColor, paint, mask );
+			groundHit = mix( groundHit, cam.xy + ( bearing * shaft ), mask );
+			occlusionWeight = mix( occlusionWeight, 1., mask );
 
 		}
 
