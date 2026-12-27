@@ -277,8 +277,13 @@ function scatter(ray,time){
   const span=segment.dot(slit)
   const lo=start.add(span.mul(.22)),hi=start.add(span.mul(.92))
   function bundle(offset,width){
-    return hi.smoothstep(offset-width,offset+width).sub(lo.smoothstep(offset-width,offset+width))
-      .abs().div(span.abs().max(.02)).mul(width)
+    const lower=offset-width,upper=offset+width
+    const integral=hi.smoothstep(lower,upper).sub(lo.smoothstep(lower,upper))
+      .abs().div(span.abs().max(.001)).mul(width)
+    // For parallel rays the quotient tends to the derivative of
+    // smoothstep. Use that limit instead of drawing a black centreline.
+    const u=lo.add(hi).mul(.5).sub(lower).div(2*width).clamp()
+    return mix(u.mul(u.oneMinus()).mul(2.1),integral,span.abs().smoothstep(.001,.01))
   }
   const rays=bundle(.69,.17).add(bundle(3.88,.18)).add(bundle(4.21,.059))
     .add(bundle(10.27,.18)).add(bundle(10.56,.075)).add(bundle(14.2,.15))
@@ -397,7 +402,7 @@ function tissue(time,lightLevel,origin,reveal){
     const extent=w.x.sub(origin).abs().max(w.z.abs().mul(1.13))
     const visible=mix(extent.smoothstep(1.65,2.4).oneMinus(),1,reveal)
     return mix(waterColour(ray),rgb.mul(absorption).mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission.mul(visible))
-      .add(mix(scatter(ray.normalize().mul(32),time),scatter(ray,time),visible))
+      .add(scatter(ray.normalize().mul(mix(32,d,visible)),time))
   })()
   return mat
 }
