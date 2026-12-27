@@ -1,0 +1,189 @@
+import {DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Float32BufferAttribute,Group,Mesh,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
+import {texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
+
+const {sin,cos,PI,sqrt,exp}=Math, tau=2*PI
+const V=(x,y,z)=>new Vector3(x,y,z)
+const up=V(0,1,0)
+const radial=(a,r,h=0)=>V(r*cos(a),h,r*sin(a))
+const bed=(x,z)=>-.18+.09*sin(3*x+z)*cos(z*2)+.052*sin(6*z-x*3)
+  +.75*exp(-((x-5)**2+z*z)*.55)+.65*exp(-((x-10)**2)/5-z*z*.43)
+
+// Stitch rings, sharing seams for continuous normals on the living margins.
+function patch(){
+  const positions=[],colors=[],index=[],flow=[]
+  function grid(n,m,c,point,loop=true){
+    const base=flow.length, width=loop?n:n+1
+    for(let j=0;j<=m;j++)for(let i=0;i<width;i++){
+      const [p,k=1,bend=0]=point(i/n,j/m)
+      positions.push(p.x,p.y,p.z)
+      colors.push(c.r*k,c.g*k,c.b*k)
+      flow.push(bend)
+      if(j){
+        const a=base+j*width+i,b=base+j*width+(i+1)%width
+        if(loop||i<n)index.push(a-width,a,b,b,b-width,a-width)
+      }
+    }
+  }
+  function finish(material){
+    // Sample the canopy in eight directions for crevice occlusion.
+    const size=1200,top=new Float32Array(size*420).fill(-2)
+    function cell(i){
+      return Math.floor((positions[i]+5)*50)+size*Math.floor((positions[i+2]+6.3)*50)
+    }
+    for(let i=0;i<positions.length;i+=3){
+      const k=cell(i)
+      top[k]=Math.max(top[k],positions[i+1])
+    }
+    for(let i=0;i<positions.length;i+=3){
+      const k=cell(i),y=positions[i+1]
+      if(k<12*size||k>=408*size)continue
+      let shade=0
+      for(let j=0;j<8;j++){
+        const a=j*PI/4
+        let peak=0
+        for(let l=1;l<=11;l+=2){
+          const h=top[k+Math.round(cos(a)*l)+size*Math.round(sin(a)*l)]-y
+          peak=Math.max(peak,h/(.02*l))
+        }
+        shade+=Math.min(1,peak*.65)
+      }
+      const gain=.09+1.05*(1-shade/8)**2
+      for(let j=i;j<i+3;j++)colors[j]*=gain
+    }
+    const geo=new BufferGeometry()
+    geo.setIndex(index)
+    geo.setAttribute('position',new Float32BufferAttribute(positions,3))
+    geo.setAttribute('pigment',new Float32BufferAttribute(colors,3))
+    geo.setAttribute('bend',new Float32BufferAttribute(flow,1))
+    geo.computeVertexNormals()
+    const mesh=new Mesh(geo,material)
+    mesh.frustumCulled=false
+    return mesh
+  }
+  return {grid,finish}
+}
+
+function tissue(time){
+  const bytes=new Uint8Array(256*256*4)
+  for(let i=0;i<65536;i++){
+    const x=i%256,y=i>>8,a=tau*x/256,b=tau*y/256
+    const f=sin(16*a+sin(4*b)*2)+cos(16*b+sin(5*a))
+    bytes[4*i]=Math.abs(sin(i*12.9)*4375)%1*255
+    bytes[4*i+1]=64+190*exp(-5*(f-1.12)**2)
+    bytes[4*i+2]=255*exp(-70*(sin(3*a+sin(b*5))+sin(4*b+sin(a*4)))**2)
+  }
+  const map=new DataTexture(bytes,256,256)
+  map.wrapS=map.wrapT=RepeatWrapping
+  map.magFilter=LinearFilter
+  map.minFilter=LinearMipmapLinearFilter
+  map.generateMipmaps=true
+  map.needsUpdate=true
+  const mat=new MeshBasicNodeMaterial({side:DoubleSide})
+  mat.addEventListener('dispose',()=>map.dispose())
+  const p=positionLocal
+  mat.positionNode=p.add(vec3(time.mul(1.6).add(p.x).add(p.z.mul(.7)).sin(),0,time.add(p.z).cos().mul(.36)).mul(attribute('bend','float')))
+  mat.colorNode=Fn(()=>{
+    const w=positionWorld, ray=w.sub(cameraPosition), d=ray.length()
+    const light=normalWorld.dot(vec3(.32,.89,.31)).max(0).mul(.86).add(.24)
+    const uv=w.xz.add(w.y.mul(vec3(.35,0,.81).xz))
+    const grain=texture(map,uv.mul(1.7))
+    const fleck=texture(map,uv.mul(.23)).r
+    const ribs=texture(map,uv.mul(3)).g
+    const caustic=texture(map,w.xz.add(w.y.mul(.3)).mul(.27).add(time.mul(.035))).b
+    const m=grain.r.mul(.65).add(fleck.mul(.65)).add(ribs.mul(.85)).add(.08).mul(caustic.mul(1.4).add(1))
+    const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
+    return mix(rgb,vec3(.002,.134,.21),d.mul(-.086).exp().oneMinus())
+  })()
+  return mat
+}
+
+export function createReefLife({seed=423,light=false}={}){
+  const group=new Group(), time=uniform(0),mat=tissue(time)
+  const sky=new MeshBasicNodeMaterial({side:BackSide})
+  sky.colorNode=mix(vec3(.001,.036,.12),vec3(.026,.52,.62),positionWorld.sub(cameraPosition).normalize().y.add(.2).clamp())
+  group.add(new Mesh(new SphereGeometry(32,32,16),sky))
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const pick=list=>new Color(list[Math.floor(rand()*list.length)])
+  const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
+  const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
+  const {grid,finish}=patch()
+  function mound(p,r,h,c,n=10){
+    const s=rand()*6
+    grid(n,n/2,c,(u,t)=>{
+      const a=u*tau,b=(t-.5)*PI
+      const f=1+.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b)
+      return [p.clone().add(radial(a,r*f*cos(b),h*f*sin(b))),.27+t*t]
+    })
+  }
+  function rod(p,q,r,end,c,n=6,gain=1,bend=0){
+    const dir=q.clone().sub(p).normalize()
+    const X=dir.clone().cross(Math.abs(dir.y)>.94?V(1,0,0):up).normalize()
+    const Z=X.clone().cross(dir)
+    grid(n,2,c,(u,t)=>{
+      const w=r+(end-r)*t
+      return [p.clone().lerp(q,t).addScaledVector(X,cos(u*tau)*w).addScaledVector(Z,sin(u*tau)*w),gain*(.35+.9*t),bend*t]
+    })
+  }
+  function plates(p,r,c){
+    for(let j=0;j<5;j++){
+      const o=p.clone().add(radial(2.4*j,.28*r,j*r*.14)),s=rand()*6
+      grid(light?28:56,7,c,(u,t)=>{
+        const a=u*tau,f=t*r*(1-j*.1)*(1+.12*cos(a*5+s)+.06*sin(a*11))
+        return [o.clone().add(radial(a,f,f*(.18+.16*sin(a+s)+.09*sin(7*a+s)+.045*sin(a*17)))),(.14+t*t)*(t===1?1.8:1)]
+      })
+    }
+  }
+  function antler(p,r,c){
+    function grow(o,l,a,depth){
+      const q=o.clone().add(radial(a,l*(.4+rand()),l*(.55+rand()*.6)))
+      rod(o,q,l*.19,l*.12,c,5)
+      if(depth)for(let k=0;k<3;k++)grow(q,l*.68,a+k*2.1+rand(),depth-1)
+      else mound(q,l*.13,l*.17,c.clone().lerp(new Color(0xffefac),.55),6)
+    }
+    for(let i=0;i<6;i++)grow(p,r*.45,i,light?1:2)
+  }
+  grid(140,72,new Color(0x394224),(u,v)=>{
+    const x=u*28-6,z=v*16-12
+    return [V(x,bed(x,z)-.06,z),rand()]
+  },false)
+  for(let i=0;i<5000;i++){
+    const x=rand()*23-4,z=rand()*8-6,p=V(x,bed(x,z),z)
+    mound(p,.08+rand()*.26,.06+rand()*.15,pick(earth),8)
+  }
+  for(let i=0;i<435;i++){
+    const x=rand()*17-4,z=rand()*6-5,p=V(x,bed(x,z)+.06,z)
+    if(Math.hypot(x,z-.32)<.7)continue
+    const r=.1+rand()*.38,c=pick(rose)
+    if(i%4===0)plates(p,r,c)
+    else if(i%5===0&&z>-2)antler(p,r,c)
+    else mound(p,r,r*.75,c,28)
+  }
+  function crown(o,r){
+    const skin=new Color(0x475465),spine=new Color(0x254751)
+    mound(o,r*.54,r*.28,skin,32)
+    for(let i=0;i<16;i++){
+      const a=i*tau/16,l=r*(.82+.26*rand())
+      let p=o.clone()
+      for(let j=1;j<=9;j++){
+        const t=j/9,w=r*(.135-.091*t)
+        const q=o.clone().add(radial(a+.12*sin(5*t+i),t*l,r*(.16-.41*t*t)))
+        rod(p,q,w*1.14,w,skin,8)
+        for(let k=-2;k<=2;k++){
+          const base=q.clone().add(radial(a+1.57,k*w*.44,w*.67))
+          const tip=base.clone().add(radial(a+.47*k,r*(.04+rand()*.09),r*(.11+.17*rand()-.026*Math.abs(k))))
+          rod(base,tip,.008,.0004,k===0?new Color(0xb05232):spine,5,1.9)
+        }
+        p=q
+      }
+    }
+  }
+  mound(V(0,.02,.22),.64,.26,pick(earth),32)
+  crown(V(.02,.31,.25),.46)
+  crown(V(-.69,.36,-.17),.37)
+  group.add(finish(mat))
+  return {group,update(seconds){time.value=seconds},dispose(){
+    group.children.forEach(mesh=>mesh.geometry.dispose())
+    mat.dispose()
+    sky.dispose()
+  }}
+}
