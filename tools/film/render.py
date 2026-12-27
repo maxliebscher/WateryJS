@@ -544,8 +544,10 @@ if mesh_res:
     import gzip
     with gzip.open(directory/"scene.wgm") as source:
         bodies = json.load(source)["bodies"]
-    size = 2*mesh_res+1
-    sdf = np.fromfile(directory/"distance.f32","<f4").reshape(size,mesh_res+1,size)
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from boundary import Solid
+    solid = Solid(directory,meta)
+    solid_distance = solid.distance
     # Add a second grain scale to catch the grazing side light.
     grain(stone,rock_bsdf,19,.012)
     # Algae follow sheltered damp rock just above the tide.
@@ -613,23 +615,6 @@ if mesh_res:
             base,tris = templates[2]
             pins = xyz[ids,None,:]+base[None]*rng.uniform(.0005,.00145,(len(ids),1,1))*[1,1,1.25]/scale
             geometry("Dew",pins.reshape(-1,3),copies(tris,len(base),len(ids)),drop[0])
-
-
-def solid_distance(xyz):
-    # XYZ in the solver is X, Z, -Y in Blender. Interpolate in batches.
-    result = np.empty(len(xyz),np.float32)
-    for start in range(0,len(xyz),65536):
-        part = slice(start,start+65536)
-        x,y,z = xyz[part,:3].T
-        a = ((x+1)*mesh_res).clip(0,2*mesh_res-.001)
-        b = ((z+.4)*mesh_res).clip(0,mesh_res-.001)
-        c = ((.5-y)*mesh_res).clip(0,2*mesh_res-.001)
-        i,j,k = a.astype(int),b.astype(int),c.astype(int)
-        a,b,c = a-i,b-j,c-k
-        result[part] = sum(sdf[k+w,j+v,i+u]*(a if u else 1-a)*(b if v else 1-b)*(c if w else 1-c)
-                           for u in range(2) for v in range(2) for w in range(2))
-    return result
-
 
 
 def wall_gap(xyz):
@@ -848,6 +833,7 @@ def sheet(index, vertices, triangles):
 for index in range(int(first),int(last)+1):
     vertices, triangles, points, film = read_frame(index)
     if mesh_res:
+        solid.embed(vertices)
         wet = np.fromfile(directory/f"{index:05}.wet",np.uint8).astype(np.float32)/255
         if len(wet)!=offset:
             raise ValueError("Wrong mesh wetness size")

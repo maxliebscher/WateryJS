@@ -9,3 +9,4 @@ test-results/
 *.tgz
 
 /public/bakes/
+__pycache__/
