@@ -6,7 +6,7 @@ import { surfaceLayer } from '../src/living/layers.js'
 import { createClingingFoam } from '../src/living/foam.js'
 
 export function rock(scene,quality){
-  const ctx=paint(1024), n=noiseField(49), rand=randomStream(48)
+  const ctx=paint(quality==='low'?896:1792), n=noiseField(49), rand=randomStream(48)
   function height(x,z){
     // An exposed bedding plane continues inland. Two joint sets break
     // the seaward lip and feed narrow gullies between tilted blocks.
@@ -23,18 +23,38 @@ export function rock(scene,quality){
     return -.36+.46*lip+.036*block+.021*(a-b)+.057*z
       -(.012+.148*intact**2)*Math.exp(-38*joint)-.24*hollow+.036*n(6*x,8*z)+.033*(n(x*12,z*15)-.5)+.012*n(x*46,z*46)
   }
+  // Weathering follows softer strata. The same cut drives relief,
+  // mineral colour and the narrow shadow on the back of each ridge.
+  function cleft(x,z){
+    const seam=4*x+8*z+2.3*n(4*x,4*z)+.61*n(17*x,19*z)
+    const weakness=Math.max(0,Math.min(1,3*(n(7*x,9*z)+.43*n(31*x,29*z)-.66)))
+    const pores=n(32*x,51*z)+.5*n(98*x,104*z)
+    return (.0038*pores-.0028)*(.44+.78*n(x*7,z*6))
+      -.0042*weakness*Math.max(0,1-16*Math.abs(seam-Math.round(seam)))**2
+  }
   pixels(ctx,(u,v,d,i)=>{
     const x=6*u-3,z=6*v-3
-    const grains=n(x*71,z*71)+.52*n(x*144,z*144)
-    const l=19+78*n(5*x,6*z)+126*(grains-.76)+rand()*63+63*(n(31*x,42*z)-.5)
-    d[i]=l; d[i+1]=l*.89; d[i+2]=l*.77; d[i+3]=255
+    const cut=cleft(x,z)
+    const occlusion=Math.min(1,Math.max(0,(cleft(x-.004,z-.003)-cut)*260))
+    const grain=58*n(x*98,z*116)+rand()*46
+    const calcite=Math.max(0,n(x*7,z*5)+.52*n(x*29,z*41)-.97)
+    const l=12+43*n(3*x,4*z)+grain+5900*cut-62*occlusion
+    d[i]=l+167*calcite; d[i+1]=l*.91+121*calcite; d[i+2]=l*.83+71*calcite; d[i+3]=255
   })
-  const segments=quality==='low'?112:192
-  const stone=surfaceLayer(ctx.canvas,6,segments,false)
-  const p=stone.mesh.geometry.attributes.position
+  // Subdivide each runoff triangle in place, keeping the solver on
+  // the coarser bed and the fine stone below its thin wet film.
+  const segments=quality==='low'?112:192, fine=segments*2
+  const p=new T.PlaneGeometry(6,6,segments,segments).rotateX(-Math.PI/2).attributes.position
   for(let i=0;i<p.count;i++) p.setY(i,height(p.getX(i),p.getZ(i)))
+  const bed=shoreSampler(p,segments)
+  const stone=surfaceLayer(ctx.canvas,6,fine,false)
+  const relief=stone.mesh.geometry.attributes.position
+  for(let i=0;i<relief.count;i++){
+    const x=relief.getX(i),z=relief.getZ(i)
+    relief.setY(i,bed(x,z)+Math.min(.0025,cleft(x,z)))
+  }
   shelter(stone.mesh.geometry)
-  const surface=shoreSampler(p,segments)
+  const surface=shoreSampler(relief,fine)
   colonies(scene,surface,quality==='low')
   stone.mesh.material.vertexColors=true
   scene.add(stone.mesh)

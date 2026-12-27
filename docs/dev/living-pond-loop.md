@@ -227,3 +227,19 @@ On Chromium SwiftShader at 1280 × 720 high the pond returned a nonzero centre p
 High preset CPU layer updates only, 16.67 ms step, 20 warmups and 80 measurements. Rock initially measured 13.5 ms median. Isolated instrumented runs of pass 95 and 96 gave medians of 9.8 and 6.0 ms respectively, with the tide portion dropping from 7.1 to 3.0 ms. The longest final update was 21.8 ms. This excludes rendering and periodic surge restarts. Other medians were 3.0 ms salt, 4.8 spring, 5.0 film and 4.1 pollen. Deep was below timer resolution at the median.
 
 Low preset WebGL 2 SwiftShader at 512 × 288, median over ten frames after four warmups with pixel readback. Final rock 238.5 ms, spring 207.9 ms and salt 170.3 ms. No hardware frame rate verified.
+
+## Portfolio review after pass 96
+
+Re-rendered all eight views in WebGL 2 high at 416 × 234 from the fixed camera, at a grazing angle and with a 13° lens. Cut rock first because the close bed still looks soft beneath the drainage. The salt pan and the tarn at eye level also need work.
+
+1. The rock has coarse relief under grain that blurs into soft patches in close-up.
+2. The short sea waves and their foam show sharp triangular turns where they meet the shelf.
+3. Salt ridges fold into spikes around narrow brine pockets.
+4. The shallow brine reflects the sky straight through its raised walls.
+5. The spring has a continuous orange stripe and a soft uniformly mottled bank.
+6. Reeds stand in a straight line above the cold slick with a dark empty horizon.
+7. The warm film has no reflected room on the liquid between the caps.
+8. The near column in the blue chamber fills the centre of the detail view.
+9. Fallen blades in the pond have pale repeating creases and no decay at the edges.
+10. The glasshouse wall looks flat behind evenly distributed ferns.
+97. Rock wide, eye and close. Grain without relief, rounded seams, soft colour. Subdivided the stone over the hydraulic triangles, driving relief and grazing shadows from a common erosion field. Continuous grooves resembled timber, so interrupted them along weaker deposits. The new cuts read in the macro, but shallow wet faces are still soft.
