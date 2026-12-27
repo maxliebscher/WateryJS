@@ -60,7 +60,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const emergence=age.smoothstep(.16,.59)
       const dislodged=local.sub(.5).length().smoothstep(.15,.23).oneMinus().mul(damage)
       const sink=emergence.oneMinus().mul(.026).add(drop).add(dislodged.mul(.072))
-      anchor=anchor.sub(fixed.mul(sink.add(1)))
+      anchor=anchor.sub(fixed.mul(sink.add(1))).mul(meshUV().x.smoothstep(5.2,5.5).oneMinus())
     }
     const ground=mix(height.sub(drop),anchor,meshUV().x.smoothstep(1.2,1.5))
     material.positionNode=vec3(positionLocal.xy,ground.add(positionLocal.z))
@@ -536,11 +536,15 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const side=facet.y.abs().smoothstep(.42,.64).oneMinus()
     const waterDepth=positionWorld.y.negate().add(.002).max(0)
     const pass=waterDepth.mul(-67).exp()
-    const chips=noise(p.mul(23).add(positionWorld.y.mul(14)))
-    const broken=u.add(chips.mul(.19)).smoothstep(4.78,4.99)
+    const rigid=u.smoothstep(5.2,5.5)
+    const rest=meshUV().sub(vec2(6,0))
+    const materialUV=mix(p,rest.add(hit).div(size).add(.5),rigid)
+    const chips=noise(materialUV.mul(23))
+    const cut=texture(fracture,rest.div(.72).add(.5)).g
+    const broken=mix(u.add(chips.mul(.19)).smoothstep(4.78,4.99),cut,rigid)
     const rim=broken.mul(micro.b.mul(.47).add(.16)).mul(chips.mul(1.7).add(.71))
     const fractured=frost.mul(side.mul(.37).add(rim).add(.062)).mul(micro.b.add(.33))
-    const under=texture(bed,p.add(shift).add(facet.xz.mul(thickness.div(size)))).rgb
+    const under=texture(bed,materialUV.add(shift).add(facet.xz.mul(thickness.div(size)))).rgb
     const face=mix(vec3(.006,.021,.022),mix(under.mul(.66).add(fractured),
       specular,grazing.mul(.81).add(.12)),pass)
     material.colorNode=mix(material.colorNode,face,u.smoothstep(3,3.8))

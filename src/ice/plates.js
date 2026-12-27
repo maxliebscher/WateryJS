@@ -19,16 +19,16 @@ export function impactPlates(seed){
     const start=xyz.length/3
     for(const {n,pts} of solid){
       const base=xyz.length/3
-      // Distance from the top-face perimeter drives a thin crushed
-      // border. Each site is inside its own clipped cell.
+      // Carry the undeformed sheet coordinates through the rigid motion.
+      // U above 5.5 identifies a plate rather than loose crushed ice.
       const top=n[1]>.99
       if(top){
         xyz.push(0,0,0)
-        uv.push(4,0)
+        uv.push(6+x,z)
       }
       for(let j=0;j<pts.length;j+=3){
         xyz.push(pts[j]-x,pts[j+1]-1,pts[j+2]-z)
-        uv.push(top?5:4.5-.21*n[2],0)
+        uv.push(6+pts[j],pts[j+2])
         if(top)ids.push(base,base+1+j/3,base+1+((j/3+1)%(pts.length/3)))
         else if(j>=6)ids.push(base,base+j/3-1,base+j/3)
       }
