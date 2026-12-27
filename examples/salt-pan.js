@@ -121,23 +121,33 @@ function hoppers(ground,low){
   const rand=randomStream(788),t=new T.Object3D(), tint=new T.Color()
   const {position:p,normal,color:bed}=ground.geometry.attributes
   const up=new T.Vector3(0,1,0), axis=new T.Vector3()
+  // Daughter crystals share the parent axis and grow down its flanks.
+  const side=Math.sqrt(p.count), taken=new Uint8Array(p.count)
   let count=0
   for(let k=0;k<20000 && count<mesh.count;k++){
-    const i=Math.floor(rand()*p.count)
-    if(p.getY(i)<.008||Math.abs(p.getX(i))>2.66||Math.abs(p.getZ(i))>1.91) continue
-    if(normal.getY(i)<.72) continue
-    const radius=.006+.023*rand()**3
-    t.position.fromBufferAttribute(p,i)
-    t.quaternion.setFromUnitVectors(up,axis.fromBufferAttribute(normal,i))
-    t.rotateY(.54+rand()*.63+Math.sin(t.position.z*5))
-    t.scale.set(radius,radius*(.33+.47*rand()),radius)
-    t.position.addScaledVector(axis,-radius*.13)
-    const light=bed.getX(i)
-    const shade=light*(1-.45*radius/.029)
-    bed.setXYZ(i,shade,shade,shade*1.04)
-    t.updateMatrix()
-    mesh.setMatrixAt(count,t.matrix)
-    mesh.setColorAt(count++,tint.setScalar(light*(.47+.44*rand())))
+    const seed=Math.floor(rand()*p.count)
+    const angle=.54+rand()*.63+Math.sin(p.getZ(seed)*5)
+    const span=.012+.027*rand()**2
+    for(let j=0;j<7 && count<mesh.count;j++){
+      const a=angle+2.4*j, r=Math.sqrt(j)*span*side/6
+      const i=seed+Math.round(r*Math.sin(a))*side+Math.round(r*Math.cos(a))
+      if(i<0||i>=p.count||taken[i]) continue
+      if(p.getY(i)<.008||Math.abs(p.getX(i))>2.66||Math.abs(p.getZ(i))>1.91) continue
+      if(normal.getY(i)<.72) continue
+      taken[i]=1
+      const radius=span/(1+.24*j)
+      t.position.fromBufferAttribute(p,i)
+      t.quaternion.setFromUnitVectors(up,axis.fromBufferAttribute(normal,i))
+      t.rotateY(angle+.18*rand())
+      t.scale.set(radius,radius*(.33+.47*rand()),radius)
+      t.position.addScaledVector(axis,-radius*.13)
+      const light=bed.getX(i)
+      const shade=light*(1-.45*radius/.04)
+      bed.setXYZ(i,shade,shade,shade*1.04)
+      t.updateMatrix()
+      mesh.setMatrixAt(count,t.matrix)
+      mesh.setColorAt(count++,tint.setScalar(light*(.47+.44*rand())))
+    }
   }
   mesh.count=count
   ground.add(mesh)
