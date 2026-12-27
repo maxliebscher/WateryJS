@@ -204,21 +204,31 @@ export function litter(scene,layer,sunlight){
     const a=Math.cos(angle), b=Math.sin(angle)
     const curl=r()**2*.65, bend=(r()-.5)*.51, fold=.15+.38*r()
     const offset=points.length/3, tip=i%3
+    // A softened midrib bends at a partial break. Twist the two sides
+    // about the local tangent so the raised edge changes along the blade.
+    const hinge=.32+.34*rot(12,i), turn=.83*(rot(i,97)-.5)
+    const twist=1.23*(rot(i,39)-.5)
+    const curve=u=>bend*u*u+turn*Math.max(0,u-hinge)
     for(let row=0;row<=48;row++){
       const u=row/48
       const taper=Math.sin(Math.PI*u)**(tip===1?.43:.82)*(tip===2?1.52-u:1)
+      const slope=2*bend*u+(u>hinge?turn:0)
+      const normal=1/Math.sqrt(1+slope*slope)
+      const roll=twist*Math.sin(5*u+i)
       const spine=width*curl*(Math.abs(u-.43)*1.6)**3
       for(let j=0;j<=10;j++){
         const s=(j-5)/5, edge=Math.abs(s)
         // Lesions spread in from the margin. Keep the midrib intact.
         const damage=Math.max(0,rot(u*9+i*31,s*1.6)+.32*rot(u*27,s*4+i)-.83+.28*edge)
         const scar=1-edge*(marks()**9*.16+.56*damage)
-        const v=width*s*taper*.5*scar+length*bend*u*u
-        const px=x+a*u*length+b*v,pz=z-b*u*length+a*v
-        const h=.0006+spine+width*taper*(fold*s*s+.1*s*Math.sin(13*u+i))
+        const lateral=width*s*taper*.5*scar
+        const reach=lateral*normal*Math.cos(roll)
+        const v=length*curve(u)+reach, along=u*length-slope*reach
+        const px=x+a*along+b*v,pz=z-b*along+a*v
+        const h=Math.max(.0006,.0006+spine+width*taper*fold*s*s+lateral*Math.sin(roll))
         points.push(px,h,pz)
         const vein=Math.max(0,Math.cos(81*u-6*edge+3*rot(5*u,i+s)))**8
-        const sun=sunlight(px,pz)
+        const sun=sunlight(px,pz)*(1-.47*s*roll)
         const wet=edge===1 && h<.017?marks()**4*.22*sun:0
         const l=(1+.22*vein)*(j===5?1.8:s<0?.45:1.04)*(.62+.73*marks())*(.73+u*.36)*sun
         const stain=Math.exp(-damage*3.4)
@@ -231,7 +241,7 @@ export function litter(scene,layer,sunlight){
         }
       }
     }
-    layer.dent(x+length*(.43*a+.18*b*bend),z+length*(-.43*b+.18*a*bend),.044+width,.006)
+    layer.dent(x+length*(.43*a+b*curve(.43)),z+length*(-.43*b+a*curve(.43)),.044+width,.006)
   }
   function batch(vertices,rgba,shadow){
     const geometry=new T.BufferGeometry()
