@@ -5,8 +5,7 @@ import { mineral } from './mineral.js'
 
 
 export function depth(scene,camera,spring,low){
-  camera.position.set(0,6,.001)
-  camera.lookAt(0,0,0)
+  if(spring) return { mesh:new T.Group(), update:mineral(scene,camera,low) }
   const r=randomStream(61), ctx=paint(256)
   const glow=ctx.createRadialGradient(128,128,0,128,128,128)
   glow.addColorStop(0,'#cfffffff')
@@ -15,7 +14,6 @@ export function depth(scene,camera,spring,low){
   ctx.fillStyle=glow
   ctx.fillRect(0,0,256,256)
   const map=new T.CanvasTexture(ctx.canvas)
-  if(spring) return { mesh:new T.Group(), update:mineral(scene,camera,low) }
   const p=new T.BufferAttribute(new Float32Array(3600),3)
   for(let i=0;i<p.count;i++) p.setXYZ(i,10*r()-5,5*r(),6*r()-3)
   const sync=suspension(scene,camera,p,map,.038,.43)
@@ -34,8 +32,19 @@ export function depth(scene,camera,spring,low){
     const group=new T.Group()
     group.position.set((i%3-1)*1.48,-.19+r()*.13,(Math.floor(i/3)-1)*1.36)
     scene.add(group)
-    volume.attach(group,.62+r()*.65)
-    const core=new T.Mesh(new T.RingGeometry(.26,.53,48),new T.MeshBasicMaterial({color:0x82e9ff,fog:false}))
+    const power=.53+r()*.63
+    volume.attach(group,power)
+    const diffuser=new T.RingGeometry(.253,.554,108,9)
+    const xy=diffuser.attributes.position
+    const light=new T.BufferAttribute(new Float32Array(xy.count*3),3)
+    for(let j=0;j<xy.count;j++){
+      const radius=Math.hypot(xy.getX(j),xy.getY(j))
+      const angle=Math.atan2(xy.getY(j),xy.getX(j))
+      const l=power*Math.exp(-62*(radius-.37)**2)*(.73-.26*Math.cos(angle*18))
+      light.setXYZ(j,.021+.27*l,.16+.83*l,.28+.86*l)
+    }
+    diffuser.setAttribute('color',light)
+    const core=new T.Mesh(diffuser,new T.MeshBasicMaterial({vertexColors:true,fog:false}))
     core.rotation.x=-Math.PI/2
     group.add(core)
     const rod=new T.Mesh(pipe,dark)
@@ -56,6 +65,16 @@ export function depth(scene,camera,spring,low){
     }
   }
   batchChamber(scene,dark)
+  // Two return pipes curl around the wells at staggered heights.
+  const steel=new T.MeshStandardMaterial({color:0x367184,roughness:.36,metalness:.45})
+  for(const sign of [-1,1]){
+    const path=new T.CatmullRomCurve3([
+      new T.Vector3(sign*4,2.1,-.8), new T.Vector3(sign*2.7,1.93,-.7),
+      new T.Vector3(sign*2.45,.81,.61), new T.Vector3(sign*1.54,.8,.82),
+      new T.Vector3(sign*.74,.97,.72), new T.Vector3(sign*.72,1.35,-1.7)
+    ])
+    scene.add(new T.Mesh(new T.TubeGeometry(path,48,.065,10,false),steel))
+  }
 
   const previous=new T.Quaternion(0,0,0,0)
   return {mesh:new T.Group(),update(dt){
@@ -150,7 +169,7 @@ function scatter(low) {
   geo.setIndex(indices)
   function attach(group,opacity){
     const material=new T.MeshBasicMaterial({
-      side:T.DoubleSide, vertexColors:true, blending:T.AdditiveBlending,
+      side:T.DoubleSide, vertexColors:true, blending:T.NormalBlending,
       transparent:true, depthWrite:false, fog:false, opacity
     })
     material.forceSinglePass=true
@@ -168,7 +187,9 @@ function scatter(low) {
       const slot=.5+.5*Math.cos(Math.atan2(z,x)*18)
       const flux=Math.exp(-beam*beam-1.68*y)*(1-.68*slot**3*Math.exp(-y*3))
       const fade=Math.min(1,Math.max(0,y*14),Math.max(0,(2-y)*2),Math.max(0,(1.34-r)*3))
-      rgba.setXYZW(i,.032,.64,1,1.9*fade*flux/count)
+      // Exponential transmittance keeps overlapping volumes bounded.
+      const opacity=1-Math.exp(-4.2*fade*flux/count)
+      rgba.setXYZW(i,.018,.38+.38*flux,.92,opacity)
     }
     // Discard all-zero cells before rasterization. The nine parallel wells
     // use the same local light field and differ only in source power.
