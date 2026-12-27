@@ -84,6 +84,27 @@ export function iceMargin(cover,size,seed,light,puddle=false){
         }
       }
     }
+    // Cross the last wet contour with fans of tapered crystals.
+    // The local gradient aims each fan towards the liquid.
+    for(let i=0;i<(light?34000:98000);i++){
+      const x=r()*.73-.25,y=r()*.5-.25
+      const k=4*(Math.floor((x+.5)*n)+n*Math.floor((y+.5)*n))
+      if(data[k]<4||data[k]>248||r()>.19+.72*data[k+2]/255)continue
+      const dx=data[k+8]-data[k-8],dy=data[k+8*n]-data[k-8*n]
+      const axis=Math.atan2(dy,dx)
+      const span=.003+.019*r()**2
+      anchor=surface(x/spacing,y/spacing)
+      for(let j=0;j<7;j++){
+        const angle=axis+(j-3)*.116+.09*r()
+        const c=Math.cos(angle),s=Math.sin(angle)
+        const w=.00022+r()*.00061,l=span*(.32+.81*r())
+        const root=vertex(x+s*w,y-c*w,-.0002,-.44)
+        vertex(x-s*w,y+c*w,.0001,-.38)
+        vertex(x+c*l*.58,y+s*l*.58,.001+.14*l,-.14)
+        vertex(x+c*l,y+s*l,.002+.001*r(),-.07)
+        ids.push(root,root+1,root+2,root+2,root+1,root+3)
+      }
+    }
   }else for(let i=0;i<(light?24000:62000);i++){
     const x=r()-.5,y=(r()-.5)*.57
     const k=4*(Math.floor((x+.5)*n)+n*Math.floor((y+.5)*n))

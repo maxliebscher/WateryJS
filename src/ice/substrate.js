@@ -82,14 +82,15 @@ export function iceSubstrate(kind,green,quality,seed){
         const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
         const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
         const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
-        const l=111+grain*28+24*a+32*water-53*shadow+91*Math.min(1,lip)+48*chalk
+        const l=111+grain*28+24*a+32*water-53*shadow+91*Math.min(1,lip)+17*chalk
         if(ice>.24){
           const mud=Math.min(1,basin*.86+ingress*.91+.18*grit+.18*c)
           r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
         }
         const angle=Math.atan2(across,along)
         const needles=noise(angle*147,3*m)+noise(329*angle,9*m)*.56
-        rim=chalk*(.29+1.24*needles)+lip*.14
+        const lace=ramp(.12,.32,needles)*ramp(.68,.95,rough)
+        rim=chalk*(.13+.67*needles)+lip*.14+lace*(.51+.46*fissure)
       }else if(d<1){
         water=1
         const edge=ramp(.81,1,d)

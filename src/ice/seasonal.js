@@ -377,6 +377,10 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const u=meshUV().x
     const facet=(puddle?vec3(.62,.39,.19):frost).mul(u.sub(2).max(0)).mul(micro.b.mul(.24).add(.78))
     let lit=facet
+    if(puddle){
+      const needle=frost.mul(u.sub(1.48).mul(1.75)).mul(micro.b.add(.42))
+      lit=mix(needle,facet,u.smoothstep(1.94,2))
+    }
     if(!puddle){
       const face=positionWorld.dFdx().cross(positionWorld.dFdy()).normalize()
       const bevel=face.y.abs().smoothstep(.42,.88).oneMinus()
