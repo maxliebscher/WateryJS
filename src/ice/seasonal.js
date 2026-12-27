@@ -129,7 +129,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       t.minFilter=LinearMipmapLinearFilter;t.magFilter=LinearFilter
       t.wrapS=t.wrapT=RepeatWrapping;t.generateMipmaps=true;t.needsUpdate=true
       owned.push(t)
-      const depth=(i+.5)/count,q=p.add(shift.mul(depth))
+      const depth=lake?.025+.95*i/(count-1):(i+.5)/count,q=p.add(shift.mul(depth))
       if(lake){
         // A common folded front persists through successive freeze
         // depths. Fine seams follow that front, deep gas diffuses out.
@@ -179,7 +179,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     for(const [x,y,d] of [[.62,1,.77],[-.44,1,.39],[1,.12,.43]]){
       const axis=vec2(x,y)
       const side=p.dot(axis).sub(d).add(wind.mul(.003)).add(noise(p.mul(.49)).mul(.009))
-      const span=shift.dot(axis).add(.004)
+      const span=shift.dot(axis)
       const z=side.negate().mul(span).div(span.mul(span).add(.0000001)).clamp()
       const distance=side.add(span.mul(z)).abs()
       const along=p.add(shift.mul(z)).dot(vec2(-y,x))
@@ -188,8 +188,18 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const clear=pockets.add(fibres.mul(.53)).smoothstep(-.21,.38)
       const depthLoss=trans.pow(z.mul(2))
       const edge=side.abs().smoothstep(.0001,.00085).oneMinus()
-      const veil=distance.smoothstep(.00012,.00078).oneMinus()
-        .mul(clear.mul(clear)).mul(.27).add(edge.mul(.054))
+      // Resolve both edges of an upright fracture. Suspended frost
+      // follows the intersection along the wall down to the lower lip.
+      const seam=noise(vec2(along.mul(.24),x))
+      const reach=seam.mul(.84).add(noise(vec2(along.mul(2),y)).mul(.27).add(.69)).clamp()
+      const bottom=z.sub(reach).abs().smoothstep(.005,.047).oneMinus()
+        .mul(distance.smoothstep(.00008,.00042).oneMinus())
+      const column=noise(vec2(along.mul(12),z.mul(.033)))
+      const wall=distance.smoothstep(.00012,.00078).oneMinus()
+      const active=reach.sub(z).smoothstep(-.05,.14)
+      const veil=wall.mul(clear.mul(.295).add(.044)).mul(column.add(.64)).mul(active)
+        .add(edge.mul(.18)).add(bottom.mul(clear).mul(.063))
+      col=col.mul(wall.mul(active).mul(clear).mul(cracks).mul(.37).oneMinus()).toVar()
       col=col.add(frost.mul(depthLoss).mul(veil).mul(cracks)).toVar()
     }
     // Blade contact trails off at either end of a stroke. Resolve

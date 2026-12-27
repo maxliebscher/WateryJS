@@ -165,3 +165,8 @@ After the suite and WebGPU checks finished, timed Chromium SwiftShader WebGL 2 a
 | White basin shore light | 2627 | 1414, 1501, 1521, 1685, 1450, 1948 | 1511 |
 
 Both lake medians were slower than the previous run, particularly light. These short software samples include synchronization and are insufficient to attribute that difference to shader cost alone.
+
+## Sixth review
+
+Reviewed all six starting views including enlarged lake and vessel frames. Priorities are slab thickness, edge detail in the puddle and a legible vessel. Withdraw the two basin views from the example. Their indistinct banks, broad drift bands and inconsistent fragment scale undermine the other views. Keep the public basin API compatible.
+63. Lake 424 and 480 px close, three 384 px orbit frames. Shallow perspective, thin crack traces and overlapping gas discs. Spread the gas planes through 95 percent of the thickness and solve for finite wall depth along each refracted ray. The first walls resembled tape. Interrupted the lower edges with variable healing depth. Their projected widths now change with view.
