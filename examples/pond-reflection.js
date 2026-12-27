@@ -4,6 +4,13 @@ import { createWaterMirror } from '../src/mirror.js'
 // Capture the static bank once per camera change. Sample it on a separate
 // surface so waves can refract the canopy through the holes between fronds.
 export function pondReflection(renderer,scene,camera,mirror,cover,low) {
+  // The WebGPU backend samples the offscreen target from the opposite
+  // vertical origin. Flip the projected point and its slope together.
+  const invertV=renderer.backend?.isWebGPUBackend===true
+  if(invertV && camera.coordinateSystem!==renderer.coordinateSystem){
+    camera.coordinateSystem=renderer.coordinateSystem
+    camera.updateProjectionMatrix()
+  }
   const target=createWaterMirror(renderer,{filtered:false})
   const point=new Vector3(), last=new Matrix4(), projection=new Matrix4()
   const sky=scene.background.clone()
@@ -45,7 +52,8 @@ export function pondReflection(renderer,scene,camera,mirror,cover,low) {
       const wave=.002*Math.sin(x*11+z*13+time*1.6)+.0017*Math.cos(x*21-z*5-time)
       const dx=height.getY(Math.min(i+1,height.count-1))-height.getY(i)
       const dz=height.getY(Math.min(i+side,height.count-1))-height.getY(i)
-      uv.setXY(i,rest[2*i]+dx+wave,rest[2*i+1]+dz+wave*1.7)
+      const v=rest[2*i+1]+dz+wave*1.7
+      uv.setXY(i,rest[2*i]+dx+wave,invertV?1-v:v)
     }
     uv.needsUpdate=true
   }
