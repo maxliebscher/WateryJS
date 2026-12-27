@@ -11,6 +11,22 @@ node tools/film/wave-export.mjs .barrel-cache/g14 .barrel-cache/film14 47 76
 node tools/film/wave-export.mjs .barrel-cache/g16 .barrel-cache/film16 47 76
 ```
 
+## Peel and impact previews
+
+Keep existing WWF1 and WWA2 files. No export or solve is needed for these views. Use frame numbers from the original 24 fps cache. The open section shrinks as the sheet lands. Start early to see the pocket, then follow the impact. Later frames show the spent bore.
+
+```sh
+export WATERY_IMPACT=.barrel-cache/impact14
+WATERY_PASS=clay WATERY_WIDTH=384 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 47 55 .barrel-cache/profiles 1
+WATERY_PASS=coverage WATERY_WIDTH=384 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 47 55 .barrel-cache/masks 1
+WATERY_PASS=body WATERY_WIDTH=384 blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 collapse 55 56 .barrel-cache/billows 32
+unset WATERY_IMPACT
+```
+
+Clay shades geometric normals without spray. Coverage prints the fraction of visible surface above 2.36 m in local height and at least 45 cm ahead of the detected landing line, excluding the far field beyond X = 4.9 m. It measures projected area before spray, including some sloping water at the foot. The body pass isolates the particle-derived foam and dense medium from a tracking camera. The default film pass uses the selected view and includes the water, coast, foam, mist and drops.
+
+The renderer estimates contact from downward-moving lip vertices in 25 cm crest strips. A smooth gate around this line restricts particles to the broken end and the low landing strip. Dense samples generate opaque overlapping lobes at three scales. Smaller drops are reconstructed in groups along the cached velocities. These are render details, with no change to the water solve. The water material combines surface foam and roof tint in one diffuse closure and approximates in-water scatter with a height-dependent return.
+
 ## Two-phase impact replay
 
 Keep the existing liquid exports and run this pass once per raw directory. Use a fresh impact directory for WWA2 to preserve older checkpoints. No primary simulation changes are required. Run the exporter above first if there are no WWF1 frames. Keep frames 24 through the last requested frame available.
@@ -19,7 +35,7 @@ Keep the existing liquid exports and run this pass once per raw directory. Use a
 node tools/film/impact.mjs .barrel-cache/g14 .barrel-cache/impact14 47 76 8000000
 node tools/film/impact.mjs .barrel-cache/g16 .barrel-cache/impact16 47 76 8000000
 export WATERY_IMPACT=.barrel-cache/impact14
-for shot in collapse:64 headland:54 headland:62 outside:56 outside:62 tube:55; do
+for shot in outside:49 outside:50 headland:48 headland:52 collapse:51 tube:55; do
   view=${shot%:*}
   frame=${shot#*:}
   blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 "$view" "$frame" "$frame" ".barrel-cache/png14/$view" 96 || exit 1
@@ -31,7 +47,7 @@ Repeat the same command after interruption. The pass replaces impact.state atomi
 
 The final number limits live particles to at most 20 million. Births depend on local energy, compression of air pockets, curvature and falling velocity. The pass integrates drag, gravity and phase changes at 24 Hz. It uses one-way coupling. The plume does not exert pressure on the primary mesh. Spray radii follow a truncated inverse-square distribution from 0.3 to 15 mm. The dense part uses all in-window particles, while only up to 240,000 large airborne samples become separate moving points. The air mask estimates optical coverage, not a measured gas fraction. Sheet openings are shader transparency based on falling speed, estimated front depth and advected noise. They do not change mesh topology.
 
-The spray field uses one sixth of the former raster density. Foam, bubbles and young ballistic clusters form a second, shorter-path medium with scattering albedo near 0.95. A local fill term approximates later scattering orders. The mesh transitions to diffuse foam and then transparency as entrainment rises. Explicit drops are selected from particle radii so array compaction preserves their identity.
+The mist raster uses density 0.0575. Foam, bubbles and young ballistic clusters form a second, shorter-path medium with scattering albedo near 0.95. A local fill term approximates later scattering orders. The mesh transitions to diffuse foam and then transparency as entrainment rises. Explicit drops are selected from particle radii so array compaction preserves their identity.
 
 ### Extra files and cost
 

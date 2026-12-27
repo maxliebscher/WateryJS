@@ -307,6 +307,13 @@ def ocean():
     streak = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", floor, tear))
     patches = ramp(tree, bend, .60, .71, (0,)*3, (.19,)*3)
     streak = calc(tree, "MULTIPLY", streak, calc(tree, "MAXIMUM", patches, wake))
+    # Stretch residual foam into filaments on the rising side of the
+    # trough. Velocity selects the upwash, independent of the camera.
+    lift = node(tree, "Attribute", attribute_name="lift").outputs["Fac"]
+    drawn = ramp(tree, lift, .13, 1.15, (0,)*3, (.88,)*3)
+    foot = ramp(tree, height.outputs[2], 2.45, 3.26, (1,)*3, (0,)*3)
+    net = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", drawn, foot))
+    streak = calc(tree, "MAXIMUM", streak, calc(tree, "MULTIPLY", net, tear))
     froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .32, lace))
     core = ramp(tree, froth, .275, .71, (0,)*3, (1,)*3)
     film = node(tree, "Attribute", attribute_name="stretch").outputs["Fac"]
@@ -343,9 +350,16 @@ def ocean():
     # Approximate single-scattered skylight without sampling another
     # volume closure along every refracted path. Keep the pocket dark.
     glow = node(tree, "Emission")
+    return_color = node(tree, "MixRGB")
+    # Reflected sky between trough ripples, excluded from the steep wall.
+    upward = ramp(tree, normal.outputs[2], .67, .99, (0,)*3, (1,)*3)
+    plug(tree, calc(tree, "MULTIPLY", upward, floor), return_color.inputs[0])
     plug(tree, ramp(tree, height.outputs[2], 2.85, 4.12,
-                    (.001,.018,.024), (.006,.235,.204)), glow.inputs[0])
-    plug(tree, calc(tree, "SUBTRACT", 1, white), glow.inputs["Strength"])
+                    (.0003,.0015,.003), (.004,.14,.132)), return_color.inputs[1])
+    plug(tree, ramp(tree, small, .28, .74, (.009,.035,.057), (.041,.135,.158)), return_color.inputs[2])
+    plug(tree, return_color.outputs[0], glow.inputs[0])
+    grain = calc(tree, "ADD", .79, calc(tree, "MULTIPLY", ribs, .3))
+    plug(tree, calc(tree, "MULTIPLY", grain, calc(tree, "SUBTRACT", 1, white)), glow.inputs["Strength"])
     lit = node(tree, "AddShader")
     plug(tree, mix.outputs[0], lit.inputs[0])
     plug(tree, glow.outputs[0], lit.inputs[1])
@@ -501,11 +515,16 @@ def foam_skin(xyz, mass, clearance):
     active = sizes>.045
     centers, sizes, keys = centers[active], sizes[active], keys[active]
     points, radii = [centers], [sizes]
-    for i in range(24):
+    for i in range(36):
         axis = np.sin(keys[:,None]*[13.43, 21.27, 8.19]+i*np.array([1.71, 3.64, 5.41]))
         axis /= np.maximum(.01, np.linalg.norm(axis,axis=1))[:,None]
-        points.append(centers + axis*sizes[:,None]*(.83 if i<6 else 1.14))
-        radii.append(sizes*(.59 if i<6 else .26))
+        # Break up the silhouette with a finer population following the
+        # same local envelope. Avoid uniformly sized bead boundaries.
+        scale = .84 if i<6 else 1.09 if i<19 else 1.28
+        radius = .55 if i<6 else .29 if i<19 else .128
+        variation = np.sin(keys*4.83+i*5.31)
+        points.append(centers + axis*(sizes*(scale+.115*variation))[:,None])
+        radii.append(sizes*radius*(1-.23*variation))
     return np.concatenate(points), np.concatenate(radii)
 
 
@@ -719,15 +738,30 @@ else:
     lighting()
     scenery()
     water = ocean()
-mist, points = droplets()
-cloud_mat, density_nodes = droplets(dense=True)
-_, vapor_nodes = droplets(fine=True)
-drop_mat, drop_nodes = droplets(only_points=True)
-skin_mat, skin_nodes = droplets(only_points=True)
-tree = skin_mat.node_tree
-tree.nodes.clear()
-surface = node(tree, "OutputMaterial")
-plug(tree, diffuse(tree, (.83,.88,.94,1)), surface.inputs["Surface"])
+    mist, points = droplets()
+    cloud_mat, density_nodes = droplets(dense=True)
+    _, vapor_nodes = droplets(fine=True)
+    drop_mat, drop_nodes = droplets(only_points=True)
+    skin_mat, skin_nodes = droplets(only_points=True)
+    tree = skin_mat.node_tree
+    tree.nodes.clear()
+    surface = node(tree, "OutputMaterial")
+    # Deeply shaded undersides lose most of the sky hemisphere. Give
+    # upward-facing foam a warm rim from light scattered through the cap.
+    skyward = node(tree, "SeparateXYZ")
+    plug(tree, node(tree, "NewGeometry").outputs["Normal"], skyward.inputs[0])
+    bubbles = noise(tree, node(tree, "NewGeometry").outputs["Position"], 16, (1,1,1), 3)
+    relief = calc(tree, "MULTIPLY", calc(tree, "SUBTRACT", bubbles, .5), 1.65)
+    lit_side = calc(tree, "ADD", skyward.outputs[2], relief)
+    albedo = ramp(tree, lit_side, -.65, .42, (.16,.23,.34), (.94,.96,.98))
+    rim = node(tree, "Emission")
+    rim.inputs[0].default_value = (1,.99,.96,1)
+    plug(tree, ramp(tree, lit_side, .45, .96, (0,)*3, (5.6,)*3), rim.inputs["Strength"])
+    skin = node(tree, "AddShader")
+    plug(tree, diffuse(tree, albedo), skin.inputs[0])
+    plug(tree, rim.outputs[0], skin.inputs[1])
+    plug(tree, skin.outputs[0], surface.inputs["Surface"])
+
 for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
     place(index, eye, origin, lateral, vertices)
@@ -750,11 +784,15 @@ for index in range(int(first), int(last)+1):
         stretch = curtain(vertices)
         attribute(liquid.data, "stretch", stretch)
         attribute(liquid.data, "foam", vertices[:,6])
+        attribute(liquid.data, "lift", vertices[:,5])
         attribute(liquid.data, "drift", vertices[:,7]-origin)
         blur(liquid, vertices[:,:3], vertices[:,3:6])
         impact = whitewater(index, vertices, origin, lateral, stretch, contact)
+    if mode == "body" and impact is None:
+        raise ValueError("Body preview needs impact data")
     if impact is not None:
         air, layers, spray, (skin, sizes) = impact
+        print("Foam lobes", len(skin))
         if len(skin):
             lumps = geometry("Entrained foam", skin, None, skin_mat)
             attribute(lumps.data, "radius_m", sizes)
@@ -783,6 +821,7 @@ for index in range(int(first), int(last)+1):
         spray[:,3] *= np.clip((distance-near)*.92, 0, 1)
         spray = spray[distance > near]
     if len(spray):
+        print("Visible drops", len(spray))
         cloud = geometry("Spray", spray[:,:3], None, drop_mat if impact is not None else mist)
         attribute(cloud.data, "radius_m", spray[:,3])
         # Kernel volume scales with projected drop area. Large surface
@@ -795,6 +834,12 @@ for index in range(int(first), int(last)+1):
     scene.frame_set(1)
     scene.render.filepath = str((output/f"{index:05}.png").resolve())
     bpy.ops.render.render(write_still=True)
+    if mode == "coverage":
+        mask = bpy.data.images.load(scene.render.filepath, check_existing=False)
+        pixels = np.empty(len(mask.pixels), dtype=np.float32)
+        mask.pixels.foreach_get(pixels)
+        print(f"Projected wall {index}: {np.mean(pixels[::4] > .5):.1%}")
+        bpy.data.images.remove(mask)
     for ob in objects:
         mesh = ob.data
         bpy.data.objects.remove(ob, do_unlink=True)
