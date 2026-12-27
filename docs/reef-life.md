@@ -56,9 +56,14 @@ High quality also derives local shading normals from the surface gradient.
 The water shader integrates moving light bands along each visible ray.
 
 The surface reflects the opaque viewport near the eye. Offscreen directions
-fade to water colour. The overhead transmission window is approximate and
-does not refract an external scene. School paths are analytic, so fish can
-still intersect branches.
+fade to water colour. Refracted rays sample a generated canopy on a plane
+above the water. External objects are absent from this approximation.
+
+At construction a 10 cm grid records the highest triangle in each cell,
+allowing for plant sway. Each school can shift sideways to avoid tall
+obstacles. Each fish samples the grid at 128 points around its circuit and
+starts climbing before it reaches cover. The surface limits how high it can
+swim. Tight passages can still cause clipping and fish do not avoid one another.
 
 Terrain sections share vertex attributes and have separate index buffers
 and bounding spheres. The canopy is culled separately. Approximate submitted
@@ -68,10 +73,10 @@ surfaces can require a second pass.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 1.83 M | 0.63 M |
-| Garden | 2.91 M | 1.10 M |
-| Roots | 2.31 M | 0.95 M |
-| Grass | 1.45 M | 0.57 M |
+| Thorns | 2.12 M | 0.66 M |
+| Garden | 3.17 M | 1.08 M |
+| Roots | 3.46 M | 1.32 M |
+| Grass | 1.75 M | 0.72 M |
 
 ### Software timing
 
@@ -83,8 +88,8 @@ rendering and a synchronous one-pixel WebGL readback. It excludes setup.
 
 | Setting | Drawing buffer | Samples (ms) | Median (ms) |
 | --- | --- | --- | ---: |
-| High | 640 × 360 | 5460, 5528, 5423 | 5460 |
-| Light | 480 × 270 | 1111, 1022, 966 | 1022 |
+| High | 640 × 360 | 6457.5, 7490.9, 5852.1 | 6457.5 |
+| Light | 480 × 270 | 903.8, 917.2, 882.2 | 903.8 |
 
 The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU

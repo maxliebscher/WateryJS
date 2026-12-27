@@ -115,3 +115,10 @@ slope is pushed against the bottom edge. The band of water hides the junction.
 56. Thorns. Flat table, straight buds, smooth columns. Raised one side of the canopy, broadened the front colony and grew small lateral corallites along high-detail branches. The colony fills the upper left and has an uneven silhouette. Some terminal buds are still angular.
 57. Thorns and Grass. Level skyline, repeated domes, no channels. Displaced the entire offshore bed into oblique ridges and eroded the distant mounds into shelves. Midwater now opens behind the table, but the raised banks need fish clearance.
 58. Thorns, three stages of a school turn. Rigid orbit height, branch crossings, no anticipation of sway. Surveyed triangle extents and bend limits, shifted blocked lanes and baked periodic per-fish climb profiles. The school clears the raised bank and the synthetic obstacle and wrap tests pass. Fish-to-fish contact remains possible.
+
+After pass 58, reviewed all four 1280 × 720 views and enlarged centre details.
+Roots still misses the cut. Shadow obscures the lower sleeves and some plate
+edges look polygonal. The other views retain visible repetition in the turf
+and coral tips. The Roots offscreen WebGPU frame completed at 512 × 288.
+All 443 tests passed. Garden medians across three SwiftShader frames were
+6457.5 ms on High and 903.8 ms on Light at the buffer sizes in the study guide.
