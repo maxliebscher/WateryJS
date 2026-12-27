@@ -1387,7 +1387,12 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       if(depth){
         let neighbor
         for(let i=-1;i<=1;i++){
-          const child=branch(q,.69*a+i*(.48+rand()*.45),l*.69,depth-1)
+          // Extension follows a shared exposure field. Sheltered branches
+          // shorten together, opening scalloped windows in the crown.
+          const exposure=sin(21*q.x+13*q.y+base.x)+.46*cos(32*q.y+7*q.z)
+          const extension=.675+.089*exposure+.045*sin(i*3.8+a+q.x)
+          const angle=.72*a+i*(.45+rand()*.47)+.14*exposure
+          const child=branch(q,angle,l*extension,depth-1)
           // Neighbouring branchlets fuse across the fan and leave
           // open windows, with the same displacement at both ends.
           if(neighbor&&depth<=3){
@@ -1412,7 +1417,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       }
       return curve
     }
-    for(let i=-1;i<=1;i++)branch(base,.62*i,h*.35,light?3:4)
+    for(let i=-1;i<=1;i++)branch(base,.62*i+.08,h*(.36+.057*sin(4*base.x+2*i)),light?3:4)
   }
   fan(V(5.43,.44,.47),.55,new Color(0xf54471))
   fan(V(4.41,.4,.37),.42,new Color(0xf0783c))
