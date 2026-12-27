@@ -130,3 +130,45 @@ unevenly at six samples. Of 4,343 glint hits in frames 1–143, 3,690
 also occurred on the same chip in the preceding frame. This measures
 identity persistence in the cache. Neither this count nor the small CPU
 images rule out full-resolution shimmer or denoiser boiling.
+
+## Fifth pass
+
+Blender 5.2 CPU, fixed cameras for the test scene and a separate ten-second bay shot. The first ten passes use the six-second test path or shore camera. All subsequent rows use the public camera.
+
+| Pass | Shot | First issue | Second issue | Third issue | Decision |
+|---|---|---|---|---|---|
+| 1 | test 48 | Cloud-shaped lens | Flared butt | Bright solid cap | Separate powder from submerged gas |
+| 2 | test 92 | Stump reads at surface | White islands | Thin reflection | Lower the tallest submerged tips |
+| 3 | test 48 | Empty right side | Smooth trunk end | Sparse dust | Add a drifting crust and split the butt along the grain |
+| 4 | test 92 | Bright tip still visible | Uniform short score | Bright lower patch | Keep the extra clearance, soften the air pockets |
+| 5 | test 48 | Subtle powder | Straight fracture | Bright short twig | Keep wind-stretched outline and add wider reflecting pockets |
+| 6 | test 60 | Abrupt exposed end | Small isolated white spot | Thin blade edge | Retain the reduced collar and increase fine scuff response |
+| 7 | test 36 | Thin tips disappear | Bare side of bole | Faint root detail | Keep uneven split grain and rooted bases |
+| 8 | shore | Snow tips too large | Narrow crowns | Very regular dead stems | Reduce tip diameter and broaden crown profiles |
+| 9 | test 92 | Tip still bright | Weak reflection away from bank | Lower spot too opaque | Keep submerged stump, reduce gas opacity |
+| 10 | test 132 | Patchy snow on branches | Repeated snags | Sparse lower foliage | Reduce dead tree frequency and keep the grazing lobe |
+| 11 | own 0 | Blobs merge | Flat left boulder | Twig tips dominate | Narrow the lenses and add mineral mottling |
+| 12 | own 239 | Summit almost clipped | Washed sky | Even triangular peaks | Raise aim and skew the ridgelines |
+| 13 | own 77 | Pillar-like blocks | Dense crossing | Weak foreground detail | Stack shorter pieces down into the bed |
+| 14 | own 162 | Little sky | Heavy reflected haze | Ridge cut by top edge | Check the later rise and vary sky colour |
+| 15 | own 0 | Lens stack still merged | Pale cap | Broad left rock | Spread pockets in depth and reduce opacity |
+| 16 | own 239 | Nearly uniform sky | Vertical mountain faces | Even bank highlights | Refine the upper grid and introduce a warm horizon |
+| 17 | own 77 | Corner rocks still large | Thin bubble trail | Pale twig at top | Keep open centre and test the transition earlier |
+| 18 | own 162 | Faint foreground | Pale veil at right | Cropped skyline | Reduce hillside air density |
+| 19 | own 0 | Two parallel rows of beads | Equal spacing | Similar taper | Stagger groups, vary counts and add smaller satellites |
+| 20 | own 239 | Flat upper sky | Light rock faces | Central trees merge | Deepen upper gradient while keeping the warm horizon |
+| 21 | own 54 | Large lower gas disc | Tangled centre | Distant twigs lost | Reduce the regularity of each stack |
+| 22 | own 125 | Large stones at lower edge | Muted underwater stems | Soft treetop reflections | Keep the foreground framing during rise |
+| 23 | own 190 | Tightly framed peaks | Strong vertical crown rhythm | Flat distant snow | Keep the extra headroom for the last two seconds |
+| 24 | own 0 | Lower pockets overlap | Fine satellites fade | Soft submerged fibres | Keep the irregular spacing and smaller gas groups |
+| 25 | own 77 | Rock edges soften | Short bright chip line | Thin twigs lost in the crossing | Keep the diagonal opening into deep water |
+| 26 | own 145 | Weak surface marks | Short bank reflection | Dark rock at lower right | Keep the calmer middle distance |
+| 27 | own 239 | Right skyline pale | Some uniform crowns | Hard mountain facets | Retain the cooler upper sky and warmer side light |
+| 28 | test 48 | Bright split butt | Fine powder fades | Small root forks merge | Retain the thinner blown crust |
+| 29 | test 92 | Bright stump cap | Crumbs merge at the turn | Faint far scratches | Retain 0.59 m tip depth for the tallest standing stems |
+| 30 | test 132 | Distant snow dots | Closely spaced dark trees | Soft reflection | Keep smaller snow remnants |
+
+Passes 24–27 used the final 2048² cache at 400 × 225 and 16 samples.
+A separate consecutive check at 184 × 104 covered own 117–120. The
+rock edges move smoothly through the bottom of the frame. The camera
+test covers all 240 poses. Full-resolution OptiX playback is unverified.

@@ -535,10 +535,12 @@ The light test keeps the camera stationary and samples the lower half of a 768 Ã
 ## Clear ice
 
 Start Vite with `npm run dev` and open
-`/examples/ice.html?view=down`. Choose down, trunks, glide or shore.
-Append `&gl` to force WebGL 2 or `&frame=96` to hold a glide frame.
+`/examples/ice.html?view=own` for the ten-second bay shot.
+Append `&gl` to force WebGL 2 or `&frame=96` to hold a frame.
 Append `&cache=/test-results/ice2048` for a [local optical bake](film.md).
 The browser reads the film cache with simpler shading and geometry.
+The separate regression cache described in the film workflow supports
+`/examples/ice.html?view=glide&cache=/test-results/ice-test`.
 
 ```js
 import {createClearIce,iceMarks} from 'wateryjs/ice/clear'

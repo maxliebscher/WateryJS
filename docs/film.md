@@ -5,7 +5,10 @@ and Cycles read the same two files. No export step or external assets.
 
 ## Bake locally
 
-Rebake into a fresh directory for the six-layer scene. Choose one command. Each writes all four views and the diagnostic far view.
+Choose one command and a fresh output directory. The default scene
+is the public bay, with 240 camera poses at 24 fps. Its five granite
+forms come from the GeoloJS generator already in demo/land. The 128²
+sample in examples/ice contains only this scene.
 
 ```sh
 node tools/film/bake.mjs --res 128 --seed 6138 --out test-results/ice128
@@ -15,13 +18,13 @@ node tools/film/bake.mjs --res 2048 --seed 6138 --out test-results/ice2048
 
 | Light grid | Time estimate | Peak process RSS | Light data |
 | --- | ---: | ---: | ---: |
-| 128² | 0.4 s | 135 MiB | 48 KiB |
-| 512² | 0.5 s | 138 MiB | 768 KiB |
-| 2048² | 0.7 s | 190 MiB | 12 MiB |
+| 128² | 0.4 s | 142 MiB | 48 KiB |
+| 512² | 0.4 s | 142 MiB | 768 KiB |
+| 2048² | 0.7 s | 197 MiB | 12 MiB |
 
 Measured with three Node workers on a shared AMD EPYC 9V74, four CPU
 quota, Node 24.22.3, during other CPU work. Allow 512 MiB for a bake.
-Each cache adds about 1.69 MB of JSON plus intermediate checkpoints.
+Each cache adds about 1.51 MB of JSON plus intermediate checkpoints.
 The checked-in example contains only the two final 128² files.
 Add `--resume` to reuse completed light planes and individual highlight
 frames. Use a fresh directory after changing scene code. Checkpoints use
@@ -38,15 +41,16 @@ against the moving eye. There is no moving free surface or fluid solver.
 ## Render
 
 ```sh
-blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 shore 0 0 test-results/shore 128
-blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 trunks 0 0 test-results/trunks 128
-blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 glide 0 143 test-results/glide 128
+for f in 0 77 145 239; do
+  blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 own "$f" "$f" test-results/bay 128
+done
+WATERY_RESUME=1 blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice2048 own 0 239 test-results/bay 128
 ```
 
-The six arguments are cache, view, first and last frame inclusive, image
-directory and samples. Use frame 0 for down, trunks, shore and far. Glide
-runs at 24 fps for six seconds. Use one output directory per shot and
-settings. Set `WATERY_RESUME=1` to skip existing five-digit PNG files.
+These shell commands render four stills and then fill the gaps in the
+same shot. The six arguments are cache, view, first and last frame
+inclusive, image directory and sample cap. Use a fresh directory if
+settings change. Set WATERY_RESUME=1 to skip existing five-digit PNG files.
 Frames are published by renaming a completed .part.png file. Resume
 checks the PNG signature and end marker and rerenders truncated files.
 For a CPU framing check set `WATERY_WIDTH=240 WATERY_DENOISE=0` and use
@@ -84,18 +88,28 @@ angular spread on the lower face. The caustic map and a warped
 highlight pattern modulate the bark. The upper water has less suspended
 silt. Gouges use recessed bevels and raised debris over a continuous
 glass surface. They do not subtract a solid from the slab.
-Nine mesh variants share geometry across 1,202 stems. Forked branches,
+Nine mesh variants share geometry across 842 bay stems. Forked branches,
 root fans and hanging strands are batched separately. The film renderer
 adds fine geometry from the seed. The browser uses the cached centre lines.
 See the [visual checks](ice-review.md) for the comparison log.
 
+## Regression scene
+
+The separate test cache contains down, trunks, shore and far at frame
+0 and glide at frames 0–143. Use a separate directory for each view.
+
+```sh
+node tools/film/bake.mjs --scene test --res 512 --out test-results/ice-test
+blender -b --factory-startup --python-exit-code 1 --python tools/film/render.py -- test-results/ice-test glide 48 48 test-results/check 128
+```
+
 ## Motion check
 
-After rendering all 144 glide frames, run the following command using
+After rendering all 240 bay frames, run the following command using
 the same cache and image directory. It only needs Blender and NumPy.
 
 ```sh
-blender -b --factory-startup --python-exit-code 1 --python tools/film/motion.py -- test-results/ice2048 test-results/glide
+blender -b --factory-startup --python-exit-code 1 --python tools/film/motion.py -- test-results/ice2048 test-results/bay
 ```
 
 The two series measure mean absolute differences of adjacent PNG luma
@@ -103,7 +117,7 @@ values on a 0–255 scale. Screen differences include camera motion. Ice
 differences reproject each visible surface pixel to the previous camera
 and bilinearly sample the overlapping region. The mapping assumes the
 36 mm camera sensor and horizontal slab used here. Both report the mean,
-95th percentile and largest pair difference across 143 pairs. Inspect
+95th percentile and largest pair difference across 239 pairs (143 for the test glide). Inspect
 the worst pairs visually. Reflection changes, changing glints, subpixel
 sampling and underwater parallax contribute to the residual alongside
 denoiser instability. There is no universal threshold for flicker.
@@ -127,6 +141,13 @@ contains format WIC2, seed and n. Positions use metres, Y up. Blender maps
   Cuts append width in metres to each endpoint pair. Chip angles are
   radians from +X toward +Z. Legacy cuts and chips without these fields
   still load with default widths and orientations.
+* `crust` holds X, Z and drift size in metres. The film scatters grains
+  with a separate stable seed for each drift.
+* The bay adds `land.xs` and `land.zs` in metres with X varying fastest
+  in `land.cm`, signed elevations in centimetres. The indexed granite
+  prototypes in `rocks` contain flat XYZ positions and triangle indices.
+  Each `blocks` row holds prototype index, X, Z, Y, width, height, depth
+  and rotation around Y in radians.
 * `fog` and `loss` contain the asymptotic color and extinction per metre.
 * `views[name][frame]` stores X,Y,Z,yaw,pitch in metres and radians.
   Positive yaw turns from −Z toward +X. `sparkles[name][frame]` stores
