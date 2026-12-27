@@ -12,7 +12,9 @@ Add `gpu=1` to let Three select WebGPU with its WebGL fallback.
 Use `quality=light` for fewer subdivisions, plants and fish, no MSAA and
 75% linear resolution. A seed is repeatable within a quality level.
 
-Animated High waits for full-resolution colonies at the starting camera.
+Animated views fade from blue water after the first detailed draw.
+Reduced motion skips this fade. Animated High starts with a single
+full-resolution terrain mesh around the chosen camera.
 A worker grows this region in parallel with renderer setup. The most recent
 opening is cached in IndexedDB when available. The next worker builds the
 complete coast, including geometry outside the opening. The example blends
@@ -53,6 +55,10 @@ shelter behind table branches. Adults follow lanes with their own turn phase, ta
 radius. Each body rolls according to the angular speed of its heading.
 The update reuses a single pose object and existing GPU buffers.
 
+The `wateryjs/reef-life` entry exports the TypeScript types `ReefLifeOptions`,
+`ReefLife` and `ReefDetail`. A detail payload shares its producer’s buffers.
+Transfer it only when the producer has finished using them.
+
 For a camera-first build, pass `focus` in metres along X to the worker's
 `createReefLife` call. The fixed stops use 0, 5, 10 and 15. Use the same
 quality and seed for both builds. Transfer `detail()` to the main thread
@@ -75,15 +81,15 @@ The older `preview: true` option still builds coarse grids across the coast.
 The generator stitches rings into folded plates, branching skeletons,
 hollow chimneys and soft tissue. Plate margins carry pale ridges, calices
 and patches of worn skeleton. The shared swell drives ribbons and fans.
-A second current travels diagonally through the meadow. Short blades sprout in pairs
+A second current travels diagonally through the meadow. Long ribbons carry epiphytes and worn tips. Short blades sprout in pairs
 on the runners between mature shoots. Channels through the meadow expose
 shell sand and gravel around the stars. Jointed green algae and branching
 red algae grow along the edges. Paired marginal plates follow the sea star rays over the gravel.
 Mangrove props share branching knees
 and take separate paths down to the local bed. A coverage field around each
 root leaves channels in its sponge crust. Daughter roots start along the
-parent tangent. Raised vents follow the thicker sponge lobes, and crowded
-coral colonies form nested upright scrolls on the slope. Barnacles grow from the local
+parent tangent. Raised vents follow the thicker sponge lobes, and
+tilted scrolls alternate with lobed colonies and sand-filled gaps on the slope. Barnacles grow from the local
 wood and sponge surfaces. Clusters of ribbed oyster shells follow the props
 down to the bed. Meadow star arms follow nearby gravel heights.
 
@@ -112,32 +118,33 @@ At construction a 10 cm grid records the highest triangle in each cell,
 allowing for plant sway. During setup each swimmer after the first chooses
 among 32 combinations of phase, height and radius. The score uses the
 distance to the closest existing swimmer at the narrow end of the circuit.
+The ranks then gather along a curve, with the leaders on the inside of a turn.
 Schools shift sideways to avoid tall obstacles. Each adult samples the grid
 at 128 points and starts climbing before it reaches cover. Climbs preserve
 some height separation within the school, subject to surface clearance.
 Adjacent turns between Thorns and Garden use separate depth ranges.
-With the default seed the closest centre separation across the three
-adjusted pairs was 0.56 m on High and 0.61 m on Light in a 60-second
-sample at 30 Hz. Other seeds can shift lanes when avoiding obstacles.
+Other seeds can shift lanes when avoiding obstacles.
 There is no runtime collision solver.
 
 Terrain sections share vertex attributes and have separate index buffers
 and bounding spheres. Foreground sections span one metre and the distant
-banks use two-metre sections. The canopy is culled separately. Approximate submitted
-triangle counts below use a 16:9 frustum, the default seed and time 1.5 s.
-They count the main camera only, including water and each visible instance
-once. The reflection adds a second camera with its own frustum.
+banks use two-metre sections. The canopy is culled separately. The planar reflection adds a
+second camera with its own frustum.
+
+The table counts triangles in the main camera frustum at 16:9 with the
+default seed at 1.5 seconds, including the water and each visible instance.
+It excludes the reflection pass.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 3.05 M | 0.95 M |
-| Garden | 5.67 M | 1.83 M |
-| Roots | 6.98 M | 2.11 M |
-| Grass | 2.78 M | 1.16 M |
+| Thorns | 3.20 M | 1.03 M |
+| Garden | 5.82 M | 1.89 M |
+| Roots | 7.10 M | 2.18 M |
+| Grass | 3.25 M | 1.21 M |
 
 ### Software timing
 
-Startup was measured at `9e810fd` in headless Chromium on SwiftShader with
+Startup was measured at `7f6a9f3` in headless Chromium on SwiftShader with
 local modules, WebGL 2 and a 640 × 360 viewport. The first animated Garden
 frame used full foreground geometry. The harness paused after that frame
 and suppressed the background build to isolate startup. Times from navigation
@@ -146,12 +153,11 @@ one-pixel readback. Each row represents one run.
 
 | Garden opening | Worker payload available | First frame |
 | --- | ---: | ---: |
-| Cold | 4.92 s | 20.02 s |
-| IndexedDB hit | 1.39 s | 13.65 s |
+| Cold | 4.49 s | 18.54 s |
+| IndexedDB hit | 1.02 s | 14.25 s |
 
 The six-second first-frame target remains unverified on hardware.
-The following frame measurements used the same rendering code at
-`5c6829f`, before the cache was split into separate attribute records.
+The frame measurements below use the fully populated coast at the same revision.
 
 In headless Chromium with ANGLE SwiftShader and a 640 × 360 viewport,
 the Garden view took the following times in milliseconds per frame.
@@ -161,8 +167,8 @@ rendering and a synchronous one-pixel WebGL readback. It excludes setup.
 
 | Setting | Drawing buffer | Samples (ms) | Median (ms) |
 | --- | --- | --- | ---: |
-| High | 640 × 360 | 12240.5, 12505.5, 11914.3 | 12240.5 |
-| Light | 480 × 270 | 1760.6, 1715.6, 1729.2 | 1729.2 |
+| High | 640 × 360 | 12984.0, 13334.2, 13772.0 | 13334.2 |
+| Light | 480 × 270 | 2067.8, 1960.9, 1801.9 | 1960.9 |
 
 The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU

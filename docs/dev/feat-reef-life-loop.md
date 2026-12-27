@@ -358,3 +358,11 @@ six-second hardware opening and 1440p frame budget remain unverified.
 140. Garden, live cold start plus Grass motion strip. Flat blank start, sharp first reveal and an empty navigation dot. Fade from a depth gradient after the first detailed draw, hide the empty nav and honour reduced motion. The first visible reef has fine branches and the whole banner fish. The school flows through the turn across consecutive frames.
 141. Cold Garden, first image and centre crop. Nearly 300 tile records, redundant spatial sorting and unnecessary bounds work at a fixed eye. Submit one regional patch and retain fine culling for the complete coast. The centre is intact. Payload time of 6.17 s still misses the target.
 142. Garden cold start and enlarged centre. Repeated buffer copies, off-camera planting and an oversized fade zone cost time. Reserve the regional arrays and trim distant grids with a camera margin. The central colony matches the full build in the transfer test. Payload arrived at 4.98 s and software readback at 16.58 s.
+
+### Finishing checks after pass 142
+
+Reviewed Garden, Roots, Grass, Thorns and Dive at 1280 × 720 on WebGL 2 and enlarged the centres. Roots also rendered to a WebGPU target at 512 × 288. The sand breaks up the slope and the meadow leaves the main star readable. Thin ribbons still show stair steps, some fish overlap in tight turns and the distant root silhouettes remain angular.
+
+The isolated 640 × 360 Garden run on SwiftShader returned the cold payload at 4.49 s and the first frame at 18.54 s. The cached run took 1.02 s and 14.25 s respectively. Hardware startup remains unverified. Travel and camera changes wait for the full terrain.
+
+Integrated main through 3a72ae5 with both example entries. Verified the package contents, view links, strict TypeScript consumer and 459 tests. After refinement a saved payload now describes the whole dive.
