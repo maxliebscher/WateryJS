@@ -19,8 +19,8 @@ if meta["format"] != "WWF1" or view not in ("outside", "tube", "collapse", "shee
 output.mkdir(exist_ok=True, parents=True)
 
 mode = os.getenv("WATERY_PASS", "film")
-if mode not in ("clay", "coverage", "body", "film"):
-    raise ValueError("Expected clay, coverage, body or film")
+if mode not in ("clay", "film"):
+    raise ValueError("Expected clay or film")
 width = int(os.getenv("WATERY_WIDTH", "1280"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -272,6 +272,8 @@ def scenery():
         z = -.48+shelf*(ridge*(1-.38*v)+.45*rough+facets+.5*np.tanh(3*np.sin(v*24)))
         grid = np.arange(rows*cols).reshape(rows, cols)[:-1, :-1].ravel()
         faces = np.concatenate((np.stack((grid, grid+1, grid+cols),1), np.stack((grid+1, grid+cols+1, grid+cols),1)))
+        if view == "tube":
+            x += 41
         geometry("Western cape", np.stack((x,y,z),2).reshape(-1,3), faces, mat)
         geometry("Offshore cliffs", np.stack((-y-18, x+55, .68*z),2).reshape(-1,3), faces, mat)
     for key in ("coast", "background"):
@@ -283,6 +285,50 @@ def scenery():
                     faces.min() < 0 or faces.max() >= len(xyz)):
                 raise ValueError("Invalid indexed scene mesh")
             geometry(mesh.get("name", key), xyz, faces, mat)
+
+
+def hollow(tree, out, height, stream, bend, edge, streak, film, bump, glass):
+    # Approximate the path-integrated return of the water column. Reserve
+    # ballistic transmission for thin film, so rays along the foot cannot
+    # sample the tank floor or a sharp second horizon.
+    z = height.outputs[2]
+    roof = ramp(tree, z, 3.15, 3.94, (0,)*3, (1,)*3)
+    path = node(tree, "CameraData").outputs["View Distance"]
+    sky = ramp(tree, path, 4, 28, (0,)*3, (1,)*3)
+    caustic = noise(tree, stream, 6, (.47, 5.3, .39), 3)
+    focus = ramp(tree, caustic, .52, .69, (0,)*3, (1,)*3)
+    ripple = noise(tree, stream, 19, (1.3, 2.4, .71), 2)
+    strand = calc(tree, "MULTIPLY", focus, ripple)
+    plug(tree, calc(tree, "ADD", caustic, strand), bump.inputs["Height"])
+    bump.inputs["Distance"].default_value = .002
+    # Thin, climbing foam along parcel contours, fading below the roof.
+    lace = calc(tree, "MULTIPLY", edge, ramp(tree, bend, .52,.68,(0,)*3,(.65,)*3))
+    lace = calc(tree, "MULTIPLY", lace, ramp(tree,z,2.32,3.12,(1,)*3,(0,)*3))
+    tint = node(tree,"MixRGB")
+    plug(tree, calc(tree,"MAXIMUM",roof,film), tint.inputs[0])
+    plug(tree, ramp(tree,z,1.96,3.22,(.002,.048,.069),(.004,.158,.17)), tint.inputs[1])
+    plug(tree, ramp(tree,bend,.28,.74,(.012,.23,.23),(.31,.77,.71)), tint.inputs[2])
+    net = node(tree,"MixRGB")
+    plug(tree,calc(tree,"MAXIMUM",lace,calc(tree,"MULTIPLY",streak,.17)),net.inputs[0])
+    plug(tree,tint.outputs[0],net.inputs[1])
+    net.inputs[2].default_value = (.48,.81,.94,1)
+    light = node(tree,"Emission")
+    plug(tree,net.outputs[0],light.inputs[0])
+    plug(tree,calc(tree,"ADD",.69,calc(tree,"MULTIPLY",strand,1.4)),light.inputs[1])
+    wet = node(tree,"MixShader")
+    thin = calc(tree,"MULTIPLY",film,.46)
+    plug(tree,calc(tree,"MAXIMUM",sky,calc(tree,"ADD",thin,.021)),wet.inputs[0])
+    plug(tree,light.outputs[0],wet.inputs[1])
+    plug(tree,glass.outputs[0],wet.inputs[2])
+    # Pick up sunlight without adding another refracted horizon.
+    gloss = node(tree, "BsdfAnisotropic")
+    gloss.inputs["Color"].default_value = (.029,.046,.048,1)
+    gloss.inputs["Roughness"].default_value = .18
+    plug(tree, bump.outputs[0], gloss.inputs["Normal"])
+    surface = node(tree, "AddShader")
+    plug(tree, wet.outputs[0], surface.inputs[0])
+    plug(tree, gloss.outputs[0], surface.inputs[1])
+    plug(tree, surface.outputs[0], out.inputs["Surface"])
 
 
 def ocean():
@@ -340,6 +386,8 @@ def ocean():
     if view == "headland":
         shoulder = ramp(tree, height.outputs[1], -.35, 1.15, (1,)*3, (.05,)*3)
         ribs = calc(tree, "MULTIPLY", ribs, shoulder)
+        crest = ramp(tree,height.outputs[2],3.71,4.16,(1,)*3,(.18,)*3)
+        ribs = calc(tree,"MULTIPLY",ribs,crest)
     plug(tree, calc(tree, "ADD", ribs, wind), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
     glass.inputs["IOR"].default_value = 1.333
@@ -390,6 +438,9 @@ def ocean():
     film = node(tree, "Attribute", attribute_name="stretch").outputs["Fac"]
     if view == "headland":
         film = calc(tree, "MULTIPLY", film, shoulder)
+    if view == "tube":
+        hollow(tree, out, height, stream, bend, edge, streak, film, bump, glass)
+        return mat
     strands = noise(tree, stream, 12, (.11, 3.9, .06), 3)
     fringe = calc(tree, "MULTIPLY", film, ramp(tree, strands, .42, .65, (0,)*3, (1,)*3))
     core = calc(tree, "MULTIPLY", core, calc(tree, "SUBTRACT", 1, film))
@@ -416,6 +467,8 @@ def ocean():
     plug(tree, diffuse(tree, pigment.outputs[0]), mix.inputs[2])
     fade = node(tree, "MixShader")
     holes = ramp(tree, fringe, .59, .93, (0,)*3, (1,)*3)
+    if view == "headland":
+        holes = calc(tree,"MULTIPLY",holes,crest)
     dissolved = ramp(tree, air, .32, 1.03, (0,)*3, (1,)*3)
     transparent = calc(tree, "MAXIMUM", holes, dissolved)
     if view == "headland":
@@ -424,8 +477,6 @@ def ocean():
         tip = node(tree, "Attribute", attribute_name="tip").outputs["Fac"]
         tears = ramp(tree, strands, .49, .65, (0,)*3, (1,)*3)
         transparent = calc(tree, "MAXIMUM", transparent, calc(tree, "MULTIPLY", tip, tears))
-    if view == "tube":
-        transparent = calc(tree, "MULTIPLY", transparent, roof)
     shadow = node(tree, "LightPath").outputs["Is Shadow Ray"]
     # Keep a continuous interface underneath the foam. A cutout here
     # exposes the absorbing back wall through a nearly horizontal ray.
@@ -452,7 +503,7 @@ def ocean():
     lines = ramp(tree, ribs, .70, .83, (0,)*3, (1,)*3)
     grain = calc(tree, "ADD", .84, calc(tree, "MULTIPLY", lines, .56))
     # Return a small amount of transmitted light at the feathered edge.
-    glow_gain = calc(tree, "ADD", grain, calc(tree, "MULTIPLY", fringe, 1.35 if view == "tube" else .74))
+    glow_gain = calc(tree, "ADD", grain, calc(tree, "MULTIPLY", fringe, .74))
     plug(tree, calc(tree, "MULTIPLY", glow_gain, calc(tree, "SUBTRACT", 1, white)), glow.inputs["Strength"])
     lit = node(tree, "AddShader")
     plug(tree, mix.outputs[0], lit.inputs[0])
@@ -563,36 +614,15 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
     return mat, group
 
 
-def fair_fringe(vertices, triangles):
-    # Fair only the extrapolated shoulder or the waterline in the hollow.
-    x,y,z = vertices[:,:3].T
-    if view == "headland":
-        weight = np.clip((y+1.6)*.8,0,1)*np.clip((z-2.04)*4,0,1)
-    elif view == "tube":
-        weight = np.clip(1-abs(z-2.28)/.51,0,1)*np.clip((3.45-x)*2,0,1)
-    else:
-        return
-    weight *= np.clip((7-x)*2,0,1)*np.clip(x+1,0,1)
-    # Work in the one-ring neighbourhood. Cap the support of the
-    # Laplacian where the far ocean changes tessellation.
-    faces = triangles[np.any(weight[triangles]>0,axis=1)]
-    a,b = faces.ravel(),faces[:,[1,2,0]].ravel()
-    dx = vertices[b,:3]-vertices[a,:3]
-    short = np.einsum("ij,ij->i",dx,dx)<.4**2
-    ids,inv = np.unique(np.stack((a[short],b[short])),return_inverse=True)
-    a,b = inv.reshape(2,-1)
-    values = vertices[ids]
-    gain = .55*weight[ids]/np.maximum(1,np.bincount(a,minlength=len(ids)))
-    for _ in range(10 if view == "tube" else 18):
-        for v in values.T:
-            v += gain*np.bincount(a, v[b]-v[a], minlength=len(ids))
-    vertices[ids] = values
-
-
 def shoulder_spray(vertices, shift, seed, lateral):
     x,y,z = vertices[:,:3].T
     tip = np.clip((y+1.45)*.84,0,1)*np.clip((x-2.37-shift)*1.6,0,1)
     tip *= np.clip((z-2.52)*2,0,1)*np.clip((4.38-z)*2,0,1)
+    if view == "tube":
+        # Near curtain, bounded by the front of the air corridor.
+        cx,cy,_ = camera.location
+        tip = np.clip((x-cx-.32)*3,0,1)*np.clip((z-2.65)*2,0,1)
+        tip *= np.clip((y-cy)*3,0,1)*np.clip(cy+4-y,0,1)
     # Follow the forward rim of the suspended sheet in transverse strips.
     # Hash the tank strip, never the transient order of mesh vertices.
     strip = np.floor((y-lateral)*24).astype(np.int32)
@@ -610,6 +640,10 @@ def shoulder_spray(vertices, shift, seed, lateral):
     points[:,4:7] = vertices[ids,3:6]
     points[:,6] = np.minimum(points[:,6],-.65)
     t = age*(.068+.029*np.sin(phase))
+    if view == "tube":
+        t *= 3.2
+        points[:,4] *= .18
+        points[:,5] += .28*np.sin(phase)
     points[:,:3] = vertices[ids,:3]+t[:,None]*points[:,4:7]
     points[:,2] -= 4.905*t*t
     points[:,6] -= 9.81*t
@@ -694,9 +728,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         swept = shell or magic == b"WWA3"
         stride = 4 if swept else 3 if magic == b"WWA2" else 2
         packed = np.fromfile(stream, "<f4", stride*bins).reshape(bins, stride)
-        if mode == "body" and not shell:
-            spray = np.empty((0,8), dtype=np.float32)
-        elif swept:
+        if swept:
             words = 8 if shell else 7
             data = np.fromfile(stream, "<u2", words*drops).reshape(drops, words)
             spray = np.zeros((drops,8), dtype=np.float32)
@@ -755,6 +787,10 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     falling *= np.clip((spray[:,2]-2.85)*2, 0, 1)
     spray[:,3] *= np.maximum(broken(*spray[:,:3].T, contact), falling*.6)
     sheet = wash(vertices, mass, cells, scale)
+    if view == "headland" and index < 44:
+        # Reduce high fog in the already spent end of the opening shot.
+        spent = np.clip(-y-contact,0,1)*np.clip(z-2.2,0,1)
+        airborne *= 1-.64*spent*min(1,(44-index)/6)
     if particle_body:
         # Keep the wash attached to low water in the spent strip.
         foot = broken(*vertices[:,:3].T, contact)*np.clip((2.68-vertices[:,2])*2,0,1)
@@ -798,7 +834,6 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     clearance = np.clip((distance-.42)/.88, 0, 1)
     if view == "tube":
         clearance *= .48+.52*np.clip((distance-1.6)/2.8, 0, 1)
-    if view == "tube":
         # Break up the coherent rows where the descending plume is
         # viewed tangentially. Use a stable offset per occupied bin.
         right = np.clip((xyz[:,0]-camera.location.x)*1.6,0,1)
@@ -876,7 +911,7 @@ def landing(vertices):
     return 12-.25*float(np.clip((occupied-.13)/.72, 0, 1).sum())
 
 
-def place(index, eye, origin, lateral, vertices):
+def place(index, eye, origin, lateral, vertices, triangles):
     shift = .355*index-3-origin
     side = 0 if lateral < 0 else min(4,max(0,2+(52-index)*.12))-lateral
     if view == "headland" and meta.get("track"):
@@ -888,6 +923,13 @@ def place(index, eye, origin, lateral, vertices):
         camera.location = (6.49+shift-.94*arc, -8.68-side+4.35*arc, 2.67-.32*arc)
         aim(camera, (2.54+shift, -5.39-side+2.6*arc, 3.39+.12*math.sin(math.pi*t)))
     elif view == "tube":
+        if meta.get("track"):
+            line = track_pose(meta["track"],index,origin,lateral)[2]
+            y = float(np.clip(-line-.84,-11.6,-1.2))
+            x = corridor(vertices, triangles, 1.78+shift, y, 2.88)
+            camera.location = (x,y,2.88)
+            aim(camera, camera.location + Vector((1.16,6,.26)))
+            return
         camera.location = eye[:3]
         closing = min(1, max(0, (index-58)/10))
         aim(camera, (3.68+shift-.9*closing,-1-side,3.22-.42*closing))
@@ -903,17 +945,18 @@ def place(index, eye, origin, lateral, vertices):
         aim(camera, (2.65+shift,-7.06-side,3.38))
 
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hollow import corridor, fair_fringe
 if meta.get("track"):
-    sys.path.insert(0,str(Path(__file__).resolve().parent))
     from foam_drops import track_pose
 
 camera = obj("Rider", bpy.data.cameras.new("Rider"))
 scene.camera = camera
 camera.data.sensor_fit = "VERTICAL"
-camera.data.angle = math.radians(48)
+camera.data.angle = math.radians(76 if view == "tube" else 48)
 camera.data.clip_start = .025
 camera.data.clip_end = 2000
-if mode in ("clay", "coverage"):
+if mode == "clay":
     scene.world = bpy.data.worlds.new("Profile background")
     scene.world.color = (.18,.34,.49)
     scene.cycles.max_bounces = 0
@@ -925,14 +968,10 @@ if mode in ("clay", "coverage"):
     dot.inputs[1].default_value = (.31, -.38, .86)
     shade = node(tree, "Emission")
     plug(tree, ramp(tree, dot.outputs["Value"], -.45, 1, (.018,)*3, (.54,)*3), shade.inputs[0])
-    if mode == "coverage":
-        scene.world.color = (0,0,0)
-        plug(tree, node(tree, "Attribute", attribute_name="wall").outputs["Fac"], shade.inputs[0])
     plug(tree, shade.outputs[0], out.inputs["Surface"])
 else:
     lighting()
     scenery()
-    sys.path.insert(0, str(Path(__file__).resolve().parent))
     foam = foam_material() if particle_body else None
     if particle_body:
         _, foam_nodes = droplets(only_points=True,override=foam)
@@ -944,25 +983,15 @@ else:
 
 for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
-    fair_fringe(vertices, triangles)
-    place(index, eye, origin, lateral, vertices)
+    fair_fringe(vertices, triangles, view, meta["r"])
+    place(index, eye, origin, lateral, vertices, triangles)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
     objects = [liquid]
     contact = landing(vertices)
     if meta.get("track"):
         contact = track_pose(meta["track"],index,origin,lateral)[2]
     print("Landing", contact)
-    if mode == "body":
-        # Preserve the film lens and crop the left third in image space.
-        if not crop:
-            scene.render.use_border = scene.render.use_crop_to_border = True
-            scene.render.border_max_x = 1/3
-        liquid.hide_render = True
-    if mode == "coverage":
-        # Conservative projected wall proxy, before spray occlusion.
-        attribute(liquid.data, "wall", ((vertices[:,2]>2.36)&(vertices[:,1]>-contact+.45)
-                                        &(vertices[:,0]<4.9)).astype(np.float32))
-    if mode in ("clay", "coverage"):
+    if mode == "clay":
         impact = None
         spray = spray[:0]
     else:
@@ -974,20 +1003,15 @@ for index in range(int(first), int(last)+1):
         attribute(liquid.data, "lateral", np.full(len(vertices),lateral,dtype="f"))
         blur(liquid, vertices[:,:3], vertices[:,3:6]*(.018/scene.render.motion_blur_shutter))
         impact = whitewater(index, vertices, origin, lateral, stretch, contact)
-    if mode == "body" and impact is None:
-        raise ValueError("Body preview needs impact data")
     if impact is not None:
         air, layers, spray, sheet, body = impact
-        if view == "headland":
+        if view in ("headland","tube"):
             tip, fringe = shoulder_spray(vertices,.355*index-3-origin,meta["seed"],lateral)
             attribute(liquid.data, "tip", tip)
             spray = np.concatenate((spray, fringe))
         impact = True
         attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)
-        if mode == "body":
-            spray = spray[:0]
-            layers = layers[:1]
         for xyz, radius, group in layers:
             if not len(xyz):
                 continue
@@ -1000,7 +1024,7 @@ for index in range(int(first), int(last)+1):
         fade = np.clip(spray[:,3]/.00032, 0, 1)
         spray[:,3] = np.clip(.00115+spray[:,3]*.54, .0015, .0075)*fade
         distance = np.linalg.norm(spray[:,:3]-np.array(camera.location), axis=1)
-        near = 1.05 if view == "tube" else .42
+        near = .55 if view == "tube" else .42
         # Limit the solid angle of drops grazing the lens.
         spray[:,3] = np.minimum(spray[:,3], distance*.00078)
         spray[:,3] *= np.clip((distance-near)*.92, 0, 1)
@@ -1027,12 +1051,6 @@ for index in range(int(first), int(last)+1):
     scene.frame_set(1)
     scene.render.filepath = str((output/f"{index:05}.png").resolve())
     bpy.ops.render.render(write_still=True)
-    if mode == "coverage":
-        mask = bpy.data.images.load(scene.render.filepath, check_existing=False)
-        pixels = np.empty(len(mask.pixels), dtype=np.float32)
-        mask.pixels.foreach_get(pixels)
-        print(f"Projected wall {index}: {np.mean(pixels[::4] > .5):.1%}")
-        bpy.data.images.remove(mask)
     for ob in objects:
         mesh = ob.data
         bpy.data.objects.remove(ob, do_unlink=True)
