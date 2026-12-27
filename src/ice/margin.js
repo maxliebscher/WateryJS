@@ -165,6 +165,16 @@ export function frostFlowers(grain,size,seed,light){
       xyz.push(origin,z,0,u+s*w,v-c*w,h*.41,u,v,h*.78,
         u-s*w,v+c*w,h*.41,origin+c*length,z+s*length,h)
       for(const shade of [.14,.39,.87,.58,1.22])uv.push(2+shade,threshold)
+      // Project each raised blade onto the sheet along the low sun.
+      // Keep the footprint just above the plane to avoid depth ties.
+      const tx=c*length+h*1.6,ty=s*length-h*6.2
+      const scale=w*1.6/Math.max(.0001,Math.hypot(tx,ty))
+      const dx=ty*scale,dy=-tx*scale
+      xyz.push(origin,z,0,origin+tx*.39+dx,z+ty*.39+dy,.00013,
+        origin+tx*.4,z+ty*.4,.00014,origin+tx*.39-dx,z+ty*.39-dy,.00013,
+        origin+tx,z+ty,.00013)
+      for(const shade of [1.78,1.2,1.49,1.2,1.21])uv.push(shade,threshold)
+      for(const k of [0,1,2,0,2,3,1,4,2,2,4,3])ids.push(base+5+k)
       for(const k of [0,1,2,0,2,3,1,4,2,2,4,3])ids.push(base+k)
     }
   }

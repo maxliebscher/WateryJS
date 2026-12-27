@@ -451,7 +451,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     material.positionNode=vec3(positionLocal.xy,positionLocal.z.mul(growth)
       .sub(crystal.mul(growth.oneMinus()).mul(.0006)))
     const facet=frost.mul(u.sub(2).max(0)).mul(micro.b.mul(.53).add(.69))
-    material.colorNode=mix(material.colorNode,facet,crystal.mul(growth))
+    const shade=u.sub(1.2).max(0).mul(u.smoothstep(1.8,2).oneMinus())
+    const shaded=material.colorNode.mul(shade.mul(growth).oneMinus())
+    material.colorNode=mix(shaded,facet,u.smoothstep(1.8,2).mul(growth))
   }
   if(margin&&!lake){
     const u=meshUV().x
