@@ -289,7 +289,8 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 	pool = min( pool, 530. - ( farField * ( ( ( 1450. * region.z ) + ( 420. * n.w ) ) + ( 660. * region.x ) ) ) );
 	let playa: f32 = ( ( -.035 * pool ) + ( 2.6 * n.z ) ) + ( .42 * f.z );
 	let runnel: vec4f = noiseAt( ( ( fault + ( 41. * n.xy ) ) + ( f.zw * 5. ) ) / vec2f( 93., 411. ) );
-	let incision: f32 = 1. - smoothstep( .0, .051, abs( runnel.y + ( .24 * runnel.z ) ) );
+	var incision: f32 = 1. - smoothstep( .0, .064, abs( ( runnel.y + ( .24 * runnel.z ) ) + ( .093 * f.x ) ) );
+	incision *= smoothstep( -.26, .17, runnel.w + ( .38 * f.w ) );
 
 	// Former lake levels leave shelves. Dissolution cuts the lips
 	// where several shallow runoff paths converge.
@@ -516,7 +517,19 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let lowBar: f32 = gravel * ( 1. - smoothstep( .85, 1.67, ground ) );
 	height = mix( height, max( 0., ground + ( .067 * top.y ) ), lowBar );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
-	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
+
+	if ( place > 3.5 ) {
+
+		// Crust follows the cap surface down to the wet ledge. Avoid
+		// lifting a second horizontal shelf above the actual terrace.
+
+		let slab: f32 = smoothstep( .04, .44, ground + ( .23 * top.w ) );
+		let plate: vec3f = mix( vec3f( .348, .312, .24 ), vec3f( .838, .819, .738 ), slab );
+		bank = mix( plate, vec3f( .664, .562, .422 ), smoothstep( 2., 6., ground ) );
+		height = mix( max( 0., ground + ( .067 * top.y ) ), height, smoothstep( 78., 245., reach ) );
+
+	}
+
 	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
 	bank = mix( bank, rush, marshEdge * max( forest, rushes ) );
 	bank *= 1. - ( ( ( .24 * rushes ) * marshEdge ) * ( 1. - bladeTips ) );
@@ -748,6 +761,17 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 				if ( lowBar > .0 ) {
 
 					surfaceColor = gravelFace( surfaceColor, point, height, distanceHit / env.w );
+
+				}
+
+				if ( ( place > 3.5 ) && ( distanceHit < 235. ) ) {
+
+					let level: f32 = ( height + ( .12 * fleck.w ) ) + ( .07 * fleck.y );
+					let wet: f32 = 1. - smoothstep( .03, .24, level );
+					let seam: f32 = 1. - smoothstep( .012, .065, abs( level - .33 ) );
+					let gypsum: vec3f = mix( tone, vec3f( .898, .875, .782 ) + ( .14 * fleck.z ), .54 );
+					surfaceColor = mix( gypsum, vec3f( .363, .312, .226 ), wet ) * ( 1. - ( .24 * seam ) );
+					opacity = smoothstep( .005, .125, height );
 
 				}
 

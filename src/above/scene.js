@@ -200,7 +200,8 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
   pool=min(pool,530.-farField*(1450.*region.z+420.*n.w+660.*region.x));
   float playa=-.035*pool+2.6*n.z+.42*f.z;
   vec4 runnel=noiseAt((fault+41.*n.xy+f.zw*5.)/vec2(93.,411.));
-  float incision=1.-smoothstep(.0,.051,abs(runnel.y+.24*runnel.z));
+  float incision=1.-smoothstep(.0,.064,abs(runnel.y+.24*runnel.z+.093*f.x));
+  incision*=smoothstep(-.26,.17,runnel.w+.38*f.w);
   // Former lake levels leave shelves. Dissolution cuts the lips
   // where several shallow runoff paths converge.
   float shore=1.-smoothstep(.17,2.2,abs(playa));
@@ -364,7 +365,14 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float lowBar=gravel*(1.-smoothstep(.85,1.67,ground));
   height=mix(height,max(0.,ground+.067*top.y),lowBar);
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
-  bank=mix(bank,vec3(.73,.65,.53),salt);
+  if(place>3.5){
+    // Crust follows the cap surface down to the wet ledge. Avoid
+    // lifting a second horizontal shelf above the actual terrace.
+    float slab=smoothstep(.04,.44,ground+.23*top.w);
+    vec3 plate=mix(vec3(.348,.312,.24),vec3(.838,.819,.738),slab);
+    bank=mix(plate,vec3(.664,.562,.422),smoothstep(2.,6.,ground));
+    height=mix(max(0.,ground+.067*top.y),height,smoothstep(78.,245.,reach));
+  }
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
   bank=mix(bank,rush,marshEdge*max(forest,rushes));
   bank*=1.-.24*rushes*marshEdge*(1.-bladeTips);
@@ -535,6 +543,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
         surfaceColor=mix(surfaceColor,tone*(.93+.26*fleck.y),lowBar*.76);
         if(lowBar>.0){
           surfaceColor=gravelFace(surfaceColor,point,height,distanceHit/env.w);
+        }
+        if(place>3.5 && distanceHit<235.){
+          float level=height+.12*fleck.w+.07*fleck.y;
+          float wet=1.-smoothstep(.03,.24,level);
+          float seam=1.-smoothstep(.012,.065,abs(level-.33));
+          vec3 gypsum=mix(tone,vec3(.898,.875,.782)+.14*fleck.z,.54);
+          surfaceColor=mix(gypsum,vec3(.363,.312,.226),wet)*(1.-.24*seam);
+          opacity=smoothstep(.005,.125,height);
         }
         if(place>.5 && place<1.5 && distanceHit<180.){
           // Project stems at a fixed range within each profile layer.
