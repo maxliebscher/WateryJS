@@ -129,8 +129,13 @@ function patch(coarse=false){
       // Share attributes while culling individual sections of the dive.
       const bins=new Map()
       for(let i=0;i<index.length;i+=3){
-        const j=index[i]*3,x=Math.floor(positions[j]/2),z=Math.floor(positions[j+2]/2)
-        const key=100*x+z+(positions[j+1]>2.1?10000:0)
+        const j=index[i]*3
+        // Tight boxes around the dense foreground keep neighbouring
+        // colonies out of the frustum. Distant banks share wider bins.
+        const near=positions[j+2]>-2&&positions[j+1]<2.1
+        const span=near?1:2
+        const x=Math.floor(positions[j]/span),z=Math.floor(positions[j+2]/span)
+        const key=100*x+z+(near?20000:positions[j+1]>2.1?10000:0)
         if(!bins.has(key))bins.set(key,[])
         bins.get(key).push(index[i],index[i+1],index[i+2])
       }
@@ -660,7 +665,8 @@ export function createReefLife({seed=423,light=false}={}){
       // A fleshy whorl curls back under itself. Sample the margin
       // from both sides so the rim has a finite width in silhouette.
       const tilt=.14+.25*sin(phase)
-      grid(light?36:56,light?8:12,c,(u,v)=>{
+      const small=r<.119
+      grid(small?26:light?34:48,small?6:light?8:10,c,(u,v)=>{
         const a=tau*u,t=sin(PI*v)
         const lobe=5*a+.78*sin(3*a+phase)+phase+.64*t
         const fold=sin(lobe)+.28*sin(2*lobe+phase)
@@ -1166,7 +1172,7 @@ export function createReefLife({seed=423,light=false}={}){
       const a=rand()*PI,b=rand()*1.5
       const q=rockPoint(p,r,h,s,a,b)
       const w=.007+rand()*.026
-      if(i%4===0)lettuce(q,w*2.35,c)
+      if(i%4===0)lettuce(q,w*2.24,c)
       else mound(q,w,w*.87,c,6)
     }
   }
