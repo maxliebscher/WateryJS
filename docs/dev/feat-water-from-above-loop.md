@@ -120,3 +120,22 @@ Ranked defects
 High WebGL 2 on Chromium SwiftShader. Median of six synchronized draws following two warm-ups per view, at 1/60 s simulation steps with one pixel read back. Fixed views at 640 × 360 measured 333.9 ms for the spit survey, 643.1 ms for the marsh eye, 365.4 ms for delta, 359.7 ms for bend and 377.4 ms for salt surveys. At 1280 × 720, moving from second 65 with profile updates took 1776.6 ms for marsh and 1514.4 ms for bend. Fixed views were slower than in pass 42 and moving ones faster. Software timing varies between runs and does not establish a hardware frame budget.
 
 Hold the five sites. Enlarged wetland edges still lack individual vegetation and the far canopy looks too continuous. The bank strip has finite resolution and steep views still flatten the terrain. No portfolio sign-off yet.
+
+## Fourth portfolio review
+
+New 1280 × 720 renders for every location. Eye, survey and close views at 12 seconds and flight at 57 seconds, with 1.5× crops. Cut the bend. Its silhouette still resembles a diagram, a dark strip occupies the enlarged channel and the bank rises as a wall on approach.
+
+Ranked defects
+
+1. Bend geometry has two parallel legs and a nearly circular apex.
+2. Oblique banks show stretched vertical colour and little top relief.
+3. Distant crowns fuse into a hedge and close woodland lacks individual forms.
+4. Rocky shore reads as diffuse mottling under a sheet of white.
+5. The red salt pan is uniformly filled and the wet rim has no drainage.
+6. Delta headwaters converge to a thin stem surrounded by empty floodplain.
+7. Marsh channels have homogeneous reed banks and weak contact shadows.
+8. The bend lacks the broken submerged lip of an eroding point bar.
+9. Fixed inland framing spends most of its area on featureless water.
+10. Glare swamps the sloping coastal shelf during the descent.
+
+53. Bend survey, detail, eye and flight at 57 s, 384–416. Parallel legs, circular turn and symmetric scrolls. A shared deformation now pinches the neck and swings out the lower reach. Pulled back the outer bank after the first pass clipped the survey. The camera remains in the channel.

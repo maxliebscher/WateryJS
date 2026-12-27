@@ -24,6 +24,15 @@ float drain(vec2 q,float reach,float curl){
   float vein=abs(offshoot-abs(23.*sin(.031*crossbank+.024*along)));
   return max(1.86-lateral*.062,max(1.11-offshoot*.105,.87-vein*.18))-1.91*limit;
 }
+// Deform the channel and all its deposits in one local coordinate system.
+// The upper reach pinches in toward the neck while the downstream leg
+// swings out into a broader pool.
+vec2 bendFrame(vec2 q){
+  float inner=exp(-abs(q.x+467.)*.0037);
+  float shear=58.*sin(q.x*.0046+.55)+.055*q.x;
+  float flare=1.08+.39*inner-.1*sin(q.x*.006);
+  return vec2(q.x+.34*q.y-83.*sin(.006*q.y),q.y*flare+shear-71.);
+}
 float bed(vec2 p,float place,vec4 n,vec4 f){
   vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
   float farField=smoothstep(530.,2650.,length(p));
@@ -100,6 +109,9 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
 
   }
   if(place<3.5){
+    q=bendFrame(q);
+    x=q.x;
+    y=q.y;
     float r=length(q*vec2(.76,1.));
     float elbow=abs(y)-365.-farField*235.*sin(x*.004+.6*n.x);
     float turn=smoothstep(-378.,-113.,x);
@@ -430,7 +442,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(place>2.5 && place<3.5){
     // Map the two reaches and the turning channel to a common moving strip.
-    vec2 arc=p+67.*n.xy+5.*f.xy;
+    vec2 arc=bendFrame(p+67.*n.xy+5.*f.xy);
     float radial=length(arc*vec2(.76,1.));
     float bank=mix(abs(arc.y)-365.,radial-430.,smoothstep(-378.,-113.,arc.x));
     float distanceAlong=sign(arc.y)*(min(0.,arc.x)-430.*acos(clamp(arc.y*sign(arc.y)/max(.1,radial),0.,1.))+675.44);
@@ -568,7 +580,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(land,pebbles,gravel);
   }
   if(place>2.5 && place<3.5){
-    float point=(1.-smoothstep(365.,435.,length(p*vec2(.76,1.))))*smoothstep(165.,434.,p.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);
+    vec2 scrollPoint=bendFrame(p);
+    float point=(1.-smoothstep(365.,435.,length(scrollPoint*vec2(.76,1.))))*smoothstep(165.,434.,scrollPoint.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);
     float levee=smoothstep(-.05,.14,-d)*(1.-smoothstep(.25,1.02,-d));
     land=mix(land,vec3(.75,.672,.517),point*levee);
   }

@@ -50,13 +50,27 @@ fn drain( q: vec2f, reach: f32, curl: f32 ) -> f32 {
 
 }
 
+// Deform the channel and all its deposits in one local coordinate system.
+// The upper reach pinches in toward the neck while the downstream leg
+// swings out into a broader pool.
+
+fn bendFrame( q: vec2f ) -> vec2f {
+
+	let inner: f32 = exp( -abs( q.x + 467. ) * .0037 );
+	let shear: f32 = ( 58. * sin( ( q.x * .0046 ) + .55 ) ) + ( .055 * q.x );
+	let flare: f32 = ( 1.08 + ( .39 * inner ) ) - ( .1 * sin( q.x * .006 ) );
+
+	return vec2f( ( q.x + ( .34 * q.y ) ) - ( 83. * sin( .006 * q.y ) ), ( ( q.y * flare ) + shear ) - 71. );
+
+}
+
 fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
 	let farField: f32 = smoothstep( 530., 2650., length( p ) );
-	let q: vec2f = ( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) ) + ( ( farField * region.xy ) * 1240. );
-	let x: f32 = q.x;
-	let y: f32 = q.y;
+	var q: vec2f = ( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) ) + ( ( farField * region.xy ) * 1240. );
+	var x: f32 = q.x;
+	var y: f32 = q.y;
 
 	if ( place < .5 ) {
 
@@ -145,6 +159,9 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 3.5 ) {
 
+		q = bendFrame( q );
+		x = q.x;
+		y = q.y;
 		let r: f32 = length( q * vec2f( .76, 1. ) );
 		let elbow: f32 = ( abs( y ) - 365. ) - ( ( farField * 235. ) * sin( ( x * .004 ) + ( .6 * n.x ) ) );
 		let turn: f32 = smoothstep( -378., -113., x );
@@ -588,7 +605,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		// Map the two reaches and the turning channel to a common moving strip.
 
-		let arc: vec2f = ( p + ( 67. * n.xy ) ) + ( 5. * f.xy );
+		let arc: vec2f = bendFrame( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) );
 		let radial: f32 = length( arc * vec2f( .76, 1. ) );
 		let bank: f32 = mix( abs( arc.y ) - 365., radial - 430., smoothstep( -378., -113., arc.x ) );
 		let distanceAlong: f32 = sign( arc.y ) * ( ( min( 0., arc.x ) - ( 430. * acos( clamp( ( arc.y * sign( arc.y ) ) / max( .1, radial ), 0., 1. ) ) ) ) + 675.44 );
@@ -763,7 +780,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		let point: f32 = ( ( 1. - smoothstep( 365., 435., length( p * vec2f( .76, 1. ) ) ) ) * smoothstep( 165., 434., p.x ) ) * smoothstep( .0, .4, ( n.x + ( .32 * f.z ) ) + .18 );
+		let scrollPoint: vec2f = bendFrame( p );
+		let point: f32 = ( ( 1. - smoothstep( 365., 435., length( scrollPoint * vec2f( .76, 1. ) ) ) ) * smoothstep( 165., 434., scrollPoint.x ) ) * smoothstep( .0, .4, ( n.x + ( .32 * f.z ) ) + .18 );
 		let levee: f32 = smoothstep( -.05, .14, -d ) * ( 1. - smoothstep( .25, 1.02, -d ) );
 		land = mix( land, vec3f( .75, .672, .517 ), point * levee );
 
