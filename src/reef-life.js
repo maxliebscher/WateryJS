@@ -555,13 +555,22 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     for(let i=0;i<8;i++){
       const b=i*2.4,h=r*(.45+rand())
       const o=p.clone().add(radial(b,r*.52*rand()))
-      grid(r<.1?8:16,r<.1?7:14,c,(u,t)=>{
+      const mouth=c.clone().lerp(new Color(0xffcd86),.32)
+      const phase=b+5*p.x-3*p.z
+      // Return the rim over the osculum and taper the inner wall
+      // towards a floor so the bent chimney reads as an open cavity.
+      grid(r<.1?10:22,r<.1?10:20,c,(u,t)=>{
         const a=u*tau
-        const inside=t>.78,y=inside?1-(t-.78)*2.1:t/.78
-        const w=r*(.154+.024*sin(6*y+i)+.009*sin(a*5+y*6))*(inside?.65:1)
-        const q=o.clone().add(radial(a,w,h*y+.005*sin(a*3+i)))
-        q.add(radial(b,.27*h*y))
-        return [q,inside?.08+.74*y**7:.39+y**2,0,-1]
+        const round=Math.max(0,Math.min(1,(t-.55)*5))
+        const inside=Math.max(0,(t-.75)*4)
+        const y=Math.min(1,t/.55)+.063*sin(PI*round)-.48*inside
+        const crown=.19*sin(3*a+phase)+.09*cos(7*a-2*y)
+        const w=r*(.148+.033*sin(5*y+i)+.021*cos(phase)+.015*crown)
+          *(1+.19*y**5)*(1-.37*round)*(1-inside**4)
+        const q=o.clone().add(radial(a,w,h*y+r*.09*crown*y**4))
+        q.add(radial(b+.26*sin(y*3+phase),h*(.13*y+.21*y*y)))
+        const gain=t>.7?.026+.45*(1-inside)**6:.39+y*y
+        return [q,gain,0,-1,t>.51&&t<.69?mouth:c]
       })
     }
   }
