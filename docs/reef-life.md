@@ -39,8 +39,9 @@ of at least 60. The group includes the surrounding water and sky. Keep it
 at the world origin. Y is up, the water level is 2.14 m and the path runs
 along positive X from 0 to 15 m. Construction is synchronous and can take
 several seconds. Build once during loading. The update takes absolute seconds,
-writes a shared time uniform and moves six existing school meshes. It does
-not rebuild geometry or create temporary vectors.
+writes a shared time uniform and updates existing instance matrices in six
+schools. Each fish follows a lane with its own turn phase, tail beat and
+radius. The update reuses a single pose object and existing GPU buffers.
 
 ## How it works
 
@@ -50,23 +51,27 @@ fans with different flexibility along each stem. A height survey estimates
 occlusion along eight directions. At construction, the triangles also cast
 into a 2048 × 1280 sun-space depth map. Nine depth comparisons per vertex
 bake cool shadows into the colours. This lighting stays fixed as blades sway.
-A generated texture packs grain, coral calices, sponge pores and caustics. View distance controls attenuation and backscatter.
-The shafts, thin-edge light and surface transmission are shader approximations.
-The surface does not refract an external scene. School paths are analytic
-and fish can intersect branches.
+A generated texture packs grain, coral calices, sponge pores and caustics.
+High quality also derives local shading normals from the surface gradient.
+The water shader integrates moving light bands along each visible ray.
+
+The surface reflects the opaque viewport near the eye. Offscreen directions
+fade to water colour. The overhead transmission window is approximate and
+does not refract an external scene. School paths are analytic, so fish can
+still intersect branches.
 
 Terrain sections share vertex attributes and have separate index buffers
 and bounding spheres. The canopy is culled separately. Approximate submitted
 triangle counts below use a 16:9 frustum, the default seed and time 1.5 s.
-They include water geometry and count each visible mesh once. Transparent
+They include water and count every visible instance once. Transparent
 surfaces can require a second pass.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 1.50 M | 0.56 M |
-| Garden | 2.61 M | 1.00 M |
-| Roots | 2.04 M | 0.90 M |
-| Grass | 1.25 M | 0.59 M |
+| Thorns | 1.83 M | 0.63 M |
+| Garden | 2.91 M | 1.10 M |
+| Roots | 2.31 M | 0.95 M |
+| Grass | 1.45 M | 0.57 M |
 
 ### Software timing
 
@@ -78,8 +83,8 @@ rendering and a synchronous one-pixel WebGL readback. It excludes setup.
 
 | Setting | Drawing buffer | Samples (ms) | Median (ms) |
 | --- | --- | --- | ---: |
-| High | 640 × 360 | 4653, 4397, 4464 | 4464 |
-| Light | 480 × 270 | 1121, 1039, 961 | 1039 |
+| High | 640 × 360 | 5460, 5528, 5423 | 5460 |
+| Light | 480 × 270 | 1111, 1022, 966 | 1022 |
 
 The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU

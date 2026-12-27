@@ -820,18 +820,24 @@ export function createReefLife({seed=423,light=false}={}){
     const c=base.clone().lerp(pick(rose),.49)
     const n=light?38:94
     for(let i=0;i<n;i++){
-      const a=i*2.39996+.11*sin(i*3.1),u=(i+.5)/n,b=1.42*sqrt(u)
-      const l=r*(.046+.142*rand()),w=r*(.075+.074*rand())
+      const cluster=Math.floor(i/5)
+      const bearing=cluster*2.39996+p.x
+      const a=bearing+.22*sin(2.4*i+p.z)
+      const b=1.42*sqrt((cluster+.5)/Math.ceil(n/5))+.14*cos(2.4*i)
+      const l=r*(.062+.143*rand()),w=r*(.073+.102*rand())
       const axis=radial(a,sin(b),cos(b))
       const q=p.clone().add(radial(a,r*sin(b),r*.75*cos(b)))
       const side=radial(a+1.57,1),cross=side.clone().cross(axis)
       const phase=tau*rand(),gain=.86+.37*rand()
       grid(7,5,c,(v,t)=>{
         const angle=v*tau
-        const reach=w*(1-.39*t)*(1+.18*sin(3*angle+phase))*(1-t**12)
-        const bud=q.clone().addScaledVector(axis,l*t-r*.16*(1-t))
+        const flute=sin(3*angle+phase)
+        const reach=w*(.65+.32*t+.18*flute*t)*(t===1?.06:1)
+        const lip=t===1?.48:t+.093*flute*t
+        const bud=q.clone().addScaledVector(axis,l*lip-r*.13*(1-t))
+        bud.addScaledVector(side,t*w*.39*cos(phase))
         bud.addScaledVector(side,reach*cos(angle)).addScaledVector(cross,reach*sin(angle))
-        return [bud,gain*(.29+1.46*t*t),0,.8]
+        return [bud,t===1?.18:gain*(.37+1.62*t*t),0,.92]
       })
     }
   }
