@@ -1,3 +1,4 @@
+import {impactPlates} from './plates.js'
 import {DataTexture,RGFormat,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {createWaterGrain} from '../microstructure.js'
 import {iceMargin} from './margin.js'
@@ -24,6 +25,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   const margin=relief?iceMargin(cover,size,seed,light,puddle):null
   if(margin)owned.push(margin)
   const damage=uniform(0),advance=uniform(0),hit=uniform(new T.Vector2())
+  const plates=puddle&&relief?impactPlates(seed):null
+  if(plates)owned.push(plates.geometry)
   let fracture
   if(puddle){
     fracture=new DataTexture(new Uint8Array(impactField(seed).buffer),512,512)
@@ -37,7 +40,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const uv=vec2(positionLocal.x,positionLocal.y.negate()).div(size).add(.5)
     const height=texture(cover,uv).level(0).a.sub(64/255).mul(size*(puddle?.042:.059))
     const local=uv.sub(.5).mul(size).sub(hit).div(.72).add(.5)
-    const drop=puddle?texture(fracture,local).level(0).r.mul(damage).mul(.042)
+    const drop=puddle?texture(fracture,local).level(0).b.smoothstep(.002,.06).mul(damage).mul(.023)
       .mul(texture(cover,uv).level(0).r):0
     const ground=puddle?mix(height.sub(drop),meshUV().y,meshUV().x.smoothstep(1.2,1.5)):height
     material.positionNode=vec3(positionLocal.xy,ground.add(positionLocal.z))
@@ -170,7 +173,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const delta=positionWorld.xz.sub(hit)
     const cell=texture(fracture,delta.div(.72).add(.5))
     const fall=cell.r.mul(damage)
-    const opening=fall.smoothstep(.19,.235)
+    const opening=plates?cell.b.smoothstep(.002,.06).mul(damage.smoothstep(0,.27)):fall.smoothstep(.19,.235)
     const front=advance.mul(.42).sub(delta.length()).smoothstep(.005,.068)
     const seam=cell.g.mul(front).mul(micro.b.add(.25))
     const shard=texture(bed,p.add(shift).add(delta.mul(fall).mul(.73))).rgb
@@ -229,8 +232,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     }
     material.colorNode=mix(material.colorNode,lit,u.smoothstep(1.2,1.5).mul(puddle?1:age.smoothstep(.03,.42)))
   }
+  if(plates){
+    const u=meshUV().x
+    const face=mix(base,frost.mul(u.sub(4).max(0)),.48)
+    material.colorNode=mix(material.colorNode,face,u.smoothstep(3,3.8))
+  }
   let split=Infinity,release=Infinity
-  function reset(){damage.value=0;advance.value=0;split=release=Infinity}
+  function reset(){plates?.pose(0,0,0,0);damage.value=0;advance.value=0;split=release=Infinity}
   function step(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))throw RangeError('Invalid load position')
     hit.value.set(x,z)
@@ -243,7 +251,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   function update(seconds){
     advance.value=ramp(0,.19,seconds-split)
     damage.value=ramp(0,.29,seconds-release)
+    plates?.pose(hit.value.x,hit.value.y,thickness.value,damage.value)
     return damage.value
   }
-  return {material,margin,backgroundNode,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
+  return {material,margin,plates:plates?.geometry,backgroundNode,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
 }

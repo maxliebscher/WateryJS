@@ -29,6 +29,11 @@ const sheet=new T.Mesh(geometry,ice.material)
 sheet.rotation.x=-Math.PI/2
 scene.add(sheet)
 if(ice.margin)sheet.add(new T.Mesh(ice.margin,ice.material))
+if(ice.plates){
+  const debris=new T.Mesh(ice.plates,ice.material)
+  debris.frustumCulled=false
+  sheet.add(debris)
+}
 scene.background=new T.Color(.48,.62,.7)
 const angle=params.get('angle')
 const grazing=view==='grazing'||angle==='low',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.515:.68

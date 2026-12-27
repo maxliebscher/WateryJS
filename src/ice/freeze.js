@@ -81,8 +81,8 @@ export function gasLayers(seed,n,count,vessel){
 // A compressed core splits into small plates inside a ring of larger
 // supported pieces. Distance to the bisector gives constant seam width
 // even where cracks run out towards the unbroken sheet.
-export function impactField(seed,n=512){
-  const r=randomStream(seed+513),data=new Uint8ClampedArray(n*n*4)
+export function impactSites(seed){
+  const r=randomStream(seed+513)
   const sites=[[.016,0,.92],[-.016,0,.81]]
   for(const [count,radius] of [[8,.062],[12,.146]]){
     const phase=r()*6.28
@@ -92,6 +92,12 @@ export function impactField(seed,n=512){
       sites.push([Math.cos(angle)*d,Math.sin(angle)*d*.84,radius>.1?0:.09+.85*r()**2])
     }
   }
+  return sites
+}
+
+export function impactField(seed,n=512){
+  const sites=impactSites(seed),r=randomStream(seed+515)
+  const data=new Uint8ClampedArray(n*n*4)
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
     const u=(i/n-.5)*.72,v=(j/n-.5)*.72
     const radius=Math.hypot(u,v)
