@@ -1,0 +1,38 @@
+# Above
+
+Open [the study](../examples/above.html) through the development server. Choose **Flight** to descend from 5 km to 2 m in 100 seconds. The return takes another 100 seconds. Drag the time control to pause and seek. Changing place keeps the camera clock. Starting a new flight resets it.
+
+| Place | Index | What to look for |
+| --- | --- | --- |
+| Sand spit | 0 | Submerged bars and seagrass in Survey, the harbour mole in Detail, breaking water in Shore |
+| Tidal flats | 1 | Nested creeks draining through a sharp colour front |
+| Delta | 2 | Distributaries and suspended material leaving the channel |
+| River bend | 3 | Point bars, vegetated ridges and a cut-off channel |
+| Salt lakes | 4 | Contrasting brines and bands of evaporite |
+
+## Repeatable views
+
+Use `examples/above.html?place=0&view=1&t=50&clean` for the midpoint of the descent. A finite `t` sets seconds and pauses playback. Omit it for motion. `clean` hides the controls. View indices 0 through 5 select Survey, Flight, Low, Eye, Detail and Shore. Low and Eye are fixed 50 m and 2 m poses. They have their own framing. Use the same dimensions, quality and backend for pixel comparisons. The camera repeats every 200 seconds while the water keeps moving.
+
+WebGL 2 is the default. Add `&gpu` to request WebGPU on a secure origin. The page uses WebGL 2 when no adapter is available. Add `&light` for a smaller atlas and an 810 pixel vertical cap. High caps the drawing buffer at 1440 pixels vertically. The page respects device pixel ratio within those limits.
+
+## Standalone canvas
+
+```js
+import {createLandscape} from 'wateryjs'
+
+const coast = await createLandscape(canvas, {light: false})
+coast.render(12, 0, -376, -169, 332, Math.PI / 2)
+// When finished
+coast.dispose()
+```
+
+The renderer owns the canvas context. Set the canvas drawing buffer size before rendering. Arguments are absolute seconds, place index, east and north in metres, height above still water in metres and downward pitch in radians. A horizontal camera looks north. Supply an existing GPUDevice as the optional `device` setting for WebGPU. The device remains caller-owned.
+
+A single fullscreen triangle intersects view rays with the water plane. Each place supplies a signed bed depth. Positive values set optical path length and negative values drive wet sand, vegetation or crust. Per-channel exponential attenuation mixes the bed with a water-column colour. Warped moving coordinates carry suspended material and a separately thresholded bloom. The mole turns the incoming phase toward radial propagation around its tip, while local depth changes phase over the shelf. Breaking crests leave a moving, decaying envelope. These are analytic approximations. The model does not solve wave transport or sediment conservation.
+
+The same two spectral bands from `src/spectrum.js` supply interpolated slopes throughout the view and height parallax nearby. Distant detail attenuates with projected footprint. Land uses shaded planar relief and a grazing-angle bank silhouette. The representation cannot resolve vertical cliffs or underwater views.
+
+High uses 192 RGBA8 layers at 128 square, light uses 64 at 64 square. Both allocate a 512 square relief texture at creation. WebGL updates two uniforms and draws without frame-local arrays. WebGPU reuses descriptors and upload storage but requires fresh presentation views, command encoders and command buffers. Hardware timing at 2560 × 1440 remains unverified.
+
+Edit the shared scene in `src/above/scene.js`. Run `npm run shader` to rebuild WGSL, then `npm test`. For visual checks compare fixed times and consecutive frames on both backends.

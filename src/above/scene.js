@@ -32,23 +32,29 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float fork=abs(abs(x+157.*n.y+68.*n.w)-.74*(y+240.)+farField*770.*n.z);
     float limb=abs(fork-abs(87.*n.x+58.*n.z+.24*y+16.*f.y));
     float twig=abs(limb-abs(65.*n.y+22.*f.x));
-    float bank=max(1.7-fork*.064,max(1.15-limb*.103,.91-twig*.149));
-    return max(-.38,max(3.-creek*.07,bank))-.69+.66*n.w-.021*min(y+114.,0.);
+    float root=abs(twig-abs(45.*n.z+28.*f.z));
+    float bank=max(1.7-fork*.052,max(1.18-limb*.086,max(.99-twig*.118,.83-root*.172)));
+    return max(-.38,max(3.-creek*.07,bank))-.69+.66*n.w-.021*min(y+114.+149.*n.z+36.*f.y,0.);
   }
   if(place<2.5){
     float spread=1.2+sat((500.-y)/900.)*3.4;
     float channel=abs(x/spread+48.*sin(y*.006)+95.*n.y);
-    float braid=abs(sin(x*.028/spread+y*.002+2.7*n.z+f.z*.29));
+    float branch=x*.028/spread+y*.002+2.7*n.z+f.z*.29;
+    float braid=min(abs(sin(branch)),.31+abs(sin(branch+2.7*n.y+1.6*n.w)));
     return max(3.2-.038*channel,3.6-5.8*braid-.008*abs(x/spread))-.66+1.21*n.w-.017*min(y+260.,0.);
   }
   if(place<3.5){
     float r=length(q*vec2(.76,1.));
     float elbow=abs(y)-365.-farField*235.*sin(x*.004+.6*n.x);
-    float river=min(abs(r-430.)+max(0.,-x-280.)*.65,length(vec2(max(x+300.,0.),elbow)));
+    float turn=smoothstep(-378.,-113.,x);
+    float river=mix(abs(elbow),abs(r-430.),turn);
+    river*=1.+.42*n.x+.095*f.z;
     float ring=length((q+vec2(160.,0.))*vec2(.65,1.));
     float scroll=sin(.081*ring+.004*x+1.6*n.w+f.y)*smoothstep(80.,225.,ring)*(1.-smoothstep(350.,485.,r));
-    float lake=abs(length((q+vec2(80.,0.))*vec2(1.,.72))-116.)+max(x+46.,0.);
-    return max(max(6.-.086*river,1.65-lake*.074),-.78+.66*scroll+.89*n.z);
+    float lake=abs(length((q+vec2(99.,0.))*vec2(1.,.72))-116.-28.*n.z)+max(x+45.+65.*n.y,0.);
+    float inner=smoothstep(-225.,170.,x)*(1.-smoothstep(362.,405.,r));
+    float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
+    return max(max(6.-.086*river+bar,1.65-lake*.074),-.78+.66*scroll+.89*n.z);
   }
   float basin=length((q+vec2(145.*n.y,80.*n.z))*vec2(1.32,.81))-392.;
   float pool=min(basin,length(q-vec2(514.,245.))-137.);
@@ -79,7 +85,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     vec4 farN=noiseAt(shore/2540.+noiseAt(shore/9256.).xy*.39);
     float bank=bed(shore,place,farN,noiseAt(shore/174.));
     float wooded=smoothstep(.04,1.3,-bank);
-    float ridge=wooded*(.028+.045*farN.w+.017*noiseAt(shore/58.).w);
+    float ridge=wooded*(.036+.045*farN.w+.017*noiseAt(shore/58.).w);
     float veil=smoothstep(-.01,.003,ray.z+cam.z/245.)*(1.-smoothstep(12.,35.,cam.z));
     sky=mix(sky,vec3(.236,.312,.264)+.12*farN.x,wooded*veil*(1.-smoothstep(ridge-.005,ridge+.002,ray.z+cam.z/245.)));
     vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
@@ -121,7 +127,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec2 drift=vec2(.32,-.61)*t;
   vec4 gyre=noiseAt((p-drift)/7417.+vec2(place*.256,.4));
   vec2 current=p+vec2(318.*place,0.)-drift+vec2(57.,22.)*n.xy+gyre.xy*312.;
-  current.x+=p.y*(.11+.19*gyre.z);
+  current+=vec2(p.y*(.11+.19*gyre.z),0.);
   vec4 eddy=noiseAt(current/vec2(382.,805.));
   vec4 flow=noiseAt((current+eddy.xy*44.)/vec2(720.,2150.));
   float silt=smoothstep(-.27,.34,flow.x+.35*flow.y+.19*eddy.z-.000085*p.y-.06+.48*gyre.y);
@@ -162,7 +168,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float trail=exp(-max(0.,d)*.37)*(.48+lace+.27*sin(phase-1.6));
     float age=fract((-phase+f.y)*.159155);
     float residue=noiseAt((p-vec2(.31,1.22)*t+f.xy*4.)/53.).w;
-    foam+=stone*(wash*(.45+.35*crest+lace)+trail*.71);
+    float pores=noiseAt((p-vec2(.55,.41)*t)/6.7).w;
+    foam+=stone*(wash*(.29+.37*crest+lace)+trail*.65+pores*.28);
     foam+=stone*smoothstep(0.,.11,age)*(1.-smoothstep(.76,1.,age))*exp(-age*3.1)*smoothstep(-.24,.15,residue)*(1.-smoothstep(1.,6.,d));
     foam+=(1.-.84*shadow)*smoothstep(.55,.93,breaker)*smoothstep(.7,1.5,d)*(1.-smoothstep(1.5,4.,d))*(.16+lace*.23)*smoothstep(-.19,.25,n.w+.64*f.z+.16);
     foam+=wake(p-vec2(mod(t*5.2+296.,2600.)-480.,-274.),g.w);
@@ -174,11 +181,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   land=mix(land,mix(vec3(.102,.183,.092),vec3(.41,.428,.228),sat(.38+n.w+f.y)),trees);
   if(place>.5 && place<3.5){
     float marsh=smoothstep(.04,.74,-d+.49*f.w+.53*n.z);
+    float mud=smoothstep(.15,.55,-d+.68*n.y+.37*f.y);
     vec3 reed=mix(vec3(.115,.21,.139),vec3(.39,.357,.236),sat(.29+1.25*n.x+.54*f.y));
-    land=mix(vec3(.297,.267,.207),reed,marsh);
+    land=mix(vec3(.32,.288,.234),reed,marsh);
+    land=mix(land,mix(vec3(.455,.432,.362),vec3(.195,.29,.198),mud),.43*(1.-smoothstep(2.,2.8,place)));
+    land*=1.+.18*noiseAt(p/6.4).w*(1.-smoothstep(.4,3.,footprint));
+  }
+  if(place>2.5 && place<3.5){
+    float point=smoothstep(-140.,130.,p.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);
+    float levee=smoothstep(-.05,.14,-d)*(1.-smoothstep(.25,1.02,-d));
+    land=mix(land,vec3(.75,.672,.517),point*levee);
   }
   if(place>3.5){
-    float rim=-d+.23*f.y+.09*g.z;
+    float rim=-d+.38*f.y+.14*g.z+1.45*n.w;
     float crust=smoothstep(.15,.43,rim)*(1.-smoothstep(1.4,6.,rim+1.4*n.x));
     land=mix(vec3(.396,.341,.235),vec3(.664,.565,.455),smoothstep(.4,2.,rim));
     land=mix(land,vec3(.924,.92,.865),crust*(.88+.12*sin(12.*rim)));
@@ -198,7 +213,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float canopy=1.+(.39*crown-.44*occlusion+.22*leaf.z)*(1.-smoothstep(1.,8.,footprint));
   land*=1.+.15*g.w+.17*f.x+.16*n.y;
   if(place<.5){land*=mix(1.,canopy,max(trees,stone));}
-  vec3 col=mix(land,mix(water,vec3(.98),sat(foam)),smoothstep(-.05,.05,d));
+  vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
   return mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.052,-ray.z)));
 }
 `
