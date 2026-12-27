@@ -106,7 +106,9 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     if(air){
       refract(mat)
       mat.depthWrite=false
-      mat.opacityNode=uv().y.sub(.5).abs().mul(-8).add(1).clamp().mul(.48).add(.11)
+      const lid=uv().y.sub(.48).mul(5).clamp()
+      const sheen=uv().y.sub(.66).abs().mul(-7).add(1).clamp().mul(uv().x.mul(Math.PI*2).cos().max(0))
+      mat.opacityNode=lid.mul(.26).add(sheen.mul(.5)).add(.04)
     }
     const geo=air?new T.SphereGeometry(1,32,8):new T.BufferGeometry()
     if(!air){

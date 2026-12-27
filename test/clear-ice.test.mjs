@@ -24,8 +24,8 @@ test('optical bake matches the small cache after a partial restart',t=>{
   t.after(()=>rmSync(out,{force:true,recursive:true}))
   const run=(...options)=>execFileSync(process.execPath,['tools/film/bake.mjs','--res','128','--out',out,...options])
   run()
-  unlinkSync(join(out,'WIC2l-own-6138-128-own-32.json'))
-  unlinkSync(join(out,'WIC2l-own-6138-128-7.raw'))
+  unlinkSync(join(out,'WIC2m-own-6138-128-own-32.json'))
+  unlinkSync(join(out,'WIC2m-own-6138-128-7.raw'))
   run('--resume')
   for(const name of ['light.bin','scene.json'])assert.deepEqual(readFileSync(join(out,name)),sample(name))
   assert.ok(light.length+sample('scene.json').length<2000000)
@@ -181,6 +181,8 @@ test('the public bay follows a smooth ten-second rise independent of the test fo
   assert.ok(path[0][4]<-.75&&path.at(-1)[4]>=0)
   for(let i=1;i<path.length;i++){
     const [x,y,z,yaw,pitch]=path[i].map((v,j)=>v-path[i-1][j])
+    if(i===1||i===path.length-1)assert.ok(Math.hypot(x,y,z)*24<.02)
+    if(i>1)assert.ok(Math.abs(y-path[i-1][1]+path[i-2][1])*24**2<.22)
     assert.ok(y>=0&&z<0&&Math.hypot(x,y,z)*24<1.3)
     assert.ok(pitch>=0&&Math.hypot(yaw,pitch)*24<.17)
   }
@@ -231,4 +233,14 @@ test('shore stones span gravel to blocks, and gas lenses stay in the slab',()=>{
   const {air,thickness}=own.marks
   assert.ok(air.every(([,y,,r,b])=>r<=.125&&y+b<0&&y-b> -thickness))
   assert.ok(air.some(([,,,r,b])=>r===.125&&b<r*.1))
+})
+
+test('the opening gas column has transparent gaps between thick lenses',()=>{
+  const stack=own.marks.air.filter(([x,,z,r])=>Math.hypot(x+1.76,z-1.82)<.05&&r>.01)
+  assert.ok(stack.length>=2)
+  stack.sort((a,b)=>a[1]-b[1])
+  for(let i=1;i<stack.length;i++){
+    const [,y,,,h]=stack[i], [,lower,,,b]=stack[i-1]
+    assert.ok(y-h-(lower+b)>.04)
+  }
 })

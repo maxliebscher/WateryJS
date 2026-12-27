@@ -1,10 +1,13 @@
 import {piece} from '../land/piece.js'
 import {randomStream} from '../../src/ice/fracture.js'
+import {scoreIce} from '../../src/ice/marks.js'
 import {timber} from './timber.js'
 
 export function crane(t){
   const u=t*24/239,s=u*u*(3-2*u)
-  return [-1.6+2.35*s,.34+3.46*s,2.1-7.5*(u*.54+s*.46),.16-.24*s,-.89+.89*s]
+  // Match the mid-shot glide but bring all five velocities to zero at rest.
+  const glide=u-u*(1-u)**6+(1-u)*u**6
+  return [-1.6+2.35*s,.34+3.46*s,2.1-7.5*(glide*.54+s*.46),.16-.24*s,-.89+.89*s]
 }
 
 // A glacial trough between two rocky spurs. All distances in metres.
@@ -75,11 +78,11 @@ export function bay(seed){
   const {air}=scene.marks
   for(const lens of air)lens[3]=Math.min(lens[3],.125)
   for(const [x,z,scale] of [[-1.76,1.82,.044],[-1.42,1.7,.033],[-1.51,1.38,.026],[-1.05,.41,.097],[-.64,-1.9,.072]]){
-    const layers=3+Math.floor(r()*3)
+    const layers=2+Math.floor(r()*2)
     for(let i=0;i<layers;i++){
-      const u=x+.008*i+.012*(r()-.5),v=z+.01*i+.014*(r()-.5)
-      const y=-.015-i*.116/layers
-      air.push([u,y,v,scale*(.78+.22*r())*(1-.09*i),.0014])
+      const u=x+.003*i+.005*(r()-.5),v=z+.012*i+.005*(r()-.5)
+      const y=-.015-i*.115/(layers-1)
+      air.push([u,y,v,scale*(.65+.21*r())*(1-.19*i),.0025+.0017*r()])
       for(let j=0;j<7;j++){
         const a=r()*Math.PI*2,d=scale*(1.15+r())
         air.push([u+d*Math.cos(a),y-.006*r(),v+d*Math.sin(a),.001+.004*r()**3,.00051])
@@ -87,5 +90,25 @@ export function bay(seed){
     }
   }
   scene.crust=[[-1.86,1.59,.055],[-.7,-2.62,.105]]
+  // Shallow turns and thermal seams beyond the original traffic corridor.
+  const trail=randomStream(seed^8523)
+  for(const [x,z,radius,phase] of [[-5,-10,5.6,-.64],[3,-17,7,2.4],[-5,-21,8.5,.4]]){
+    let u=x+radius*Math.cos(phase),v=z+radius*Math.sin(phase)
+    for(let i=1;i<=86;i++){
+      const a=phase+i*.013
+      const nextX=x+radius*Math.cos(a),nextZ=z+radius*Math.sin(a)
+      scoreIce(scene.marks,trail,u,v,nextX,nextZ,i/86,.34+.14*Math.sin(i*.27))
+      u=nextX;v=nextZ
+    }
+  }
+  for(let i=0;i<6;i++){
+    let x=trail()*16-8,z=-8-13*trail(),a=trail()*Math.PI
+    for(let j=0;j<28;j++){
+      a+=(trail()-.48)*.18
+      const u=x+.19*Math.cos(a),v=z-.19*Math.sin(a)
+      scene.marks.faults.push([x,z,u,v])
+      x=u;z=v
+    }
+  }
   return {...scene,land,rocks,blocks}
 }

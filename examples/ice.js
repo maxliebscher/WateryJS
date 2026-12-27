@@ -137,16 +137,27 @@ let begin
 function draw(time){
   begin??=time
   const frame=params.has('frame')?Number(params.get('frame')):Math.floor((time-begin)*.024)
-  const f=frames[frame%frames.length]
-  ice.update(meta.sparkles[view][frame%frames.length])
+  const index=view==='own'?Math.min(frame,frames.length-1):frame%frames.length
+  const f=frames[index]
+  ice.update(meta.sparkles[view][index])
   camera.position.set(f[0],f[1],f[2])
   camera.rotation.set(f[4],-f[3],0,'YXZ')
   renderer.render(scene,camera)
+  if(view==='own'&&index===frames.length-1&&!params.has('frame'))renderer.setAnimationLoop(null)
   if(!document.body.dataset.ready){
     document.body.dataset.ready=JSON.stringify([renderer.backend.isWebGPUBackend?"gpu":"gl",build,renderer.info.render.triangles,renderer.info.render.drawCalls])
   }
 }
-if(frames.length>1&&!params.has('frame'))renderer.setAnimationLoop(draw)
+if(frames.length>1&&!params.has('frame')){
+  renderer.setAnimationLoop(draw)
+  if(view==='own'){
+    addEventListener('resize',()=>draw(performance.now()))
+    addEventListener('click',()=>{
+      begin=undefined
+      renderer.setAnimationLoop(draw)
+    })
+  }
+}
 else{
   draw(0)
   addEventListener('resize',()=>draw(0))
