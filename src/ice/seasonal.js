@@ -115,6 +115,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     abrasion=grooves.abs().smoothstep(.125,.34).mul(worn).mul(shoulder)
     slope=slope.add(vec2(-.67,1).mul(comb).mul(worn).mul(.17))
   }
+  if(vessel)slope=slope.mul(.13)
   const normal=vec3(slope.x,1,slope.y).normalize()
   const ray=v.negate().refract(normal,1/1.31)
   const path=thickness.div(ray.y.negate().max(.5)),shift=ray.xz.mul(path.div(size))
@@ -363,13 +364,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     if(vessel){
       // Broad diffused backlight and a darker return from the worktop.
       // Share the angular source between the film, metal and background.
-      const blur=polished?.085:.19
-      const u=dir.x.add(dir.y.mul(.18)).add(.3)
-      const window=u.abs().smoothstep(.48-blur,.48+blur).oneMinus()
-        .mul(dir.y.smoothstep(-.16-blur,.04)).mul(dir.z.negate().smoothstep(.2,.6))
-      const frame=u.sub(.17).abs().smoothstep(.01,.01+blur)
+      const blur=polished?.029:.125
+      const depth=dir.z.negate().max(.08)
+      const u=dir.x.div(depth).add(.31)
+      const h=dir.y.div(depth).sub(1.43)
+      const window=u.abs().smoothstep(.39-blur,.39+blur).oneMinus()
+        .mul(h.abs().smoothstep(.64-blur,.64+blur).oneMinus())
+        .mul(dir.z.negate().smoothstep(.12,.34))
+      const frame=u.abs().smoothstep(.017,.017+blur)
+        .mul(h.abs().smoothstep(.026,.026+blur))
       const room=mix(vec3(.092,.077,.07),vec3(.39,.38,.37),dir.y.smoothstep(-.16,.5))
-      return room.add(vec3(.76,.74,.72).mul(window).mul(frame.mul(.49).add(.51)))
+      return room.add(vec3(3.9,4.23,4.47).mul(window).mul(frame.mul(.88).add(.12)))
     }
     const relief=k=>noise(dir.xz.mul(k))
     const ridge=relief(.16).mul(.074).add(relief(.92).mul(.024)).add(.021)
@@ -562,11 +567,14 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const strip=outward.x.add(outward.z.mul(.37)).abs().smoothstep(.015,.33).oneMinus()
     const reflectedLight=strip.mul(outward.z.smoothstep(-.28,.22))
     const worktop=woodLight.mul(outward.y.add(1.31)).add(vec3(.29,.33,.36).mul(reflectedLight))
-    const steelLight=mix(worktop,room,outward.y.smoothstep(-.21,.06))
+    const glazeLight=mix(worktop,room,outward.y.smoothstep(-.21,.06))
     const polish=noise(vec2(wall.x.add(wall.y).mul(.79),height.mul(63)))
-    const steel=steelLight.mul(vec3(.86,.91,.94)).mul(side.mul(.53).add(.43))
-      .mul(polish.mul(.31).add(1))
-    const rim=mix(steel,lip,height.smoothstep(.022,.035).max(inner.mul(.65)))
+    // Diffuse porcelain under a clear reflecting coat.
+    const diffuse=vec3(.54,.51,.444).mul(side.mul(.51).add(.38))
+      .mul(outward.x.mul(-.17).add(.84)).mul(polish.mul(.08).add(1))
+    const coat=v.dot(wallNormal).abs().clamp().oneMinus().pow(4).mul(.64).add(.18)
+    const porcelain=mix(diffuse,glazeLight,coat).add(strip.mul(.12))
+    const rim=mix(porcelain,lip,height.smoothstep(.022,.035).max(inner.mul(.65)))
       .mul(stain.mul(.36).oneMinus()).add(frost.mul(frostLine))
     const grainUV=vec2(p.x.add(p.y.mul(.18)),p.y.sub(p.x.mul(.18)))
     const grainBend=noise(grainUV.mul(vec2(.069,.21)))
