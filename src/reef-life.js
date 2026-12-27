@@ -1333,15 +1333,20 @@ function growHabitat(seed,light,preview,focus,group,mat){
     // above a substrate sampled along the full length of the ray.
     for(let i=0;i<5;i++){
       const a=tau*i/5+x
-      const length=1.01+.095*sin(7*x+4*i)
+      const reach=sin(7*x+4*i)
+      const length=.99+.146*reach
+      const curl=sin(4.29*i+7*z)
+      const breadth=.18*cos(3*i+x)
       const sample=(s,t)=>{
         const root=.26*Math.abs(s)
         const along=root*cos(PI/5)*(1-t)+length*t
-        const width=.26*sin(PI/5)*(1-t)**.81*(1+.024*sin(103*t))
-        const side=width*s+.087*sin(4*t+i)*t
+        // Keep the five shared valleys fixed. The distal arm bends
+        // sideways and turns its last plates up independently.
+        const width=.26*sin(PI/5)*(1-t)**(.81+reach*.12)*(1+breadth*sin(PI*t)+.024*sin(103*t))
+        const side=width*s+.074*sin(4*t+i)*t+.19*curl*t*t*t
         const q=V(x,0,z).add(radial(a,r*along)).add(radial(a+PI/2,r*side))
         const h=.086*(1-t)**.69*sqrt(1-s*s)+.024*(1-t)**3
-        q.y=support(q)+r*h+.0035*cos(s*5*PI)*(1-t)*sin(PI*t)
+        q.y=support(q)+r*(h+.056*Math.max(0,curl)*t**7)+.0035*cos(s*5*PI)*(1-t)*sin(PI*t)
         return q
       }
       const rings=light?44:76
