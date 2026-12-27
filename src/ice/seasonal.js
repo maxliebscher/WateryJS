@@ -336,7 +336,12 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       sky=mix(sky,vec3(.133,.193,.198),band.g)
       sky=mix(sky,vec3(.032,.067,.067),band.b)
       const shore=dir.y.sub(relief(.26).mul(.014)).smoothstep(.002,.012)
-      sky=mix(vec3(.073,.092,.084).add(relief(.81).mul(.071)),sky,shore)
+      if(puddle){
+        const earth=vec3(.096,.058,.032).mul(relief(1.47).add(.77))
+        const scrub=noise(vec2(theta.mul(26),dir.y.mul(2.4)))
+        const bank=dir.y.add(scrub.mul(.035)).add(relief(.31).mul(.061))
+        sky=mix(earth.mul(scrub.add(.81)),sky,bank.smoothstep(-.032,.026))
+      }else sky=mix(vec3(.073,.092,.084).add(relief(.81).mul(.071)),sky,shore)
     }
     const sun=dir.dot(vec3(-.25,.153,-.956).normalize()).clamp()
     return sky.add(vec3(1,.72,.41).mul(sun.pow(85).mul(.63).add(sun.pow(polished?1760:3200).mul(3.2))))

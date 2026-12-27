@@ -85,6 +85,35 @@ export function iceMargin(cover,size,seed,light,puddle=false){
         }
       }
     }
+    // Older sedge clumps stand beyond the trampled edge. Sample a
+    // separate stream so adding distant stems preserves the bank detail.
+    const grass=randomStream(seed+318)
+    for(let i=0;i<(light?340:760);i++){
+      const x=grass()*.93-.465,y=grass()*.91-.455
+      const k=4*(Math.floor((x+.5)*n)+n*Math.floor((y+.5)*n))
+      if(data[k]>4||data[k+3]<126)continue
+      anchor=surface(x/spacing,y/spacing)
+      const reach=.012+.067*grass()**2
+      const wind=grass()-.3
+      for(let j=0;j<11;j++){
+        const a=grass()*6.28,dx=Math.cos(a),dy=Math.sin(a)
+        const h=reach*(.27+.79*grass()),lean=.12+.85*grass()
+        const base=uv.length/2,shade=.11+.33*grass()
+        for(let l=0;l<=4;l++){
+          const t=l*.25,bend=h*t*t
+          const px=x+dx*(.002+lean*bend)+wind*bend
+          const py=y+dy*(.002+lean*bend)
+          const z=h*t*(1-.64*t*t*lean)-.002
+          const w=.00091*(1-.92*t)
+          vertex(px-dy*w,py+dx*w,z,shade*t+.034)
+          vertex(px+dy*w,py-dx*w,z,shade*t+.061)
+          if(l){
+            const b=base+2*l
+            ids.push(b-2,b-1,b,b,b-1,b+1,b,b-1,b-2,b+1,b-1,b)
+          }
+        }
+      }
+    }
     // Cross the last wet contour with fans of tapered crystals.
     // The local gradient aims each fan towards the liquid.
     for(let i=0;i<(light?34000:98000);i++){
