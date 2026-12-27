@@ -15,7 +15,8 @@ export function tide(scene, height, low) {
     const l=154+53*b+32*rand()+white*160
     data[i]=l; data[i+1]=l; data[i+2]=l; data[i+3]=255
   })
-  const sea=surfaceLayer(texture.canvas,8,low?92:152,false)
+  const cells=low?92:152, side=cells+1
+  const sea=surfaceLayer(texture.canvas,8,cells,false)
   const geo=sea.mesh.geometry, p=geo.attributes.position, uv=geo.attributes.uv
   const colors=new BufferAttribute(new Float32Array(p.count*3),3)
   const shore=new Float32Array(p.count), foam=shore.slice(), phase=shore.slice()
@@ -29,7 +30,26 @@ export function tide(scene, height, low) {
     phase[i]=5*noise(x*1.6,z*1.4)+2*noise(x*4,z*5)
     foam[i]=noise(x*5,z*5)+.46*noise(x*18,z*18)
   }
-  scene.add(sea.mesh)
+  // Advect air on the wave grid. A much finer film rides the same
+  // displacements, so torn holes still reveal the underlying sea.
+  const froth=paint(low?512:1024)
+  pixels(froth,(u,v,d,i)=>{
+    const x=u*65+1.5*noise(31*u,26*v), z=v*123+noise(24*u,29*v)
+    const f=noise(x,z)+.35*noise(x*3,z*3)+.21*noise(x*7,z*7)
+    d[i]=221; d[i+1]=243; d[i+2]=239
+    d[i+3]=255*Math.min(1,Math.max(0,(f-.57)*6))
+  })
+  const lace=surfaceLayer(froth.canvas,8,cells)
+  const skin=lace.mesh.geometry
+  skin.setAttribute('position',p)
+  const tint=new BufferAttribute(new Float32Array(p.count*4).fill(1),4)
+  skin.setAttribute('color',tint)
+  lace.mesh.material.vertexColors=true
+  lace.mesh.material.polygonOffset=true
+  lace.mesh.material.polygonOffsetFactor=-1
+  const film=skin.attributes.uv
+  let air=shore.slice(), next=shore.slice()
+  scene.add(sea.mesh,lace.mesh)
   let time=0
   return dt=>{
     time+=dt
@@ -40,15 +60,27 @@ export function tide(scene, height, low) {
       const sx=.093*Math.cos(a)+.176*Math.cos(b)+.06*Math.cos(c)
       const sz=.232*Math.cos(a)-.132*Math.cos(b)+.192*Math.cos(c)
       const gap=y-shore[i]
-      const contact=Math.max(0,1-Math.abs(gap)*2.65)
-      const lace=Math.max(0,Math.min(1,3*(foam[i]+.23*Math.sin(c)+.53*contact-.98)))
+      const contact=Math.max(0,1-Math.abs(gap)*11)
+      const dx=.22*sx+.15*Math.sin(a), dz=-.23+.14*sz
+      const u=Math.min(1,Math.abs(dx)*dt*cells/8), v=Math.min(1,-dz*dt*cells/8)
+      const j=i+(dx<0?1:-1)
+      const carried=i%side && i%side<cells && i+side<p.count?
+        (1-v)*((1-u)*air[i]+u*air[j])+v*((1-u)*air[i+side]+u*air[j+side]):0
+      const birth=contact*Math.max(0,foam[i]+.37*Math.cos(a)-.19)
+      next[i]=Math.min(1,carried*(1-1.6*dt)+dt*birth*17)
+      tint.setW(i,next[i])
+      film.setXY(i,.5+.13*x+.029*dx,.5-.13*z+.021*sz+.013*Math.sin(a+b))
       const sky=Math.max(0,.29-.74*sz-.36*sx)**3
-      const glint=Math.max(0,1-16*((sx-.12)**2+(sz+.31)**2))**5
-      const l=.84*lace*(.06+contact)+sky*.32+glint*.56
+      const glint=Math.max(0,1-26*((sx-.12)**2+(sz+.31)**2))**8
+      const l=sky*.18+glint*.13
       colors.setXYZ(i,.018+l,.101+l,.137+l)
       p.setY(i,y)
       uv.setXY(i,.5+x*.124+.007*sx,.5+z*.124+.009*sz)
     }
+    const previous=air
+    air=next
+    next=previous
+    tint.needsUpdate=film.needsUpdate=true
     p.needsUpdate=uv.needsUpdate=colors.needsUpdate=true
   }
 }
