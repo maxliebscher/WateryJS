@@ -10,7 +10,7 @@ export function travertine(noise, random, low){
   }
   function deposit(x,z,b){
     const wall=Math.tanh((b-1)*3.7)
-    const shelf=.026*Math.sin(29*wall+2*noise(4*x,4*z))
+    const shelf=.013*Math.sin(29*wall+2*noise(4*x,4*z))
     const mound=Math.max(0,wall)*(.42*noise(x,z)+.1*noise(5*x,5*z))
     return -.32+.64*wall+shelf+mound+.09*noise(x*11,z*11)+.038*noise(x*39,z*39)
   }
@@ -50,9 +50,9 @@ export function travertine(noise, random, low){
     const h=p.getY(i),z=p.getZ(i)
     const sun=Math.max(0,.66*normal.getY(i)-.6*normal.getZ(i)-.45*normal.getX(i))
     const rim=Math.exp(-Math.abs(h-.05)*5.7)
-    const light=(.13+.92*sun)*(.14+1.1*rim)*Math.max(.09,.89-.44*z)
-    const transmit=Math.exp(2.8*Math.min(h,0))
-    color.setXYZ(i,light*transmit,light*transmit+.108*(1-transmit),light*transmit+.124*(1-transmit))
+    const light=(.13+.92*sun)*(.115+2.18*rim)*Math.max(.09,.89-.44*z)
+    const transmit=Math.exp(5.8*Math.min(h,0))
+    color.setXYZ(i,light*transmit,light*transmit+.059*(1-transmit),light*transmit+.073*(1-transmit))
   }
   geo.setAttribute('color',color)
   layer.mesh.material.vertexColors=true

@@ -20,9 +20,19 @@ export function mineral(scene, camera, low) {
     d[i]=light+25
     d[i+1]=light+115
     d[i+2]=light+118
-    d[i+3]=24+scatter*(113+54*fog)
+    d[i+3]=51+scatter*(129+57*fog)
   })
-  const water=surfaceLayer(milk.canvas,10,96)
+  const water=surfaceLayer(milk.canvas,10,low?100:192)
+  const {position:p}=water.mesh.geometry.attributes
+  const tint=new T.BufferAttribute(new Float32Array(p.count*4),4)
+  water.mesh.geometry.setAttribute('color',tint)
+  water.mesh.material.vertexColors=true
+  const dist=new Float32Array(p.count), phase=dist.slice()
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),z=p.getZ(i)
+    dist[i]=Math.hypot(x-.06,z-.23)
+    phase[i]=n(x*2,z*2)*4
+  }
   scene.add(water.mesh)
   scene.background=new T.Color(0xd5efeb)
   scene.fog=new T.FogExp2(0xcceae6,.094)
@@ -36,9 +46,20 @@ export function mineral(scene, camera, low) {
     rise(dt,time)
     for(let i=0;i<uv.count;i++){
       const u=base[i*2], v=base[i*2+1]
-      uv.setXY(i,u+.009*Math.sin(32*v+time),v+.006*Math.cos(23*u+time*.6))
+      const x=p.getX(i),z=p.getZ(i)
+      const a=13*x+7*z+time*2+phase[i], b=5*x-18*z-time*2.7
+      const ring=Math.sin(29*dist[i]-time*5)/(1+dist[i]*4)
+      const dx=.038*Math.cos(a)+.045*ring,dz=.032*Math.sin(b)+.03*ring
+      p.setY(i,.003*Math.sin(a)+.002*Math.cos(b)+.006*ring)
+      uv.setXY(i,u+.16*dx,v+.18*dz)
+      const vx=camera.position.x-x, vy=camera.position.y, vz=camera.position.z-z
+      const cosine=Math.max(0,Math.min(1,(vy-vx*dx-vz*dz)/Math.sqrt(vx*vx+vy*vy+vz*vz)))
+      const fresnel=.022+.978*(1-cosine)**5
+      const sky=fresnel*(.66+.23*Math.cos(a+b))
+      const streak=Math.max(0,Math.min(1,-z-.31))*Math.max(0,1-26*Math.abs(dx+.043))**3
+      tint.setXYZW(i,1+sky*2+streak,1+sky*.46+streak*.65,1+sky*.44+streak*.61,.94+.15*sky)
     }
-    uv.needsUpdate=true
+    tint.needsUpdate=p.needsUpdate=uv.needsUpdate=true
   }
 }
 
