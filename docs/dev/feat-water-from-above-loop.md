@@ -44,3 +44,4 @@ Ranked defects
 
 23. Salt survey, detail and eye at 448, follow-up at 384. Oval pools, empty close view and uniform halos. Joined fault depressions, exposed a ridge and islet, offset the detail view and layered terraces. Narrow passages now read at both scales. The throat still ends abruptly.
 24. Delta survey and detail plus eye at 416, survey at 384. Parallel paths, uninterrupted centre and serrated coast. Cut independent channels into a widening fan and limited outer bed elevation. Tapered islands separate joining flows, though small gravel streaks remain.
+25. Marsh survey and detail at 448. Parallel banks, straight shoreline and a lone outlet. Built tapering branches with secondary drains and a sloping flood line. Two outlets now cross a broad tidal apron. Sediment streaks still cut across the outlets.

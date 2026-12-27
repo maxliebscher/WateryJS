@@ -25,6 +25,21 @@ fn mole( p: vec2f ) -> f32 {
 
 }
 
+// Tributaries taper from their junction and drain a strip on either side.
+
+fn drain( q: vec2f, reach: f32, curl: f32 ) -> f32 {
+
+	let along: f32 = q.x;
+	let crossbank: f32 = ( q.y - ( 24. * sin( ( .019 * along ) + curl ) ) ) - ( .31 * along );
+	let lateral: f32 = abs( crossbank );
+	let limit: f32 = smoothstep( .57 * reach, reach, along ) + smoothstep( 0., 36., -along );
+	let offshoot: f32 = abs( abs( crossbank + ( 13. * sin( .036 * along ) ) ) - ( .61 * ( along - ( .26 * reach ) ) ) );
+	let vein: f32 = abs( offshoot - abs( 23. * sin( ( .031 * crossbank ) + ( .024 * along ) ) ) );
+
+	return max( 1.86 - ( lateral * .062 ), max( 1.11 - ( offshoot * .105 ), .87 - ( vein * .18 ) ) ) - ( 1.91 * limit );
+
+}
+
 fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
@@ -52,13 +67,17 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 		let stem: f32 = ( ( x + ( 92. * sin( .009 * y ) ) ) + ( 93. * n.z ) ) + ( ( farField * 448. ) * region.w );
 		let creek: f32 = abs( stem );
-		let fork: f32 = abs( ( abs( ( x + ( 157. * n.y ) ) + ( 68. * n.w ) ) - ( .74 * ( y + 240. ) ) ) + ( ( farField * 770. ) * n.z ) );
-		let limb: f32 = abs( fork - abs( ( ( ( 87. * n.x ) + ( 58. * n.z ) ) + ( .24 * y ) ) + ( 16. * f.y ) ) );
-		let twig: f32 = abs( limb - abs( ( 65. * n.y ) + ( 22. * f.x ) ) );
-		let root: f32 = abs( twig - abs( ( 45. * n.z ) + ( 28. * f.z ) ) );
-		let bank: f32 = max( 1.7 - ( fork * .052 ), max( 1.18 - ( limb * .086 ), max( .99 - ( twig * .118 ), .83 - ( root * .172 ) ) ) );
+		let channels: vec2f = ( q + vec2f( 128. * n.w, 168. * n.y ) ) + ( 18. * f.xz );
+		let west: f32 = drain( vec2f( -channels.x + 32., channels.y + 84. ), 856., .7 );
+		let east: f32 = drain( vec2f( channels.x + 32., channels.y + 124. ), 745., 2.8 );
+		let high: f32 = drain( vec2f( -channels.x - 38., channels.y - 175. ), 620., 1.4 );
+		let side: f32 = drain( vec2f( channels.x + 102., channels.y - 248. ), 829., -2. );
+		let bank: f32 = max( max( east, west ), max( high, side ) );
+		let tidalEdge: f32 = ( ( ( ( y + 168. ) + ( .14 * x ) ) + ( 236. * n.z ) ) + ( 26. * f.y ) ) + ( 52. * sin( x * .005 ) );
+		let inlet: f32 = abs( ( ( x - 492. ) + ( .85 * y ) ) + ( 232. * n.y ) );
+		let tidal: f32 = max( -.44, max( bank, max( 3.1 - ( creek * .071 ), 1.94 - ( inlet * .047 ) ) ) );
 
-		return ( ( max( -.38, max( 3. - ( creek * .07 ), bank ) ) - .69 ) + ( .66 * n.w ) ) - ( .021 * min( ( ( y + 114. ) + ( 149. * n.z ) ) + ( 36. * f.y ), 0. ) );
+		return ( ( tidal - .64 ) + ( .54 * n.w ) ) - ( .014 * min( tidalEdge, 0. ) );
 
 	}
 

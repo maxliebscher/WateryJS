@@ -9,6 +9,16 @@ float mole(vec2 p){
   return min(line(p,vec2(-636.,-338.),vec2(-418.,-186.)),
              line(p,vec2(-418.,-186.),vec2(-332.,-196.)));
 }
+// Tributaries taper from their junction and drain a strip on either side.
+float drain(vec2 q,float reach,float curl){
+  float along=q.x;
+  float crossbank=q.y-24.*sin(.019*along+curl)-.31*along;
+  float lateral=abs(crossbank);
+  float limit=smoothstep(.57*reach,reach,along)+smoothstep(0.,36.,-along);
+  float offshoot=abs(abs(crossbank+13.*sin(.036*along))-.61*(along-.26*reach));
+  float vein=abs(offshoot-abs(23.*sin(.031*crossbank+.024*along)));
+  return max(1.86-lateral*.062,max(1.11-offshoot*.105,.87-vein*.18))-1.91*limit;
+}
 float bed(vec2 p,float place,vec4 n,vec4 f){
   vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
   float farField=smoothstep(530.,2650.,length(p));
@@ -29,12 +39,16 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
   if(place<1.5){
     float stem=x+92.*sin(.009*y)+93.*n.z+farField*448.*region.w;
     float creek=abs(stem);
-    float fork=abs(abs(x+157.*n.y+68.*n.w)-.74*(y+240.)+farField*770.*n.z);
-    float limb=abs(fork-abs(87.*n.x+58.*n.z+.24*y+16.*f.y));
-    float twig=abs(limb-abs(65.*n.y+22.*f.x));
-    float root=abs(twig-abs(45.*n.z+28.*f.z));
-    float bank=max(1.7-fork*.052,max(1.18-limb*.086,max(.99-twig*.118,.83-root*.172)));
-    return max(-.38,max(3.-creek*.07,bank))-.69+.66*n.w-.021*min(y+114.+149.*n.z+36.*f.y,0.);
+    vec2 channels=q+vec2(128.*n.w,168.*n.y)+18.*f.xz;
+    float west=drain(vec2(-channels.x+32.,channels.y+84.),856.,.7);
+    float east=drain(vec2(channels.x+32.,channels.y+124.),745.,2.8);
+    float high=drain(vec2(-channels.x-38.,channels.y-175.),620.,1.4);
+    float side=drain(vec2(channels.x+102.,channels.y-248.),829.,-2.);
+    float bank=max(max(east,west),max(high,side));
+    float tidalEdge=y+168.+.14*x+236.*n.z+26.*f.y+52.*sin(x*.005);
+    float inlet=abs(x-492.+.85*y+232.*n.y);
+    float tidal=max(-.44,max(bank,max(3.1-creek*.071,1.94-inlet*.047)));
+    return tidal-.64+.54*n.w-.014*min(tidalEdge,0.);
   }
   if(place<2.5){
     // A widening gravel fan. Offset the individual threads independently
