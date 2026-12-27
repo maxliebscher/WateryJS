@@ -300,14 +300,22 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const relief=k=>noise(dir.xz.mul(k))
     const ridge=relief(.16).mul(.074).add(relief(.92).mul(.024)).add(.021)
     const needles=light?relief(3).mul(.034):relief(4.7).mul(.042).add(relief(2.4).mul(.016))
-    const air=mix(vec3(.52,.53,.49),vec3(.118,.218,.314),dir.y.mul(2.94).clamp())
+    let air=mix(vec3(.52,.53,.49),vec3(.118,.218,.314),dir.y.mul(2.94).clamp())
+    if(forest){
+      // Project wind-sheared cloud layers at two apparent altitudes.
+      const dome=dir.xz.div(dir.y.max(.01).add(.12))
+      const cirrus=noise(dome.mul(vec2(.012,.077)))
+      const deck=noise(dome.mul(.026)).add(cirrus.mul(.57))
+      const veil=deck.smoothstep(-.06,.32).mul(dir.y.smoothstep(.04,.21))
+      air=mix(air,vec3(.68,.65,.58),veil.mul(.66))
+    }
     const back=dir.y.sub(ridge.mul(.73)).smoothstep(.007,.034)
     const haze=mix(vec3(.22,.269,.282),air,back)
     const line=dir.y.sub(ridge).sub(needles)
     const width=polished?.009:.0016
     let sky=mix(vec3(.047,.079,.089),haze,line.smoothstep(-width,width))
     if(forest){
-      const theta=dir.x.atan(dir.z).mul(1/(2*Math.PI))
+      const theta=dir.x.atan(dir.z.negate()).mul(1/(2*Math.PI))
       const band=texture(forest,vec2(theta,dir.y.mul(6.6))).bias(polished?.8:0)
       sky=mix(air,vec3(.29,.343,.37),band.r)
       sky=mix(sky,vec3(.133,.193,.198),band.g)
@@ -340,8 +348,10 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
   if(lake){
-    const cloud=noise(reflected.xz.mul(vec2(.019,.051))).smoothstep(-.1,.24)
-    sky=sky.add(vec3(.48,.52,.56).mul(cloud))
+    // Rougher polish scatters the distant reflection away from the eye.
+    const polish=noise(p.mul(vec2(.19,.62))).smoothstep(-.19,.25)
+    const grazing=v.y.smoothstep(.018,.19).oneMinus()
+    sky=sky.mul(polish.mul(grazing).mul(.29).oneMinus())
     col=col.add(frost.mul(abrasion).mul(age).mul(.19))
   }
   col=mix(col,sky,fresnel).toVar()

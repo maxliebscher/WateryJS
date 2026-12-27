@@ -217,3 +217,4 @@ Reviewed the four page views again at low angles and in close detail, including 
 
 ### Render passes
 77. Grazing and low puddle 384 to 480 px. Jagged silhouette, no depth separation and vertically stretched trunks below the horizon. Generated three cylindrical crown masks with separate haze levels and a shoreline. Branch gaps now survive in the reflection and the bank hides extended trunks.
+78. Grazing 480 and 400 px, enlarged frost field and overhead lake. Empty sky, mirror washout and a vertical reflection seam. Projected cloud layers onto the sky dome, varied polish across the waterline and moved the angular wrap behind the camera. The open centre now retains depth and the seam cleared the fixed views.
