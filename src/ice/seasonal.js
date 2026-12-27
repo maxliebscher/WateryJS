@@ -497,12 +497,18 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const highlight=radiance(bounce,true).mul(.39)
     const metal=mix(vec3(.061,.049,.043),vec3(.53,.51,.49),band)
       .mul(facing.mul(.42).add(.73)).add(highlight).add(micro.b.mul(.02))
-    const tide=d.add(noise(p.mul(.81)).mul(.005))
+    // Gas and rime collect where the contact line pins to the wall.
+    // Follow the circumference without introducing an angular seam.
+    const height=positionWorld.y.div(size)
+    const beads=noise(wall.mul(1.63))
+    const damp=noise(wall.mul(.21)).add(beads.mul(.58)).smoothstep(-.19,.24)
+    const tide=d.add(beads.mul(.006)).add(damp.mul(.007)).sub(.003)
     const grainLine=noise(vec2(wall.x.add(wall.y).mul(1.7),d.mul(94)))
     const film=tide.smoothstep(.35,.361).mul(tide.smoothstep(.358,.371).oneMinus())
-    const frostLine=film.mul(grainLine.add(.37)).mul(age)
-    const lip=metal.mul(grainLine.mul(.21).add(1)).add(frost.mul(frostLine))
-    const height=positionWorld.y.div(size)
+    const inner=height.smoothstep(-.003,.006).mul(d.smoothstep(.363,.372).oneMinus())
+    const frostLine=film.mul(grainLine.add(.45)).mul(age).mul(damp).mul(inner)
+    const stain=height.sub(damp.mul(.015)).smoothstep(.002,.021).oneMinus().mul(inner)
+    const lip=metal.mul(grainLine.mul(.21).add(1))
     const side=height.smoothstep(-.151,.03)
     // Resolve the curved wall against the same window as the film.
     // Below the horizon the reflected ray meets the warm support plane.
@@ -519,7 +525,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const polish=noise(vec2(wall.x.add(wall.y).mul(.79),height.mul(63)))
     const steel=steelLight.mul(vec3(.86,.91,.94)).mul(side.mul(.53).add(.43))
       .mul(polish.mul(.31).add(1))
-    const rim=mix(steel,lip,height.smoothstep(.022,.035))
+    const rim=mix(steel,lip,height.smoothstep(.022,.035).max(inner.mul(.65)))
+      .mul(stain.mul(.36).oneMinus()).add(frost.mul(frostLine))
     const grainUV=vec2(p.x.add(p.y.mul(.18)),p.y.sub(p.x.mul(.18)))
     const grainBend=noise(grainUV.mul(vec2(.069,.21)))
     const knot=grainUV.sub(vec2(1.13,.14)).mul(vec2(.49,1)).length()
@@ -541,7 +548,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const board=vec3(.24,.164,.112).mul(wood.add(.84)).mul(gap.mul(.8).add(.2))
       .mul(contact.mul(.82).add(.18)).mul(shadow.mul(.67).add(.33))
     const shade=d.smoothstep(.313,.357).mul(facing.mul(.27).add(.55))
-    const wet=d.sub(.349).abs().smoothstep(.0004,.004).oneMinus().mul(.27)
+    const wet=tide.sub(.349).abs().smoothstep(.0004,.004).oneMinus()
+      .mul(damp.mul(.31).add(.028)).mul(radiance(bounce,true))
     const pan=mix(col.mul(shade.oneMinus()).add(wet),rim,d.smoothstep(.354,.357))
     material.colorNode=mix(board,pan,height.smoothstep(-.151,-.147))
   }
