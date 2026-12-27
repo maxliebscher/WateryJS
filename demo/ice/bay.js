@@ -4,7 +4,7 @@ import {timber} from './timber.js'
 
 export function crane(t){
   const u=t*24/239,s=u*u*(3-2*u)
-  return [-1.6+2.35*s,.34+3.46*s,2.1-7.5*(u*.54+s*.46),.16-.24*s,-.89+1.01*s]
+  return [-1.6+2.35*s,.34+3.46*s,2.1-7.5*(u*.54+s*.46),.16-.24*s,-.89+.89*s]
 }
 
 // A glacial trough between two rocky spurs. All distances in metres.
@@ -17,26 +17,32 @@ function terrain(seed){
     if(d>105&&d<197)zs.push((zs.at(-1)-d)*.5)
     zs.push(-d)
   }
-  function peak(x,z,c,d,h){
-    const flank=x-c+.24*(z-d)
-    return h-Math.abs(flank)*(flank<0?.91:1.28)-.89*Math.abs(z-d)
+  // One watershed with a broad western shoulder and a glacial notch.
+  function ridge(x,y){
+    const divide=162+7*Math.sin(.052*x)+4*Math.cos(.115*x)
+    const v=y-divide,u=x+.28*v+2*Math.sin(.19*x+.12*v)
+    const summit=32+34*Math.exp(-Math.abs(u-27)/24)
+      +13*Math.exp(-((u+69)**2)/850)-10*Math.exp(-((u+23)**2)/310)
+    const spurs=4.6*Math.sin(.155*u)+2.4*Math.cos(.38*u+.04*v)
+    const gullies=Math.abs(Math.sin(.32*u+.9*Math.sin(.17*v+.23*u)))
+    return summit+spurs+4*gullies-.82*Math.abs(v)+1.4*Math.cos(.81*u-.33*v)
   }
   for(const z of zs)for(const x of xs){
     const y=-z
     const edge=39-17*Math.exp(-((x+19)**2)/105)-11*Math.exp(-((x-26)**2)/143)+1.4*Math.sin(x*.48)
     const rise=y-edge
-    const hills=Math.max(peak(x,y,-44,153,64),peak(x,y,-9,162,52),
-      peak(x,y,15,155,61),peak(x,y,76,144,59),peak(x,y,-115,158,73))
-    const rock=4+3.6*Math.sin(x*.22+Math.sin(y*.16))+2.6*Math.cos(y*.25+x*.13)+r()*2.2+1.7*Math.sin(x*.77+y*.13)
-    const bank=rise*(.114+.052*Math.sin(x*.18))+.46*Math.sin(.51*x+.31*y)+r()*.36
-    const h=Math.max(rise<0?bank+rise*.48:bank,hills+rock)
+    const bank=rise*(.114+.052*Math.sin(x*.18))+.46*Math.sin(.51*x+.31*y)
+      +.15*Math.sin(1.13*x-.78*y)+.06*Math.sin(2.4*x+.3*y)
+    const h=Math.max(rise<0?bank+rise*.48:bank,ridge(x,y)+r()*.81)
     cm.push(Math.round(100*h))
   }
   const trees=[]
   for(let j=0;j<zs.length;j++)for(let i=0;i<xs.length;i++){
     const k=j*xs.length+i,y=cm[k]/100,x=xs[i],z=zs[j]
-    if(y<.46||y>13||z< -89||Math.abs(x)>100||r()>.39+.18*Math.sin(.42*x+z*.17))continue
-    trees.push([x,y,z,2+r()**1.25*(6+3*Math.sin(x*.21))])
+    if(y<.46||y>13||z< -89||Math.abs(x)>100||r()>.57+.23*Math.sin(.42*x+z*.17))continue
+    // Low regeneration in the avalanche chute beneath the main spur.
+    const chute=Math.exp(-(((x+.17*z)/6.7)**2))
+    trees.push([x,y,z,1.35+r()**1.42*(8.4+3*Math.sin(x*.21))*(1-.83*chute)])
   }
   return {xs,zs,cm,trees}
 }
@@ -46,7 +52,7 @@ export function bay(seed){
   const {trees,...land}=terrain(seed)
   scene.trees=trees
   const rocks=Array.from({length:5},(_,id)=>{
-    const {positions,indices}=piece({id,seed,rock:'granite',segments:8,size:[1,1,1],weathering:.47})
+    const {positions,indices}=piece({id,seed,rock:'granite',segments:id===0?16:8,size:[1,1,1],weathering:.47})
     return {positions:Array.from(positions),indices:Array.from(indices)}
   })
   // Each talus column is rooted in the sediment. Its upper support stays
@@ -62,11 +68,12 @@ export function bay(seed){
   }
   for(let j=1;j<land.zs.length;j++)for(let i=0;i<land.xs.length;i++){
     const h=land.cm[j*land.xs.length+i]/100
-    if(h<.04||h>1.82||r()>.26)continue
-    const w=.41+3.35*r()**3
-    blocks.push([i%5,land.xs[i],land.zs[j],Math.max(.01,h-.14),w,w*.86,w*.74,r()*6.28])
+    if(h<-.17||h>1.82||r()>.29)continue
+    const w=.2+3.8*r()**4
+    blocks.push([i%5,land.xs[i],land.zs[j],Math.max(.001,h-w*.16),w,w*(.48+.38*r()),w*(.57+.39*r()),r()*6.28])
   }
   const {air}=scene.marks
+  for(const lens of air)lens[3]=Math.min(lens[3],.125)
   for(const [x,z,scale] of [[-1.76,1.82,.044],[-1.42,1.7,.033],[-1.51,1.38,.026],[-1.05,.41,.097],[-.64,-1.9,.072]]){
     const layers=3+Math.floor(r()*3)
     for(let i=0;i<layers;i++){

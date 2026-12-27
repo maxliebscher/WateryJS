@@ -69,7 +69,7 @@ if(!isMainThread){
   mkdirSync(out,{recursive:true})
   if(!['own','test'].includes(values.scene))throw RangeError('Invalid scene')
   const own=values.scene==='own'
-  const start=performance.now(),key='WIC2k-'+values.scene+'-'+seed+'-'+n
+  const start=performance.now(),key='WIC2l-'+values.scene+'-'+seed+'-'+n
   function save(path,data){
     writeFileSync(path+'.tmp',data)
     renameSync(path+'.tmp',path)
