@@ -386,6 +386,14 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       sky=mix(air,vec3(.29,.343,.37),stand(210).r)
       sky=mix(sky,vec3(.133,.193,.198),stand(84).g)
       sky=mix(sky,vec3(.032,.067,.067),stand(32).b)
+      // A low layer of vapour sits between the first stand and the eye.
+      // Evaluate at a common world distance for ice and sky rays.
+      const mistPoint=origin.xz.add(bearing.mul(19))
+      const lift=noise(mistPoint.mul(.003)).mul(.36).add(.39)
+      const altitude=origin.y.add(dir.y.mul(19).div(range))
+      const fog=altitude.sub(lift).abs().smoothstep(.03,.61).oneMinus()
+        .mul(noise(mistPoint.mul(.012)).add(.55)).mul(.49)
+      sky=mix(sky,vec3(.55,.54,.49),fog)
       const shore=dir.y.sub(relief(.26).mul(.014)).smoothstep(.002,.012)
       if(puddle){
         const earth=vec3(.096,.058,.032).mul(relief(1.47).add(.77))
@@ -423,6 +431,16 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const polish=noise(p.mul(vec2(.19,.62))).smoothstep(-.19,.25)
     const grazing=v.y.smoothstep(.018,.19).oneMinus()
     sky=sky.mul(polish.mul(grazing).mul(.29).oneMinus())
+    // Broken solar path from small wind facets. The half vector
+    // selects the slope that redirects the disc towards the viewer.
+    const half=v.add(vec3(-.25,.153,-.956)).normalize()
+    const polishUV=p.mul(vec2(1.7,13))
+    const grainSlope=texture(grain,polishUV).rg.sub(.5)
+    const glint=half.xz.sub(slope).sub(grainSlope.mul(vec2(.12,.34)))
+      .mul(vec2(1,.48)).length().smoothstep(.006,.048).oneMinus()
+    const resolvedGlint=v.y.smoothstep(.053,.151)
+      .mul(noise(p.mul(vec2(.52,3))).smoothstep(-.19,.14))
+    sky=sky.add(vec3(3.1,2.38,1.42).mul(glint).mul(resolvedGlint))
     col=col.add(frost.mul(abrasion).mul(age).mul(.19))
   }
   col=mix(col,sky,fresnel).toVar()
