@@ -87,3 +87,11 @@ Rendered the eight 416 × 234 views again with a 13° lens and a low camera. Cut
 46. Salt in plan, detail and eye. Identical forks, sparse grain and no wind direction. Replaced recursive marks with tilted beads, broken evaporation rims and short runs following oblique spray bands. The blue deposit separates from oxidized metal. Large grains are still soft in close focus.
 47. Spring at 1280 × 720, low and magnified. Pebble-like banks, detached highlights, narrow air columns. Reduced grain diameter, retained smooth normals and joined the deposits with an irregular mineral band along the waterline. The dark near bank and pale crust separate; low-angle streaks remain.
 48. Deep 720p and low-angle detail, plus four-frame WebGPU strips of pond, film, rock, spring and deep. Visible issues remain saturated light overlap, faint motion under foam and dark foreground reflections. Shared the lamp geometry across all wells and excluded zero-density cells. The wide 720p WebGL frame matches the previous frame exactly (RMSE 0).
+
+## Verification after pass 48
+
+All eight studies rendered in WebGL 2 at 1280 × 720 with the main, magnified and grazing cameras. SwiftShader reported WebGPU for the pond, spring, deep chamber, rock and film. Rechecked spring and deep after the last geometry changes. The full suite passed 447/447.
+
+WebGL 2 software timing used the same 512 × 288 low settings, centre touch, four warmup frames and ten synchronized samples as pass 32. Median milliseconds including update, draw and one-pixel readback were 273.9 pond, 274.6 eye, 63.3 film, 60.5 pollen, 265.8 rock, 138.0 salt, 277.8 deep and 379.3 spring. Timing ran separately from the tests. The RTX 3080 target remains unverified.
+
+Hold the spring and rock out of the portfolio. The spring has a more credible crust but still shows streaking on steep walls. The rock has a simple wash front and insufficient breakup in deep puddles. Lamp cores still saturate from low angles. Further studies deferred.
