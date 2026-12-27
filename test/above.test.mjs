@@ -41,3 +41,16 @@ test('flight is seekable and descends monotonically to eye height at every site'
     }
   }
 })
+
+import {bankProfile} from '../src/above/profile.js'
+
+test('radial profiles follow the origin and ignore pitch, time and height changes',()=>{
+  const p=bankProfile(false)
+  assert.equal(p.dirty(0,1,2,150),false)
+  assert.equal(p.dirty(0,1,2,20),true)
+  assert.equal(p.dirty(0,1,2,2),false)
+  assert.equal(p.dirty(1,1,2,2),true)
+  assert.equal(p.dirty(1,3,2,2),true)
+  assert.equal(p.dirty(1,3,8,2),true)
+  assert.ok(bankProfile(true).width<p.width)
+})

@@ -1,3 +1,4 @@
+import {bankProfile} from './profile.js'
 import {relief,seaAtlas} from './fields.js'
 import {scene} from './scene.js'
 
@@ -6,7 +7,8 @@ void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
 
 const fragment = `#version 300 es
 precision highp float;
-uniform sampler2D field;
+uniform sampler2D field,banks;
+vec4 readBank(vec2 uv){return textureLod(banks,uv,0.);}
 uniform highp sampler2DArray sea;
 uniform vec4 camera,settings;
 out vec4 color;
@@ -21,15 +23,17 @@ vec4 wave(vec2 uv,float time,float band){
 }
 ${scene}
 void main(){
+#ifdef BANK_PASS
+  color=bankSample(gl_FragCoord.xy/settings.zw,camera.xy,settings.y);
+#else
   vec2 uv=(gl_FragCoord.xy-.5*settings.zw)*1.12/settings.w;
   color=vec4(shade(uv,camera,settings),1.);
+#endif
 }`
 
-function webgl(canvas,atlas){
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
-  if(!gl)throw new Error('WebGL 2 required')
+function link(gl,source){
   const program=gl.createProgram()
-  for(const [type,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
+  for(const [type,src] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,source]]){
     const shader=gl.createShader(type)
     gl.shaderSource(shader,src)
     gl.compileShader(shader)
@@ -39,6 +43,26 @@ function webgl(canvas,atlas){
   gl.linkProgram(program)
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))
     throw new Error(gl.getAttachedShaders(program).map(s=>gl.getShaderInfoLog(s)).join('\n')+gl.getProgramInfoLog(program))
+  return program
+}
+
+function webgl(canvas,atlas){
+  const gl=canvas.getContext('webgl2',{alpha:false,antialias:false})
+  if(!gl)throw new Error('WebGL 2 required')
+  const profile=bankProfile(atlas.size===64)
+  const survey=link(gl,fragment.replace('precision highp float;', '#define BANK_PASS\nprecision highp float;'))
+  const eye=gl.getUniformLocation(survey,'camera'),site=gl.getUniformLocation(survey,'settings')
+  const banks=gl.createTexture(), target=gl.createFramebuffer()
+  gl.activeTexture(gl.TEXTURE2)
+  gl.bindTexture(gl.TEXTURE_2D,banks)
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,profile.width,profile.height)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE)
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target)
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,banks,0)
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+  gl.activeTexture(gl.TEXTURE0)
+  const program=link(gl,fragment)
   gl.useProgram(program)
   const field=gl.createTexture(), sea=gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D,field)
@@ -49,15 +73,29 @@ function webgl(canvas,atlas){
   gl.texImage3D(gl.TEXTURE_2D_ARRAY,0,gl.RGBA8,atlas.size,atlas.size,2*atlas.frames,0,gl.RGBA,gl.UNSIGNED_BYTE,atlas.data)
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
   gl.uniform1i(gl.getUniformLocation(program,'sea'),1)
+  gl.uniform1i(gl.getUniformLocation(program,'banks'),2)
   const camera=gl.getUniformLocation(program,'camera'),settings=gl.getUniformLocation(program,'settings')
   return {
     render(time,place,x,y,height,pitch){
+      if(profile.dirty(place,x,y,height)){
+        gl.bindFramebuffer(gl.FRAMEBUFFER,target)
+        gl.useProgram(survey)
+        gl.uniform4f(eye,x,y,height,pitch)
+        gl.uniform4f(site,time,place,profile.width,profile.height)
+        gl.viewport(0,0,profile.width,profile.height)
+        gl.drawArrays(gl.TRIANGLES,0,3)
+        gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+        gl.useProgram(program)
+      }
       gl.viewport(0,0,canvas.width,canvas.height)
       gl.uniform4f(camera,x,y,height,pitch)
       gl.uniform4f(settings,time,place,canvas.width,canvas.height)
       gl.drawArrays(gl.TRIANGLES,0,3)
     },
     dispose(){
+      gl.deleteFramebuffer(target)
+      gl.deleteTexture(banks)
+      gl.deleteProgram(survey)
       gl.deleteTexture(field)
       gl.deleteTexture(sea)
       gl.deleteProgram(program)

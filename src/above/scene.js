@@ -140,6 +140,15 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   bank*=.89+.44*scrub.x+.42*top.w;
   return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00145)),height);
 }
+// Dense near the camera, with increasing sample spacing out to 1.2 km.
+float bankRange(float row){
+  return 5.+row*(.88+.0105*row*row);
+}
+vec4 bankSample(vec2 uv,vec2 origin,float place){
+  float angle=(uv.x-.5)*3.14159265;
+  vec4 bank=skyline(origin,vec2(sin(angle),cos(angle)),bankRange(uv.y*48.),place);
+  return vec4(bank.xyz,sat(bank.w/36.));
+}
 vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float t=env.x;
   float place=env.y;
@@ -148,19 +157,27 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 sun=normalize(vec3(.32*cos(place*1.72),.85,.32+.085*cos(place*2.7)));
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
   vec4 horizon=vec4(0.);
-  if(ray.z>-.32 && cam.z<56.){
-    vec2 bearing=normalize(ray.xy);
-    vec4 farBank=skyline(cam.xy,bearing,693.,place);
-    vec4 nearBank=skyline(cam.xy,bearing,124.,place);
-    float rear=(farBank.w-cam.z)/693.;
-    float front=(nearBank.w-cam.z)/124.;
+  float occlusionWeight=0.;
+  vec3 bankColor=sky;
+  if(ray.z>-.35 && ray.z<.39 && cam.z<80.){
     float angle=ray.z/length(ray.xy);
-    float distant=smoothstep(.05,.46,farBank.w)*(1.-smoothstep(rear-.002,rear+.001,angle))*smoothstep(-cam.z/693.-.004,-cam.z/693.,angle);
-    float closeBank=smoothstep(.05,.46,nearBank.w)*(1.-smoothstep(front-.003,front+.001,angle))*smoothstep(-cam.z/124.-.005,-cam.z/124.,angle);
-    float visibility=smoothstep(-.32,-.15,ray.z)*(1.-smoothstep(24.,56.,cam.z));
-    sky=mix(sky,farBank.xyz,distant*visibility);
-    sky=mix(sky,nearBank.xyz,closeBank*visibility);
-    horizon=mix(vec4(farBank.xyz,farBank.w/693.),vec4(nearBank.xyz,nearBank.w/124.),smoothstep(.15,1.,nearBank.w))*vec4(1.,1.,1.,visibility);
+    float column=.5+asin(clamp(ray.x/length(ray.xy),-1.,1.))/3.14159265;
+    float visibility=smoothstep(-.35,-.18,ray.z)*(1.-smoothstep(.24,.39,ray.z))*(1.-smoothstep(42.,80.,cam.z));
+    for(int j=47;j>=0;j--){
+      float row=float(j)+.5;
+      float reach=bankRange(row);
+      vec4 bank=readBank(vec2(column,row/48.));
+      float relief=bank.w*36.;
+      float onLand=smoothstep(.03,.46,relief);
+      float elevation=cam.z+angle*reach;
+      float aa=.08+reach*.82/env.w;
+      float cover=onLand*smoothstep(-aa,aa,elevation)*(1.-smoothstep(relief-aa,relief+aa,elevation));
+      bankColor=mix(bankColor,bank.xyz,cover);
+      occlusionWeight=max(occlusionWeight,cover);
+      horizon=mix(horizon,vec4(bank.xyz,relief/reach),onLand);
+    }
+    occlusionWeight*=visibility;
+    horizon*=vec4(1.,1.,1.,visibility);
   }
   if(ray.z>0.){
     vec2 bearing=normalize(ray.xy);
@@ -169,7 +186,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(ray.z>=0.){
     float facing=sat(dot(ray,sun));
-    return sky+vec3(1.,.844,.63)*(.19*pow(facing,26.)+.9*pow(facing,2900.));
+    return mix(sky+vec3(1.,.844,.63)*(.19*pow(facing,26.)+.9*pow(facing,2900.)),bankColor,occlusionWeight);
   }
   float dist=cam.z/max(.0001,-ray.z);
   vec2 p=cam.xy+ray.xy*dist;
@@ -376,6 +393,6 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
   }
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
-  return mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.052,-ray.z)));
+  return mix(mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.052,-ray.z))),bankColor,occlusionWeight);
 }
 `

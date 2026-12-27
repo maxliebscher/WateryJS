@@ -56,3 +56,22 @@ Ranked defects
 Software timing after pass 32. Chromium SwiftShader WebGL 2, high, 640 × 360. Median of six draws after two warm-ups per view, advancing by 1/60 s, including a synchronous one-pixel readback. Spit survey 373.4 ms, marsh eye 312.0 ms, delta survey 302.9 ms, bend survey 184.1 ms, salt survey 225.2 ms. These are CPU renderer timings with synchronization overhead. No hardware throughput estimate.
 
 Portfolio decision after review: keep the five-place scope. The narrow brine neck still looks constructed and grazing views lack continuous terrain occlusion.
+
+## Second portfolio review
+
+Rendered all five eye and detail views at 18 seconds and all surveys at zero, 1280 × 720, with 1.5× crops from detail. Cut the bend. Its enlarged water is blank across the frame and the view from the river loses the shape of the banks. The salt neck still needs work.
+
+Ranked defects
+
+1. Two fixed shells leave a flat skyline and miss intervening land.
+2. Distant banks look like solid walls with no waterline or crown layers.
+3. Reflections do not follow the shape or distance of the actual bank.
+4. The bend has no visible current, shoal or suspended load.
+5. The oxbow and scrolls still share a recognisable centre.
+6. Salt looks like a flask with a round puncture and uniform crust.
+7. Marsh edges lack reed fringes and receding water marks.
+8. The delta bed is a uniform dark fill between pale bars.
+9. Coastal shallow water lacks refracted bottom structure and light.
+10. The five flight paths lose lateral motion during the last approach.
+
+33. Inland eyes at 384, bend and salt WebGPU at 320. Two flat shells, missed headlands and no intervening cover. Sampled 48 nonlinear ranges by bearing and cached the strip until the camera moves. Near banks obscure distant ones. The closest canopy now looks like a wall.

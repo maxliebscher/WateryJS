@@ -195,6 +195,23 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 
 }
 
+// Dense near the camera, with increasing sample spacing out to 1.2 km.
+
+fn bankRange( row: f32 ) -> f32 {
+
+	return 5. + ( row * ( .88 + ( ( .0105 * row ) * row ) ) );
+
+}
+
+fn bankSample( uv: vec2f, origin: vec2f, place: f32 ) -> vec4f {
+
+	let angle: f32 = ( uv.x - .5 ) * 3.14159265;
+	let bank: vec4f = skyline( origin, vec2f( sin( angle ), cos( angle ) ), bankRange( uv.y * 48. ), place );
+
+	return vec4f( bank.xyz, sat( bank.w / 36. ) );
+
+}
+
 fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	let t: f32 = env.x;
@@ -204,21 +221,33 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let sun: vec3f = normalize( vec3f( .32 * cos( place * 1.72 ), .85, .32 + ( .085 * cos( place * 2.7 ) ) ) );
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
 	var horizon: vec4f = vec4f( 0. );
+	var occlusionWeight: f32 = 0.;
+	var bankColor: vec3f = sky;
 
-	if ( ( ray.z > -.32 ) && ( cam.z < 56. ) ) {
+	if ( ( ( ray.z > -.35 ) && ( ray.z < .39 ) ) && ( cam.z < 80. ) ) {
 
-		let bearing: vec2f = normalize( ray.xy );
-		let farBank: vec4f = skyline( cam.xy, bearing, 693., place );
-		let nearBank: vec4f = skyline( cam.xy, bearing, 124., place );
-		let rear: f32 = ( farBank.w - cam.z ) / 693.;
-		let front: f32 = ( nearBank.w - cam.z ) / 124.;
 		let angle: f32 = ray.z / length( ray.xy );
-		let distant: f32 = ( smoothstep( .05, .46, farBank.w ) * ( 1. - smoothstep( rear - .002, rear + .001, angle ) ) ) * smoothstep( ( -cam.z / 693. ) - .004, -cam.z / 693., angle );
-		let closeBank: f32 = ( smoothstep( .05, .46, nearBank.w ) * ( 1. - smoothstep( front - .003, front + .001, angle ) ) ) * smoothstep( ( -cam.z / 124. ) - .005, -cam.z / 124., angle );
-		let visibility: f32 = smoothstep( -.32, -.15, ray.z ) * ( 1. - smoothstep( 24., 56., cam.z ) );
-		sky = mix( sky, farBank.xyz, distant * visibility );
-		sky = mix( sky, nearBank.xyz, closeBank * visibility );
-		horizon = mix( vec4f( farBank.xyz, farBank.w / 693. ), vec4f( nearBank.xyz, nearBank.w / 124. ), smoothstep( .15, 1., nearBank.w ) ) * vec4f( 1., 1., 1., visibility );
+		let column: f32 = .5 + ( asin( clamp( ray.x / length( ray.xy ), -1., 1. ) ) / 3.14159265 );
+		let visibility: f32 = ( smoothstep( -.35, -.18, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) ) ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+
+		for ( var j: i32 = 47; j >= 0; j = j - 1 ) {
+
+			let row: f32 = f32( j ) + .5;
+			let reach: f32 = bankRange( row );
+			let bank: vec4f = readBank( vec2f( column, row / 48. ) );
+			let relief: f32 = bank.w * 36.;
+			let onLand: f32 = smoothstep( .03, .46, relief );
+			let elevation: f32 = cam.z + ( angle * reach );
+			let aa: f32 = .08 + ( ( reach * .82 ) / env.w );
+			let cover: f32 = ( onLand * smoothstep( -aa, aa, elevation ) ) * ( 1. - smoothstep( relief - aa, relief + aa, elevation ) );
+			bankColor = mix( bankColor, bank.xyz, cover );
+			occlusionWeight = max( occlusionWeight, cover );
+			horizon = mix( horizon, vec4f( bank.xyz, relief / reach ), onLand );
+
+		}
+
+		occlusionWeight *= visibility;
+		horizon *= vec4f( 1., 1., 1., visibility );
 
 	}
 
@@ -234,7 +263,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		let facing: f32 = sat( dot( ray, sun ) );
 
-		return sky + ( vec3f( 1., .844, .63 ) * ( ( .19 * pow( facing, 26. ) ) + ( .9 * pow( facing, 2900. ) ) ) );
+		return mix( sky + ( vec3f( 1., .844, .63 ) * ( ( .19 * pow( facing, 26. ) ) + ( .9 * pow( facing, 2900. ) ) ) ), bankColor, occlusionWeight );
 
 	}
 
@@ -501,7 +530,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	let col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
 
-	return mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .052, -ray.z ) ) );
+	return mix( mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .052, -ray.z ) ) ), bankColor, occlusionWeight );
 
 }
 `
