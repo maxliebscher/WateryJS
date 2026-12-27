@@ -311,3 +311,11 @@ Chromium SwiftShader on localhost. One high 1280 × 720 pond navigation with syn
 130. Pond fixed, eye and opening. Insects lost in reflection, no wake and invisible backs. Added dorsal glints and paired ripples left at stroke reversals. The rowers show clearly in the detail view. They are still small at the full composition.
 131. Shore contact at 0.05, 0.35 and 0.65 s. Checked spill outside the grid, repeated lower crests and corner addressing. Moved point injection onto the testable runoff state and rejected invalid levels. The strip shows the crest retreat and foam stretch. Rills remain hard to see on steep drops.
 132. Shore 22 degree motion strip and detail. Rills vanished on slopes, specular threads were thin and buried shells cost geometry. Propagated upstream wetness along each downhill ribbon with decay, increased the wetted width and removed submerged shell bases. Small wet threads persist across the joints but can be lost against bright foam.
+
+### Four-view verification
+
+Re-rendered rock, spring, salt and pond in WebGL 2 high at 1280 × 720 with fixed, detail and grazing lenses. Checked all four with WebGPU high at 320 × 180 including four consecutive 50 ms steps. Repeated the WebGPU shore after the last ribbon simplification and shell changes. Fine insect wakes read best in detail. A few foam boundaries still show corners and bright patches can hide the rills.
+
+Chromium SwiftShader on localhost. A single high 720p pond navigation with centre readback showed a preview at 4.28 s and became interactive at 18.98 s. Low WebGL 2 at 512 × 288 with readback, four warmup frames and ten samples, median ms per frame. Shore 577.2 before the last pass and 452.4 after, spring 238.5, salt 177.2 and pond 445.2. The pond run may overlap a separate local navigation. These software measurements do not establish device throughput.
+
+Shader check and 452 tests passed in isolation, including the new point wash boundary test.
