@@ -159,6 +159,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     base=mix(base,tissue,blade.max(stem).mul(.88))
   }
   let col=base.mul(trans).add(vec3(.002,.038,.045).mul(trans.oneMinus())).toVar()
+  const extinction=[]
   if(lake||vessel){
     const layers=gasLayers(seed,n,count,vessel)
     for(let i=count-1;i>=0;i--){
@@ -167,6 +168,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       t.wrapS=t.wrapT=RepeatWrapping;t.generateMipmaps=true;t.needsUpdate=true
       owned.push(t)
       const depth=lake?.025+.95*i/(count-1):(i+.5)/count,q=p.add(shift.mul(depth))
+      const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
       if(lake){
         // A common folded front persists through successive freeze
         // depths. Fine seams follow that front, deep gas diffuses out.
@@ -185,8 +187,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
           .add(fringe.mul(.16)).clamp()
         const scatter=cloud.mul(age).mul((light?1.19:1)*(.87-.46*depth))
         col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
+        extinction.push({depth,opacity:scatter.oneMinus().mul(lens.x.oneMinus()).oneMinus().toVar()})
       }
-      const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
       if(vessel){
         // Reconstruct a transverse normal from the optical depth of
         // each inclusion. Deeper lenses have less room to bend the ray.
@@ -241,6 +243,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const fibres=noise(vec2(along.mul(5),z.mul(.12)))
       const pockets=noise(vec2(along.mul(.49),z.mul(.75)))
       const clear=pockets.add(fibres.mul(.53)).smoothstep(-.21,.38)
+      // Only inclusions between this intersection and the surface
+      // attenuate its light. Reuse the gas samples from the colour pass.
+      let visible=cracks
+      for(const {depth,opacity} of extinction){
+        const ahead=z.smoothstep(depth-.015,depth+.015)
+        visible=visible.mul(opacity.mul(ahead).oneMinus())
+      }
       const depthLoss=trans.pow(z.mul(2))
       const edge=side.abs().smoothstep(.0001,.00085).oneMinus()
       // Resolve both edges of an upright fracture. Suspended frost
@@ -254,8 +263,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const active=reach.sub(z).smoothstep(-.05,.14)
       const veil=wall.mul(clear.mul(.295).add(.044)).mul(column.add(.64)).mul(active)
         .add(edge.mul(.18)).add(bottom.mul(clear).mul(.063))
-      col=col.mul(wall.mul(active).mul(clear).mul(cracks).mul(.37).oneMinus()).toVar()
-      col=col.add(frost.mul(depthLoss).mul(veil).mul(cracks)).toVar()
+      col=col.mul(wall.mul(active).mul(clear).mul(visible).mul(.37).oneMinus()).toVar()
+      col=col.add(frost.mul(depthLoss).mul(veil).mul(visible)).toVar()
     }
     // Blade contact trails off at either end of a stroke. Resolve
     // both scored edges and the bright burr on the trailing side.
