@@ -3,7 +3,7 @@ import * as T from 'three'
 import { noiseField, randomStream, paint, pixels } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 
-export function mineral(scene, camera) {
+export function mineral(scene, camera, low) {
   const n = noiseField(74), random = randomStream(824)
   function elevation(x, z) {
     const radius = Math.hypot(x*.42, (z-.28)*.59)
@@ -26,11 +26,11 @@ export function mineral(scene, camera) {
     d[i+2]=l*trans+73*(1-trans)+9
     d[i+3]=255
   })
-  const floor=surfaceLayer(strata.canvas,10,320,false)
+  const floor=surfaceLayer(strata.canvas,10,low?160:320,false)
   const p=floor.mesh.geometry.attributes.position
   for(let i=0;i<p.count;i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
   scene.add(floor.mesh)
-  accretions(scene,elevation)
+  accretions(scene,floor.mesh.geometry,low)
   const milk=paint(768)
   pixels(milk,(u,v,d,i)=>{
     const fog=n(u*9,v*9)+.34*n(u*30,v*30)
@@ -50,7 +50,7 @@ export function mineral(scene, camera) {
   camera.position.set(.6,2.65,2.72)
   camera.lookAt(0,0,.03)
   const uv=water.mesh.geometry.attributes.uv, base=uv.array.slice()
-  const rise=vents(scene,camera,elevation,random)
+  const rise=vents(scene,camera,elevation,random,low)
   let time=0
   return dt=>{
     time+=dt
@@ -64,7 +64,7 @@ export function mineral(scene, camera) {
 }
 
 // A group shares one sprite size, while individual parcels rise at different speeds.
-function vents(scene, camera, elevation, random) {
+function vents(scene, camera, elevation, random, low) {
   const sprite=paint(64)
   const rim=sprite.createRadialGradient(32,32,1,32,32,31)
   rim.addColorStop(0,'#2b706911')
@@ -80,7 +80,7 @@ function vents(scene, camera, elevation, random) {
   const map=new T.CanvasTexture(sprite.canvas)
   const streams=[]
   for(let k=0;k<4;k++){
-    const count=k===0?6400:Math.floor(740/k**2)
+    const count=k===0?(low?900:5000):Math.floor((low?340:740)/k**2)
     const p=new T.BufferAttribute(new Float32Array(count*3),3)
     const sync=suspension(scene,camera,p,map,[.006,.014,.028,.052][k],k?.83:.44)
     const origin=new Float32Array(count*3)
@@ -110,34 +110,43 @@ function vents(scene, camera, elevation, random) {
 
 // Successive water levels deposit overlapping flanges. Each grows outward
 // from a point on the bank, with its long axis tangent to the contour.
-function accretions(scene, elevation) {
+function accretions(scene, terrain, low) {
   const rand=randomStream(768), tint=new T.Color()
-  const geo=new T.IcosahedronGeometry(1,1)
+  const geo=new T.IcosahedronGeometry(1,low?0:1)
   const p=geo.attributes.position
   for(let i=0;i<p.count;i++){
     const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
     p.setY(i,y+.2*Math.sin(6*x+z)*Math.cos(7*z))
   }
   geo.computeVertexNormals()
-  const crust=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),5200)
+  const crust=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),low?3600:9000)
   const transform=new T.Object3D()
+  const position=terrain.attributes.position, indices=terrain.index
+  const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3()
+  const normal=new T.Vector3(), up=new T.Vector3(0,1,0)
   let count=0
-  for(let i=0;i<23000 && count<crust.count;i++){
-    const x=rand()*6-3,z=rand()*5-2.5,h=elevation(x,z)
-    if(h<-.28 || h>.32 || rand()<1.9*Math.abs(h)) continue
-    const a=elevation(x+.025,z)-h,b=elevation(x,z+.025)-h
-    const span=.016+.087*rand()**2
-    const tilt=Math.atan(40*Math.sqrt(a*a+b*b))
-    transform.position.set(x,h-span*.26,z)
-    transform.rotation.set(-tilt*.73,Math.atan2(a,b),.36*(rand()-.5),'YXZ')
+  for(let i=0;i<125000 && count<crust.count;i++){
+    const face=3*Math.floor(rand()*indices.count/3)
+    a.fromBufferAttribute(position,indices.getX(face))
+    b.fromBufferAttribute(position,indices.getX(face+1)).sub(a)
+    c.fromBufferAttribute(position,indices.getX(face+2)).sub(a)
+    const u=Math.sqrt(rand()), v=rand()
+    a.addScaledVector(b,u*v).addScaledVector(c,u*(1-v))
+    const h=a.y
+    if(h<-.25 || h>.32 || rand()<2.4*Math.abs(h)) continue
+    normal.crossVectors(b,c).normalize()
+    const span=.012+.086*rand()**2
+    transform.position.copy(a).addScaledVector(normal,-span*.16)
+    transform.quaternion.setFromUnitVectors(up,normal)
+    transform.rotateY(rand()*Math.PI)
     transform.scale.set(span,span*(.45+.42*rand()),span*(.42+.5*rand()))
     transform.updateMatrix()
     crust.setMatrixAt(count,transform.matrix)
-    const value=(.18+.63*rand())*Math.exp(-4*Math.abs(h))
+    const value=(.37+.72*rand())*Math.exp(-3*Math.abs(h))
     crust.setColorAt(count++,tint.setRGB(value,value*1.04,value*.95))
   }
   crust.count=count
   const sun=new T.DirectionalLight(0xfff4d5,2.4)
   sun.position.set(-2,3,-4)
-  scene.add(crust,sun,new T.HemisphereLight(0xdfffff,0x235450,1.3))
+  scene.add(crust,sun,new T.HemisphereLight(0xdfffff,0x68858a,1.56))
 }

@@ -4,7 +4,7 @@ import { randomStream, paint } from '../src/living/field.js'
 import { mineral } from './mineral.js'
 
 
-export function depth(scene,camera,spring){
+export function depth(scene,camera,spring,low){
   camera.position.set(0,6,.001)
   camera.lookAt(0,0,0)
   const r=randomStream(61), ctx=paint(256)
@@ -15,7 +15,7 @@ export function depth(scene,camera,spring){
   ctx.fillStyle=glow
   ctx.fillRect(0,0,256,256)
   const map=new T.CanvasTexture(ctx.canvas)
-  if(spring) return { mesh:new T.Group(), update:mineral(scene,camera) }
+  if(spring) return { mesh:new T.Group(), update:mineral(scene,camera,low) }
   const p=new T.BufferAttribute(new Float32Array(3600),3)
   for(let i=0;i<p.count;i++) p.setXYZ(i,10*r()-5,5*r(),6*r()-3)
   const sync=suspension(scene,camera,p,map,.038,.43)

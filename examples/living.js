@@ -17,7 +17,7 @@ camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
 let layer,mirror,rest
 if(view==='deep'||view==='spring'){
-  layer=depth(scene,camera,view==='spring')
+  layer=depth(scene,camera,view==='spring',quality==='low')
 }else
 if(view==='rock'||view==='salt'){
   camera.position.set(0,3.24,.65)
