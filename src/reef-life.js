@@ -640,11 +640,12 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         const b=u*tau,p=path(t)
         const axis=path(Math.min(1,t+.0001)).sub(path(Math.max(t-.0001,0))).normalize()
         const side=axis.clone().cross(radial(a+1.57,1)).normalize()
-        const grain=8*b+3*t+sin(7*t+phase+3*b)
+        const grain=7*b+2*t+sin(4*t+phase+2*b)
+        const split=Math.max(0,cos(grain))**5
         const w=r*(.54+.92*(1-t)**5+.69*t**8+.09*cos(11*t+a))
-          *(1+.095*sin(grain)+.08*cos(4*b-t))
+          *(1+.087*sin(grain)+.08*cos(4*b-t)-.15*split)
         p.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
-        return [p,1.42+.41*sin(grain)+.25*sin(15*b+6*t)]
+        return [p,1.37+.39*sin(grain)+.25*sin(15*b+6*t)-.61*split,0,-.35]
       })
     }
     limb(at,.065+.026*sin(phase),20)
@@ -652,8 +653,20 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       const start=.26+.12*cos(phase)
       const heel=toe.clone().add(radial(a+1.2,.52))
       const drop=bed(heel.x,heel.z)-y
-      const fork=t=>at(start+t*(1-start)).add(radial(a+1.2,.52*t*(2-t),drop*t*t))
-      limb(fork,.039,10)
+      const fork=t=>{
+        const arc=sin(PI*t)
+        return at(start+t*(1-start))
+          .add(radial(a+1.2,.52*t*(2-t),drop*t*t+.13*arc))
+          .add(radial(a-.43,arc*(.154*sin(phase)+.064*sin(9*t+phase))))
+      }
+      limb(fork,.037+.009*sin(phase),16)
+      // Sinker roots split off above the last bend and brace the toe.
+      if(o.z> -1&&cos(phase)>.04){
+        const ankle=fork(.52)
+        const foot=heel.clone().add(radial(a-.73,.28))
+        foot.y=bed(foot.x,foot.z)-.04
+        limb(t=>ankle.clone().lerp(foot,t).add(radial(a+.62,.105*sin(PI*t),.06*sin(PI*t))),.021,9)
+      }
     }
     // The sponge crust follows the last curved section of wet wood.
     const hero=o.z> -1
