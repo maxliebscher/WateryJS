@@ -277,6 +277,20 @@ export function createReefLife({seed=423,light=false}={}){
       return [p.clone().add(radial(a,r*f*cos(b),h*f*sin(b))),.27+t*t]
     })
   }
+  // Erosion leaves shallow ledges with a broken, undercut lip. Keep
+  // broad rubble low enough to expose the next tier of living colonies.
+  function ledge(o,r,h,c){
+    const s=rand()*tau
+    grid(light?10:16,6,c,(u,t)=>{
+      const a=tau*u
+      const w=r*(1+.19*sin(3*a+s)+.12*sin(7*a-s)+.07*cos(13*t+4*a))
+      const q=o.clone().add(radial(a,w*sin(t*PI)**.46,
+        h*(t*1.35-.57+.18*sin(3*a+5*t+s)*sin(t*PI))))
+      q.x+=.45*r*(t-.5)
+      q.z+=.24*r*sin(a+s)*sin(t*PI)
+      return [q,(.46+.76*t)*(.81+.19*cos(18*t+s)),0,.53]
+    })
+  }
   function rod(p,q,r,end,c,n=6,gain=1,bend=0){
     const dir=q.clone().sub(p).normalize()
     const X=dir.clone().cross(Math.abs(dir.y)>.94?V(1,0,0):up).normalize()
@@ -385,7 +399,9 @@ export function createReefLife({seed=423,light=false}={}){
   for(let i=0;i<5000;i++){
     const x=rand()*23-4,z=rand()*8-6,p=V(x,bed(x,z),z)
     const scale=x>13?.33:1
-    mound(p,(.08+rand()*.26)*scale,(.06+rand()*.15)*scale,pick(earth),8)
+    const r=(.08+rand()*.26)*scale,h=(.06+rand()*.15)*scale,c=pick(earth)
+    if(x<13&&z>-.8&&z<1.6&&r>.12)ledge(p,r,h,c)
+    else mound(p,r,h,c,8)
   }
   for(let i=0;i<435;i++){
     const x=rand()*17-4,z=rand()*6-5,p=V(x,bed(x,z)+.06,z)
@@ -801,16 +817,22 @@ export function createReefLife({seed=423,light=false}={}){
   crown(V(-.69,.36,-.17),.37)
   // Budding corallites follow the dome rather than the horizontal bed.
   for(const {p,r,base} of colonies){
-    const c=base.clone().lerp(pick(rose),.31)
+    const c=base.clone().lerp(pick(rose),.49)
     const n=light?38:94
     for(let i=0;i<n;i++){
       const a=i*2.39996+.11*sin(i*3.1),u=(i+.5)/n,b=1.42*sqrt(u)
-      const l=r*(.06+.13*rand()),w=r*(.057+.058*rand())
+      const l=r*(.046+.142*rand()),w=r*(.075+.074*rand())
       const axis=radial(a,sin(b),cos(b))
       const q=p.clone().add(radial(a,r*sin(b),r*.75*cos(b)))
-      const tip=q.clone().addScaledVector(axis,l)
-      rod(q.addScaledVector(axis,-r*.12),tip,w,.68*w,c,5,1.35)
-      mound(tip,w*.75,w*.9,c.clone().lerp(new Color(0xffedb5),.31*rand()),6)
+      const side=radial(a+1.57,1),cross=side.clone().cross(axis)
+      const phase=tau*rand(),gain=.86+.37*rand()
+      grid(7,5,c,(v,t)=>{
+        const angle=v*tau
+        const reach=w*(1-.39*t)*(1+.18*sin(3*angle+phase))*(1-t**12)
+        const bud=q.clone().addScaledVector(axis,l*t-r*.16*(1-t))
+        bud.addScaledVector(side,reach*cos(angle)).addScaledVector(cross,reach*sin(angle))
+        return [bud,gain*(.29+1.46*t*t),0,.8]
+      })
     }
   }
   // A buttressed limestone knoll ties the foreground colonies together.
