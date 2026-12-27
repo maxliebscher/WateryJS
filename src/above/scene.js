@@ -142,6 +142,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float place=env.y;
   float pitch=cam.w;
   vec3 ray=normalize(vec3(uv.x,cos(pitch)+uv.y*sin(pitch),-sin(pitch)+uv.y*cos(pitch)));
+  vec3 sun=normalize(vec3(.32*cos(place*1.72),.85,.32+.085*cos(place*2.7)));
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
   vec4 horizon=vec4(0.);
   if(ray.z>-.32 && cam.z<56.){
@@ -163,12 +164,21 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
     sky+=vec3(.11,.095,.075)*smoothstep(.06,.32,vapor.y+.45*vapor.w)*smoothstep(.04,.21,ray.z);
   }
-  if(ray.z>=0.){return sky;}
+  if(ray.z>=0.){
+    float facing=sat(dot(ray,sun));
+    return sky+vec3(1.,.844,.63)*(.19*pow(facing,26.)+.9*pow(facing,2900.));
+  }
   float dist=cam.z/max(.0001,-ray.z);
   vec2 p=cam.xy+ray.xy*dist;
+  // Each catchment has its own wind bearing and available fetch.
+  float marine=1.-smoothstep(.0,1.,place);
+  float fetch=mix(.22+.23*sin(2.4*place)*sin(2.4*place),1.,marine);
+  float azimuth=place*1.72;
+  vec2 axis=vec2(cos(azimuth),sin(azimuth));
+  vec2 crosswind=vec2(-axis.y,axis.x);
   float close=1.-smoothstep(12.,148.,dist);
   if(close>0.){
-    float lift=wave(p/26.4,t/6.4,0.).z*.49;
+    float lift=wave(vec2(dot(p,axis),dot(p,crosswind))/26.4,t/6.4,0.).z*.49*fetch;
     p+=ray.xy*close*lift/min(-.1,ray.z);
   }
   vec4 n=noiseAt(p/2540.+noiseAt(p/9256.).xy*.39);
@@ -176,10 +186,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec4 g=noiseAt(vec2(.82*p.x+.57*p.y,.82*p.y-.57*p.x)/27.3);
   float d=bed(p,place,n,f)+.038*g.r;
   float wind=sat(.54+n.x+f.z*.4);
-  vec4 w=wave(p/26.4,t/6.4,0.)+.65*wave(p/5.82,t/5.6,1.);
+  vec2 windSpace=vec2(dot(p,axis),dot(p,crosswind));
+  float shelter=mix(.36,1.,smoothstep(.06,2.1,d));
+  vec4 w=fetch*wave(windSpace/26.4,t/6.4,0.)+(.32+.33*fetch)*wave(windSpace/5.82,t/5.6,1.);
+  vec2 chop=axis*w.x+crosswind*w.y;
   float footprint=dist*1.12/env.w;
   float resolved=1.-smoothstep(.06,3.8,footprint);
-  vec2 slope=w.xy*(.54+wind)*resolved;
+  vec2 slope=chop*(.54+wind)*resolved*shelter;
   slope+=.034*(g.zw+f.xz)*wind;
   float exposed=smoothstep(-250.,-40.,p.y)+smoothstep(300.,620.,p.x);
   float shoal=1.-smoothstep(0.,8.,d);
@@ -188,7 +201,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float diffract=shadow*(1.-smoothstep(-70.,55.,tip.x))*(1.-smoothstep(102.,332.,length(tip)));
   float path=mix(tip.y+.12*tip.x,length(tip),diffract);
   float phase=.175*(path+14.*n.x+shoal*10.)-t*1.05;
-  slope+=.032*cos(phase)*mix(vec2(.12,1.),normalize(tip+vec2(.01)),diffract)*(1.-.7*shadow);
+  slope+=marine*.032*cos(phase)*mix(vec2(.12,1.),normalize(tip+vec2(.01)),diffract)*(1.-.7*shadow);
   float grass=smoothstep(.06,.32,n.z+.25*f.w+.18*g.x)*smoothstep(1.,4.,d);
   vec3 sand=vec3(.87,.815,.69);
   vec3 bottom=mix(sand,vec3(.135,.23,.145),grass);
@@ -227,6 +240,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 water=mix(deep,bottom,exp(-absorb*max(d,0.)/max(.68,-ray.z)));
   vec4 gust=noiseAt((p-vec2(2.1,.71)*t)/426.);
   slope*=.91+.66*gust.x;
+  vec4 ripples=noiseAt((windSpace-vec2(.34,.08)*t)/vec2(1.7,4.9));
+  slope+=shelter*(1.-smoothstep(.01,.27,footprint))*(.026+.059*wind)*(ripples.x*axis+ripples.y*crosswind);
   vec3 normal=normalize(vec3(-slope,1.));
   vec3 refl=reflect(ray,normal);
   float fresnel=.022+.91*pow(1.-sat(dot(-ray,normal)),5.);
@@ -243,8 +258,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 radiance=mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z));
   float reflected=.68*smoothstep(.0,.019,horizon.w)*(1.-smoothstep(.0,horizon.w+.092,abs(refl.z)));
   water=mix(water,mix(radiance,horizon.xyz,reflected),fresnel);
-  float shine=sat(dot(refl,normalize(vec3(.32,.85,.39))));
-  water+=vec3(1.,.94,.76)*(pow(shine,468.)*1.28*resolved+pow(shine,42.)*.125);
+  float shine=sat(dot(refl,sun));
+  water+=vec3(1.,.94,.76)*(pow(shine,1536.-890.*fetch)*1.48*resolved+pow(shine,72.)*.1);
   float foam=0.;
   if(place<.5){
     float wash=1.-smoothstep(.1,2.25,d);

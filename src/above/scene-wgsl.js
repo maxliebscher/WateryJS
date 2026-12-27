@@ -198,6 +198,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let place: f32 = env.y;
 	let pitch: f32 = cam.w;
 	let ray: vec3f = normalize( vec3f( uv.x, cos( pitch ) + ( uv.y * sin( pitch ) ), -sin( pitch ) + ( uv.y * cos( pitch ) ) ) );
+	let sun: vec3f = normalize( vec3f( .32 * cos( place * 1.72 ), .85, .32 + ( .085 * cos( place * 2.7 ) ) ) );
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
 	var horizon: vec4f = vec4f( 0. );
 
@@ -228,17 +229,27 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ray.z >= 0. ) {
 
-		return sky;
+		let facing: f32 = sat( dot( ray, sun ) );
+
+		return sky + ( vec3f( 1., .844, .63 ) * ( ( .19 * pow( facing, 26. ) ) + ( .9 * pow( facing, 2900. ) ) ) );
 
 	}
 
 	let dist: f32 = cam.z / max( .0001, -ray.z );
 	var p: vec2f = cam.xy + ( ray.xy * dist );
+
+	// Each catchment has its own wind bearing and available fetch.
+
+	let marine: f32 = 1. - smoothstep( .0, 1., place );
+	let fetch: f32 = mix( .22 + ( ( .23 * sin( 2.4 * place ) ) * sin( 2.4 * place ) ), 1., marine );
+	let azimuth: f32 = place * 1.72;
+	let axis: vec2f = vec2f( cos( azimuth ), sin( azimuth ) );
+	let crosswind: vec2f = vec2f( -axis.y, axis.x );
 	let close: f32 = 1. - smoothstep( 12., 148., dist );
 
 	if ( close > 0. ) {
 
-		let lift: f32 = wave( p / 26.4, t / 6.4, 0. ).z * .49;
+		let lift: f32 = ( wave( vec2f( dot( p, axis ), dot( p, crosswind ) ) / 26.4, t / 6.4, 0. ).z * .49 ) * fetch;
 		p += ( ( ray.xy * close ) * lift ) / min( -.1, ray.z );
 
 	}
@@ -248,10 +259,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let g: vec4f = noiseAt( vec2f( ( .82 * p.x ) + ( .57 * p.y ), ( .82 * p.y ) - ( .57 * p.x ) ) / 27.3 );
 	let d: f32 = bed( p, place, n, f ) + ( .038 * g.r );
 	let wind: f32 = sat( ( .54 + n.x ) + ( f.z * .4 ) );
-	let w: vec4f = wave( p / 26.4, t / 6.4, 0. ) + ( .65 * wave( p / 5.82, t / 5.6, 1. ) );
+	let windSpace: vec2f = vec2f( dot( p, axis ), dot( p, crosswind ) );
+	let shelter: f32 = mix( .36, 1., smoothstep( .06, 2.1, d ) );
+	let w: vec4f = ( fetch * wave( windSpace / 26.4, t / 6.4, 0. ) ) + ( ( .32 + ( .33 * fetch ) ) * wave( windSpace / 5.82, t / 5.6, 1. ) );
+	let chop: vec2f = ( axis * w.x ) + ( crosswind * w.y );
 	let footprint: f32 = ( dist * 1.12 ) / env.w;
 	let resolved: f32 = 1. - smoothstep( .06, 3.8, footprint );
-	var slope: vec2f = ( w.xy * ( .54 + wind ) ) * resolved;
+	var slope: vec2f = ( ( chop * ( .54 + wind ) ) * resolved ) * shelter;
 	slope += ( .034 * ( g.zw + f.xz ) ) * wind;
 	let exposed: f32 = smoothstep( -250., -40., p.y ) + smoothstep( 300., 620., p.x );
 	let shoal: f32 = 1. - smoothstep( 0., 8., d );
@@ -260,7 +274,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let diffract: f32 = ( shadow * ( 1. - smoothstep( -70., 55., tip.x ) ) ) * ( 1. - smoothstep( 102., 332., length( tip ) ) );
 	let path: f32 = mix( tip.y + ( .12 * tip.x ), length( tip ), diffract );
 	let phase: f32 = ( .175 * ( ( path + ( 14. * n.x ) ) + ( shoal * 10. ) ) ) - ( t * 1.05 );
-	slope += ( ( .032 * cos( phase ) ) * mix( vec2f( .12, 1. ), normalize( tip + vec2f( .01 ) ), diffract ) ) * ( 1. - ( .7 * shadow ) );
+	slope += ( ( ( marine * .032 ) * cos( phase ) ) * mix( vec2f( .12, 1. ), normalize( tip + vec2f( .01 ) ), diffract ) ) * ( 1. - ( .7 * shadow ) );
 	let grass: f32 = smoothstep( .06, .32, ( n.z + ( .25 * f.w ) ) + ( .18 * g.x ) ) * smoothstep( 1., 4., d );
 	let sand: vec3f = vec3f( .87, .815, .69 );
 	var bottom: vec3f = mix( sand, vec3f( .135, .23, .145 ), grass );
@@ -313,6 +327,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var water: vec3f = mix( deep, bottom, exp( ( -absorb * max( d, 0. ) ) / max( .68, -ray.z ) ) );
 	let gust: vec4f = noiseAt( ( p - ( vec2f( 2.1, .71 ) * t ) ) / 426. );
 	slope *= .91 + ( .66 * gust.x );
+	let ripples: vec4f = noiseAt( ( windSpace - ( vec2f( .34, .08 ) * t ) ) / vec2f( 1.7, 4.9 ) );
+	slope += ( ( shelter * ( 1. - smoothstep( .01, .27, footprint ) ) ) * ( .026 + ( .059 * wind ) ) ) * ( ( ripples.x * axis ) + ( ripples.y * crosswind ) );
 	let normal: vec3f = normalize( vec3f( -slope, 1. ) );
 	let refl: vec3f = reflect( ray, normal );
 	let fresnel: f32 = .022 + ( .91 * pow( 1. - sat( dot( -ray, normal ) ), 5. ) );
@@ -334,8 +350,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let radiance: vec3f = mix( vec3f( .79, .86, .89 ), vec3f( .23, .48, .68 ), sat( refl.z ) );
 	let reflected: f32 = ( .68 * smoothstep( .0, .019, horizon.w ) ) * ( 1. - smoothstep( .0, horizon.w + .092, abs( refl.z ) ) );
 	water = mix( water, mix( radiance, horizon.xyz, reflected ), fresnel );
-	let shine: f32 = sat( dot( refl, normalize( vec3f( .32, .85, .39 ) ) ) );
-	water += vec3f( 1., .94, .76 ) * ( ( ( pow( shine, 468. ) * 1.28 ) * resolved ) + ( pow( shine, 42. ) * .125 ) );
+	let shine: f32 = sat( dot( refl, sun ) );
+	water += vec3f( 1., .94, .76 ) * ( ( ( pow( shine, 1536. - ( 890. * fetch ) ) * 1.48 ) * resolved ) + ( pow( shine, 72. ) * .1 ) );
 	var foam: f32 = 0.;
 
 	if ( place < .5 ) {
