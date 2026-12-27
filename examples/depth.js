@@ -22,6 +22,10 @@ export function depth(scene,camera,spring,low){
   camera.lookAt(0,1.44,0)
   const source=new T.PointLight(0x5bddff,13)
   source.position.set(-1,.54,.3)
+  // Grazing light from the far row separates the shadowed risers.
+  const bounce=new T.DirectionalLight(0x56cfff,1.8)
+  bounce.position.set(1,-2,-3)
+  scene.add(bounce)
   scene.add(source,new T.AmbientLight(0x479cfe,.6))
   scene.fog=new T.FogExp2(0x004f9d,.19)
   const pipe=new T.CylinderGeometry(.082,.16,5.5,20)
@@ -40,7 +44,8 @@ export function depth(scene,camera,spring,low){
     for(let j=0;j<xy.count;j++){
       const radius=Math.hypot(xy.getX(j),xy.getY(j))
       const angle=Math.atan2(xy.getY(j),xy.getX(j))
-      const l=power*Math.exp(-62*(radius-.37)**2)*(.73-.26*Math.cos(angle*18))
+      const shutter=.71+.29*Math.sin(3*angle+i*1.72)
+      const l=power*shutter*Math.exp(-62*(radius-.37)**2)*(.73-.26*Math.cos(angle*18))
       light.setXYZ(j,.021+.27*l,.16+.83*l,.28+.86*l)
     }
     diffuser.setAttribute('color',light)
