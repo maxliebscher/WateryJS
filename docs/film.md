@@ -15,13 +15,13 @@ node tools/film/bake.mjs --res 2048 --seed 6138 --out test-results/ice2048
 
 | Light grid | Time estimate | Peak process RSS | Light data |
 | --- | ---: | ---: | ---: |
-| 128² | 0.4 s | 137 MiB | 48 KiB |
-| 512² | 0.4 s | 136 MiB | 768 KiB |
-| 2048² | 0.8 s | 186 MiB | 12 MiB |
+| 128² | 0.4 s | 135 MiB | 48 KiB |
+| 512² | 0.5 s | 138 MiB | 768 KiB |
+| 2048² | 0.7 s | 190 MiB | 12 MiB |
 
 Measured with three Node workers on a shared AMD EPYC 9V74, four CPU
 quota, Node 24.22.3, during other CPU work. Allow 512 MiB for a bake.
-Each cache adds about 1.81 MB of JSON plus intermediate checkpoints.
+Each cache adds about 1.69 MB of JSON plus intermediate checkpoints.
 The checked-in example contains only the two final 128² files.
 Add `--resume` to reuse completed light planes and individual highlight
 frames. Use a fresh directory after changing scene code. Checkpoints use
@@ -88,6 +88,31 @@ Nine mesh variants share geometry across 1,202 stems. Forked branches,
 root fans and hanging strands are batched separately. The film renderer
 adds fine geometry from the seed. The browser uses the cached centre lines.
 See the [visual checks](ice-review.md) for the comparison log.
+
+## Motion check
+
+After rendering all 144 glide frames, run the following command using
+the same cache and image directory. It only needs Blender and NumPy.
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/film/motion.py -- test-results/ice2048 test-results/glide
+```
+
+The two series measure mean absolute differences of adjacent PNG luma
+values on a 0–255 scale. Screen differences include camera motion. Ice
+differences reproject each visible surface pixel to the previous camera
+and bilinearly sample the overlapping region. The mapping assumes the
+36 mm camera sensor and horizontal slab used here. Both report the mean,
+95th percentile and largest pair difference across 143 pairs. Inspect
+the worst pairs visually. Reflection changes, changing glints, subpixel
+sampling and underwater parallax contribute to the residual alongside
+denoiser instability. There is no universal threshold for flicker.
+
+The Cycles sampling seed stays fixed. Branches, fine growth and curved
+tips have separate random streams per stem index. A cubic ramp drives
+the baked highlight of each fixed fragment over the camera path.
+Motion blur uses a shutter of 0.24 frame. Use a fresh cache when changing
+the chip population or highlight response.
 
 ## WIC2
 

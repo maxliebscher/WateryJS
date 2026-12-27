@@ -80,3 +80,53 @@ separate warm 320 × 180 comparison at 24 samples, bounded marching took
 bounces. No obvious loss appeared at this scale. This comparison
 isolates the integrator before the final foliage changes and cannot
 predict the full-resolution GPU time.
+
+## Fourth pass
+
+The previous hardware check showed a continuous water volume in shore 0
+and took 24–65 seconds including startup at 128 samples. The following
+checks used Blender 5.2 CPU and the 512² cache. Passes 1–3 repeat the
+previous version. Judge the differences within each fixed view. Small
+denoised frames suppress subpixel details.
+
+| Pass | Shot | First issue | Second issue | Third issue | Decision |
+|---|---|---|---|---|---|
+| 1 | down | Busy straight lines | Coin outline | Uniform turn width | Reduce scuffs and interrupt their paths |
+| 2 | trunks | White clumps join up | Knobbly stem | Few forks | Try an asymmetric chip wall and low baseline emission |
+| 3 | shore | Scratches veil reflection | Level bank | Dark paired ovals | Review the new scuffs before moving the shoreline |
+| 4 | down | Unbroken left arc | Round gas lens | Chalky upper stem | Keep the quieter surface, break the loaded lip |
+| 5 | shore | Bright line across right | Flat tree bases | Short reflection | Keep sparse curved glints and test local roughness |
+| 6 | trunks | Large braking pile | Smooth unlit side | Angular stubs | Modulate the cut over several centimetres |
+| 7 | down | Bright straight-looking right edge | White spot in centre | Pale green at multiple depths | Keep rim removal, change shallow growth and deeper tint |
+| 8 | trunks | Thin fibres lost | Merged chips at left | Nearly bare crown | Keep lifted bark and add recurved lateral shoots |
+| 9 | down | Broad dark gap | Thin lower twigs missing | Isolated bubble | Extend branching coverage to multiple layers |
+| 10 | trunks | Sparse branch tips | Heavy braking debris | Weak silhouette | Thin debris and try longer curled tips |
+| 11 | down | One long straight spur | Few upper branches | Sparse mist of flour | Add fine hooked offshoots on shallow stems |
+| 12 | trunks | Cut breaks abruptly | Bare right side | Muted sheen | Keep lighter debris and test less lower-face blur |
+| 13 | shore | Crown shapes repeat | Snow mound at right | Low contrast on rushes | Keep the warmer sun and irregular bank |
+| 14 | far | Narrow trunk corridor | Uniform distant blue | Details lost on shore | Keep framing as a diagnostic only |
+| 15 | trunks | Smooth stem centre | Crowded crossing on left | Small threads fade out | Keep the forked tips and clearer shallow image |
+| 16 | down | Some straight spurs | Small white bubble spot | Hard ends on wider cuts | Keep the extra twigs and inspect larger previews |
+| 17 | shore | Smooth incline on right | Rushes disappear in snow | Distant crowns merge | Retain the varied rock sizes and warmer light |
+| 18 | trunks | Left braking chips merge | Fairly even right-hand score | Soft stem centre | Test a narrower wall and thinner shards |
+| 19 | trunks | Right score looks dotted | Less defined edge on left | Clump still merges | Reject thinner variant after comparing both 448 × 252 views at 24 samples |
+| 20 | glide 69–71 | Soft distant stems | Small bright gas spots | Slight variation at the cut tip | Keep smoother glint response and inspect temporal residuals |
+
+The full camera sweep uses 128 × 72 CPU previews at six samples per
+pixel and 24 fps. Frames 69–71 also ran at 240 × 135 and 32 samples.
+The higher sample count resolves more fragments and steadies the thin
+branches. Screen and ice measurements use the procedure in
+[the film workflow](film.md#motion-check).
+
+| 143 frame pairs | Mean | P95 | Maximum | Pair |
+|---|---:|---:|---:|---|
+| Screen | 11.103 | 16.034 | 16.542 | 29–30 |
+| Tracked ice | 6.733 | 9.609 | 9.994 | 38–39 |
+
+Both worst pairs show the bright shallow trunk passing across darker
+timber. The full sequence shows no sudden track replacement. Fine
+fragments change brightness and shaded wood and distant crowns soften
+unevenly at six samples. Of 4,343 glint hits in frames 1–143, 3,690
+also occurred on the same chip in the preceding frame. This measures
+identity persistence in the cache. Neither this count nor the small CPU
+images rule out full-resolution shimmer or denoiser boiling.
