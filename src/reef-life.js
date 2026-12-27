@@ -66,9 +66,9 @@ function patch(coarse=false){
     }
     const base=flow.length, width=loop?n:n+1
     for(let j=0;j<=m;j++)for(let i=0;i<width;i++){
-      const [p,k=1,bend=0,skin=0]=point(i/n,j/m)
+      const [p,k=1,bend=0,skin=0,tone=c]=point(i/n,j/m)
       positions.push(p.x,p.y,p.z)
-      colors.push(c.r*k,c.g*k,c.b*k)
+      colors.push(tone.r*k,tone.g*k,tone.b*k)
       flow.push(bend)
       relief.push(skin)
       if(j){
@@ -346,17 +346,31 @@ export function createReefLife({seed=423,light=false}={}){
       // samples around the bend and blend the pale growth band into it.
       const near=p.z>-.95&&r>.17
       const segments=near?(light?42:66):r<.13?16:24
-      grid(segments,near?12:6,c,(u,t)=>{
-        const a=u*tau
+      const chalk=c.clone().lerp(new Color(0xffecc9),.63)
+      const dead=new Color(0x937760),turf=new Color(0x676629)
+      const edgePoint=(a,t)=>{
         const reach=sin(PI*t)
         const scallop=sin(4*a+s+reach*.92)+.44*sin(9*a-2*s+reach)
         const radius=r*(1-j*.105)*reach*(1+.092*scallop+.07*sin(3*a+s))
         const warp=.13+.16*sin(a+s)+.11*scallop*reach+.028*sin(14*a+s)
-        const thickness=r*.041*cos(PI*t)
-        const q=o.clone().add(radial(a,radius,radius*warp+thickness))
-        const edge=reach**38
-        return [q,(.19+.83*reach+.94*edge)*(t>.5?.54:1),0,.87]
+        const thick=.043+.014*sin(7*a+s)+.023*reach**9
+        return o.clone().add(radial(a,radius,radius*warp+r*thick*cos(PI*t)))
+      }
+      grid(segments,near?22:8,c,(u,t)=>{
+        const a=u*tau,reach=sin(PI*t),edge=reach**38
+        const loss=sin(3*a+s+reach*2)+.32*sin(9*a-s)+.18*cos(15*a+6*t)
+        const tone=loss>1.17?(reach<.82?turf:dead):edge>.74||loss>1.08?chalk:c
+        const bands=.13*cos(46*reach+sin(5*a+s))+.07*cos(81*reach+sin(9*a))
+        return [edgePoint(a,t),(.23+.82*reach+.39*edge+bands)*(t>.5?.54:1),0,.94,tone]
       })
+      // Small raised calices along the living growth front.
+      if(near&&!light)for(let k=0;k<57;k++){
+        const a=tau*(k+.28*sin(k*7))/57,t=.32+.09*sin(2.4*k+s)
+        if(sin(3*a+s+2*sin(PI*t))>.73)continue
+        const base=edgePoint(a,t),size=.003+r*.009
+        grid(6,3,c,(v,h)=>[base.clone().add(radial(tau*v,size*(h===1?.36:1),
+          size*(h===1?.39:h*1.6-.23))),h===1?.26:.81+h,0,.7])
+      }
     }
   }
   function table(p,r,c){
@@ -687,9 +701,9 @@ export function createReefLife({seed=423,light=false}={}){
         const fold=sin(lobe)+.28*sin(2*lobe+phase)
         const w=r*t*(.83+.18*fold*t+.12*cos(3*a-phase))
         const rise=t*(.24*t+.17*fold*t+.23*cos(2*a+phase)+tilt*sin(a))
-        const q=o.clone().add(radial(a,w,r*(rise+.096*cos(PI*v))))
+        const q=o.clone().add(radial(a,w,r*(rise+(.094+.028*sin(6*a+phase))*cos(PI*v))))
         const rim=t**34
-        return [q,(.43+.58*t+.49*rim)*(v>.5?.54:1),0,.91]
+        return [q,(.43+.58*t+.49*rim+.095*cos(37*t+fold))*(v>.5?.54:1),0,.91]
       })
       return
     }
