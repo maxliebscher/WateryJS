@@ -1760,8 +1760,17 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
   const facing=eye.dot(n).abs()
   const escape=eye.refract(n.negate(),1.333)
   const crossing=w.xz.add(escape.xz.mul(w.y.negate().add(3.46)).div(escape.y.max(.14)))
-  const canopy=texture(foliage,crossing.sub(vec2(3,-8)).div(12.8))
-  const daylight=mix(vec3(1.45,2,2.1),vec3(.11,.38,.068).mul(canopy.g.add(.31)),canopy.r)
+  const coord=crossing.sub(vec2(3,-8)).div(12.8)
+  const canopy=texture(foliage,coord)
+  const cover=coord.sub(.5).abs().x.max(coord.sub(.5).abs().y).smoothstep(.41,.5).oneMinus()
+  // Refracted elevation spans the whole sky inside Snell's window.
+  // Limit radiance before display so the horizon retains colour.
+  const elevation=escape.y.max(0)
+  const sunward=escape.dot(vec3(.32,.89,.31).normalize()).max(0)
+  const skyLight=mix(vec3(.57,.86,.92),vec3(.079,.4,.79),elevation.sqrt())
+    .add(vec3(1,.92,.72).mul(sunward.pow(23).mul(.51).add(sunward.pow(850).mul(1.7))))
+  const daylight=mix(skyLight,vec3(.08,.27,.046).mul(canopy.g.add(.25)),canopy.r.mul(cover))
+    .mul(vec3(.21,.068,.035).mul(w.sub(cameraPosition).length()).negate().exp())
   // Fresnel reflectance for unpolarised light leaving water. Beyond
   // the critical angle the transmitted cosine vanishes.
   const transmitted=facing.mul(facing).sub(1).mul(1.333**2).add(1).max(0).sqrt()
