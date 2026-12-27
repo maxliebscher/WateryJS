@@ -369,7 +369,7 @@ function tissue(time,lightLevel){
   return mat
 }
 
-export function createReefLife({seed=423,light=false,preview=false}={}){
+export function createReefLife({seed=423,light=false,preview=false,focus=null}={}){
   const group=new Group(), time=uniform(0),mat=tissue(time,light)
   const sky=new MeshBasicNodeMaterial({side:BackSide})
   const skyRay=positionWorld.sub(cameraPosition)
@@ -380,7 +380,15 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   const pick=list=>new Color(list[Math.floor(rand()*list.length)])
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
-  const {grid,finish}=patch(light,preview)
+  const terrain=patch(light,preview)
+  const {finish}=terrain
+  // The regional pass omits whole grids. All planting decisions and
+  // random draws stay in the same order as in the complete dive.
+  const grid=focus===null?terrain.grid:(n,m,c,point,loop,poles)=>{
+    const p=point(0,0)[0]
+    if(Math.abs(p.x-focus)>2.65||p.z< -2.35||p.z>2.1)return
+    terrain.grid(n,m,c,point,loop,poles)
+  }
   const colonies=[],boulders=[],reefFaces=[],outcrops=[],shelves=[]
   function rockPoint(p,r,h,s,a,b){
     const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
@@ -568,7 +576,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     }
     for(let i=0;i<6;i++)grow(p,r*.45,i,light?1:2)
   }
-  grid(140,72,new Color(0x394224),(u,v)=>{
+  terrain.grid(140,72,new Color(0x394224),(u,v)=>{
     const x=u*28-6,z=v*16-12
     return [V(x,bed(x,z)-.06,z),rand()]
   },false)
@@ -1088,7 +1096,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     return bed(x,z)+.066+relief*(1-fill)+fill*(.027+ripples)
   }
   const shellSand=new Color(0xe5cc98)
-  grid(light?92:164,light?88:148,new Color(0xbbb487),(u,t)=>{
+  terrain.grid(light?92:164,light?88:148,new Color(0xbbb487),(u,t)=>{
     const x=12.65+u*5.9,z=t*6.2-4.6
     const edge=Math.min(u,t,1-u,1-t)
     const algae=.64+.24*sin(x*11+3*sin(z*6))+.12*cos(36*z+12*x)

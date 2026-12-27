@@ -305,3 +305,7 @@ On SwiftShader the first animated Roots frame took 8.45 s and the refined
 frame took 47.67 s from navigation. Garden medians were 11232.0 ms at
 640 × 360 High and 1971.2 ms at 480 × 270 Light. Three frames per setting
 cannot establish a speedup. Hardware timing remains open.
+
+## Camera-first loading and optical review
+
+113. Garden, full build and both startup modes. Missing turf, faceted buds and broad purple patches. Selected whole grids around the starting eye at full resolution while preserving the planting sequence. Foreground forms match the finished view. The distant boundary cuts a trunk.
