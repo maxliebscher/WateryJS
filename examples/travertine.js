@@ -1,4 +1,4 @@
-import { BufferAttribute } from 'three'
+import { BufferAttribute, CanvasTexture, MirroredRepeatWrapping } from 'three'
 import { paint, pixels } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 
@@ -24,7 +24,8 @@ export function travertine(noise, random, low){
     const bowl=.72*rise((b-.39+.17*fault)*5)
     const shelf=.36*rise((b-.66+.09*noise(x*3,z*3))*11)
     const lip=.21*rise((b-.86)*16)
-    const bank=.18*rise((b-1.04)*16)+.31*rise((b-1.18)*3)*noise(x,z)
+    const spur=.11*noise(2*x,3*z)-.08*noise(5*x,4*z)
+    const bank=.074*rise((b-1+spur)*19)+.106*rise((b-1.13-spur)*21)+.31*rise((b-1.18)*3)*noise(x,z)
     const rim=rise((b-.79)*6)
     const ledge=rise((b-1.11+.17*fault)*12)*.15*noise(x*2,z*3)
     const runoff=rim*channel(x,z)
@@ -58,11 +59,29 @@ export function travertine(noise, random, low){
     p.setXYZ(i,x,elevation(x,z),z)
   }
   geo.computeVertexNormals()
+  // Cross sections on steep walls use elevation as a texture axis.
+  // The same bands trace finer contours across the shallow shelves.
+  const bands=paint(512)
+  pixels(bands,(u,v,d,i)=>{
+    const y=42*v+.52*noise(7*u,9*v)+.19*noise(38*u,49*v)
+    const edge=y-Math.floor(y)
+    const voids=noise(u*117,v*82)
+    d[i]=255-(104*rise(1-edge*4)+48*voids)*rise(3*(noise(13*u,y*.7)-.14))
+    d[i+3]=255
+  })
+  const cross=new CanvasTexture(bands.canvas)
+  cross.channel=1
+  cross.wrapS=cross.wrapT=MirroredRepeatWrapping
+  layer.mesh.material.aoMap=cross
+  const sections=new BufferAttribute(new Float32Array(p.count*2),2)
+  geo.setAttribute('uv1',sections)
   const normal=geo.attributes.normal
   for(let i=0;i<p.count;i++){
     const h=p.getY(i), depth=Math.max(0,-h)
+    const x=p.getX(i), z=p.getZ(i)
+    sections.setXY(i,.48*x-.35*z,h+.041*noise(2*x,3*z))
     const sun=Math.max(0,.66*normal.getY(i)-.6*normal.getZ(i)-.45*normal.getX(i))
-    const light=(.25+sun)*(.83+.46*Math.exp(-10*Math.abs(h)))*Math.max(.4,1-.23*p.getZ(i))
+    const light=(.25+sun+.13*normal.getY(i))*(.83+.46*Math.exp(-10*Math.abs(h)))*Math.max(.4,1-.23*p.getZ(i))
     color.setXYZ(i,light*Math.exp(-6*depth),light*Math.exp(-2.2*depth),light*Math.exp(-.96*depth))
   }
   geo.setAttribute('color',color)
