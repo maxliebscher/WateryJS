@@ -54,7 +54,9 @@ export function planShoal(lane,members,height){
     for(let k=0;k<size;k++){
       const a=tau*k/size
       const h=height(lane[0]+lane[3]*fish.radius*Math.sin(a),lane[2]+lane[4]*fish.radius*Math.cos(a))
-      heights[k]=Math.max(0,h+.25-lane[1]-fish.offset)
+      // Preserve vertical ranks when climbing over a common bank.
+      const rank=members.length>1?.76*(.235+fish.offset):0
+      heights[k]=Math.max(0,h+.25+rank-lane[1]-fish.offset)
     }
     const grade=.036*fish.radius*lane[3]
     for(let k=0;k<size;k++){
@@ -75,4 +77,33 @@ export function planShoal(lane,members,height){
 export function shoalLift(fish,angle){
   const sample=angle*size/tau,i=Math.floor(sample),t=sample-i
   return fish.climb[i&mask]*(1-t)+fish.climb[(i+1)&mask]*t
+}
+
+// Pick a school position by its clearance from the previous swimmers.
+// The minor axis gives a lower bound on planar separation throughout
+// the turn, before individual tail beats and obstacle avoidance.
+export function spreadShoal(lane,members){
+  const axis=Math.min(lane[3],lane[4])
+  for(let i=1;i<members.length;i++){
+    const fish=members[i]
+    let best=-1,delay=fish.delay,radius=fish.radius,offset=fish.offset
+    for(let k=0;k<32;k++){
+      const a=fish.delay+.34*Math.sin(4.79*k+fish.beat)
+      const r=.97+.22*Math.sin(2.4*k+i)
+      const h=.235*Math.cos(k*1.83+fish.beat)
+      let nearest=Infinity
+      for(let j=0;j<i;j++){
+        const other=members[j]
+        const d2=(r-other.radius)**2+4*r*other.radius*Math.sin((a-other.delay)*.5)**2
+        nearest=Math.min(nearest,(axis*axis*d2+(h-other.offset)**2)/(fish.length+other.length)**2)
+      }
+      if(nearest>best){
+        best=nearest
+        delay=a
+        radius=r
+        offset=h
+      }
+    }
+    Object.assign(fish,{delay,radius,offset})
+  }
 }

@@ -1,4 +1,4 @@
-import {reefClearance,planShoal,shoalLift} from '../src/reef-swim.js'
+import {reefClearance,planShoal,shoalLift,spreadShoal} from '../src/reef-swim.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createReefLife} from 'wateryjs/reef-life'
@@ -96,4 +96,27 @@ test('progressive terrain replacement preserves fish, clock poses and shared geo
   }
   first.dispose()
   full.dispose()
+})
+
+test('school spacing persists over a bank at the narrow end of a turn',()=>{
+  const lane=[0,.8,0,.7,.35]
+  const members=Array.from({length:12},(_,i)=>({
+    delay:0,offset:0,radius:1,beat:i*2.4,length:.1
+  }))
+  spreadShoal(lane,members)
+  planShoal(lane,members,()=>1.1)
+  for(const a of [0,Math.PI/2,Math.PI]){
+    const points=members.map(f=>{
+      const phase=a+f.delay
+      return [.7*f.radius*Math.sin(phase),.8+f.offset+shoalLift(f,phase),.35*f.radius*Math.cos(phase)]
+    })
+    for(let i=0;i<points.length;i++){
+      const [x,y,z]=points[i]
+      assert.ok(y>=1.34)
+      for(let j=0;j<i;j++){
+        const [u,v,w]=points[j]
+        assert.ok(Math.hypot(x-u,y-v,z-w)>.04)
+      }
+    }
+  }
 })

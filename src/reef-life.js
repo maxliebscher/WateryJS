@@ -1,4 +1,4 @@
-import {reefClearance,planShoal,shoalLift} from './reef-swim.js'
+import {reefClearance,planShoal,shoalLift,spreadShoal} from './reef-swim.js'
 import {InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage,BufferAttribute,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
 import {dFdx,dFdy,positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportMipTexture,screenSize,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
 
@@ -1482,6 +1482,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       Object.assign(members[0],{length:.325,delay:0,offset:0,radius:1})
       cadence.setX(0,8.6)
     }
+    if(!fry&&!solitary)spreadShoal(lanes[k],members)
     if(!fry)planShoal(lanes[k],members,clearance)
     schools.push({mesh,lateral,members})
   }
@@ -1542,11 +1543,11 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         school.mesh.instanceMatrix.needsUpdate=school.lateral.needsUpdate=true
         continue
       }
-      const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+.17*sin(seconds*1.28+i)
+      const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+(i===1?2.54:0)+.17*sin(seconds*1.28+i)
       school.mesh.position.set(lane[0],lane[1]+.076*sin(3*center+i),lane[2])
       for(let j=0;j<school.members.length;j++){
         const f=school.members[j],beat=seconds*1.63+f.beat
-        const a=center+f.delay+.072*sin(beat)
+        const a=center+f.delay+.039*sin(beat)
         const x=lane[3]*f.radius,z=lane[4]*f.radius
         const yaw=Math.atan2(z*sin(a),x*cos(a))
         const rise=shoalLift(f,a+.07)-shoalLift(f,a-.07)
