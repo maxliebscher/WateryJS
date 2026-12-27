@@ -16,12 +16,21 @@ The arguments are view, first frame, last frame (inclusive), Cycles samples and 
 | --- | --- | --- |
 | build | GPU solve through frame 80 in g14 | Raw checkpoints and all steps below |
 | export | Existing g14 frames 24–80 | peel15, film15 and impact16-stable for frames 32–79, then PNGs |
-| render (default) | Existing film15 and impact16-stable | png17/VIEW/NNNNN.png |
+| render (default) | Existing film15 and impact16-stable, plus peel15 for tube | png18/VIEW/NNNNN.png |
 
-Camera, material, mesh fairing and rim spray changes require only rendering. To reuse the phased exports run
+The current revisions need only rendering. For phased tube shots keep peel15/config.json and the raw files for the shot plus 50.raw. Set WATERY_PEEL to override the default sibling path. If these were discarded, regenerate only the phased markers from the matching g14 solve with `node tools/film/peel.mjs .barrel-cache/g14 .barrel-cache/peel15`. The two exterior shots use only the film and impact caches. To update the affected ranges run
 
 ```sh
+node tools/film/render.mjs headland 32 39 96
+node tools/film/render.mjs headland 72 79 96
 node tools/film/render.mjs tube 48 53 96
+```
+
+The inner wall uses the marker positions at frame 50 as a three-dimensional chart. The renderer streams corresponding rows from the current frame and anchor, filters displacement and interpolates it to the surface. This avoids changing the chart origin when rendering a subset. Expect increasing stretch far from the anchor. Rim jets use the strip in tank coordinates and a staggered clock. The opening shot filters connected surface neighbours and fades optical coverage at the boundary. The closing shot estimates touchdown from descending vertices, adds a ballistic spray crown and tints the foam at its base. This secondary spray is a rendering approximation.
+
+To render the entire exterior track and an outside still run
+
+```sh
 node tools/film/render.mjs headland 32 79 96
 node tools/film/render.mjs outside 50 50 96
 ```
@@ -31,7 +40,6 @@ The other views are collapse and sheet. The tube follows the fitted landing line
 Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube uses 0.018.
 
 ## Stable spray on an existing phased track
-
 
 Pass 6 keeps the WWA4 binary layout, with ID32 at byte 48 and AGE1 at byte 52. The birth frame is the integer quotient of the label and the population cap. A smoothstep gates optical weight over four frames at birth, the last sixth of a second and the continuous window margin. A fixed hash threshold selects explicit parents over the whole run. Children use the parent label and sibling rank. A fixed ratio to the configured parent capacity sets the sibling count, with deterministic fractional rounding per label. WATERY_DROPS is a nominal budget. The visible count varies and an unchanged parent keeps its sample offsets through compaction. When a parent submerges it stops emitting visible spray. Old unlabelled exports do not provide identity guarantees.
 
@@ -54,7 +62,7 @@ node tools/film/wave-export.mjs .barrel-cache/peel15 .barrel-cache/film15 32 79
 node tools/film/impact.mjs .barrel-cache/peel15 .barrel-cache/impact16-stable 32 79 8000000
 export WATERY_IMPACT=.barrel-cache/impact16-stable
 python3 tools/film/track_check.py .barrel-cache/film15 "$WATERY_IMPACT" 32 79
-blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film15 headland 32 79 .barrel-cache/png17/headland 96
+blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film15 headland 32 79 .barrel-cache/png18/headland 96
 ```
 
 The phase export reuses material order and fixed transverse labels from frame 24. A delay of 2.12 frames per metre changes the progression of contact while the source clock runs at unit speed away from the cache ends. Cubic Hermite interpolation uses bracketing velocities. A translating frame compensates for forward propagation, and the velocity includes its derivative. Soft limits compress time near frames 24 and 80. This is a cinematic reconstruction. It does not solve pressure again or enforce the original bed after the shift. Do not resume a solver from these frames. The exporter atomically replaces each frame and skips complete files on restart.
@@ -108,6 +116,9 @@ Run the repository suite and the NumPy checks from the root.
 npm test
 python3 -B tools/film/foam_check.py
 python3 -B tools/film/hollow_check.py
+python3 -B tools/film/transport_check.py
 ```
 
 The hollow checks cover a ray passing through a shared triangle edge, clearance inside the air gap, local dent attenuation and preservation of tube parcel data. Inspect tube frames 48–53 in sequence after changing the camera.
+
+For consecutive wall motion, use WATERY_WIDTH=288 and WATERY_CROP=8,24,94,100 for frames 48–53 at 24 samples. Convert both sets to binary 8-bit grayscale PGM files numbered 00048.pgm through 00053.pgm. Run `python3 -B tools/film/wall_motion.py before after`. The top-left 90 × 96 pixels exclude the opening. The checker smooths luma with a 1.5 px Gaussian and estimates forward flow independently for each 16 px tile within ±10 px. It reports RMS after matching and overall luma standard deviation. Spray, occlusion and sampling noise remain in this measure.

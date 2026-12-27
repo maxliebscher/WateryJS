@@ -295,26 +295,26 @@ def hollow(tree, out, height, stream, bend, edge, streak, film, bump, glass):
     roof = ramp(tree, z, 3.15, 3.94, (0,)*3, (1,)*3)
     path = node(tree, "CameraData").outputs["View Distance"]
     sky = ramp(tree, path, 4, 28, (0,)*3, (1,)*3)
-    caustic = noise(tree, stream, 6, (.47, 5.3, .39), 3)
+    caustic = noise(tree, stream, 6, (1.48, 4.1, 1.05), 3)
     focus = ramp(tree, caustic, .52, .69, (0,)*3, (1,)*3)
     ripple = noise(tree, stream, 19, (1.3, 2.4, .71), 2)
     strand = calc(tree, "MULTIPLY", focus, ripple)
     plug(tree, calc(tree, "ADD", caustic, strand), bump.inputs["Height"])
     bump.inputs["Distance"].default_value = .002
     # Thin, climbing foam along parcel contours, fading below the roof.
-    lace = calc(tree, "MULTIPLY", edge, ramp(tree, bend, .52,.68,(0,)*3,(.65,)*3))
+    lace = calc(tree, "MULTIPLY", edge, ramp(tree, bend, .52,.68,(0,)*3,(.55,)*3))
     lace = calc(tree, "MULTIPLY", lace, ramp(tree,z,2.32,3.12,(1,)*3,(0,)*3))
     tint = node(tree,"MixRGB")
     plug(tree, calc(tree,"MAXIMUM",roof,film), tint.inputs[0])
     plug(tree, ramp(tree,z,1.96,3.22,(.002,.048,.069),(.004,.158,.17)), tint.inputs[1])
     plug(tree, ramp(tree,bend,.28,.74,(.012,.23,.23),(.31,.77,.71)), tint.inputs[2])
     net = node(tree,"MixRGB")
-    plug(tree,calc(tree,"MAXIMUM",lace,calc(tree,"MULTIPLY",streak,.17)),net.inputs[0])
+    plug(tree,lace,net.inputs[0])
     plug(tree,tint.outputs[0],net.inputs[1])
     net.inputs[2].default_value = (.48,.81,.94,1)
     light = node(tree,"Emission")
     plug(tree,net.outputs[0],light.inputs[0])
-    plug(tree,calc(tree,"ADD",.69,calc(tree,"MULTIPLY",strand,1.4)),light.inputs[1])
+    plug(tree,calc(tree,"ADD",.69,calc(tree,"MULTIPLY",strand,.91)),light.inputs[1])
     wet = node(tree,"MixShader")
     thin = calc(tree,"MULTIPLY",film,.46)
     plug(tree,calc(tree,"MAXIMUM",sky,calc(tree,"ADD",thin,.021)),wet.inputs[0])
@@ -345,7 +345,9 @@ def ocean():
     # Crest coordinate stays transverse to the flow on the face and roof.
     # Warp by the advected parcel labels before narrowing the filaments.
     current = flow.outputs[0]
-    bend = noise(tree, current, 1.8, (1.2, 1.6, .62), 3)
+    if view == "tube" and meta.get("peel"):
+        current = node(tree,"Attribute",attribute_name="parcel").outputs["Vector"]
+    bend = noise(tree, current, 3.4 if view == "tube" else 1.8, (1.2, 1.6, .62), 3)
     offset = node(tree, "CombineXYZ")
     plug(tree, calc(tree, "MULTIPLY", bend, .18), offset.inputs[1])
     warp = node(tree, "VectorMath", operation="ADD")
@@ -399,7 +401,7 @@ def ocean():
     foam = node(tree, "Attribute", attribute_name="foam").outputs["Fac"]
     # A variable-width band around a warped scalar contour gives round
     # openings. Both the contour and the break-up move with parcel labels.
-    lace = noise(tree, stream, 3.1, (1.3, 2.45, .34), 4)
+    lace = noise(tree, stream, 5.2 if view == "tube" else 3.1, (1.3, 2.45, .34), 4)
     fine = noise(tree, stream, 9, (1.2, 3.7, .85), 3)
     ridge = node(tree, "Math", operation="ABSOLUTE")
     plug(tree, calc(tree, "SUBTRACT", lace, .51), ridge.inputs[0])
@@ -477,6 +479,14 @@ def ocean():
         tip = node(tree, "Attribute", attribute_name="tip").outputs["Fac"]
         tears = ramp(tree, strands, .49, .65, (0,)*3, (1,)*3)
         transparent = calc(tree, "MAXIMUM", transparent, calc(tree, "MULTIPLY", tip, tears))
+        impact = node(tree,"Attribute",attribute_name="impact_front").outputs["Fac"]
+        transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,impact))
+        pigment.inputs[2].default_value = (.91,.95,.98,1)
+        foam_tint = node(tree,"MixRGB")
+        plug(tree,impact,foam_tint.inputs[0])
+        foam_tint.inputs[1].default_value = (.91,.95,.98,1)
+        foam_tint.inputs[2].default_value = (.72,1,.96,1)
+        plug(tree,foam_tint.outputs[0],pigment.inputs[2])
     shadow = node(tree, "LightPath").outputs["Is Shadow Ray"]
     # Keep a continuous interface underneath the foam. A cutout here
     # exposes the absorbing back wall through a nearly horizontal ray.
@@ -633,6 +643,8 @@ def shoulder_spray(vertices, shift, seed, lateral):
     order = np.lexsort((-x[ids],strip[ids]))
     rim = ids[order]
     rim = rim[np.r_[True,np.diff(strip[rim])!=0]]
+    if view == "tube":
+        return tip,jets(vertices,rim,strip,tip,seed,index)
     ids = np.repeat(rim,24)
     phase = strip[ids]*1.772+seed
     age = (np.arange(len(ids))%24+.5)/24
@@ -640,10 +652,6 @@ def shoulder_spray(vertices, shift, seed, lateral):
     points[:,4:7] = vertices[ids,3:6]
     points[:,6] = np.minimum(points[:,6],-.65)
     t = age*(.068+.029*np.sin(phase))
-    if view == "tube":
-        t *= 3.2
-        points[:,4] *= .18
-        points[:,5] += .28*np.sin(phase)
     points[:,:3] = vertices[ids,:3]+t[:,None]*points[:,4:7]
     points[:,2] -= 4.905*t*t
     points[:,6] -= 9.81*t
@@ -946,6 +954,7 @@ def place(index, eye, origin, lateral, vertices, triangles):
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from transport import material as parcel_chart, jets, opening, touchdown
 from hollow import corridor, fair_fringe
 if meta.get("track"):
     from foam_drops import track_pose
@@ -985,6 +994,11 @@ for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
     fair_fringe(vertices, triangles, view, meta["r"])
     place(index, eye, origin, lateral, vertices, triangles)
+    early = view == "headland" and index < 40
+    late = view == "headland" and index > 71
+    if early:
+        stretch = curtain(vertices)
+        gate = opening(vertices, triangles, index, stretch)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
     objects = [liquid]
     contact = landing(vertices)
@@ -995,7 +1009,13 @@ for index in range(int(first), int(last)+1):
         impact = None
         spray = spray[:0]
     else:
-        stretch = curtain(vertices)
+        if view == "tube" and meta.get("peel"):
+            root = Path(os.getenv("WATERY_PEEL", directory.parent/"peel15"))
+            labels = parcel_chart(vertices[:,:3],root,index,meta,origin,lateral)
+            attr = liquid.data.attributes.new("parcel","FLOAT_VECTOR","POINT")
+            attr.data.foreach_set("vector",labels.ravel())
+        if not early:
+            stretch = curtain(vertices)
         attribute(liquid.data, "stretch", stretch)
         attribute(liquid.data, "foam", vertices[:,6])
         attribute(liquid.data, "lift", vertices[:,5])
@@ -1009,6 +1029,21 @@ for index in range(int(first), int(last)+1):
             tip, fringe = shoulder_spray(vertices,.355*index-3-origin,meta["seed"],lateral)
             attribute(liquid.data, "tip", tip)
             spray = np.concatenate((spray, fringe))
+        if early:
+            # Taper the boundary of the optical grid instead of exposing
+            # zero-valued guard cells through a fully transparent cutout.
+            edge = np.clip((vertices[:,1]+12)*1.3,0,1)
+            air *= 1-gate*(1-.46*edge)
+            sheet *= 1-gate*(1-.55*edge)
+        if late:
+            front, crown = touchdown(vertices,contact,index,meta["seed"])
+            air *= 1-front
+            sheet = np.maximum(sheet*(1-.65*front),front*.78)
+            attribute(liquid.data,"impact_front",front)
+            if len(crown):
+                body = crown if body is None else np.concatenate((body,crown))
+                mist = crown[::12]
+                layers.append((mist[:,:3],mist[:,3]*7,vapor_nodes))
         impact = True
         attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)
@@ -1026,7 +1061,7 @@ for index in range(int(first), int(last)+1):
         distance = np.linalg.norm(spray[:,:3]-np.array(camera.location), axis=1)
         near = .55 if view == "tube" else .42
         # Limit the solid angle of drops grazing the lens.
-        spray[:,3] = np.minimum(spray[:,3], distance*.00078)
+        spray[:,3] = np.minimum(spray[:,3], distance*(.0017 if view == "tube" else .00078))
         spray[:,3] *= np.clip((distance-near)*.92, 0, 1)
         spray = spray[distance > near]
     if len(spray):
@@ -1037,7 +1072,7 @@ for index in range(int(first), int(last)+1):
         # foam particles contribute less airborne mist than ejecta.
         radius = np.minimum(.112, .091*(spray[:,3]/.0016)**(2/3))
         attribute(cloud.data, "mist_radius", radius*np.where(spray[:,7] == 1, .41, 1))
-        blur(cloud, spray[:,:3], spray[:,4:7])
+        blur(cloud, spray[:,:3], spray[:,4:7]*(2.7 if view == "tube" else 1))
         cloud.modifiers.new("Suspension", "NODES").node_group = drop_nodes if impact is not None else points
         objects.append(cloud)
     if impact is not None and body is not None and len(body):
