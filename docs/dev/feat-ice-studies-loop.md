@@ -347,3 +347,4 @@ Final lake timing on SwiftShader WebGL 2 at 1280 × 720, with a small camera ste
 ## Finishing review
 
 125. Puddle overview and bank macro 400 px. Unused module imports, needless contours over dry land and slow initial compilation. Loaded the seasonal entry directly and skipped dry shelf generation. The bank retains gravel and fern tips. The local harness drops from 42 to 17 requests for Lake, but cold software startup still exceeds six seconds.
+126. Vessel light 512 px and close. Detached bundles, no rim roots and no clear interstices. Traced curved shafts from the meniscus with secondary and tertiary arms on the same gas plane. Clear gaps open between sectors. Short lens joins still interrupt the thinner shafts.

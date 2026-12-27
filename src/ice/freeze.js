@@ -36,6 +36,7 @@ export function gasLayers(seed,n,count,vessel){
     for(let j=Math.max(0,Math.floor(y-h));j<Math.min(n,y+h);j++)
       for(let i=Math.max(0,Math.floor(x-w));i<Math.min(n,x+w);i++){
         const u=((i-x)*c+(j-y)*s)/a,v=((j-y)*c-(i-x)*s)/b
+        if(needle&&(Math.abs(u)>1||Math.abs(v)>2.1+.63/b))continue
         // One end of a needle pinches off as dissolved gas is exhausted.
         const taper=.82-.36*u+.16*Math.sin(phase+u*8)
         const transverse=needle?(v-.29*Math.sin(phase+u*4)-.2*u*u)/taper:v
@@ -109,6 +110,46 @@ export function gasLayers(seed,n,count,vessel){
   // Needles advance in rows from competing fronts. A grain boundary
   // terminates one family and admits the next at a different angle.
   if(vessel){
+    // Each freeze front starts on the wetted rim. Integrate along a
+    // gently turning axis and keep daughter arms on the parent plane.
+    const stream=randomStream(seed+372)
+    function stroke(layer,x,y,a,length,width){
+      const half=length*.5
+      lens(layer,(x+Math.cos(a)*half)*n,(y+Math.sin(a)*half)*n,
+        (half+width*.52)*n,width*n,a)
+    }
+    for(const [angle,arc,reach,turn] of [
+      [-1.76,.49,.39,-.18],[-.42,.64,.27,.25],[.92,.56,.35,-.3],
+      [2.91,.73,.24,.14],[-2.52,.23,.12,-.36],[1.92,.18,.1,.25]
+    ]){
+      for(let j=0;j<39;j++){
+        const f=stream()-.5,t=angle+f*arc
+        const layer=Math.floor(stream()*count)
+        const span=reach*(.32+.67*stream())*(1-2.1*f*f)
+        const breadth=.00054+.00093*stream()**2
+        let x=.5+.351*Math.cos(t),y=.5+.351*Math.sin(t)
+        const steps=Math.ceil(span/.013)
+        for(let i=0;i<steps;i++){
+          const u=i/steps
+          const a=t+Math.PI+turn*u-f*arc*.67+.018*Math.sin(9*u+3*t)
+          const length=span/steps,w=breadth*(1-.63*u)
+          stroke(layer,x,y,a,length,w)
+          if(stream()<.78){
+            const side=stream()<.5?-1:1
+            const arm=a+side*(.29+.48*stream())
+            const l=(.006+.033*stream()**2)*(1-.68*u)
+            stroke(layer,x,y,arm,l,w*.71)
+            if(l>.016)for(let k=1;k<5;k++){
+              const d=k*l*.18
+              stroke(layer,x+Math.cos(arm)*d,y+Math.sin(arm)*d,
+                arm+side*.51,l*(.28-.038*k),w*.42)
+            }
+          }
+          x+=Math.cos(a)*length
+          y+=Math.sin(a)*length
+        }
+      }
+    }
     const boundary=freezeNoise(seed+88)
     const families=[[.07,.21,-.05,1.33],[.57,-.24,1.25,1.93],[1.13,.37,2.1,3.55]]
     for(let i=0;i<families.length;i++){
@@ -129,7 +170,7 @@ export function gasLayers(seed,n,count,vessel){
           const pulse=boundary(d*35+t*3,t*6)+.52*boundary(d*72,t*11)
           const supply=ramp(-.26,.21,pulse)
           const envelope=ramp(.004,.061,margin)
-          if(r()>density*(.27+1.23*supply)*(.38+.62*envelope))continue
+          if(r()>density*(.07+.24*supply)*(.38+.62*envelope))continue
           const length=.0017+r()**1.5*.018*(.55+.83*supply)*envelope
           const deflect=(1-envelope)*(.32+.45*wobble)*(i===1?-1:1)
           if(r()<.14)lens(layer,u*n,v*n,n*.0015,n*.0013,t)
