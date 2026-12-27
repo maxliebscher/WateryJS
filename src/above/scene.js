@@ -277,6 +277,25 @@ float tussocks(vec2 p,vec4 f){
   vec4 tuft=crownAt((p+2.7*f.xy)/vec2(32.,43.));
   return smoothstep(.08,.72,tuft.x)*smoothstep(-.28,.25,f.z+.24*tuft.w);
 }
+// Alluvial cobbles in metres, elongated along the local channel.
+// Keep cast shadows and lit faces inside the same jittered cell.
+vec3 gravelFace(vec3 base,vec2 point,float level,float pixel){
+  vec2 bed=vec2(.92*point.x+.39*point.y,.92*point.y-.39*point.x);
+  vec4 fines=noiseAt(bed/4.7);
+  vec2 cell=bed/vec2(.53,.73);
+  vec4 seed=noiseAt(floor(cell)*.217);
+  vec2 delta=fract(cell)-.5-.32*seed.xy;
+  float radius=.216+.23*seed.w;
+  float blur=clamp(pixel*1.7,.038,.29);
+  float mask=1.-smoothstep(radius-blur,radius+blur,length(delta));
+  float shadow=1.-smoothstep(radius-blur,radius+blur,length(delta+vec2(.084,.051)));
+  float wet=1.-smoothstep(.06,.46,level+.12*fines.z);
+  float light=clamp(dot(delta,vec2(.77,.64))/radius,-1.,1.);
+  vec3 stone=mix(vec3(.308,.283,.239),vec3(.764,.691,.518),.5+seed.z);
+  vec3 gravel=mix(base*(1.-.52*shadow),stone*(.93+.61*light),mask);
+  float broken=smoothstep(-.32,.19,noiseAt(point/33.).z+.67*fines.x);
+  return mix(base,gravel*(1.-.29*wet)+.16*fines.y,broken*(1.-smoothstep(.069,.43,pixel)));
+}
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
@@ -423,6 +442,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
         float lowBar=(1.-smoothstep(.0,.5,abs(place-2.)))*(1.-smoothstep(68.,114.,distanceHit));
         float opacity=mix(smoothstep(.04,.38,height),smoothstep(.003,.084,height),lowBar);
         surfaceColor=mix(surfaceColor,tone*(.93+.26*fleck.y),lowBar*.76);
+        if(lowBar>.0){
+          surfaceColor=gravelFace(surfaceColor,point,height,distanceHit/env.w);
+        }
         float coverage=(1.-occlusionWeight)*(1.-smoothstep(-pixelWidth,pixelWidth,clearance))*opacity*visible*(1.-smoothstep(42.,80.,cam.z));
         groundHit+=point*coverage;
         bankColor+=surfaceColor*coverage;
@@ -1047,6 +1069,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float damp=smoothstep(265.,529.,abs(wash.x))*(1.-smoothstep(.72,1.54,-d));
     vec3 willow=mix(vec3(.214,.297,.133),vec3(.417,.35,.209),sat(.42+n.z+f.x));
     land=mix(land,willow,damp);
+    if(footprint<.43 && abs(d)<1.8){
+      pebbles=gravelFace(pebbles,p,-d,footprint);
+    }
     land=mix(land,pebbles,max(gravel,1.-smoothstep(.0,.49,-d)));
   }
   if(place>2.5 && place<3.5){

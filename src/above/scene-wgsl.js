@@ -407,6 +407,30 @@ fn tussocks( p: vec2f, f: vec4f ) -> f32 {
 
 }
 
+// Alluvial cobbles in metres, elongated along the local channel.
+// Keep cast shadows and lit faces inside the same jittered cell.
+
+fn gravelFace( base: vec3f, point: vec2f, level: f32, pixel: f32 ) -> vec3f {
+
+	let bed: vec2f = vec2f( ( .92 * point.x ) + ( .39 * point.y ), ( .92 * point.y ) - ( .39 * point.x ) );
+	let fines: vec4f = noiseAt( bed / 4.7 );
+	let cell: vec2f = bed / vec2f( .53, .73 );
+	let seed: vec4f = noiseAt( floor( cell ) * .217 );
+	let delta: vec2f = ( fract( cell ) - .5 ) - ( .32 * seed.xy );
+	let radius: f32 = .216 + ( .23 * seed.w );
+	let blur: f32 = clamp( pixel * 1.7, .038, .29 );
+	let mask: f32 = 1. - smoothstep( radius - blur, radius + blur, length( delta ) );
+	let shadow: f32 = 1. - smoothstep( radius - blur, radius + blur, length( delta + vec2f( .084, .051 ) ) );
+	let wet: f32 = 1. - smoothstep( .06, .46, level + ( .12 * fines.z ) );
+	let light: f32 = clamp( dot( delta, vec2f( .77, .64 ) ) / radius, -1., 1. );
+	let stone: vec3f = mix( vec3f( .308, .283, .239 ), vec3f( .764, .691, .518 ), .5 + seed.z );
+	let gravel: vec3f = mix( base * ( 1. - ( .52 * shadow ) ), stone * ( .93 + ( .61 * light ) ), mask );
+	let broken: f32 = smoothstep( -.32, .19, noiseAt( point / 33. ).z + ( .67 * fines.x ) );
+
+	return mix( base, ( gravel * ( 1. - ( .29 * wet ) ) ) + ( .16 * fines.y ), broken * ( 1. - smoothstep( .069, .43, pixel ) ) );
+
+}
+
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
 
@@ -598,6 +622,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 				let lowBar: f32 = ( 1. - smoothstep( .0, .5, abs( place - 2. ) ) ) * ( 1. - smoothstep( 68., 114., distanceHit ) );
 				let opacity: f32 = mix( smoothstep( .04, .38, height ), smoothstep( .003, .084, height ), lowBar );
 				surfaceColor = mix( surfaceColor, tone * ( .93 + ( .26 * fleck.y ) ), lowBar * .76 );
+
+				if ( lowBar > .0 ) {
+
+					surfaceColor = gravelFace( surfaceColor, point, height, distanceHit / env.w );
+
+				}
+
 				let coverage: f32 = ( ( ( ( 1. - occlusionWeight ) * ( 1. - smoothstep( -pixelWidth, pixelWidth, clearance ) ) ) * opacity ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
 				groundHit += point * coverage;
 				bankColor += surfaceColor * coverage;
@@ -1412,6 +1443,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let damp: f32 = smoothstep( 265., 529., abs( wash.x ) ) * ( 1. - smoothstep( .72, 1.54, -d ) );
 		let willow: vec3f = mix( vec3f( .214, .297, .133 ), vec3f( .417, .35, .209 ), sat( ( .42 + n.z ) + f.x ) );
 		land = mix( land, willow, damp );
+
+		if ( ( footprint < .43 ) && ( abs( d ) < 1.8 ) ) {
+
+			pebbles = gravelFace( pebbles, p, -d, footprint );
+
+		}
+
 		land = mix( land, pebbles, max( gravel, 1. - smoothstep( .0, .49, -d ) ) );
 
 	}
