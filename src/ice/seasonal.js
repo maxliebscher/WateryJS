@@ -61,7 +61,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(vessel){
     // A wetted meniscus and rolled vessel lip rise above the frozen film.
     const d=positionLocal.xy.length().div(size)
-    const rise=d.smoothstep(.329,.357).mul(.006).add(d.smoothstep(.356,.371).mul(.047))
+    const wetEdge=thickness.div(size).min(.026).mul(.43)
+    const rise=d.smoothstep(.337,.354).pow(2).mul(wetEdge)
+      .add(d.smoothstep(.356,.371).mul(wetEdge.negate().add(.053)))
     const roll=d.smoothstep(.371,.387).mul(.024)
     const drop=d.smoothstep(.387,.418)
     // Fold the outer rings down to form a tapered pan, then spread
@@ -589,7 +591,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const shade=d.smoothstep(.313,.357).mul(facing.mul(.27).add(.55))
     const wet=tide.sub(.349).abs().smoothstep(.0004,.004).oneMinus()
       .mul(damp.mul(.31).add(.028)).mul(radiance(bounce,true))
-    const pan=mix(col.mul(shade.oneMinus()).add(wet),rim,d.smoothstep(.354,.357))
+    // Trace the bottom of the film separately from its wet upper lip.
+    const bottom=radial.add(shift).length()
+    const collar=bottom.smoothstep(.341,.349).mul(d.smoothstep(.35,.356).oneMinus())
+    const bend=d.smoothstep(.338,.355).pow(2).mul(1.43)
+    const curved=vec3(wall.x.negate().mul(bend),1,wall.y.negate().mul(bend)).normalize()
+    const arc=radiance(v.negate().reflect(curved),true)
+    const seal=d.sub(.351).abs().smoothstep(.00035,.0016).oneMinus()
+    const face=mix(col.mul(shade.oneMinus()),arc,bend.mul(.4).clamp())
+      .mul(collar.mul(.39).oneMinus()).add(frost.mul(collar).mul(.072))
+      .add(arc.mul(seal).mul(.57)).add(wet)
+    const pan=mix(face,rim,d.smoothstep(.354,.357))
     material.colorNode=mix(board,pan,height.smoothstep(-.151,-.147))
   }
   if(relief)material.colorNode=material.colorNode.mul(solar)
