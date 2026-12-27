@@ -1,5 +1,5 @@
-import {DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Float32BufferAttribute,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
-import {cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportSharedTexture,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
+import {InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Float32BufferAttribute,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
+import {positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportSharedTexture,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
 
 const {sin,cos,PI,sqrt,exp}=Math, tau=2*PI
 const V=(x,y,z)=>new Vector3(x,y,z)
@@ -858,20 +858,16 @@ export function createReefLife({seed=423,light=false}={}){
   group.add(plankton.finish(motes,false))
   const schools=[]
   const scales=new MeshBasicNodeMaterial({side:DoubleSide})
-  const local=positionLocal
-  const wave=local.x.mul(41).add(time.mul(16)).add(local.z.mul(12)).sin()
-  scales.positionNode=local.add(vec3(local.z.mul(8).add(time.mul(.86)).sin().mul(.092),local.x.mul(5).add(time.mul(2)).sin().mul(.021),wave.mul(attribute('bend','float'))))
+  const tail=attribute('lateral','vec3')
+  const wave=positionGeometry.x.mul(5).add(time.mul(16)).add(attribute('phase','float')).sin()
+  scales.positionNode=positionLocal.add(tail.mul(wave).mul(attribute('bend','float')))
   const sheen=normalWorld.dot(vec3(.39,.8,.44)).max(0).pow(6)
-  const silver=attribute('pigment','vec3').mul(normalWorld.y.mul(.36).add(.71))
+  const silver=attribute('pigment','vec3').mul(attribute('tint','vec3')).mul(normalWorld.y.mul(.36).add(.71))
     .add(vec3(.54,.77,.91).mul(sheen))
   scales.colorNode=mix(silver,vec3(.004,.16,.25),
     positionWorld.sub(cameraPosition).length().mul(.105).clamp())
-  for(let k=0;k<6;k++){
-    const fish=patch()
-    for(let i=0;i<(light?10:21);i++){
-      const origin=V(rand()*1.8-.9,rand()*.36-.18,rand()*.75-.375)
-      const l=.067+.094*rand()
-      const c=pick(k%2?[0xffbf21,0xff9832]:[0x72d9ed,0x68adcc])
+  function fishShape(i){
+      const fish=patch(),origin=V(0,0,0),l=1,c=new Color()
       fish.grid(10,14,c,(u,t)=>{
         const w=l*(.146+.029*sin(i))*sin(PI*t)**.75*(.6+t)
         const q=origin.clone().add(V(l*(t-.5),w*cos(tau*u),w*.44*sin(tau*u)))
@@ -891,23 +887,63 @@ export function createReefLife({seed=423,light=false}={}){
       for(const side of [-1,1]){
         fish.grid(6,4,new Color(0x101419),(u,t)=>[origin.clone().add(V(l*(.34+.035*cos(u*tau)*sin(PI*t)),l*(.033+.035*sin(u*tau)*sin(PI*t)),side*l*(.056+.03*cos(PI*t)))),1,0])
       }
+      return fish.finish(scales,false).geometry
+  }
+  // Clear lanes around the root stands. Followers take different paths
+  // through the turns, with velocity evaluated at their own travel time.
+  const lanes=[
+    [0,.9,-1.7,1.66,.86],[2.65,.84,-1.52,1.48,.76],[5,1.24,-1.72,1.16,.54],
+    [7.59,1.19,.47,.77,.26],[11.74,1.13,.14,.67,.39],[15,.69,-1.59,1.74,.81]
+  ]
+  const pose=new Object3D()
+  for(let k=0;k<lanes.length;k++){
+    const count=light?10:21,geo=fishShape(k)
+    const mesh=new InstancedMesh(geo,scales,count)
+    mesh.instanceMatrix.setUsage(DynamicDrawUsage)
+    mesh.frustumCulled=false
+    const lateral=new InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(DynamicDrawUsage)
+    const tint=new InstancedBufferAttribute(new Float32Array(count*3),3)
+    const phase=new InstancedBufferAttribute(new Float32Array(count),1)
+    geo.setAttribute('lateral',lateral)
+    geo.setAttribute('tint',tint)
+    geo.setAttribute('phase',phase)
+    const members=[]
+    for(let i=0;i<count;i++){
+      const c=pick(k%2?[0xffbf21,0xff9832]:[0x72d9ed,0x68adcc])
+      tint.setXYZ(i,c.r,c.g,c.b)
+      phase.setX(i,tau*rand())
+      members.push({length:.062+.078*rand(),delay:(i/count-.5)*1.46,
+        offset:rand()*.33-.165,radius:.73+.42*rand(),beat:rand()*tau})
     }
-    const mesh=fish.finish(scales,false)
     group.add(mesh)
-    schools.push(mesh)
+    schools.push({mesh,lateral,members})
   }
   return {group,update(seconds){time.value=seconds
     for(let i=0;i<schools.length;i++){
-      const a=seconds*(.31+.032*i)+i*2.7
-      const mesh=schools[i]
-      mesh.position.set(i*3+1.62*sin(a),.89+.15*sin(a*3+i)+(i===2?.46:0),-1.6+.84*cos(a))
-      mesh.rotation.y=Math.atan2(.84*sin(a),1.62*cos(a))
-      mesh.rotation.z=.16*cos(3*a+i)
+      const school=schools[i],lane=lanes[i],speed=.31+.032*i
+      const center=seconds*speed+i*2.7
+      school.mesh.position.set(lane[0],lane[1]+.076*sin(3*center+i),lane[2])
+      for(let j=0;j<school.members.length;j++){
+        const f=school.members[j],beat=seconds*1.63+f.beat
+        const a=center+f.delay+.072*sin(beat)
+        const x=lane[3]*f.radius,z=lane[4]*f.radius
+        const yaw=Math.atan2(z*sin(a),x*cos(a))
+        const pitch=.115*cos(beat)+.14*cos(3*center+i)
+        pose.position.set(x*sin(a),f.offset+.039*sin(beat),z*cos(a))
+        pose.scale.setScalar(f.length)
+        pose.rotation.set(0,yaw,pitch,'YZX')
+        pose.updateMatrix()
+        school.mesh.setMatrixAt(j,pose.matrix)
+        school.lateral.setXYZ(j,sin(yaw)*f.length,0,cos(yaw)*f.length)
+      }
+      school.mesh.instanceMatrix.needsUpdate=true
+      school.lateral.needsUpdate=true
     }},dispose(){
     group.children.forEach(mesh=>mesh.geometry.dispose())
     mat.dispose()
     sky.dispose()
     film.dispose()
+    for(const school of schools)school.mesh.dispose()
     scales.dispose()
     motes.dispose()
   }}

@@ -27,10 +27,20 @@ test('reef sections share finite buffers and shoals rewind without rebuilding ge
   const state=()=>meshes.map(m=>m.position.toArray())
   reef.update(1)
   const first=state()
+  const school=meshes.find(m=>m.isInstancedMesh)
+  const buffer=school.instanceMatrix.array
+  const initial=buffer.slice()
+  assert.ok(initial.every(Number.isFinite))
+  // Members take the turn at different times rather than rotating as a unit.
+  const heading=i=>Math.atan2(-buffer[16*i+2],buffer[16*i])
+  assert.ok(Math.abs(heading(0)-heading(school.count-1))>.01)
   reef.update(2)
   assert.notDeepEqual(first,state())
+  assert.equal(buffer,school.instanceMatrix.array)
+  assert.notDeepEqual(initial,buffer)
   reef.update(1)
   assert.deepEqual(first,state())
+  assert.deepEqual(initial,buffer)
   let disposed=0
   for(const mesh of meshes)mesh.geometry.addEventListener('dispose',()=>disposed++)
   reef.dispose()
