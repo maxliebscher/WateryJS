@@ -1936,7 +1936,16 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
       Object.assign(members[0],{length:.325,delay:0,offset:0,radius:1})
       cadence.setX(0,8.6)
     }
-    if(!fry&&!solitary)spreadShoal(lanes[k],members)
+    if(!fry&&!solitary){
+      spreadShoal(lanes[k],members)
+      // Pack the long axis more tightly than the vertical ranks so a
+      // banking turn reads as one school without collapsing its layers.
+      for(const f of members){
+        f.delay*=.57
+        f.offset*=.82
+        f.radius=1+.86*(f.radius-1)
+      }
+    }
     if(!initial&&!fry)planShoal(lanes[k],members,clearance)
     schools.push({mesh,lateral,members})
   }
@@ -2002,18 +2011,22 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
         continue
       }
       const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+(i===1?3.92:0)+.17*sin(seconds*1.28+i)
+      const leadX=lane[3]*cos(center),leadZ=lane[4]*sin(center)
+      const leadSpeed=Math.hypot(leadX,leadZ)
       school.mesh.position.set(lane[0],lane[1]+.076*sin(3*center+i),lane[2])
       for(let j=0;j<school.members.length;j++){
         const f=school.members[j],beat=seconds*1.63+f.beat
-        const a=center+f.delay+.039*sin(beat)
+        const a=center+f.delay+.018*sin(beat)
         const x=lane[3]*f.radius,z=lane[4]*f.radius
-        const yaw=Math.atan2(z*sin(a),x*cos(a))
+        // Follow the school heading while allowing the inner and outer
+        // ranks to start their individual turns a little apart.
+        const yaw=Math.atan2(.65*leadZ+.35*z*sin(a),.65*leadX+.35*x*cos(a))
         const rise=shoalLift(f,a+.07)-shoalLift(f,a-.07)
         const speedAlong=Math.hypot(x*cos(a),z*sin(a))
         const pitch=.115*cos(beat)+.14*cos(3*center+i)+Math.atan2(rise,.14*speedAlong)
         // Roll towards the inside of a turn as angular speed rises.
-        const roll=-.29*speed*x*z/(speedAlong*speedAlong)+.064*sin(2*beat)
-        pose.position.set(x*sin(a),f.offset+.039*sin(beat)+shoalLift(f,a),z*cos(a))
+        const roll=-.32*speed*lane[3]*lane[4]/(leadSpeed*leadSpeed)+.045*sin(2*beat)
+        pose.position.set(x*sin(a),f.offset+.019*sin(beat)+shoalLift(f,a),z*cos(a))
         pose.scale.setScalar(f.length)
         pose.rotation.set(roll,yaw,pitch,'YZX')
         pose.updateMatrix()
