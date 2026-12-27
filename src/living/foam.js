@@ -59,21 +59,27 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
   const low=quality==='low',n=low?161:321
   const ctx=paint(low?768:1536), noise=noiseField(seed), rand=randomStream(seed)
   pixels(ctx,(x,y,d,i)=>{
-    // Air cells thin first at the centre, leaving connected liquid walls.
-    const u=x*125+noise(x*32,y*32), v=y*125+noise(x*29+17,y*26)
+    // Round pores expand into their neighbours as the lamella thins.
+    // The bisector limits expansion only at actual points of contact.
+    const u=x*154+1.6*noise(x*32,y*32), v=y*154+noise(x*29+17,y*26)
     const ix=Math.floor(u), iy=Math.floor(v)
-    let nearest=4, second=4
+    let nearest=4, second=4, radius=0
     for(let j=iy-1;j<=iy+1;j++) for(let k=ix-1;k<=ix+1;k++){
       const dx=k+noise(k,j)-u, dy=j+noise(k+77,j+28)-v
       const d2=dx*dx+dy*dy
-      if(d2<nearest){ second=nearest; nearest=d2 }
-      else if(d2<second) second=d2
+      if(d2<nearest){
+        second=nearest
+        nearest=d2
+        radius=.11+.49*noise(k-36,j+81)
+      }else if(d2<second) second=d2
     }
-    const wall=Math.exp(-21*(second-nearest))
-    const thickness=noise(u*.18,v*.18)+.27*noise(u*2,v*2)
-    const g=197+34*wall+24*rand()
+    const thickness=noise(u*.11,v*.11)+.24*noise(u*1.3,v*1.3)
+    const aperture=radius+.44-thickness
+    const edge=Math.max(Math.sqrt(nearest)-aperture,.046-(second-nearest))
+    const rim=Math.exp(-370*edge*edge)
+    const g=183+42*rim+35*rand()+17*thickness
     d[i]=g; d[i+1]=g; d[i+2]=g-5
-    d[i+3]=255*Math.min(1,Math.max(0,wall+6*(thickness-.51)))
+    d[i+3]=255*Math.min(1,Math.max(0,.5+9*edge,5*(thickness-.73)))
   })
   const layer=surfaceLayer(ctx.canvas,size,n-1), geo=layer.mesh.geometry
   const p=geo.attributes.position, h=new Float32Array(n*n), pore=h.slice()

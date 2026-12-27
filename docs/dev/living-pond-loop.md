@@ -132,3 +132,20 @@ All eight views rendered in WebGL 2 at 1280 × 720, with a 13° lens and grazing
 Chromium SwiftShader WebGL 2 at 512 × 288 low, four warmup frames and ten timed frames with synchronous pixel readback. Median milliseconds were 301.7 pond, 305.0 eye, 223.0 rock, 432.8 spring, 281.8 deep, 191.4 salt, 74.2 film and 63.8 pollen. Repeated the first three benchmark cases (spring, rock and salt) alone after concurrent GPU checks and the low salt change. No RTX throughput claim.
 
 Keep rock and spring out of the portfolio. Close foam still shows polygonal cell walls and the spring has angular banks. The new canopy can obscure too much glass from the high camera. Further studies deferred.
+
+## Portfolio review after pass 62
+
+Fresh 1280 × 720 WebGL 2 renders of all eight views at the fixed camera, 13° detail and grazing angles. Cut the spring first because its shore reads as loose beads on a jagged mound. Hold the rock for its synthetic foam.
+
+1. Polygonal foam walls form a rigid mesh in close views.
+2. Foam sheets lack intermediate scales between pores and large openings.
+3. The spring bank stretches into angular peaks.
+4. Loose spherical grains obscure the mineral lip.
+5. The spring plumes look like identical white rings with no depth loss.
+6. Hanging leaves close off the centre of the glazing.
+7. Flat gold litter ignores shade on the carpet.
+8. The deep pool hardware goes black against uniformly bright slots.
+9. The slick has smooth empty lanes and both films have thick luminous bubble bases.
+10. Dry salt looks like scattered discs with little connection to the last wet edge.
+
+63. Rock wide, close and eye. Straight walls, even pore sizes, continuous white blanket. Capped each pore with its own radius and limited contact at the bisector. Rounded groups emerge. They are still too large and separate.
