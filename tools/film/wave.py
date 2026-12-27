@@ -370,6 +370,18 @@ def ocean():
     wash = node(tree, "Attribute", attribute_name="wash").outputs["Fac"]
     reticulation = ramp(tree, lace, .39, .59, (.04,)*3, (1,)*3)
     spreading = calc(tree, "MULTIPLY", wash, calc(tree, "MAXIMUM", reticulation, edge))
+    if particle_body:
+        # Keep water visible inside the cells and give the raised rims
+        # their own normals, independent of the deep water reflection.
+        cells = noise(tree, stream, 6, (.73, 2.82, .64), 4)
+        rims = ramp(tree, cells, .51, .62, (0,)*3, (.78,)*3)
+        spreading = calc(tree, "MULTIPLY", wash, calc(tree, "MAXIMUM", rims, edge))
+        relief = node(tree, "Bump")
+        relief.inputs["Strength"].default_value = .42
+        relief.inputs["Distance"].default_value = .009
+        plug(tree, spreading, relief.inputs["Height"])
+        plug(tree, bump.outputs[0], relief.inputs["Normal"])
+        plug(tree, relief.outputs[0], glass.inputs["Normal"])
     streak = calc(tree, "MAXIMUM", spreading, streak)
     froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .32, lace))
     core = ramp(tree, froth, .275, .71, (0,)*3, (1,)*3)
@@ -429,7 +441,7 @@ def ocean():
                     (.0003,.0015,.003), (.004,.14,.132)), return_color.inputs[1])
     plug(tree, ramp(tree, small, .28, .74, (.009,.035,.057), (.041,.135,.158)), return_color.inputs[2])
     reflected = node(tree, "MixRGB")
-    plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", wash, .36)), reflected.inputs[0])
+    plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", spreading if particle_body else wash, .36)), reflected.inputs[0])
     plug(tree, return_color.outputs[0], reflected.inputs[1])
     reflected.inputs[2].default_value = (.49,.65,.76,1)
     plug(tree, reflected.outputs[0], glow.inputs[0])
@@ -455,9 +467,9 @@ def foam_material():
     mat, tree, out = material("Aerated spray")
     # Broad diffuse and forward scattering from the bubble suspension.
     through = node(tree, "BsdfTranslucent")
-    through.inputs[0].default_value = (.94,.995,1,1)
+    through.inputs[0].default_value = (.99,1,1,1)
     scatter = node(tree, "MixShader")
-    scatter.inputs[0].default_value = .24
+    scatter.inputs[0].default_value = .32
     plug(tree, diffuse(tree, (.98,1,1,1)), scatter.inputs[1])
     plug(tree, through.outputs[0], scatter.inputs[2])
     fill = node(tree, "Emission")
@@ -664,6 +676,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         if (magic not in (b"WWA1", b"WWA2", b"WWA3", b"WWA4") or number != index or r != meta["r"] or seed != meta["seed"] & 0xffffffff
                 or ox != round(origin*r) or oz != round(lateral*r)):
             raise ValueError("Whitewater and liquid frames differ")
+        identified = stream.read(4) == b"ID32"
         stream.seek(64)
         shell = magic == b"WWA4"
         swept = shell or magic == b"WWA3"
@@ -684,6 +697,9 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
             if shell:
                 spray[:,7] = data[:,7]/32767-1
             del data
+            ids = np.fromfile(stream,"<u4",drops) if identified else None
+            if identified and len(ids)!=drops:
+                raise ValueError("Incomplete particle labels")
         else:
             spray = np.fromfile(stream, "<f4", 8*drops).reshape(drops, 8)
     print("Spray, foam, bubbles", ns, nf, nb)
@@ -782,7 +798,8 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     body = None
     if particle_body and shell:
         from foam_drops import populate
-        body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")))
+        body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")),
+                        ids,(origin+3-.355*index,-lateral,0))
         # The mist carries only low frequency depth behind the drops.
         airborne *= .32*np.clip((xyz[:,2]-2.12)*2,0,1)
         airborne += .036*mass
@@ -850,7 +867,10 @@ def landing(vertices):
 def place(index, eye, origin, lateral, vertices):
     shift = .355*index-3-origin
     side = 0 if lateral < 0 else min(4,max(0,2+(52-index)*.12))-lateral
-    if view == "headland":
+    if view == "headland" and meta.get("track"):
+        camera.location, target, _ = track_pose(meta["track"],index,origin,lateral)
+        aim(camera,target)
+    elif view == "headland":
         t = min(1, max(0, (index-47)/29))
         arc = t*t*(3-2*t)
         camera.location = (6.49+shift-.94*arc, -8.68-side+4.35*arc, 2.67-.32*arc)
@@ -870,6 +890,10 @@ def place(index, eye, origin, lateral, vertices):
         camera.location = (6.18+shift,-5.68-side,2.55)
         aim(camera, (2.65+shift,-7.06-side,3.38))
 
+
+if meta.get("track"):
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from foam_drops import track_pose
 
 camera = obj("Rider", bpy.data.cameras.new("Rider"))
 scene.camera = camera
@@ -913,6 +937,8 @@ for index in range(int(first), int(last)+1):
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
     objects = [liquid]
     contact = landing(vertices)
+    if meta.get("track"):
+        contact = track_pose(meta["track"],index,origin,lateral)[2]
     print("Landing", contact)
     if mode == "body":
         # Preserve the film lens and crop the left third in image space.

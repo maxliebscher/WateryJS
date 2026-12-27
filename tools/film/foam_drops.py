@@ -7,7 +7,7 @@ def radii(u):
     return .0025/np.sqrt(1-u*(1-(2.5/15)**2))
 
 
-def populate(spray, local, camera, seed, count):
+def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0)):
     if not 1 <= count <= 20000000:
         raise ValueError("WATERY_DROPS must be between 1 and 20000000")
     # Use the smoothed local entrainment and the transported scalar. Low
@@ -21,9 +21,11 @@ def populate(spray, local, camera, seed, count):
     # Backtrace a short distance to keep the folds aligned with the flow.
     # Oblique bands at metre scales concentrate the carried mass in sheets.
     x,y,z = (spray[:,:3]-.065*spray[:,4:7]).T
+    x += offset[0]
+    y += offset[1]
     roll = np.sin(3.4*x+1.6*y-2.7*z+spray[:,7])
     folds = np.cos(2.8*z-2.1*y+1.4*roll)+.64*np.sin(4.2*x+3*y+roll)
-    strength *= .035+.965*np.clip(.55+.78*folds,0,1)**2
+    strength *= .025+.975*np.clip(.52+.92*folds,0,1)**2
     cdf = np.cumsum(strength,dtype=np.float64)
     if not len(cdf) or cdf[-1]<=0:
         return np.empty((0,7),dtype='f')
@@ -39,7 +41,8 @@ def populate(spray, local, camera, seed, count):
         rank = np.arange(start,start+len(block))-first
         # The carried scalar survives particle compaction. Each sibling
         # keeps its own quadrature offsets through the shutter.
-        key = (np.rint((p[:,7]+1)*32767).astype('uint32') ^
+        label = ids[parent] if ids is not None else np.rint((p[:,7]+1)*32767).astype('uint32')
+        key = (label ^
                rank.astype('uint32')*np.uint32(2654435761) ^ np.uint32(seed))
 
         def unit(channel):
@@ -71,3 +74,14 @@ def populate(spray, local, camera, seed, count):
         block[:,4:] = velocity
         block[:,6] -= 9.81*t[:,0]
     return out
+
+
+def track_pose(track, frame, origin, lateral):
+    # Fit in tank coordinates before subtracting the moving grid origin.
+    line = (frame-track["intercept"])/track["slope"]
+    x = .355*frame-3-origin
+    along = np.clip(line,2,15)-lateral
+    t = np.clip((frame-32)/47,0,1)
+    eye = (7.85+x+1.6*t, -along+.6, 2.67+.23*t)
+    target = (2.7+x, -along+2.55, 3.35)
+    return eye, target, line-lateral
