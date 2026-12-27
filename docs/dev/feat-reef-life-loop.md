@@ -345,3 +345,7 @@ on Light. The worker cache helps repeat delivery. Full scene upload can
 still pause the animation and travel waits for the full build. Small fins
 alias on Light and distant props retain some repeated contours. The
 six-second hardware opening and 1440p frame budget remain unverified.
+
+## Final habitat and integration review
+
+133. Roots, enlarged front right. Repeated leaf fans, equal diameters and parallel lips. Mixed lobate finger colonies into whorls, skewed sizes towards small recruits and leaned larger folds across the slope. The large cream rosettes now have lower dark neighbours.

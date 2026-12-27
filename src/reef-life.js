@@ -1020,7 +1020,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
     }
   }
   // Foliose colonies turn up along a ruffled, pale growing lip.
-  function lettuce(o,r,c){
+  function lettuce(o,r,c,lean=0){
     const phase=rand()*tau
     const tiny=r<.075
     if(!tiny){
@@ -1038,7 +1038,8 @@ function growHabitat(seed,light,preview,focus,group,mat){
           const w=t*(.77-.37*j+.19*fold*t+.08*cos(3*a+t))+.054*t*Math.tanh(5*cos(PI*v))
           const height=t*(.92+.19*j+.23*fold+.16*sin(a+phase))
           const q=o.clone().add(radial(a,r*w,r*height))
-          q.x+=r*t*.21*sin(phase)
+          q.x+=r*t*(.21*sin(phase)+lean)
+          q.y-=lean*r*w*cos(a)
           return [q,(.34+.87*t+.14*cos(34*t+b))*(v>.5?.77:1),0,.91,t>.974?edge:c]
         })
         return
@@ -1050,7 +1051,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
         const lobe=5*a+.78*sin(3*a+phase)+phase+.64*t
         const fold=sin(lobe)+.28*sin(2*lobe+phase)
         const w=r*t*(.83+.18*fold*t+.12*cos(3*a-phase))
-        const rise=t*(.24*t+.17*fold*t+.23*cos(2*a+phase)+tilt*sin(a))
+        const rise=t*(.24*t+.17*fold*t+.23*cos(2*a+phase)+tilt*sin(a)-lean*cos(a))
         const q=o.clone().add(radial(a,w,r*(rise+(.071+.021*sin(6*a+phase)*t)*Math.tanh(4*cos(PI*v)))))
         const rim=t**34
         return [q,(.43+.58*t+.49*rim+.095*cos(37*t+fold))*(v>.5?.54:1),0,.91,rim>.51?ivory:c]
@@ -1068,7 +1069,28 @@ function growHabitat(seed,light,preview,focus,group,mat){
   for(let i=0;i<430;i++){
     const x=8.1+rand()*3.8,z=rand()*2.5-1.35
     const o=V(x,bed(x,z)+.24+.09*sin(8*x+4*z),z)
-    lettuce(o,.065+rand()*.16,pick([0xeab573,0xbd863e,0xffdb94,0x927547]))
+    const size=rand(),pigment=pick([0xeab573,0xbd863e,0xffdb94,0x927547])
+    const r=.052+.207*size**1.65
+    const aspect=.42*sin(5*x+3*z)+.2*cos(i*4)
+    if(sin(7*x-4*z)+.56*cos(i*7)<.68){
+      lettuce(o,r,pigment,aspect)
+      continue
+    }
+    // Lobate finger colonies occupy the exposed faces between whorls.
+    // Use the same single phase draw as a leaf colony at this site.
+    const phase=tau*rand(),skin=pigment.lerp(new Color(0x9b544c),.62)
+    const ivory=skin.clone().lerp(new Color(0xfcd49a),.39)
+    for(let j=0;j<7;j++){
+      const a=phase+j*2.4,d=sqrt(j/7)
+      const length=r*(1.17-.49*d+.21*sin(a*7))
+      grid(light?7:12,10,skin,(u,t)=>{
+        const b=tau*u
+        const w=r*(.176+.043*sin(4*b+phase))*sin(PI*t)**.35
+        const p=o.clone().add(radial(a,r*d*(.22+.46*t),length*t-.045))
+        p.x+=aspect*length*t*t
+        return [p.add(radial(b,w)),.37+1.12*t,0,.92,t>.84?ivory:skin]
+      },true,true)
+    }
   }
   // Crusting colonies spread as contiguous patches on the exposed
   // face of each boulder. Reuse its deformation so the bases stay buried.
