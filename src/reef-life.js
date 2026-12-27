@@ -182,22 +182,35 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function table(p,r,c){
-    const hub=p.clone().addScaledVector(up,r*.48)
-    rod(p,hub,.075,.05,c)
-    for(let i=0;i<19;i++){
-      const a=i*2.4
-      const end=hub.clone().add(radial(a,r*.79,r*.18))
-      rod(hub,end,.038,.019,c)
-      for(let j=0;j<(light?6:14);j++){
-        const d=sqrt(rand()),b=a+rand()*.32
-        const base=hub.clone().add(radial(b,r*d*.93,r*.17*d))
-        const tip=base.clone().add(radial(b,.032,r*(.22+.16*rand()-.06*d)))
-        const core=base.clone().addScaledVector(up,-.026)
-        grid(8,7,c,(u,t)=>{
-          const w=(.022-.008*t)*(1+.12*sin(tau*u*4+7*t+j))
-          return [core.clone().lerp(tip,t).add(radial(tau*u,w)),.26+1.4*t*t]
-        })
-        mound(tip,.016,.019,c.clone().lerp(new Color(0xfffac1),.6),10)
+    const hub=p.clone().addScaledVector(up,r*.38)
+    rod(p,hub,.074,.067,c)
+    // Tapering spokes produce paired lateral branchlets. Apices track
+    // a common light envelope while the basal network stays connected.
+    for(let i=0;i<17;i++){
+      const a=i*2.4,reach=r*(.81+.17*sin(a*3)+.08*cos(4*a))
+      let joint=hub
+      for(let j=1;j<=6;j++){
+        const d=j/6
+        const base=hub.clone().add(radial(a+.08*sin(j+i),reach*d,r*(.27*d+.055*sin(i)*d)))
+        rod(joint,base,r*(.074-.04*d),r*(.061-.035*d),c,7,1.22)
+        joint=base
+        for(const s of [-1,1]){
+          const fork=base.clone().add(radial(a+s*1.27,r*d*(.04+rand()*.16),r*(.04+.04*rand())))
+          rod(base,fork,.018,.012,c,6)
+          for(let k=0;k<(light?1:2);k++){
+            const l=r*(.17+.11*rand()-.085*d)
+            const b=a+s*(1+k)
+            const w=r*(.024+.018*rand())
+            const tip=fork.clone().add(radial(b,.42*l,l))
+            grid(7,6,c,(u,t)=>{
+              const width=w*(1-.37*t+.09*sin(u*19+5*t))
+              const q=fork.clone().lerp(tip,t).add(radial(tau*u,width))
+              q.add(radial(b,.074*r*t*(1-t)))
+              return [q,.56+.94*t]
+            })
+            mound(tip,w*.73,w*.9,c.clone().lerp(new Color(0xfffbc3),.65),8)
+          }
+        }
       }
     }
   }
