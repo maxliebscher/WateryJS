@@ -51,6 +51,7 @@ export function gasLayers(seed,n,count,vessel){
   // Needles advance in rows from competing fronts. A grain boundary
   // terminates one family and admits the next at a different angle.
   if(vessel){
+    const boundary=freezeNoise(seed+88)
     const families=[[.07,.21,-.05,1.33],[.57,-.24,1.25,1.93],[1.13,.37,2.1,3.55]]
     for(let i=0;i<families.length;i++){
       const [x,y,start,end]=families[i]
@@ -60,11 +61,16 @@ export function gasLayers(seed,n,count,vessel){
         for(let d=.16+r()*.03;d<1;d+=.008+.021*r()){
           const bend=.018*Math.sin(d*12+4*t)
           const u=x+d*Math.cos(t+bend),v=y+d*Math.sin(t+bend)
-          const front=u+.012*Math.sin(115*v+u*44)-.06*Math.sin(v*13)-v*.29
+          const wobble=boundary(u*18,v*18)
+          const front=u-.06*Math.sin(v*13)-v*.29+.16*wobble
+          const margin=Math.min(Math.abs(front-.26),Math.abs(front-.51))
           const zone=front<.26?0:front<.51?1:2
           if(i!==zone||r()>density||Math.hypot(u-.5,v-.5)>.36)continue
-          const length=.0017+r()**1.5*.011*(1+.6*Math.sin(phase+d*27))
-          lens(layer,u*n,v*n,length*n,n*(n<1500?.001:.00079),t+bend+.12*Math.cos(d*12+4*t))
+          const envelope=ramp(0,.068,margin)
+          const length=.0017+r()**1.5*.013*(1+.6*Math.sin(phase+d*27))*envelope
+          const deflect=(1-envelope)*(.32+.45*wobble)*(i===1?-1:1)
+          if(r()<.14)lens(layer,u*n,v*n,n*.0015,n*.0013,t)
+          lens(layer,u*n,v*n,length*n,n*(n<1500?.001:.00079),t+bend+deflect+.12*Math.cos(d*12+4*t))
         }
       }
     }
