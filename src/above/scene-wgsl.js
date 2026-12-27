@@ -360,7 +360,8 @@ fn wake( q: vec2f, speed: f32, detail: f32, pixel: f32 ) -> vec2f {
 	let reach: f32 = max( 1., age );
 	let spread: f32 = 1.6 + ( .032 * age );
 	let foamAge: f32 = age / speed;
-	let wash: f32 = exp( ( ( -beam * beam ) / ( spread * spread ) ) - ( .073 * foamAge ) ) * sat( .83 + ( 1.6 * detail ) );
+	let filtered: f32 = sqrt( ( spread * spread ) + ( ( .47 * pixel ) * pixel ) );
+	let wash: f32 = ( ( exp( ( ( -beam * beam ) / ( filtered * filtered ) ) - ( .073 * foamAge ) ) * sat( .83 + ( 1.6 * detail ) ) ) * spread ) / filtered;
 	let r: f32 = max( .018, beam / reach );
 	let cusp: f32 = 1. - smoothstep( .336, .372 + ( pixel / reach ), r );
 	let root: f32 = sqrt( max( 0., 1. - ( ( 8. * r ) * r ) ) );
@@ -371,7 +372,13 @@ fn wake( q: vec2f, speed: f32, detail: f32, pixel: f32 ) -> vec2f {
 	let crests: vec2f = cos( phase + ( .54 * detail ) ) * band;
 	let crest: f32 = max( crests.x * .83, crests.y );
 	let energy: f32 = ( ( cusp * tail ) * exp( -.024 * foamAge ) ) * ( .47 + ( .53 * smoothstep( .09, .32, r ) ) );
-	let froth: f32 = smoothstep( .51, .97, crest + ( .42 * detail ) ) * energy;
+
+	// Integrate unresolved crest coverage across the wedge instead
+	// of losing both branches as soon as the wavelengths fall below a pixel.
+
+	let unresolved: f32 = 1. - ( .5 * ( band.x + band.y ) );
+	let foamMean: f32 = ( .087 + ( .137 * smoothstep( .17, .34, r ) ) ) * unresolved;
+	let froth: f32 = ( smoothstep( .51, .97, crest + ( .42 * detail ) ) + foamMean ) * energy;
 
 	return vec2f( ( bow + ( tail * wash ) ) + ( .49 * froth ), ( .098 * energy ) * ( crests.x + crests.y ) );
 
@@ -1802,6 +1809,17 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	let illumination: vec3f = mix( vec3f( 1.05, 1.021, .975 ), vec3f( .743, .822, .922 ), cloud );
 	col *= mix( illumination, vec3f( 1. ), fresnel * smoothstep( .0, .35, d ) );
+
+	if ( place > 3.5 ) {
+
+		// Compress the brightest mineral faces together to retain hue
+		// and variation in unshaded gypsum instead of clipping to white.
+
+		let brightest: f32 = max( col.r, max( col.g, col.b ) );
+		let high: f32 = max( .0, brightest - .69 );
+		col *= ( min( .69, brightest ) + ( high / ( 1. + ( 3.45 * high ) ) ) ) / max( .001, brightest );
+
+	}
 
 	// Lift midtones with a shoulder that retains bright surf and salt.
 

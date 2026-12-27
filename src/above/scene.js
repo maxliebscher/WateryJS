@@ -247,7 +247,8 @@ vec2 wake(vec2 q,float speed,float detail,float pixel){
   float reach=max(1.,age);
   float spread=1.6+.032*age;
   float foamAge=age/speed;
-  float wash=exp(-beam*beam/(spread*spread)-.073*foamAge)*sat(.83+1.6*detail);
+  float filtered=sqrt(spread*spread+.47*pixel*pixel);
+  float wash=exp(-beam*beam/(filtered*filtered)-.073*foamAge)*sat(.83+1.6*detail)*spread/filtered;
   float r=max(.018,beam/reach);
   float cusp=1.-smoothstep(.336,.372+pixel/reach,r);
   float root=sqrt(max(0.,1.-8.*r*r));
@@ -258,7 +259,11 @@ vec2 wake(vec2 q,float speed,float detail,float pixel){
   vec2 crests=cos(phase+.54*detail)*band;
   float crest=max(crests.x*.83,crests.y);
   float energy=cusp*tail*exp(-.024*foamAge)*(.47+.53*smoothstep(.09,.32,r));
-  float froth=smoothstep(.51,.97,crest+.42*detail)*energy;
+  // Integrate unresolved crest coverage across the wedge instead
+  // of losing both branches as soon as the wavelengths fall below a pixel.
+  float unresolved=1.-.5*(band.x+band.y);
+  float foamMean=(.087+.137*smoothstep(.17,.34,r))*unresolved;
+  float froth=(smoothstep(.51,.97,crest+.42*detail)+foamMean)*energy;
   return vec2(bow+tail*wash+.49*froth,.098*energy*(crests.x+crests.y));
 }
 // Warp a periodic crown field with the same displacement on both passes.
@@ -1335,6 +1340,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   }
   vec3 illumination=mix(vec3(1.05,1.021,.975),vec3(.743,.822,.922),cloud);
   col*=mix(illumination,vec3(1.),fresnel*smoothstep(.0,.35,d));
+  if(place>3.5){
+    // Compress the brightest mineral faces together to retain hue
+    // and variation in unshaded gypsum instead of clipping to white.
+    float brightest=max(col.r,max(col.g,col.b));
+    float high=max(.0,brightest-.69);
+    col*=(min(.69,brightest)+high/(1.+3.45*high))/max(.001,brightest);
+  }
   // Lift midtones with a shoulder that retains bright surf and salt.
   float gain=mix(1.19,1.83,smoothstep(.0,1.,place)*(1.-smoothstep(3.,4.,place)));
   col=col*gain/(vec3(1.)+max(col,vec3(0.))*(gain-1.));
