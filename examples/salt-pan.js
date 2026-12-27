@@ -7,7 +7,7 @@ export function saltPan(scene,low,camera){
   scene.background=new T.Color(0xd4e5e6)
   scene.fog=new T.FogExp2(0xd4e5e6,.073)
   const n=noiseField(486),rand=randomStream(73)
-  const atlas=paint(low?768:1536)
+  const atlas=paint(low?1024:2560)
   // Distance to the bisector of the closest two brine pockets. Keep a
   // shared height and pigment field for the crust and its mineral fringe.
   let height,red,green,blue
@@ -52,7 +52,11 @@ export function saltPan(scene,low,camera){
     const tideMark=23*Math.exp(-105*Math.abs(inset-.118))
     const light=33+38*cell+shallows+tideMark+6*grain
     const through=Math.exp(-7*depth)
-    const crust=146+47*grain+39*crest
+    // Tiny stepped cleavage planes have a sunward and a shaded face.
+    // Keep them in the deposit so no isolated open frames sit above it.
+    const facet=n(Math.floor(x*182+z*79),Math.floor(z*182-x*79))
+    const grainLight=(10+12*grain)*(Math.floor(facet*4)-1.5)
+    const crust=139+42*grain+34*crest+grainLight
     red=(23+133*pink+light*.58)*through*(1-rim)+crust*rim
     green=(95-71*pink+light)*(.23+.77*through)*(1-rim)+(crust+5)*rim
     blue=(122-74*pink+light*.85)*(.53+.47*through)*(1-rim)+(crust+2)*rim
@@ -99,71 +103,8 @@ export function saltPan(scene,low,camera){
   }
   geo.setAttribute('color',rgb)
   layer.mesh.material.vertexColors=true
-  hoppers(layer.mesh,low)
   const update=brine(layer.mesh,n,low,camera)
   return {...layer,update}
-}
-
-// Square growth fronts leave an open staircase descending into each
-// crystal. Duplicate corners for hard facets and alternating illumination.
-function hoppers(ground,low){
-  const profile=[[1,-.58],[1,.65],[.84,.65],[.84,.39],[.61,.39],[.61,.21],[.36,.21],[.36,.08],[0,.08]]
-  const vertex=[],color=[],indices=[]
-  for(let i=1;i<profile.length;i++) for(let side=0;side<4;side++){
-    const start=vertex.length/3
-    for(const k of [i-1,i]){
-      const [radius,y]=profile[k]
-      for(let j=side;j<=side+1;j++){
-        const a=Math.PI*.5*j+.785
-        vertex.push(radius*Math.cos(a),y,radius*Math.sin(a))
-        const l=(i%2?[.35,.61,.82,.46][side]:1.21)*(1-.052*i)
-        color.push(l*.96,l,l*1.04)
-      }
-    }
-    indices.push(start,start+2,start+1,start+2,start+3,start+1)
-  }
-  const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
-  geo.setIndex(indices)
-  const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({vertexColors:true}),low?1000:3900)
-  const rand=randomStream(788),t=new T.Object3D(), tint=new T.Color()
-  const {position:p,normal,color:bed}=ground.geometry.attributes
-  const up=new T.Vector3(0,1,0), axis=new T.Vector3()
-  // Daughter crystals share the parent axis and grow down its flanks.
-  const side=Math.sqrt(p.count), taken=new Uint8Array(p.count)
-  let count=0
-  for(let k=0;k<42000 && count<mesh.count;k++){
-    const seed=Math.floor(rand()*p.count)
-    // Concentrate fan-shaped growth on the evaporating waterline.
-    const h=p.getY(seed)
-    if(h<-.004||h>.016) continue
-    const across=normal.getX(seed), along=normal.getZ(seed)
-    const angle=Math.atan2(along,across)+.15*(rand()-.5)
-    const span=.009+.022*rand()**2
-    for(let j=0;j<7 && count<mesh.count;j++){
-      const a=angle+Math.PI*.5+1.24*(rand()-.5), r=(j%2?-1:1)*j*span*side*(.053+.066*rand())
-      const i=seed+Math.round(r*Math.sin(a))*side+Math.round(r*Math.cos(a))
-      if(i<0||i>=p.count||taken[i]) continue
-      if(p.getY(i)<-.005||Math.abs(p.getX(i))>2.66||Math.abs(p.getZ(i))>1.91) continue
-      if(normal.getY(i)<.47) continue
-      taken[i]=1
-      const radius=span*(.57+.53*rand())/(1+.17*j)
-      t.position.fromBufferAttribute(p,i)
-      t.quaternion.setFromUnitVectors(up,axis.fromBufferAttribute(normal,i))
-      t.rotateY(-angle+.37*rand())
-      t.scale.set(radius,radius*(.46+.56*rand()),radius)
-      t.position.addScaledVector(axis,-radius*.13)
-      const light=bed.getX(i)
-      const shade=light*(1-.45*radius/.04)
-      bed.setXYZ(i,shade,shade,shade*1.04)
-      t.updateMatrix()
-      mesh.setMatrixAt(count,t.matrix)
-      mesh.setColorAt(count++,tint.setScalar(light*(.47+.44*rand())))
-    }
-  }
-  mesh.count=count
-  ground.add(mesh)
 }
 
 // The opaque bed occludes the liquid wherever crust breaches the level.
