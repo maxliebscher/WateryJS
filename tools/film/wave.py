@@ -581,14 +581,15 @@ def shoulder_spray(vertices, shift, seed):
     rng = np.random.default_rng(seed)
     ids = np.repeat(ids, np.ceil(12*tip[ids]).astype(int))
     points = np.zeros((len(ids),8),dtype='f')
-    t = rng.uniform(0,.19,len(ids)).astype('f')
+    age = rng.random(len(ids)).astype('f')**2
     points[:,4:7] = vertices[ids,3:6]+rng.normal(0,.23,(len(ids),3))
     points[:,6] = np.minimum(points[:,6],-.4)
-    t = np.minimum(t,.55/np.maximum(1,np.linalg.norm(points[:,4:7],axis=1)))
+    speed = np.linalg.norm(points[:,4:7],axis=1)
+    t = age*np.minimum(.19,.55/np.maximum(1,speed))
     points[:,:3] = vertices[ids,:3]+t[:,None]*points[:,4:7]
     points[:,2] -= 4.905*t*t
     points[:,6] -= 9.81*t
-    points[:,3] = .00035+.004*rng.random(len(ids))**3
+    points[:,3] = (.00035+.004*rng.random(len(ids))**3)*(1-age)**1.5
     return tip, points[points[:,2]>2.14]
 
 
