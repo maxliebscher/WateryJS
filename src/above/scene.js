@@ -33,6 +33,25 @@ vec2 bendFrame(vec2 q){
   float flare=1.08+.39*inner-.1*sin(q.x*.006);
   return vec2(q.x+.34*q.y-83.*sin(.006*q.y),q.y*flare+shear-71.);
 }
+vec2 saltPans(vec2 q,vec4 n){
+  // Linked fault depressions and an interrupted ridge across the playa.
+  vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
+  float core=line(fault,vec2(-188.,-231.),vec2(24.,38.))-175.+88.*n.x;
+  vec2 spur=fault+vec2(52.*sin(fault.y*.014)+119.*n.w,42.*n.x);
+  float throat=line(spur,vec2(6.,0.),vec2(106.,286.))-33.-84.*n.y+26.*n.x;
+  float northPan=length((fault-vec2(206.,313.))*vec2(.75,1.43))-99.-92.*n.z;
+  float ravine=line(spur,vec2(152.,242.),vec2(43.,481.))-17.+61.*n.y;
+  throat=min(throat,min(northPan,ravine));
+  float lagoon=line(fault,vec2(-264.,-218.),vec2(-378.,-119.))-25.+47.*n.z;
+  float ridge=line(fault,vec2(-97.,-32.),vec2(-96.,127.))-42.;
+  float islet=line(fault,vec2(-199.,-156.),vec2(-141.,-37.))-16.-34.*n.w;
+  float basin=max(min(core,min(throat,lagoon)),-min(ridge,islet));
+  float pan=line(fault,vec2(439.,96.),vec2(561.,239.))-107.-83.*n.w;
+  float rimBar=line(fault,vec2(389.,185.),vec2(472.,242.))-24.-23.*n.w;
+  float tongue=line(fault,vec2(518.,154.),vec2(621.,-18.))-25.-31.*n.x;
+  float panEdge=max(confluence(pan,tongue,72.),-rimBar);
+  return vec2(basin,panEdge);
+}
 float bed(vec2 p,float place,vec4 n,vec4 f){
   vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
   float farField=smoothstep(530.,2650.,length(p));
@@ -143,22 +162,14 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float depth=(6.-.086*river+bar)*(1.-.78*shelf);
     return max(max(depth,1.68-lake*.073),-.92+.61*scroll+.33*swale+.96*n.z);
   }
-  // Linked fault depressions and an interrupted ridge across the playa.
+  vec2 pans=saltPans(q,n);
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
-  float core=line(fault,vec2(-188.,-231.),vec2(24.,38.))-175.+88.*n.x;
-  vec2 spur=fault+vec2(52.*sin(fault.y*.014)+119.*n.w,42.*n.x);
-  float throat=line(spur,vec2(6.,0.),vec2(106.,286.))-33.-84.*n.y+26.*n.x;
-  float northPan=length((fault-vec2(206.,313.))*vec2(.75,1.43))-99.-92.*n.z;
-  float ravine=line(spur,vec2(152.,242.),vec2(43.,481.))-17.+61.*n.y;
-  throat=min(throat,min(northPan,ravine));
-  float lagoon=line(fault,vec2(-264.,-218.),vec2(-378.,-119.))-25.+47.*n.z;
-  float ridge=line(fault,vec2(-97.,-32.),vec2(-96.,127.))-42.;
-  float islet=line(fault,vec2(-199.,-156.),vec2(-141.,-37.))-16.-34.*n.w;
-  float basin=max(min(core,min(throat,lagoon)),-min(ridge,islet));
-  float pan=line(fault,vec2(439.,96.),vec2(561.,239.))-107.-83.*n.w;
-  float pool=min(basin,pan);
+  float pool=min(pans.x,pans.y);
   pool=min(pool,530.-farField*(1450.*region.z+420.*n.w+660.*region.x));
-  return -.035*pool+2.6*n.z+.42*f.z;
+  float playa=-.035*pool+2.6*n.z+.42*f.z;
+  vec4 runnel=noiseAt((fault+41.*n.xy+f.zw*5.)/vec2(93.,411.));
+  float incision=1.-smoothstep(.0,.051,abs(runnel.y+.24*runnel.z));
+  return playa+.39*incision*(1.-smoothstep(.1,2.1,abs(playa)));
 }
 // Approximate the boundary of each drying polygon by the distance gap
 // between its nearest and second nearest nucleation sites.
@@ -484,13 +495,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     absorb=vec3(.94,.74,.83);
   }
   if(place>3.5){
-    float brine=smoothstep(306.,441.,p.x);
+    vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
+    vec2 pans=saltPans(p+67.*n.xy+5.*f.xy+smoothstep(530.,2650.,length(p))*region.xy*1240.,n);
+    float brine=smoothstep(-5.,5.,pans.x-pans.y);
     deep=mix(vec3(.021,.076,.048),vec3(.525,.235,.148),brine);
     bottom=mix(vec3(.48,.56,.248),vec3(.94,.73,.47),brine);
     absorb=vec3(1.45,.82,1.18);
     float edge=1.-smoothstep(.0,3.8,d);
     vec4 mat=noiseAt((p+f.yz*3.)/vec2(91.,126.));
     bottom=mix(bottom,vec3(.764,.745,.465),edge*smoothstep(-.13,.37,mat.w+n.x));
+    vec2 saltFlow=p+61.*n.xy-vec2(.17,.04)*t;
+    vec4 brackish=noiseAt(saltFlow/vec2(744.,452.));
+    float dense=smoothstep(-.26,.24,brackish.w+.63*brackish.y);
+    deep=mix(deep,mix(vec3(.348,.128,.097),vec3(.853,.457,.29),dense),.56*brine);
     deep+=vec3(.021,.071,.037)*smoothstep(.0,.32,flow.y+.38*mat.z)*edge;
   }
   vec3 water=mix(deep,bottom,exp(-absorb*max(d,0.)/max(.68,-ray.z)));

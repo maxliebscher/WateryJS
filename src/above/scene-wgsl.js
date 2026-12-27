@@ -64,6 +64,30 @@ fn bendFrame( q: vec2f ) -> vec2f {
 
 }
 
+fn saltPans( q: vec2f, n: vec4f ) -> vec2f {
+
+	// Linked fault depressions and an interrupted ridge across the playa.
+
+	let fault: vec2f = q + vec2f( ( 128. * n.y ) + ( 36. * n.w ), 86. * n.z );
+	let core: f32 = ( line( fault, vec2f( -188., -231. ), vec2f( 24., 38. ) ) - 175. ) + ( 88. * n.x );
+	let spur: vec2f = fault + vec2f( ( 52. * sin( fault.y * .014 ) ) + ( 119. * n.w ), 42. * n.x );
+	var throat: f32 = ( ( line( spur, vec2f( 6., 0. ), vec2f( 106., 286. ) ) - 33. ) - ( 84. * n.y ) ) + ( 26. * n.x );
+	let northPan: f32 = ( length( ( fault - vec2f( 206., 313. ) ) * vec2f( .75, 1.43 ) ) - 99. ) - ( 92. * n.z );
+	let ravine: f32 = ( line( spur, vec2f( 152., 242. ), vec2f( 43., 481. ) ) - 17. ) + ( 61. * n.y );
+	throat = min( throat, min( northPan, ravine ) );
+	let lagoon: f32 = ( line( fault, vec2f( -264., -218. ), vec2f( -378., -119. ) ) - 25. ) + ( 47. * n.z );
+	let ridge: f32 = line( fault, vec2f( -97., -32. ), vec2f( -96., 127. ) ) - 42.;
+	let islet: f32 = ( line( fault, vec2f( -199., -156. ), vec2f( -141., -37. ) ) - 16. ) - ( 34. * n.w );
+	let basin: f32 = max( min( core, min( throat, lagoon ) ), -min( ridge, islet ) );
+	let pan: f32 = ( line( fault, vec2f( 439., 96. ), vec2f( 561., 239. ) ) - 107. ) - ( 83. * n.w );
+	let rimBar: f32 = ( line( fault, vec2f( 389., 185. ), vec2f( 472., 242. ) ) - 24. ) - ( 23. * n.w );
+	let tongue: f32 = ( line( fault, vec2f( 518., 154. ), vec2f( 621., -18. ) ) - 25. ) - ( 31. * n.x );
+	let panEdge: f32 = max( confluence( pan, tongue, 72. ), -rimBar );
+
+	return vec2f( basin, panEdge );
+
+}
+
 fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
@@ -198,24 +222,15 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	}
 
-	// Linked fault depressions and an interrupted ridge across the playa.
-
+	let pans: vec2f = saltPans( q, n );
 	let fault: vec2f = q + vec2f( ( 128. * n.y ) + ( 36. * n.w ), 86. * n.z );
-	let core: f32 = ( line( fault, vec2f( -188., -231. ), vec2f( 24., 38. ) ) - 175. ) + ( 88. * n.x );
-	let spur: vec2f = fault + vec2f( ( 52. * sin( fault.y * .014 ) ) + ( 119. * n.w ), 42. * n.x );
-	var throat: f32 = ( ( line( spur, vec2f( 6., 0. ), vec2f( 106., 286. ) ) - 33. ) - ( 84. * n.y ) ) + ( 26. * n.x );
-	let northPan: f32 = ( length( ( fault - vec2f( 206., 313. ) ) * vec2f( .75, 1.43 ) ) - 99. ) - ( 92. * n.z );
-	let ravine: f32 = ( line( spur, vec2f( 152., 242. ), vec2f( 43., 481. ) ) - 17. ) + ( 61. * n.y );
-	throat = min( throat, min( northPan, ravine ) );
-	let lagoon: f32 = ( line( fault, vec2f( -264., -218. ), vec2f( -378., -119. ) ) - 25. ) + ( 47. * n.z );
-	let ridge: f32 = line( fault, vec2f( -97., -32. ), vec2f( -96., 127. ) ) - 42.;
-	let islet: f32 = ( line( fault, vec2f( -199., -156. ), vec2f( -141., -37. ) ) - 16. ) - ( 34. * n.w );
-	let basin: f32 = max( min( core, min( throat, lagoon ) ), -min( ridge, islet ) );
-	let pan: f32 = ( line( fault, vec2f( 439., 96. ), vec2f( 561., 239. ) ) - 107. ) - ( 83. * n.w );
-	var pool: f32 = min( basin, pan );
+	var pool: f32 = min( pans.x, pans.y );
 	pool = min( pool, 530. - ( farField * ( ( ( 1450. * region.z ) + ( 420. * n.w ) ) + ( 660. * region.x ) ) ) );
+	let playa: f32 = ( ( -.035 * pool ) + ( 2.6 * n.z ) ) + ( .42 * f.z );
+	let runnel: vec4f = noiseAt( ( ( fault + ( 41. * n.xy ) ) + ( f.zw * 5. ) ) / vec2f( 93., 411. ) );
+	let incision: f32 = 1. - smoothstep( .0, .051, abs( runnel.y + ( .24 * runnel.z ) ) );
 
-	return ( ( -.035 * pool ) + ( 2.6 * n.z ) ) + ( .42 * f.z );
+	return playa + ( ( .39 * incision ) * ( 1. - smoothstep( .1, 2.1, abs( playa ) ) ) );
 
 }
 
@@ -662,13 +677,19 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( place > 3.5 ) {
 
-		let brine: f32 = smoothstep( 306., 441., p.x );
+		let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
+		let pans: vec2f = saltPans( ( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) ) + ( ( smoothstep( 530., 2650., length( p ) ) * region.xy ) * 1240. ), n );
+		let brine: f32 = smoothstep( -5., 5., pans.x - pans.y );
 		deep = mix( vec3f( .021, .076, .048 ), vec3f( .525, .235, .148 ), brine );
 		bottom = mix( vec3f( .48, .56, .248 ), vec3f( .94, .73, .47 ), brine );
 		absorb = vec3f( 1.45, .82, 1.18 );
 		let edge: f32 = 1. - smoothstep( .0, 3.8, d );
 		let mat: vec4f = noiseAt( ( p + ( f.yz * 3. ) ) / vec2f( 91., 126. ) );
 		bottom = mix( bottom, vec3f( .764, .745, .465 ), edge * smoothstep( -.13, .37, mat.w + n.x ) );
+		let saltFlow: vec2f = ( p + ( 61. * n.xy ) ) - ( vec2f( .17, .04 ) * t );
+		let brackish: vec4f = noiseAt( saltFlow / vec2f( 744., 452. ) );
+		let dense: f32 = smoothstep( -.26, .24, brackish.w + ( .63 * brackish.y ) );
+		deep = mix( deep, mix( vec3f( .348, .128, .097 ), vec3f( .853, .457, .29 ), dense ), .56 * brine );
 		deep += ( vec3f( .021, .071, .037 ) * smoothstep( .0, .32, flow.y + ( .38 * mat.z ) ) ) * edge;
 
 	}
