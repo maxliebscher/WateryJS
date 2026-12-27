@@ -29,7 +29,14 @@ export function depth(scene,camera,spring,low){
   scene.add(source,new T.AmbientLight(0x479cfe,.6))
   scene.fog=new T.FogExp2(0x004f9d,.19)
   const pipe=new T.CylinderGeometry(.082,.16,5.5,20)
-  const dark=new T.MeshStandardMaterial({color:0x135599,metalness:.2})
+  // Light from the front wells grazes the rolled lips of the collars.
+  const fill=new T.PointLight(0x56deff,9,3.8,2)
+  fill.position.set(.84,.24,1.82)
+  scene.add(fill)
+  const dark=new T.MeshStandardMaterial({color:0x276499,metalness:.29,roughness:.43})
+  const flange=[[0,-.06],[.173,-.06],[.193,-.043],[.193,-.021],
+    [.177,-.014],[.177,.023],[.191,.029],[.191,.046],[.174,.06],[0,.06]]
+    .map(([r,y])=>new T.Vector2(r,y))
   chamber(scene,dark)
   const volume=scatter(low)
   for(let i=0;i<9;i++){
@@ -70,7 +77,8 @@ export function depth(scene,camera,spring,low){
       group.add(fin)
     }
     if(short){
-      const cover=new T.Mesh(new T.CylinderGeometry(.23,.26,.12,12),dark)
+      const cover=new T.Mesh(new T.LatheGeometry(flange,16),dark)
+      cover.scale.set(1.37,1,1.37)
       cover.position.y=5.5*length
       group.add(cover)
       for(let j=0;j<6;j++){
@@ -80,7 +88,7 @@ export function depth(scene,camera,spring,low){
       }
     }
     for(let j=0;j<(short?2:5);j++){
-      const collar=new T.Mesh(new T.CylinderGeometry(.182,.182,.12,20),dark)
+      const collar=new T.Mesh(new T.LatheGeometry(flange,20),dark)
       collar.position.y=short?.18+j*.59:1.9+j*.84
       group.add(collar)
     }
