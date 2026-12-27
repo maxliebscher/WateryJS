@@ -20,6 +20,9 @@ function load(focus){
 }
 let local=progressive?load((first%4)*5).catch(()=>null):null
 await renderer.init()
+const canvas=renderer.domElement
+let opening=!query.has('time')
+if(opening)canvas.dataset.opening=''
 document.body.append(renderer.domElement)
 const scene=new Scene(), camera=new PerspectiveCamera(58,1,.025,60)
 let initial=await local
@@ -68,6 +71,12 @@ function draw(t){
   camera.lookAt(target)
   life.update(t)
   renderer.render(scene,camera)
+  if(opening){
+    opening=false
+    delete canvas.dataset.opening
+    canvas.dataset.ready=''
+    performance.mark('reef-opening-drawn')
+  }
 }
 if(pending){
   // Let the first habitat reach the compositor before growing the coast.
