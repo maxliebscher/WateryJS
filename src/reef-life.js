@@ -2030,7 +2030,7 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
   // swimmer at 1.19 times the lane radius and the longer solitary fish.
   const lanes=[
     [0,.9,-1.7,1.66,.86],[2.65,.82,-3.72,1.48,.48],[5,1.24,-2.13,1.16,.46],
-    [7.59,1.19,.47,.77,.26],[11.74,1.13,.14,.67,.39],[15,.69,-1.59,1.74,.81],
+    [7.59,1.19,.47,.77,.26],[11.74,1.13,.14,.67,.39],[15,.69,-.74,1.28,.6],
     [5,1.385,-.5,2.4,.63],[0,0,0,0,0]
   ]
   const pose=new Object3D()
@@ -2069,12 +2069,21 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
       // Pack the long axis more tightly than the vertical ranks so a
       // banking turn reads as one school without collapsing its layers.
       for(const f of members){
-        f.delay*=.57
-        f.offset*=.82
-        f.radius=1+.86*(f.radius-1)
+        // Gather around a curved centre line. The tail of the school
+        // trails deeper into the turn while leaders occupy the inside.
+        const rank=f.delay
+        const flank=f.radius-.97
+        f.delay=.43*rank+.043*sin(3*f.beat)
+        f.offset=.55*f.offset+.068*sin(3.1*rank+k)+.14*flank
+        f.radius=Math.min(1.18,.92+.78*flank+.18*rank*rank-.091*rank)
       }
     }
-    if(!initial&&!fry)planShoal(lanes[k],members,clearance)
+    if(!initial&&!fry){
+      // The meadow clearance already includes the full sweep of each
+      // ribbon. Smaller fish can stay closer to that moving canopy.
+      const bottom=k===5?(x,z)=>clearance(x,z)-.114:clearance
+      planShoal(lanes[k],members,bottom)
+    }
     schools.push({mesh,lateral,members})
   }
   // Only terrain and baked clearance profiles need to cross a worker
@@ -2138,20 +2147,20 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
         school.mesh.instanceMatrix.needsUpdate=school.lateral.needsUpdate=true
         continue
       }
-      const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+(i===1?3.92:0)+.17*sin(seconds*1.28+i)
+      const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+(i===1?3.92:i===5?1.18:0)+.17*sin(seconds*1.28+i)
       const leadX=lane[3]*cos(center),leadZ=lane[4]*sin(center)
       const leadSpeed=Math.hypot(leadX,leadZ)
-      school.mesh.position.set(lane[0],lane[1]+.076*sin(3*center+i),lane[2])
+      school.mesh.position.set(lane[0],lane[1]+(i===5?.033:.076)*sin(3*center+i),lane[2])
       for(let j=0;j<school.members.length;j++){
         const f=school.members[j],beat=seconds*1.63+f.beat
         const a=center+f.delay+.018*sin(beat)
         const x=lane[3]*f.radius,z=lane[4]*f.radius
         // Follow the school heading while allowing the inner and outer
         // ranks to start their individual turns a little apart.
-        const yaw=Math.atan2(.65*leadZ+.35*z*sin(a),.65*leadX+.35*x*cos(a))
+        const yaw=Math.atan2(.79*leadZ+.21*z*sin(a),.79*leadX+.21*x*cos(a))
         const rise=shoalLift(f,a+.07)-shoalLift(f,a-.07)
         const speedAlong=Math.hypot(x*cos(a),z*sin(a))
-        const pitch=.115*cos(beat)+.14*cos(3*center+i)+Math.atan2(rise,.14*speedAlong)
+        const pitch=.069*cos(beat)+.14*cos(3*center+i)+.72*Math.atan2(rise,.14*speedAlong)
         // Roll towards the inside of a turn as angular speed rises.
         const roll=-.32*speed*lane[3]*lane[4]/(leadSpeed*leadSpeed)+.045*sin(2*beat)
         pose.position.set(x*sin(a),f.offset+.019*sin(beat)+shoalLift(f,a),z*cos(a))
