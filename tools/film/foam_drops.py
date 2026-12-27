@@ -1,5 +1,10 @@
 """Persistent secondary droplets from WWA4 parcels. Units are metres and seconds."""
+import json
+from pathlib import Path
 import numpy as np
+
+assets = Path(__file__).resolve().parents[2] / "examples"
+dawn = json.loads((assets / "dawn.json").read_text())
 
 
 def radii(u):
@@ -87,7 +92,8 @@ def track_pose(track, frame, origin, lateral):
     line = (frame-track["intercept"])/track["slope"]
     x = .355*frame-3-origin
     along = np.clip(line,2,15)-lateral
-    t = np.clip((frame-32)/47,0,1)
-    eye = (7.85+x+1.6*t, -along+.6, 2.67+.23*t)
-    target = (2.7+x, -along+2.55, 3.35)
-    return eye, target, line-lateral
+    def world(point):
+        # The tracking origin follows contact in the moving tank window.
+        return (point[0]+x, -along-1.2-point[2], point[1])
+    shot = dawn["outside"]
+    return world(shot["eye"]), world(shot["aim"]), line-lateral

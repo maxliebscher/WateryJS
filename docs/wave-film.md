@@ -2,6 +2,15 @@
 
 Run from the repository root with Node 24 and Blender on PATH. The GPU solve also needs Chromium with hardware WebGPU. Cycles uses OptiX when available and otherwise falls back to CPU. Check the console for the device name. The default output is 1280 × 720 at 24 fps.
 
+## Dawn coast
+
+WebGL and Cycles read the sky, wind, sun, coast instances and camera rigs from
+`examples/dawn.json`. Coordinates are metres, Y up, with vertical fields of
+view in degrees. Cycles maps XYZ to X, −Z, Y and tracks the breaking line.
+The tube lens is constrained to the open water corridor. The shared mesh
+`examples/basalt.json` contains GeoloJS 3ceb658 far-detail seaStack and organ
+formations at seed 42, rounded to millimetres. No runtime generator is needed.
+
 ## One command
 
 For a fresh 16 m solve at 14 cells/m, seed 6138, run
@@ -38,7 +47,7 @@ node tools/film/render.mjs outside 50 50 96
 
 The other views are collapse and sheet. The tube follows the fitted landing line on phased data. Unphased exports use the stored eye. Short mesh edges are smoothed locally before shading. The tube approximates underwater scattering with a depth gradient and a moving caustic field. Only a small fraction of rays sample glass near the foot. This is a lighting approximation.
 
-Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube exposes half an output frame. Start at 42 or later to avoid lens intersections.
+Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube exposes half an output frame at normal speed and 0.24 in slow motion. WATERY_SHUTTER overrides either value in output frames, so at 4× slow motion the default exposure spans 0.06 source frames. Start at 42 or later to avoid lens intersections.
 
 ### Fractional tube playback
 

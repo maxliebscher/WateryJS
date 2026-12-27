@@ -13,6 +13,15 @@ from mathutils import Vector
 directory, view, first, last, output, samples = sys.argv[sys.argv.index("--") + 1:]
 directory, output = Path(directory), Path(output)
 layout = json.loads(Path(os.environ["WATERY_SCENE"]).read_text()) if os.getenv("WATERY_SCENE") else {}
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from foam_drops import assets, dawn, track_pose
+shot = dawn["tube" if view == "tube" else "outside"]
+
+
+def z_up(v):
+    return Vector((v[0], -v[2], v[1]))
+
+
 meta = json.loads((directory / "scene.json").read_text())
 if meta["format"] != "WWF1" or view not in ("outside", "tube", "collapse", "sheet", "headland"):
     raise ValueError("Expected WWF1 and a barrel camera")
@@ -48,7 +57,9 @@ scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
-shutter = .5 if view == "tube" else float(os.getenv("WATERY_SHUTTER", ".1"))
+# Exposure in output frames. Both camera and water keys use source time.
+default_shutter = ".24" if view == "tube" and factor > 1 else ".5" if view == "tube" else ".1"
+shutter = float(os.getenv("WATERY_SHUTTER", default_shutter))
 if not 0 < shutter <= 1:
     raise ValueError("WATERY_SHUTTER must be in (0, 1]")
 scene.render.motion_blur_shutter = shutter/factor
@@ -212,21 +223,33 @@ def lighting():
     direction = node(tree, "TexCoord").outputs["Generated"]
     vertical = node(tree, "SeparateXYZ")
     plug(tree, direction, vertical.inputs[0])
-    sky = ramp(tree, vertical.outputs[2], 0, .38, (.66, .86, 1), (.025, .32, .88))
-    cloud = noise(tree, direction, 4.5, (1.25, 1.6, 2.6), 5)
+    sky = ramp(tree, vertical.outputs[2], 0, .38, dawn["horizon"], dawn["zenith"])
+    cloud = noise(tree, direction, dawn["cloudScale"], (1.25, 1.6, 5.2), 7)
     wisps = noise(tree, direction, 19, (1, 1.4, 1.8), 3)
     cloud = calc(tree, "ADD", cloud, calc(tree, "MULTIPLY", wisps, .23))
     mix = node(tree, "MixRGB")
     plug(tree, ramp(tree, cloud, .67, .81, (0, 0, 0), (.72, .72, .72)), mix.inputs[0])
     plug(tree, sky, mix.inputs[1])
-    mix.inputs[2].default_value = (1, .99, .98, 1)
-    plug(tree, mix.outputs[0], bg.inputs[0])
+    mix.inputs[2].default_value = (*dawn["light"], 1)
+    distance = node(tree, "VectorMath", operation="DISTANCE")
+    plug(tree, direction, distance.inputs[0])
+    distance.inputs[1].default_value = z_up(dawn["sun"]).normalized()
+    glow = node(tree, "MixRGB", blend_type="ADD")
+    plug(tree, ramp(tree, distance.outputs["Value"], 0, .34, (1,)*3, (0,)*3), glow.inputs[0])
+    plug(tree, mix.outputs[0], glow.inputs[1])
+    glow.inputs[2].default_value = (*dawn["light"], 1)
+    disc = node(tree, "MixRGB")
+    plug(tree, ramp(tree, distance.outputs["Value"], .014, .02, (1,)*3, (0,)*3), disc.inputs[0])
+    plug(tree, glow.outputs[0], disc.inputs[1])
+    disc.inputs[2].default_value = (8, 6, 3, 1)
+    plug(tree, disc.outputs[0], bg.inputs[0])
     bg.inputs[1].default_value = .85
     sun = obj("Sun", bpy.data.lights.new("Sun", "SUN"))
-    sun.location = (-10, 4.7, 4.25)
+    sun.location = z_up(dawn["sun"])
+    sun.data.color = dawn["light"]
     aim(sun, (0, 0, 0))
     sun.data.energy = 5.85
-    sun.data.angle = .145
+    sun.data.angle = .036
     # Keep direct sunlight on foam, mist and cliffs. Water reflects the
     # broader sky rather than imaging the sun through multiple interfaces.
     sun.visible_glossy = False
@@ -235,13 +258,13 @@ def lighting():
 
 
 def scenery():
-    mat, tree, out = material("Slate and scrub")
+    mat, tree, out = material("Basalt")
     geo = node(tree, "NewGeometry")
     normal = node(tree, "SeparateXYZ")
     plug(tree, geo.outputs["Normal"], normal.inputs[0])
     grain = noise(tree, geo.outputs["Position"], .85, (1.7, 1.7, .54))
     slope = calc(tree, "ADD", normal.outputs[2], calc(tree, "MULTIPLY", grain, .45))
-    cover = ramp(tree, slope, .7, 1.15, (.12,.101,.084), (.21,.39,.066))
+    cover = ramp(tree, slope, .7, 1.15, (.028,.036,.048), (.094,.083,.077))
     haze = node(tree, "MixRGB")
     plug(tree, ramp(tree, node(tree, "CameraData").outputs["View Distance"], 24, 152,
                     (.015,)*3, (.26,)*3), haze.inputs[0])
@@ -251,9 +274,9 @@ def scenery():
     plug(tree, cover, rock.inputs[1])
     plug(tree, ramp(tree, strata, .29, .72, (.31,.34,.33), (1.6,1.65,1.37)), rock.inputs[2])
     plug(tree, rock.outputs[0], haze.inputs[1])
-    haze.inputs[2].default_value = (.31,.54,.73,1)
+    haze.inputs[2].default_value = (*dawn["horizon"],1)
     air = node(tree, "Emission")
-    air.inputs[0].default_value = (.16,.31,.43,1)
+    air.inputs[0].default_value = (.42,.34,.29,1)
     plug(tree, ramp(tree, node(tree, "CameraData").outputs["View Distance"], 12, 144,
                     (.008,)*3, (.28,)*3), air.inputs["Strength"])
     distant = node(tree, "AddShader")
@@ -261,26 +284,12 @@ def scenery():
     plug(tree, air.outputs[0], distant.inputs[1])
     plug(tree, distant.outputs[0], out.inputs["Surface"])
     if "coast" not in layout:
-        # A steep seaward scarp, successive rock benches and a low cape.
-        rows, cols = 96, 512
-        v, u = np.mgrid[0:1:complex(rows), 0:1:complex(cols)]
-        x = -106+u*132
-        y = 55+v*27+6*np.sin(10*u)+2*np.sin(28*u)+.62*np.cos(86*u)
-        # Intersecting headland facets and a gentler upper grass slope.
-        ledge = np.minimum(1, v*10)
-        shelf = .67*ledge+.33*np.minimum(1, v*3.2)
-        facets = np.interp(u, np.linspace(0,1,38), np.random.default_rng(42).uniform(-2,2,38))
-        y += facets*(1-v)+1.2*np.tanh(14*(v-.115))
-        x += .63*facets*ledge
-        ridge = (10+2.2*np.sin(19*u)+1.4*np.sin(53*u))*np.clip(5.3*(1-u), 0, 1)**.6
-        rough = sum(.53**i*np.sin(x*.65*2**i+np.sin(y*.6))*np.cos(y*2**i) for i in range(5))
-        z = -.48+shelf*(ridge*(1-.38*v)+.45*rough+facets+.5*np.tanh(3*np.sin(v*24)))
-        grid = np.arange(rows*cols).reshape(rows, cols)[:-1, :-1].ravel()
-        faces = np.concatenate((np.stack((grid, grid+1, grid+cols),1), np.stack((grid+1, grid+cols+1, grid+cols),1)))
-        if view == "tube":
-            x += 41
-        geometry("Western cape", np.stack((x,y,z),2).reshape(-1,3), faces, mat)
-        geometry("Offshore cliffs", np.stack((-y-18, x+55, .68*z),2).reshape(-1,3), faces, mat)
+        rocks = json.loads((assets / "basalt.json").read_text())
+        for name,x,y,z,w,h,d in dawn["coast"]:
+            mesh = rocks[name]
+            xyz = np.asarray(mesh["positions"]).reshape(-1,3)*[w,h,d]+[x,y,z]
+            faces = np.asarray(mesh["indices"]).reshape(-1,3)
+            geometry(name, xyz[:,[0,2,1]]*[1,-1,1], faces, mat)
     for key in ("coast", "background"):
         for mesh in layout.get(key, []):
             xyz = np.asarray(mesh["vertices"], dtype=np.float32)
@@ -395,12 +404,14 @@ def ocean():
         ribs = calc(tree, "MULTIPLY", ribs, shoulder)
         crest = ramp(tree,height.outputs[2],3.71,4.16,(1,)*3,(.18,)*3)
         ribs = calc(tree,"MULTIPLY",ribs,crest)
+    threads = noise(tree, stream, 29, (1.4, 3.9, .42), 3)
+    ribs = calc(tree, "ADD", ribs, calc(tree, "MULTIPLY", threads, .19))
     plug(tree, calc(tree, "ADD", ribs, wind), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
     glass.inputs["IOR"].default_value = 1.333
     # Broaden the specular lobe once individual ripples fall below a pixel.
     path = node(tree, "CameraData").outputs["View Distance"]
-    base = .053 if view == "tube" else .078
+    base = .045 if view == "tube" else .049
     plug(tree, ramp(tree, path, 12, 72, (base,)*3, (.21,)*3), glass.inputs["Roughness"])
     plug(tree, bump.outputs[0], glass.inputs["Normal"])
     foam = node(tree, "Attribute", attribute_name="foam").outputs["Fac"]
@@ -479,7 +490,7 @@ def ocean():
                     (.002,.032,.043), (.025,.47,.41)), pigment.inputs[1])
     pigment.inputs[2].default_value = (.91,.95,.98,1)
     mix = node(tree, "MixShader")
-    tint = calc(tree, "MULTIPLY", roof, .58)
+    tint = calc(tree, "MULTIPLY", roof, .34)
     if view == "headland":
         # The coarse shoulder normals cross the underside threshold.
         # Blend toward a height-based scattered return at that seam.
@@ -679,6 +690,33 @@ def shoulder_spray(vertices, shift, seed, lateral):
     points[:,6] -= 9.81*t
     points[:,3] = tip[ids]*(.004+.002*np.cos(phase+age*18))*(1-age**2)
     return tip,points[points[:,2]>2.14]
+
+
+def spindrift(vertices, time, lateral):
+    # Stable transverse strips shed drops into the offshore wind.
+    x,y,z = vertices[:,:3].T
+    ids = np.flatnonzero((z>3.9)&(y>-12)&(y<0))
+    if not len(ids):
+        return np.empty((0,8), dtype="f")
+    strips = np.floor((y[ids]-lateral)*16)
+    order = np.lexsort((-z[ids], strips))
+    peaks = ids[order[np.r_[True, np.diff(strips[order])!=0]]]
+    rim = np.repeat(peaks, 48)
+    # Address each tank strip independently of gaps in the crest.
+    rng = np.random.default_rng(meta["seed"])
+    bands = np.floor((y[peaks]-lateral)*16).astype(int) % 512
+    phase,wind,drift,lift,size = rng.random((512,48,5))[bands].reshape(-1,5).T
+    drops = np.zeros((len(rim),8), dtype="f")
+    age = (time/24 + phase) % .5
+    gust = .6+.4*np.sin(5*(y[rim]-lateral)+math.tau*(time/24-age))
+    drops[:,4] = -dawn["offshore"]*(.5+wind)
+    drops[:,5] = -.45+1.1*drift
+    drops[:,6] = 1.1+2.6*gust*lift
+    drops[:,:3] = vertices[rim,:3]+age[:,None]*drops[:,4:7]
+    drops[:,2] -= 4.905*age**2
+    drops[:,6] -= 9.81*age
+    drops[:,3] = .0028*size**2*np.sin(math.tau*age)
+    return drops
 
 
 def curtain(vertices):
@@ -899,9 +937,16 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         from foam_drops import populate
         body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")),
                         ids,(origin+3-.355*index,-lateral,0),limit)
+        # Carve channels through the plume in the translating wave frame.
+        if body is not None and len(body):
+            x,y,z = body[:,:3].T
+            u = x+origin-.355*index
+            v = y-lateral
+            cell = np.sin(4*u+2*z+np.sin(5*v))*np.cos(3*v-4*z+.14*index)
+            body[:,3] *= .12+.88*np.clip(.68+cell,0,1)
         # The mist carries only low frequency depth behind the drops.
-        airborne *= .32*np.clip((xyz[:,2]-2.12)*2,0,1)
-        airborne += .036*mass
+        airborne *= .19*np.clip((xyz[:,2]-2.12)*2,0,1)
+        airborne += .021*mass
     if shell and (not particle_body or ids is None):
         spray[:,3] *= np.clip((2.55 if particle_body else 1.95)-local, 0, 1)
     for amount, scale, cap, group in ((mass, .036, .081, density_nodes),
@@ -966,8 +1011,13 @@ def landing(vertices):
 def place(index, eye, origin, lateral, vertices, triangles):
     shift = .355*index-3-origin
     side = 0 if lateral < 0 else min(4,max(0,2+(52-index)*.12))-lateral
-    if view == "headland" and meta.get("track"):
-        camera.location, target, _ = track_pose(meta["track"],index,origin,lateral)
+    if view in ("headland","outside") and meta.get("track"):
+        eye, target, _ = track_pose(meta["track"],index,origin,lateral)
+        camera.location = eye
+        if view == "outside":
+            # Stay closer to the falling edge than the wide tracking shot.
+            camera.location.x -= .85
+            camera.location.y += .76
         aim(camera,target)
     elif view == "headland":
         t = min(1, max(0, (index-47)/29))
@@ -978,9 +1028,10 @@ def place(index, eye, origin, lateral, vertices, triangles):
         if meta.get("track"):
             line = track_pose(meta["track"],index,origin,lateral)[2]
             y = float(np.clip(-line-.84,-11.6,-1.2))
-            x = corridor(vertices, triangles, 1.78+shift, y, 2.88)
-            camera.location = (x,y,2.88)
-            aim(camera, camera.location + Vector((1.16,6,.26)))
+            preferred, height, _ = shot["eye"]
+            x = corridor(vertices, triangles, preferred+shift, y, height)
+            camera.location = (x,y,height)
+            aim(camera, camera.location + z_up(shot["aim"])-z_up(shot["eye"]))
             return
         camera.location = eye[:3]
         closing = min(1, max(0, (index-58)/10))
@@ -993,22 +1044,20 @@ def place(index, eye, origin, lateral, vertices, triangles):
         camera.location = (6.05+shift,-5.27-side,2.61)
         aim(camera, (2.9+shift,-6.35-side,3.41))
     else:
-        camera.location = (6.18+shift,-5.68-side,2.55)
-        aim(camera, (2.65+shift,-7.06-side,3.38))
+        anchor = Vector((shift,-5.5-side,0))
+        camera.location = anchor + z_up(shot["eye"])
+        aim(camera, anchor + z_up(shot["aim"]))
 
 
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 from transport import material as parcel_chart, jets, opening
 from retime import surface, ticks, match, advect_bins
 from landing import contacts, crown, footprint, smooth, shot_weights
 from hollow import corridor, fair_fringe
-if meta.get("track"):
-    from foam_drops import track_pose
 
 camera = obj("Rider", bpy.data.cameras.new("Rider"))
 scene.camera = camera
 camera.data.sensor_fit = "VERTICAL"
-camera.data.angle = math.radians(76 if view == "tube" else 48)
+camera.data.angle = math.radians(shot["fov"] if view in ("tube","outside","headland") else 48)
 camera.data.clip_start = .025
 camera.data.clip_end = 2000
 if mode == "clay":
@@ -1086,6 +1135,8 @@ for number,time in ticks(int(first),int(last),factor):
         impact = whitewater(index, vertices, origin, lateral, stretch, contact)
     if impact is not None:
         air, layers, spray, sheet, body = impact
+        if view in ("headland","outside"):
+            spray = np.concatenate((spray, spindrift(vertices,index,lateral)))
         if view in ("headland","tube"):
             tip, fringe = shoulder_spray(vertices,.355*index-3-origin,meta["seed"],lateral)
             attribute(liquid.data, "tip", tip)
