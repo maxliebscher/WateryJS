@@ -165,18 +165,34 @@ function hoppers(ground,low){
 // The opaque bed occludes the liquid wherever crust breaches the level.
 // A shallow broken sky reflection strengthens at grazing incidence.
 function brine(ground,noise,low,camera){
-  const count=low?74:140
+  const count=low?96:212
   const geo=new T.PlaneGeometry(6,6,count,count).rotateX(-Math.PI/2)
   const p=geo.attributes.position
   const color=new BufferAttribute(new Float32Array(p.count*4),4)
-  const phase=new Float32Array(p.count), cloud=phase.slice()
+  const phase=new Float32Array(p.count)
+  // Project a broken cloud deck through the mirror direction. Only the
+  // slope perturbation changes between frames of a fixed camera.
+  const skyLight=paint(512)
+  pixels(skyLight,(u,v,d,i)=>{
+    const x=12*u, z=17*v
+    const bank=noise(x,z)+.42*noise(x*3,z*3)+.19*noise(13*x,z*11)
+    const sun=Math.exp(-430*((u-.42)**2+(v-.54)**2))
+    const cloud=Math.min(1,Math.max(0,5*(bank-.77)))
+    d[i]=99+144*cloud+111*sun
+    d[i+1]=146+102*cloud+98*sun
+    d[i+2]=193+62*cloud+57*sun
+    d[i+3]=62+132*cloud+170*sun
+  })
+  const skyMap=new T.CanvasTexture(skyLight.canvas)
+  skyMap.colorSpace=T.SRGBColorSpace
+  const uv=geo.attributes.uv, base=uv.array.slice()
   geo.setAttribute('color',color)
-  const sheet=new T.Mesh(geo,new T.MeshBasicMaterial({transparent:true,vertexColors:true,depthWrite:false}))
+  const sheet=new T.Mesh(geo,new T.MeshBasicMaterial({map:skyMap,transparent:true,vertexColors:true,depthWrite:false}))
   ground.add(sheet)
   for(let i=0;i<p.count;i++){
     const x=p.getX(i),z=p.getZ(i)
-    phase[i]=noise(x*5,z*7)*4.1
-    cloud[i]=noise(x*1.5,z*2.7)+.39*noise(x*7,z*9)
+    phase[i]=noise(x*6,z*7)*5.7+noise(17*x,22*z)*2.1
+
   }
   // Trace the mirror ray towards the opposite lip when the camera
   // moves. Cache visibility separately from the capillary ripples.
@@ -191,6 +207,8 @@ function brine(ground,noise,low,camera){
       const dx=x-eye.x, dz=z-eye.z
       const length=Math.max(.0001,Math.hypot(dx,dz))
       const cosine=eye.y/Math.hypot(length,eye.y)
+      base[2*i]=.5+.47*dx/Math.hypot(length,eye.y)
+      base[2*i+1]=.5-.47*dz/Math.hypot(length,eye.y)
       fresnel[i]=.86*(1-cosine)**5
       let horizon=-1
       for(let j=1;j<=16;j++){
@@ -214,16 +232,18 @@ function brine(ground,noise,low,camera){
     for(let i=0;i<p.count;i++){
       const x=p.getX(i),z=p.getZ(i)
       const a=17*x+33*z+phase[i]-time*1.73
-      const b=23*z-11*x+time*1.38
+      const b=23*z-11*x+time*1.38-.63*phase[i]
       const ripple=Math.sin(a)+.52*Math.cos(b)
       p.setY(i,.0012*ripple)
-      const gleam=Math.max(0,1-Math.abs(ripple-1.11)*4)**4
-      const sky=cloud[i]+.16*ripple
+      const slopeX=.013*Math.cos(a)+.007*Math.sin(b)
+      const slopeZ=.019*Math.cos(a)-.014*Math.sin(b)
+      uv.setXY(i,base[2*i]+slopeX,base[2*i+1]-slopeZ)
+      const sunX=base[2*i]+slopeX-.42,sunZ=base[2*i+1]-slopeZ-.54
+      const gleam=Math.max(0,1-174*(sunX*sunX+sunZ*sunZ))**5
       const open=visible[i], lip=(1-open)*reflection[i]
-      const opacity=Math.min(1,fresnel[i]+.057+.06*sky+.19*gleam*open)
-      color.setXYZW(i,lip+open*(.33+.39*sky),lip+open*(.55+.34*sky),
-        lip+open*(.69+.26*sky),opacity)
+      const opacity=Math.min(1,.17+fresnel[i]+.47*gleam*open)
+      color.setXYZW(i,lip+open,lip+open,lip+open,opacity)
     }
-    p.needsUpdate=color.needsUpdate=true
+    uv.needsUpdate=p.needsUpdate=color.needsUpdate=true
   }
 }
