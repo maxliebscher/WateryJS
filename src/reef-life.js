@@ -508,23 +508,36 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function crown(o,r){
-    const skin=new Color(0x52667c),spine=new Color(0x376273)
+    const skin=new Color(0x466775),spine=new Color(0x517582)
     mound(o,r*.54,r*.28,skin,32)
-    for(let i=0;i<16;i++){
-      const a=i*tau/16,l=r*(.82+.26*rand())
+    const previous=seed
+    for(let i=0;i<17;i++){
+      const a=i*tau/17+.048*sin(i*11),l=r*(.72+.35*rand())
       let p=o.clone()
-      for(let j=1;j<=9;j++){
-        const t=j/9,w=r*(.135-.091*t)
-        const q=o.clone().add(radial(a+.12*sin(5*t+i),t*l,r*(.16-.41*t*t)))
-        rod(p,q,w*1.14,w,skin,8)
-        for(let k=-2;k<=2;k++){
-          const base=q.clone().add(radial(a+1.57,k*w*.44,w*.67))
-          const tip=base.clone().add(radial(a+.47*k,r*(.04+rand()*.09),r*(.11+.17*rand()-.026*Math.abs(k))))
-          rod(base,tip,.007,.0004,k===0?new Color(0xcf603a):spine,5,3.3)
+      for(let j=1;j<=12;j++){
+        const t=j/12,w=r*(.126-.098*t*t)
+        const q=o.clone().add(radial(a+.12*sin(5*t+i),t*l,r*(.195-.37*t*t+.052*sin(i+t*7))))
+        rod(p,q,w*1.1,w,skin,9)
+        const count=light?3:5
+        for(let k=0;k<count;k++){
+          const side=(k+.68*rand())/count*2-1
+          const base=q.clone().lerp(p,.66*rand()).add(radial(a+1.57,side*w,w*sqrt(1-side*side)))
+          const dir=radial(a+side*1.8+rand()-.5,.29+t*.55,.95-.39*Math.abs(side)).normalize()
+          const len=r*(.081+.17*rand())*(1-.41*t*t)
+          const axis=dir.clone().cross(up).normalize(),cross=axis.clone().cross(dir)
+          const c=rand()<.26?new Color(0xb8653c):spine
+          grid(5,4,c,(u,v)=>{
+            const width=r*.014*(1-v*.99)*(1+.52*exp(-v*15))
+            const h=base.clone().addScaledVector(dir,len*v)
+            h.addScaledVector(axis,width*cos(tau*u)+.009*v*v*sin(j+a))
+            h.addScaledVector(cross,width*sin(tau*u))
+            return [h,v===0?2.9:.54+v*v*2.9]
+          })
         }
         p=q
       }
     }
+    seed=previous
   }
   mound(V(0,.02,.22),.64,.26,pick(earth),32)
   crown(V(.02,.31,.25),.46)
@@ -563,6 +576,7 @@ export function createReefLife({seed=423,light=false}={}){
   plates(V(4.61,.91,.06),.35,new Color(0xe4a476))
   antler(V(4.85,.88,-.03),.29,new Color(0xbfae88))
   fan(V(5.11,.82,-.12),.51,new Color(0xce6258))
+  sponge(V(5.35,.49,.93),.153,new Color(0xec6630))
   seed=resume
   finish(mat,true,group)
   const plankton=patch()
