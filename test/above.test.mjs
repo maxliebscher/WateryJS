@@ -1,0 +1,43 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {relief,seaAtlas} from '../src/above/fields.js'
+import {drawFlight} from '../examples/above-flight.js'
+
+test('relief is repeatable and has independent channels',()=>{
+  const data=relief(1,64)
+  assert.deepEqual(data,relief(1,64))
+  assert.notDeepEqual(data,relief(2,64))
+  assert.equal(data.length,64*64*4)
+  assert.ok(data.some((x,i)=>i%4===0&&x!==data[i+1]))
+})
+
+test('light spectrum packs complete long and short layers',()=>{
+  const {size,frames,data}=seaAtlas(true)
+  assert.equal(data.length,2*frames*size*size*4)
+  assert.equal(size,64)
+  const half=data.length/2
+  assert.notDeepEqual(data.subarray(0,half),data.subarray(half))
+})
+
+test('flight is seekable and descends monotonically to eye height at every site',()=>{
+  const renderer={render(...args){return args}}
+  for(let place=0;place<5;place++){
+    const at=t=>drawFlight(renderer,t,place,1)
+    const mid=at(50)
+    assert.equal(at(0)[4],5000)
+    assert.equal(at(100)[4],2)
+    assert.equal(at(200)[4],5000)
+    let previous=at(0)
+    for(let i=1;i<=1000;i++){
+      const frame=at(i/10)
+      assert.ok(frame.every(Number.isFinite))
+      assert.ok(frame[4]<=previous[4])
+      assert.ok(Math.abs(frame[5]-previous[5])<.02)
+      previous=frame
+    }
+    assert.deepEqual(at(50),mid)
+    for(const view of [0,2,3,4,5]){
+      assert.deepEqual(drawFlight(renderer,2,place,view).slice(1),drawFlight(renderer,16,place,view).slice(1))
+    }
+  }
+})

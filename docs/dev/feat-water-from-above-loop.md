@@ -16,3 +16,4 @@ Local SwiftShader, fixed seconds unless specified. Each pass lists views, three 
 12. Detail 0 and 1 s, survey 10 s at 640. Stranded mole, reflection-like direction, weak swell. Moved tip offshore, reversed wave propagation, modulated light. Moving wake clears tip but offshore striping.
 13. Shore 0, .1, .2 s and detail at 480. Deep stripes, uniform foam, flat inland water. Limited contrast, advected foam residue and added bloom fronts. Detail clearer, shore crop mostly land.
 14. Shore 0, .2, .4 s and survey at 480. Fuzzy canopy, too little rock, clipped white. Retargeted crop, added crown shading and widened shelf. Surf legible, discontinuity at foam reset.
+15. Survey 1280 × 720, WebGPU survey 256 × 144. Sharp reset line, strong lee foam, overextended shadow. Eased the periodic envelope at both ends and narrowed the shadow. No reset cut, parallel crests persist. Verified WebGPU colour readback with SwiftShader Vulkan.
