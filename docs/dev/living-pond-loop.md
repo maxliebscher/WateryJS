@@ -182,3 +182,11 @@ The first suite run alongside rendering exceeded the swash warm-start threshold 
 83. Pond first paint, two 1280 × 720 top crops. Flat upper leaves, uniform margins, absent dew. Curled the margins, drew lateral vein pairs, computed wax highlights and attached instanced droplets to blade vertices. Strengthened vein contrast after the first crop. First pixel readback was 5.06 s with a mottled backdrop. Droplets are small at this distance.
 84. Pond wide, macro and grazing, enlarged lower tear. Empty open water, absent surface contacts, then a black stripe in the first reflection. Added three six-legged striders with sculling strokes and small menisci. Positioned all instances before mirror capture. The stripe cleared on rerender. Insects remain subtle at the lower edge.
 85. Rock eye, centre detail and wide. Floating shells across fault discontinuities, gaps at the breaker and rapid loss of small bubbles. Interpolated both actual terrain triangles and preserved thin air farther offshore. The contact line now persists, with angular fragments on steep waves. Added a triangular contact regression test.
+
+## Verification after pass 85
+
+At 1280 × 720 high in Chromium WebGL 2 on SwiftShader, the original pond took 20.31 s from navigation to synchronous first pixel readback. The final unpaused page reported the canopy at 4.70 s and full detail at 18.72 s with a nonzero centre pixel at each stage. The first stage is visible while the main thread builds the detailed layer. Touch is available at the second stage.
+
+Isolated high quality CPU updates in Chromium at a 16.67 ms simulation step, median of 80 after 20 warmups, excluding renderer work. Compared with ff3caff on this machine, rock fell from 25.9 to 9.5 ms and spring from 9.4 to 5.8 ms. These measurements sample ordinary updates, excluding the periodic crest restart. A separate 720p high SwiftShader run with synchronous readback during review gave medians of 2952 ms rock, 1886 ms spring and 1218 ms salt. The rock run overlapped a pond render and preceded the final contact fix. No RTX frame rate verified.
+
+Checked all four views through WebGPU low with four consecutive frames at 50 ms intervals. The carpet opens, vent chains rise, and drying salt stays fixed. The low breaker has angular fragments and the smallest hopper wells lose contrast. The full suite passed 450/450.

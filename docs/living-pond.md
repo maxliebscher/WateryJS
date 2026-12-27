@@ -11,6 +11,8 @@ Run `npm run dev` and open [the study](../examples/living.html). Drag across the
 
 The default renderer uses WebGL 2. Append `&webgpu` to request Three.js WebGPURenderer, which can fall back to WebGL 2. Check `document.querySelector("canvas").dataset.backend` in the browser console to confirm the active backend. Append `&quality=low` for smaller textures, coarser displacement and drainage grids, fewer bubbles and no MSAA.
 
+The pond first presents the canopy, ferns, litter and coarse cover. The canvas reports `data-stage="canopy"` during this preview. Wait for `canvas[data-stage="ready"]` before testing touch or capturing full detail. This second stage includes individual fronds, the projected reflection and animated water striders.
+
 ## Attaching a layer
 
 The three factories create an independent, centred square in the XZ plane. Supply a size in metres and place the mesh in the coordinate system of the host water. The browser builds the seeded maps once using Canvas 2D. Create layers outside the frame loop.
