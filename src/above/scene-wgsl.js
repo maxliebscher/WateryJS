@@ -374,9 +374,9 @@ fn bankRange( row: f32 ) -> f32 {
 
 }
 
-fn bankSample( uv: vec2f, origin: vec2f, place: f32 ) -> vec4f {
+fn bankSample( uv: vec2f, origin: vec2f, place: f32, heading: f32 ) -> vec4f {
 
-	let angle: f32 = ( uv.x - .5 ) * 3.14159265;
+	let angle: f32 = heading + ( ( uv.x - .5 ) * 3.14159265 );
 	let bank: vec4f = skyline( origin, vec2f( sin( angle ), cos( angle ) ), bankRange( uv.y * 48. ), place );
 
 	return vec4f( bank.xyz, sat( bank.w / 36. ) );
@@ -397,12 +397,14 @@ fn cloudCover( point: vec2f, seconds: f32 ) -> f32 {
 
 }
 
-fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
+fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	let t: f32 = env.x;
 	let place: f32 = env.y;
 	let pitch: f32 = cam.w;
-	let ray: vec3f = normalize( vec3f( uv.x, cos( pitch ) + ( uv.y * sin( pitch ) ), -sin( pitch ) + ( uv.y * cos( pitch ) ) ) );
+	let localRay: vec3f = normalize( vec3f( uv.x, cos( pitch ) + ( uv.y * sin( pitch ) ), -sin( pitch ) + ( uv.y * cos( pitch ) ) ) );
+	let forward: vec2f = vec2f( sin( heading ), cos( heading ) );
+	let ray: vec3f = vec3f( ( localRay.y * forward ) + ( localRay.x * vec2f( forward.y, -forward.x ) ), localRay.z );
 	let sun: vec3f = normalize( vec3f( .58 + ( .18 * cos( place * 2.1 ) ), .43 * cos( place * 2.8 ), .91 ) );
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
 	var occlusionWeight: f32 = 0.;
@@ -416,7 +418,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		let bearing: vec2f = normalize( ray.xy );
 		let angle: f32 = ray.z / length( ray.xy );
-		let column: f32 = .5 + ( asin( clamp( bearing.x, -1., 1. ) ) / 3.14159265 );
+		let column: f32 = .5 + ( asin( clamp( localRay.x / length( localRay.xy ), -1., 1. ) ) / 3.14159265 );
 		var before: f32 = cam.z;
 		var last: f32 = 0.;
 		var previous: vec4f = vec4f( 0. );
@@ -922,7 +924,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let along: f32 = length( ray.xy ) * dist;
 		let side: vec2f = vec2f( ray.y, -ray.x ) / length( ray.xy );
 		let lateral: f32 = dot( mirrorRay.xy, side );
-		let startAngle: f32 = asin( clamp( ray.x / length( ray.xy ), -1., 1. ) );
+		let startAngle: f32 = asin( clamp( localRay.x / length( localRay.xy ), -1., 1. ) );
 		let fade: f32 = smoothstep( -.35, -.18, ray.z ) * ( 1. - smoothstep( 42., 80., cam.z ) );
 		let clearSky: vec3f = radiance;
 

@@ -15,6 +15,7 @@ vec4 crownAt(vec2 uv){return textureLod(crowns,uv,0.);}
 vec4 readBank(vec2 uv){return textureLod(banks,uv,0.);}
 uniform highp sampler2DArray sea;
 uniform vec4 camera,settings;
+uniform float heading;
 out vec4 color;
 vec4 noiseAt(vec2 uv){return textureLod(field,uv,0.)-.5;}
 vec4 wave(vec2 uv,float time,float band){
@@ -28,10 +29,10 @@ vec4 wave(vec2 uv,float time,float band){
 ${scene}
 void main(){
 #ifdef BANK_PASS
-  color=bankSample(gl_FragCoord.xy/settings.zw,camera.xy,settings.y);
+  color=bankSample(gl_FragCoord.xy/settings.zw,camera.xy,settings.y,heading);
 #else
   vec2 uv=(gl_FragCoord.xy-.5*settings.zw)*1.12/settings.w;
-  color=vec4(shade(uv,camera,settings),1.);
+  color=vec4(shade(uv,camera,settings,heading),1.);
 #endif
 }`
 
@@ -56,6 +57,7 @@ function webgl(canvas,atlas){
   const profile=bankProfile(atlas.size===64)
   const survey=link(gl,fragment.replace('precision highp float;', '#define BANK_PASS\nprecision highp float;'))
   const eye=gl.getUniformLocation(survey,'camera'),site=gl.getUniformLocation(survey,'settings')
+  const bankHeading=gl.getUniformLocation(survey,"heading")
   const banks=gl.createTexture(), target=gl.createFramebuffer()
   gl.activeTexture(gl.TEXTURE2)
   gl.bindTexture(gl.TEXTURE_2D,banks)
@@ -100,12 +102,14 @@ function webgl(canvas,atlas){
   gl.texParameteri(gl.TEXTURE_2D_ARRAY,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
   gl.uniform1i(gl.getUniformLocation(program,'sea'),1)
   gl.uniform1i(gl.getUniformLocation(program,'banks'),2)
+  const direction=gl.getUniformLocation(program,"heading")
   const camera=gl.getUniformLocation(program,'camera'),settings=gl.getUniformLocation(program,'settings')
   return {
-    render(time,place,x,y,height,pitch){
-      if(profile.dirty(place,x,y,height)){
+    render(time,place,x,y,height,pitch,heading=0){
+      if(profile.dirty(place,x,y,height,heading)){
         gl.bindFramebuffer(gl.FRAMEBUFFER,target)
         gl.useProgram(survey)
+        gl.uniform1f(bankHeading,heading)
         gl.uniform4f(eye,x,y,height,pitch)
         gl.uniform4f(site,time,place,profile.width,profile.height)
         gl.viewport(0,0,profile.width,profile.height)
@@ -114,6 +118,7 @@ function webgl(canvas,atlas){
         gl.useProgram(program)
       }
       gl.viewport(0,0,canvas.width,canvas.height)
+      gl.uniform1f(direction,heading)
       gl.uniform4f(camera,x,y,height,pitch)
       gl.uniform4f(settings,time,place,canvas.width,canvas.height)
       gl.drawArrays(gl.TRIANGLES,0,3)

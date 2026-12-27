@@ -4,7 +4,7 @@ import {scene} from './scene-wgsl.js'
 import {relief,crownField} from './fields.js'
 
 const code = `
-struct Controls { camera:vec4f, settings:vec4f }
+struct Controls { camera:vec4f, settings:vec4f, heading:f32 }
 @group(0) @binding(0) var<uniform> u:Controls;
 @group(0) @binding(1) var linearRepeat:sampler;
 @group(0) @binding(2) var field:texture_2d<f32>;
@@ -42,11 +42,11 @@ ${scene}
   return vec4f(select(-1.,3.,i==1u),select(-1.,3.,i==2u),0.,1.);
 }
 @fragment fn profilePass(@builtin(position) p:vec4f)->@location(0) vec4f {
-  return bankSample(p.xy/vec2f(PROFILE_WIDTH,48.),u.camera.xy,u.settings.y);
+  return bankSample(p.xy/vec2f(PROFILE_WIDTH,48.),u.camera.xy,u.settings.y,u.heading);
 }
 @fragment fn fragment(@builtin(position) p:vec4f)->@location(0) vec4f {
   let uv=(p.xy-.5*u.settings.zw)*vec2f(1.12,-1.12)/u.settings.w;
-  return vec4f(shade(uv,u.camera,u.settings),1.);
+  return vec4f(shade(uv,u.camera,u.settings,u.heading),1.);
 }`
 
 export async function native(canvas,atlas,device){
@@ -77,8 +77,8 @@ export async function native(canvas,atlas,device){
   const crowns=upload(512,1,crownField())
   const field=upload(512,1,relief())
   const sampler=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',magFilter:'linear',minFilter:'linear'})
-  const values=new Float32Array(8)
-  const buffer=device.createBuffer({size:32,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
+  const values=new Float32Array(12)
+  const buffer=device.createBuffer({size:48,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})
   const banks=device.createTexture({size:[profile.width,profile.height],format:'rgba8unorm',
     usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
   const view=banks.createView()
@@ -91,7 +91,7 @@ export async function native(canvas,atlas,device){
   const descriptor={colorAttachments:[attachment]}
   const commands=[null]
   return {
-    render(time,place,x,y,height,pitch){
+    render(time,place,x,y,height,pitch,heading=0){
       values[0]=x
       values[1]=y
       values[2]=height
@@ -100,10 +100,11 @@ export async function native(canvas,atlas,device){
       values[5]=place
       values[6]=canvas.width
       values[7]=canvas.height
+      values[8]=heading
       device.queue.writeBuffer(buffer,0,values)
       attachment.view=context.getCurrentTexture().createView()
       const encoder=device.createCommandEncoder()
-      if(profile.dirty(place,x,y,height)){
+      if(profile.dirty(place,x,y,height,heading)){
         const sample=encoder.beginRenderPass(profilePass)
         sample.setPipeline(survey)
         sample.setBindGroup(0,surveyGroup)

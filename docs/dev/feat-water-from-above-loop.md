@@ -247,3 +247,19 @@ Fresh eye, survey and shore frames for all sites at 640 × 360, 7 s, plus 180% c
 103. Coast and bend eyes, coastal approach and shore at 400, plus all sites on software WebGPU. Solid hedge, uniformly lit lower foliage and limited crown variation. Masked crown height by occupancy and shaded the lower bank by trunk and gap coverage. The tree line has more breaks, but the low view still lacks full volumetric vegetation.
 
 High WebGL 2 on SwiftShader, medians of six timed synchronous draws per view after two warm-ups. One pixel readback, 60 Hz simulation steps. The 640 × 360 spit survey, tidal eye, delta survey, bend survey and salt survey took 506, 886, 502, 430 and 404 ms. At 1280 × 720, moving tidal and bend approaches from second 65 took 2510 and 2453 ms including profile updates. No hardware throughput estimate. The bend remains the first cut, especially the hard breaks in the old course and sparse distant plain.
+
+## Review of flight composition and scale
+
+Fresh eye and survey renders at 23 s, low approaches at 56 s, 576 × 324 plus 180% centre crops. Cut the bend. Its eye view faces a wall of trees, the approach frames empty water and the former channels meet in a conspicuous pinch. Ranked findings follow.
+
+1. North-only views conceal the reach ahead and flatten the five silhouettes.
+2. The camera crosses the approach sideways without following the channel.
+3. Two abandoned arms form a nearly pinched triangle in the bend.
+4. Delta braid bars follow the same narrow direction even in the outer fan.
+5. The floodplain beyond the delta reads as a blank green sheet.
+6. Bright salt rims have little relief in the low approach.
+7. Tidal banks stretch into broad smooth patches close to the camera.
+8. The same sky pattern follows every eye view.
+9. Coastal troughs have little visible bottom relief close to the surface.
+10. Distance haze washes the shallow wetland horizon into the sky.
+104. All eyes and bend flight at 56 s, 384. Repeated north-facing skyline, blocked downstream view and empty approach. Added optional clockwise heading to both backends and rotated the cached bank profile with it. Tested profile invalidation and continuous rotation. The bend now opens downriver with a lit inner bar, although the turn starts early.

@@ -34,10 +34,13 @@ test('flight is seekable and descends monotonically to eye height at every site'
       assert.ok(frame.every(Number.isFinite))
       assert.ok(frame[4]<=previous[4])
       assert.ok(Math.abs(frame[5]-previous[5])<.02)
+      assert.ok(Math.abs(frame[6]-previous[6])<.025)
       previous=frame
     }
     assert.deepEqual(at(50),mid)
     const eye=drawFlight(renderer,100,place,3)
+    assert.equal(Math.abs(at(0)[6]),0)
+    assert.equal(at(100)[6],eye[6])
     const shore=drawFlight(renderer,12,place,5)
     assert.equal(shore[4],160)
     assert.equal(shore[5],Math.PI/2)
@@ -64,6 +67,8 @@ test('radial profiles follow the origin and ignore pitch, time and height change
   assert.equal(p.dirty(1,1,2,2),true)
   assert.equal(p.dirty(1,3,2,2),true)
   assert.equal(p.dirty(1,3,8,2),true)
+  assert.equal(p.dirty(1,3,8,2,.81),true)
+  assert.equal(p.dirty(1,3,8,2,.81),false)
   assert.ok(bankProfile(true).width<p.width)
 })
 

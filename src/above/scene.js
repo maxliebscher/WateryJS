@@ -255,8 +255,8 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
 float bankRange(float row){
   return 5.+row*(.88+.0105*row*row);
 }
-vec4 bankSample(vec2 uv,vec2 origin,float place){
-  float angle=(uv.x-.5)*3.14159265;
+vec4 bankSample(vec2 uv,vec2 origin,float place,float heading){
+  float angle=heading+(uv.x-.5)*3.14159265;
   vec4 bank=skyline(origin,vec2(sin(angle),cos(angle)),bankRange(uv.y*48.),place);
   return vec4(bank.xyz,sat(bank.w/36.));
 }
@@ -269,11 +269,13 @@ float cloudCover(vec2 point,float seconds){
   float moisture=mass.z+.67*billow.x+.18*billow.w;
   return smoothstep(.015,.315,moisture);
 }
-vec3 shade(vec2 uv,vec4 cam,vec4 env){
+vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float t=env.x;
   float place=env.y;
   float pitch=cam.w;
-  vec3 ray=normalize(vec3(uv.x,cos(pitch)+uv.y*sin(pitch),-sin(pitch)+uv.y*cos(pitch)));
+  vec3 localRay=normalize(vec3(uv.x,cos(pitch)+uv.y*sin(pitch),-sin(pitch)+uv.y*cos(pitch)));
+  vec2 forward=vec2(sin(heading),cos(heading));
+  vec3 ray=vec3(localRay.y*forward+localRay.x*vec2(forward.y,-forward.x),localRay.z);
   vec3 sun=normalize(vec3(.58+.18*cos(place*2.1),.43*cos(place*2.8),.91));
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
 
@@ -285,7 +287,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   if(ray.z>-.54 && ray.z<.39 && cam.z<80.){
     vec2 bearing=normalize(ray.xy);
     float angle=ray.z/length(ray.xy);
-    float column=.5+asin(clamp(bearing.x,-1.,1.))/3.14159265;
+    float column=.5+asin(clamp(localRay.x/length(localRay.xy),-1.,1.))/3.14159265;
     float before=cam.z;
     float last=0.;
     vec4 previous=vec4(0.);
@@ -668,7 +670,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float along=length(ray.xy)*dist;
     vec2 side=vec2(ray.y,-ray.x)/length(ray.xy);
     float lateral=dot(mirrorRay.xy,side);
-    float startAngle=asin(clamp(ray.x/length(ray.xy),-1.,1.));
+    float startAngle=asin(clamp(localRay.x/length(localRay.xy),-1.,1.));
     float fade=smoothstep(-.35,-.18,ray.z)*(1.-smoothstep(42.,80.,cam.z));
     vec3 clearSky=radiance;
     for(int k=47;k>=0;k-=2){
