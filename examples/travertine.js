@@ -22,7 +22,8 @@ export function travertine(noise, random, low){
   function crack(x,z){
     const u=2.74*x+1.9*z+.74*noise(4*x,3*z)+.115*noise(33*x,31*z)
     const v=3.63*z-1.6*x+.52*noise(5*x,7*z)+noise(Math.floor(u),66)
-    return Math.min(Math.abs(u-Math.round(u)),Math.abs(v-Math.round(v)))
+    const bridge=.16*rise(4*(noise(x*3,z*3)-.47))
+    return Math.min(Math.abs(u-Math.round(u))+bridge,Math.abs(v-Math.round(v)))
   }
   function elevation(x,z){
     const fault=noise(1.7*x,1.9*z)-.5
@@ -39,7 +40,7 @@ export function travertine(noise, random, low){
     const ground=-1.259+bowl+shelf+lip+bank+ledge-.083*runoff
     const level=ground*16+.49*noise(3*x,4*z)
     const fraction=level-Math.floor(level)
-    const step=(rise((fraction-.48)*6)-fraction)*.056
+    const step=(rise((fraction-.48)*6)-fraction)*(.033+.026*noise(4*x,4*z))
     const joint=.029*rise(1-10*crack(x,z))
     return ground+rise((ground+.095)*8)*(step-joint)+.011*noise(15*x,13*z)
   }
@@ -53,13 +54,18 @@ export function travertine(noise, random, low){
     const rim=Math.exp(-18*Math.abs(h-.04))
     const mineral=noise(3*x,4*z)+.23*grain
     const fan=channel(x,z)
-    const mat=rise((mineral-.58+.39*fan)*4)*Math.exp(-10*Math.abs(h+.049))
-    const oxide=rise((mineral+.38*fan-.77)*5)
-    const rust=oxide*Math.exp(-7*Math.abs(h-.115+.053*fan))
-    const l=133+60*grain-109*split+28*chip+51*rim+32*random()-31*fan
-    d[i]=l+17-103*mat
-    d[i+1]=l-13-103*rust-45*mat
-    d[i+2]=l-31-112*rust-119*mat
+    // Bands follow the margins of the cooling outflow. A hot yellow
+    // core gives way to orange and then iron-brown at the drier edge.
+    const path=h+.048-.112*fan+.026*(grain-.8)
+    const colony=rise(6*(mineral+.53*fan-.58))*rise(24*(h+.094))
+    const extent=colony*rise(18*(.155-Math.abs(path-.043)))
+    const amber=rise(14*(path+.019))
+    const iron=rise(12*(path-.064))
+    const l=141+57*grain-109*split+28*chip+46*rim+28*random()-24*fan
+    const stain=.73+.24*grain-.27*split
+    d[i]=(l+14)*(1-extent)+extent*stain*(252-29*amber-105*iron)
+    d[i+1]=(l-7)*(1-extent)+extent*stain*(212-108*amber-54*iron)
+    d[i+2]=(l-19)*(1-extent)+extent*stain*(69-39*amber-7*iron)
     d[i+3]=255
   })
   const layer=surfaceLayer(strata.canvas,8,low?192:448,false)
