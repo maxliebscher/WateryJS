@@ -50,6 +50,8 @@ test('impact plates retain a stationary perimeter and split at the contact',asyn
   const centre=(n/2*n+n/2)*4
   assert.ok(field[centre]>0)
   assert.equal(field[centre+1],255)
+  assert.equal(field[centre+2],255)
+  assert.ok(field.every((value,i)=>i%4!==2||value===0||value===255))
   for(let i=0;i<n;i++){
     for(const j of [i,n*n-1-i,i*n,(i+1)*n-1]){
       assert.equal(field[j*4],0)

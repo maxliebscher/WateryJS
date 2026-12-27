@@ -188,7 +188,9 @@ export function impactField(seed,n=512){
     const open=seam+.0008*(r()-.5)
     data[k]=255*p[2]*tip
     data[k+1]=255*ramp(.0024,.00047,open)*ramp(.33,.096,radius)
-    data[k+2]=255*p[2]
+    // Coverage is binary even for lightly loaded cells. Filtering plate
+    // weights here would lift isolated water triangles through a slab.
+    data[k+2]=p[2]>0?255:0
     data[k+3]=255*(p[2]===0?1:ramp(.002,.0003,open))
   }
   return data
