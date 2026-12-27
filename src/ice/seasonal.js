@@ -38,18 +38,39 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
       if(lake){
         const w=q.add(vec2(i*.47,i*.137))
         const warp=texture(grain,w.mul(.83)).rg.sub(.5)
-        const cloud=noise(w.mul(.36).add(warp.mul(.026))).add(noise(w.mul(4)).mul(.36))
-          .add(noise(w.mul(19)).mul(.28)).smoothstep(.19,.54)
+        const cloud=noise(w.mul(.223).add(warp.mul(.026))).add(noise(w.mul(4)).mul(.36))
+          .add(noise(w.mul(19)).mul(.28)).smoothstep(.18,.51)
         col=mix(col,frost.mul(trans.pow(depth)),cloud.mul(age).mul(.65)).toVar()
       }
       const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
-      col=col.mul(lens.x.mul(.97).oneMinus()).toVar()
-      col=col.add(frost.mul(lens.y).mul(.63)).toVar()
+      col=col.mul(lens.x.mul(vessel?.4:.97).oneMinus()).toVar()
+      col=col.add(frost.mul(lens.y).mul(vessel?1.08:.63)).toVar()
     }
   }
   const drift=noise(p.mul(vec2(.56,1.3))).add(wind.mul(.37)).add(micro.b.sub(.5).mul(.3))
   const white=drift.add(snow.mul(.69)).smoothstep(.55,.82).mul(age)
-  const sky=vec3(.21,.32,.36)
+  // Intersect the refracted segment with upright healed planes.
+  if(lake){
+    for(const [x,y,d] of [[.62,1,.77],[-.44,1,.39],[1,.12,.43]]){
+      const axis=vec2(x,y)
+      const side=p.dot(axis).sub(d).add(wind.mul(.003)).add(noise(p.mul(.49)).mul(.009))
+      const span=shift.dot(axis).add(.004)
+      const z=side.negate().mul(span).div(span.mul(span).add(.0000001)).clamp()
+      const distance=side.add(span.mul(z)).abs()
+      const striae=noise(vec2(p.x.add(p.y).mul(3),z.mul(.15)))
+      const veil=distance.smoothstep(.0001,.001).oneMinus().mul(striae.add(.22).max(0)).mul(.27).mul(noise(p.mul(1.7)).add(.43))
+      col=col.add(frost.mul(veil).mul(cracks)).toVar()
+    }
+    for(const [x,y,r] of [[-.73,1.82,1.84],[-.73,1.82,1.846],[-.71,1.82,1.886],[1.84,2,2.01]]){
+      const dist=p.sub(vec2(x,y)).length().sub(r).abs()
+      const width=dist.fwidth().max(.00038)
+      const line=dist.div(width).smoothstep(0,1).oneMinus().mul(.00021).div(width)
+      col=col.add(line.mul(micro.b).mul(cracks)).toVar()
+    }
+  }
+  const reflected=v.negate().reflect(normal)
+  const glint=reflected.dot(vec3(-.25,.153,-.956).normalize()).clamp()
+  const sky=vec3(.14,.235,.29).add(vec3(1,.74,.46).mul(glint.pow(95).mul(.7).add(glint.pow(1800).mul(3))))
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()
@@ -58,7 +79,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
   if(puddle){
     const delta=positionWorld.xz.sub(hit)
     const radius=delta.length().add(micro.b.mul(.009))
-    const angle=delta.y.atan2(delta.x)
+    const angle=delta.y.atan(delta.x)
     const spoke=angle.mul(6).add(radius.mul(3)).sin().abs()
     const cut=spoke.smoothstep(.01,.06).oneMinus()
     const hole=radius.add(angle.mul(5).sin().mul(.016)).smoothstep(.08,.13).oneMinus()

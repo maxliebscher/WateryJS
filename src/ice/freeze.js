@@ -30,20 +30,25 @@ export function gasLayers(seed,n,count,vessel){
         p[id+1]=Math.max(p[id+1],255*f*ramp(.54,.91,d)*ramp(1.3,.96,d)*(.52+.45*v))
       }
   }
-  for(let i=0;i<(vessel?4500:3800);i++){
-    const x=r()*n,y=r()*n,a=n*(.00048+.0048*r()**12)*(vessel?.48:1)
+  for(let i=0;i<(vessel?12500:3800);i++){
+    const x=r()*n,y=r()*n,a=n*(.00048+.0048*r()**12)*(vessel?.61:1)
     const stack=r()<.17,start=Math.floor(count*r())
     for(let k=0;k<count;k++)if(k===start||stack&&r()<.74){
       const size=a*(.6+.6*r())
       lens(k,x+k*.3,y+k*.14,size,size*.89,r()*6)
     }
   }
-  if(vessel)for(let i=0;i<740;i++){
-    const t=i*.0085,x=Math.cos(t),y=Math.sin(t)
-    for(let j=0;j<20;j++){
-      const d=.12+j*.019+r()*.009,turn=.18*Math.sin(t*7+d*11)
-      const u=.5+x*d+turn*.04,v=.5+y*d
-      lens(Math.floor(count*r()),u*n,v*n,n*(.002+r()*.01),n*.00086,t+turn)
+  // Offset nucleation sites form neighbouring fans. Stop at grain boundaries.
+  if(vessel)for(let i=0;i<1300;i++){
+    const t=i*.00484,x=Math.cos(t),y=Math.sin(t)
+    const start=.038+.055*Math.sin(t*7)+.033*Math.sin(t*14)+.04*r()
+    const phase=r()*5
+    for(let j=0;j<25;j++){
+      const d=start+j*.021+r()*.006,turn=.25*Math.sin(t*4+d*9)
+      const u=.225+x*d+turn*.026,v=.24+y*d
+      if(u<0||u>1||v<0||v>1||r()<.47+.34*Math.sin(13*t))continue
+      const length=.001+.011*r()**2*(1+.6*Math.sin(phase+d*23))
+      lens(Math.floor(count*r()),u*n,v*n,length*n,n*.00056,t+turn+(v>.45+u*.36?.72:0))
     }
   }
   return layers
