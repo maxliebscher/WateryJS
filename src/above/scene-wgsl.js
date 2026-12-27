@@ -441,6 +441,26 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
+	if ( ( place > .5 ) && ( place < 1.5 ) ) {
+
+		// Ebb streaks follow the same meandering coordinate as the channel.
+
+		let throat: vec2f = ( p + ( 67. * n.xy ) ) + ( 5. * f.xy );
+		let offset: f32 = ( throat.x + ( 92. * sin( .009 * throat.y ) ) ) + ( 93. * n.z );
+		let influence: f32 = ( 1. - smoothstep( 42., 83., abs( offset ) ) ) * smoothstep( -230., -99., p.y );
+		let velocity: f32 = .16 + ( .72 * smoothstep( .22, 2.4, d ) );
+		let ebb: vec2f = vec2f( offset, throat.y + ( t * velocity ) );
+		let curl: vec4f = noiseAt( ebb / vec2f( 171., 462. ) );
+		let ribbons: vec4f = noiseAt( ( ebb + ( curl.xy * 9. ) ) / vec2f( 27., 343. ) );
+		let tidalLoad: f32 = smoothstep( -.24, .32, curl.x + ( .58 * ribbons.y ) );
+		let channel: vec3f = mix( vec3f( .045, .126, .118 ), vec3f( .317, .286, .179 ), .49 * tidalLoad );
+		deep = mix( deep, channel, influence );
+		let deposition: f32 = smoothstep( -.34, .26, ( f.z + ( .53 * g.y ) ) + ( .46 * curl.w ) );
+		bottom = mix( vec3f( .214, .195, .133 ), vec3f( .503, .442, .316 ), deposition );
+		slope += ( ( vec2f( ribbons.x, .31 * ribbons.w ) * .031 ) * influence ) * velocity;
+
+	}
+
 	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
 
 		// Sand ribbons and gravel runs fan out with the distributaries.

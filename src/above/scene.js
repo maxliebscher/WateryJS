@@ -330,6 +330,22 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float seam=smoothstep(.35,.38,plume+.26*eddy.y+.14*flow.x);
     deep=mix(deep,vec3(.497,.49,.376),seam*.27*smoothstep(0.,176.,run));
   }
+  if(place>.5 && place<1.5){
+    // Ebb streaks follow the same meandering coordinate as the channel.
+    vec2 throat=p+67.*n.xy+5.*f.xy;
+    float offset=throat.x+92.*sin(.009*throat.y)+93.*n.z;
+    float influence=(1.-smoothstep(42.,83.,abs(offset)))*smoothstep(-230.,-99.,p.y);
+    float velocity=.16+.72*smoothstep(.22,2.4,d);
+    vec2 ebb=vec2(offset,throat.y+t*velocity);
+    vec4 curl=noiseAt(ebb/vec2(171.,462.));
+    vec4 ribbons=noiseAt((ebb+curl.xy*9.)/vec2(27.,343.));
+    float tidalLoad=smoothstep(-.24,.32,curl.x+.58*ribbons.y);
+    vec3 channel=mix(vec3(.045,.126,.118),vec3(.317,.286,.179),.49*tidalLoad);
+    deep=mix(deep,channel,influence);
+    float deposition=smoothstep(-.34,.26,f.z+.53*g.y+.46*curl.w);
+    bottom=mix(vec3(.214,.195,.133),vec3(.503,.442,.316),deposition);
+    slope+=vec2(ribbons.x,.31*ribbons.w)*.031*influence*velocity;
+  }
   if(place>1.5 && place<2.5){
     // Sand ribbons and gravel runs fan out with the distributaries.
     float station=p.y+48.*n.y;
