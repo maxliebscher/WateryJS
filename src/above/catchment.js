@@ -49,14 +49,16 @@ export function drainage(height,width,outlets){
   }
   const flux=new Float32Array(count).fill(1)
   const rank=new Uint8Array(count).fill(1),highest=new Uint8Array(count)
+  const length=new Float32Array(count)
   while(used){
     const i=order[--used],j=parent[i]
     if(i===j)continue
+    length[j]=Math.max(length[j],length[i]+(Math.abs(i-j)>1 && Math.abs(i-j)!==width?Math.SQRT2:1))
     flux[j]+=flux[i]
     rank[j]=Math.max(rank[j],rank[i]+Number(highest[j]===rank[i]))
     highest[j]=Math.max(highest[j],rank[i])
   }
-  return {flux,rank,parent}
+  return {flux,rank,parent,length}
 }
 
 function tidal(map,noise){
@@ -68,22 +70,28 @@ function tidal(map,noise){
     const distance=Math.min(Math.abs(x-outlets[0]),Math.abs(x-outlets[1]),Math.abs(x-outlets[2]))
     h[i]=.002*y+.004*distance+.0026*noise[k]+.002*noise[k+3]
   }
-  let flow
+  let flow,tree
   for(let cycle=0;cycle<3;cycle++){
-    flow=drainage(h,N,outlets).flux
+    tree=drainage(h,N,outlets)
+    flow=tree.flux
     for(let i=0;i<h.length;i++)h[i]-=.018*Math.log(1+flow[i])
   }
   const depth=new Float32Array(N*N).fill(-2)
   for(let i=0;i<h.length;i++){
-    if(flow[i]<50)continue
+    // Longest upstream path limits incision at the heads. Equal-order
+    // confluences open wider beds than short hillslope drains.
+    if(flow[i]<12)continue
     const scale=Math.sqrt(flow[i])
-    const radius=1.04+.045*scale
+    const maturity=Math.min(1,tree.length[i]/17)*Math.min(1,(flow[i]-12)/77)
+    const order=Math.max(0,tree.rank[i]-2)
+    const radius=.49+.047*scale+.21*order+.25*maturity
+    const incision=.14+.025*scale+.34*maturity+.083*order
     const reach=Math.ceil(radius*1.6)
     for(let dy=-reach;dy<=reach;dy++)for(let dx=-reach;dx<=reach;dx++){
       if(i%N+dx<0 || i%N+dx>=N)continue
       const j=i+(base+dy)*N+dx
       const u=(dx*dx+dy*dy)/(radius*radius)
-      const cut=(.58+.025*scale)*(1-u)-.21
+      const cut=incision*(1-u)-.22
       if(cut>depth[j])depth[j]=cut
     }
   }
@@ -108,7 +116,7 @@ function tidal(map,noise){
       continue
     }
     const near=Math.max(depth[i-N],depth[i+N],depth[i-1],depth[i+1])
-    const bench=Math.min(-.24,near-.58)
+    const bench=Math.min(-.39,near-.68)
     map[4*i]=encode(Math.max(depth[i],bench))
   }
 }
