@@ -41,30 +41,34 @@ export function iceSubstrate(kind,green,quality,seed){
         const along=x-.32+.042*Math.sin(19*y+1)
         const across=y+.024*Math.sin(6*x)+.017*a
         const m=Math.hypot(along*1.94,across*4.77)+.12*a+.013*b
-        const rough=m+.16*b+.10*c+.058*grit
+        const fissure=noise(x*54+2*a,y*112)
+        const rough=m+.29*b+.15*c+.086*grit+.08*fissure
         ice=ramp(1.026,.965,rough)
         const basin=ramp(.43,.34,m+.07*b)
-        water=ramp(.38,.81,m+.21*b+.11*c)
+        const pocket=ramp(-.18,.19,b+c*.56+fissure*.63)
+        water=ramp(.4,.91,m+.27*b+.14*c)*(.32+.68*pocket)
         let lip=0,shadow=0
         for(let k=0;k<4;k++){
           const level=levels[k]
-          const contour=m-level+.011*Math.sin(27*x+3*k)+.036*a*k+.013*b+.005*c+.032*Math.sin(13*y+k+4*x)
+          const contour=m-level+.009*fissure+.003*grit+.011*Math.sin(27*x+3*k)+.036*a*k+.013*b+.005*c+.032*Math.sin(13*y+k+4*x)
           const width=.006+.005*ramp(-.2,.3,b)
           const strength=ramp(-.14,.18,c*.38+a+.18*Math.sin(k+y*24)+.055)
           lip+=strength*ramp(width,0,Math.abs(contour))
           shadow+=strength*ramp(.021,0,Math.abs(contour-.012))
+          lip+=.56*pocket*ramp(.004,0,Math.abs(contour+.019+.021*b))
           relief+=.021*ramp(-.005,.005,contour)
         }
         const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
         const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
         const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
-        const l=116+grain*28+24*a+28*water-53*shadow+91*lip+48*chalk
+        const l=111+grain*28+24*a+47*water-53*shadow+91*lip+48*chalk
         if(ice>.24){
           const mud=Math.min(1,basin*.86+ingress*.91+.18*grit+.18*c)
           r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
         }
-        const needles=Math.sin(Math.atan2(across,along)*560+7*b+4*c)
-        rim=chalk*(.42+.5*needles)+lip*.14
+        const angle=Math.atan2(across,along)
+        const needles=noise(angle*184,4*m)+noise(410*angle,17*m)*.56
+        rim=chalk*(.29+1.24*needles)+lip*.14
       }else if(d<1){
         water=1
         const edge=ramp(.81,1,d)
