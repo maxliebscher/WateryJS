@@ -194,10 +194,10 @@ function fan(map,noise,transport){
 // Sweep the channel belt in chronological order. Each flood erases the
 // previous bed only where it crosses it, preserving abandoned outer arcs.
 const stations=[
-  [-1510,420,0,0],[-1070,190,0,0],[-744,49,32,158],
-  [-529,94,184,210],[-456,157,479,271],[-212,178,604,203],
-  [-68,39,730,168],[-175,-135,884,17],[-421,-98,900,-283],
-  [-551,-77,727,-295],[-760,-46,395,-140],[-1330,-285,236,4],[-1880,-74,0,0]
+  [-1510,420,0,0],[-1070,190,0,0],[-818,159,106,48],
+  [-615,13,270,291],[-464,153,487,275],[-295,218,687,163],
+  [-116,58,778,149],[-238,-102,947,-16],[-431,-71,910,-310],
+  [-568,-115,744,-257],[-832,-65,467,-121],[-1330,-285,236,4],[-1880,-74,0,0]
 
 ]
 function migration(map){
@@ -249,7 +249,8 @@ function migration(map){
             const bank=Math.sqrt(r2)*Math.sign(py*dx-px*dy)
             const age=1-t
             let depth=epoch===0
-              ? 2.12-.071*Math.abs(bank)+.61*Math.sin(.014*x+.021*y)
+              ? 1.77-.072*Math.abs(bank)+.68*Math.sin(.014*x+.021*y)
+                -.93*Math.exp(-((x+790)**2)/19500)
               : epoch===18
               ? Math.min((half-bank)*.16,(half+bank+14)*.044,5)
               : -.31-height*Math.exp(-((bank+39)**2)/(width*width))
