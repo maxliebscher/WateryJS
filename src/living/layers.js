@@ -12,7 +12,19 @@ export function surfaceLayer(canvas, size, segments, transparent = true) {
   return { mesh, dispose() { map.dispose(); geometry.dispose(); material.dispose() } }
 }
 
-export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunlight }={}) {
+export function createDuckweed(options={}) {
+  const {size=6,quality='high'}=options
+  const cells=quality==='low'?80:160
+  const work=duckweedAtlas(options)
+  let result=work.next()
+  while(!result.done) result=work.next()
+  const {canvas,blades}=result.value
+  return movingCarpet(surfaceLayer(canvas,size,cells),cells,blades)
+}
+
+// The example yields between batches. Synchronous library users can
+// consume the same seeded sequence without scheduling any frames.
+export function* duckweedAtlas({ size=6, seed=17, quality='high', coverage, sunlight }) {
   const low = quality === 'low', n = low ? 1536 : 4096
   const ctx=paint(n), noise=noiseField(seed), rand=randomStream(seed)
   const blades=[]
@@ -36,6 +48,7 @@ export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunl
     }
   }
   for (let i=0;i<214000;i++) {
+    if(i && i%12288===0) yield
     const x=rand(), y=rand(), zone=noise(x*6,y*6), detail=noise(x*39,y*39)
     const trail=Math.abs(x-.42-.14*Math.sin(y*8)+.065*(noise(22*y,8)-.5))
     if (zone+.23*detail < .345 || trail<.035*detail**2 || rand()>.65+zone*.6) continue
@@ -69,12 +82,23 @@ export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunl
       }
     }
   }
-  const layer=surfaceLayer(ctx.canvas,size,low?80:160)
+  return {canvas:ctx.canvas,blades}
+}
+
+export function movingCarpet(layer,cells,blades){
+  let raised
+  function refine(detail){
+    const map=layer.mesh.material.map
+    map.dispose()
+    map.image=detail.canvas
+    map.needsUpdate=true
+    raised=raisedFronds(layer,detail.blades,cells)
+  }
   const p=layer.mesh.geometry.attributes.position, base=p.array.slice()
   const colors=new BufferAttribute(new Float32Array(p.count*4).fill(1),4)
   layer.mesh.geometry.setAttribute('color',colors)
   layer.mesh.material.vertexColors=true
-  const raised=raisedFronds(layer,blades,low?80:160)
+  if(blades) raised=raisedFronds(layer,blades,cells)
   let dirty=false
   const touches=new Float32Array(3*12)
   let next=0, active=false
@@ -87,7 +111,7 @@ export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunl
   }
   function update(dt) {
     if(!active){
-      if(dirty) raised.sync()
+      if(dirty) raised?.sync()
       dirty=false
       return
     }
@@ -120,7 +144,7 @@ export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunl
       p.setXYZ(i/3,x+dx,base[i+1]+h,z+dz)
     }
     colors.needsUpdate=true
-    raised.sync()
+    raised?.sync()
     dirty=false
     p.needsUpdate=true
   }
@@ -133,5 +157,7 @@ export function createDuckweed({ size=6, seed=17, quality='high', coverage, sunl
     }
     p.needsUpdate=true
   }
-  return {...layer,touch,update,dent,dispose(){raised.dispose();layer.dispose()}}
+  const carpet={...layer,touch,update,dent,dispose(){raised?.dispose();layer.dispose()}}
+  if(!blades) carpet.refine=refine
+  return carpet
 }

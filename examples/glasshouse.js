@@ -4,6 +4,8 @@ import { surfaceLayer } from '../src/living/layers.js'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
 export function glasshouse(scene,quality) {
+  ferns(scene,quality==='low')
+  climbers(scene)
   pondBank(scene,quality==='low')
   const c=paint(1536), r=randomStream(73)
   c.scale(1.5,1.5)
@@ -431,11 +433,8 @@ function climbers(scene) {
   scene.add(new T.Mesh(geo,wax),sun,drops,new T.HemisphereLight(0xffffff,0xacc470,2.6))
 }
 
-// Reuse the actual canopy, litter and camera in the first paint. The
-// permanent carpet and its reflection replace only the temporary plane.
+// Seed the interactive mesh with the same coverage and light as the atlas.
 export function firstGrowth(scene,cover){
-  ferns(scene,cover.quality==='low')
-  climbers(scene)
   const c=paint(384), rand=randomStream(48), n=noiseField(17)
   pixels(c,(u,v,d,i)=>{
     const x=6*u-3, z=6*v-3
@@ -447,7 +446,7 @@ export function firstGrowth(scene,cover){
     d[i+2]=g*(open?.46:.09)
     d[i+3]=255
   })
-  const carpet=surfaceLayer(c.canvas,6,1,false)
+  const carpet=surfaceLayer(c.canvas,6,cover.quality==='low'?80:160)
   const sky=paint(192)
   pixels(sky,(u,v,d,i)=>{
     const l=25+141*n(8*u,9*v)+58*n(36*u,37*v)

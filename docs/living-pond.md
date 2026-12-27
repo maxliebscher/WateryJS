@@ -11,7 +11,7 @@ Run `npm run dev` and open [the study](../examples/living.html). Drag across the
 
 The default renderer uses WebGL 2. Append `&webgpu` to request Three.js WebGPURenderer, which can fall back to WebGL 2. Check `document.querySelector("canvas").dataset.backend` in the browser console to confirm the active backend. Append `&quality=low` for smaller textures, coarser displacement and drainage grids, fewer bubbles and no MSAA.
 
-The pond first presents the canopy, ferns, litter and coarse cover. The canvas reports `data-stage="canopy"` during this preview. Wait for `canvas[data-stage="ready"]` before testing touch or capturing full detail. This second stage includes individual fronds, the projected reflection and animated water striders.
+The pond accepts touches at `canvas[data-stage="interactive"]`. The first carpet uses the final deformation grid while the example builds the frond texture in batches. The same mesh keeps the opening when the full texture replaces the initial one. For full-detail captures, wait for `canvas[data-stage="ready"]`, including the canopy, projected reflection and animated water striders.
 
 ## Attaching a layer
 
