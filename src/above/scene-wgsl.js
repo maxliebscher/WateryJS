@@ -159,12 +159,15 @@ fn wake( q: vec2f, detail: f32 ) -> f32 {
 
 	let age: f32 = max( 0., -q.x );
 	let beam: f32 = abs( q.y );
-	let train: f32 = abs( beam - ( .31 * age ) );
+	let train: f32 = abs( ( beam - ( .31 * age ) ) + ( ( .016 * age ) * detail ) );
+	let span: f32 = 1. + ( .027 * age );
 	let tail: f32 = ( 1. - smoothstep( 4., 170., age ) ) * smoothstep( -2., 4., -q.x );
 	let bow: f32 = 1. - smoothstep( .72, 1.42, length( q * vec2f( .31, 1. ) ) );
 	let froth: f32 = exp( -beam / ( 1. + ( .035 * age ) ) ) * ( .8 + detail );
+	let ribbon: f32 = exp( ( -train * 1.65 ) / span ) * ( .46 + ( .22 * cos( ( ( .54 * age ) - ( 2.7 * beam ) ) + detail ) ) );
+	let inner: f32 = exp( -abs( beam - ( .19 * age ) ) / span ) * ( .19 + ( .13 * detail ) );
 
-	return bow + ( tail * ( froth + ( exp( -train * .63 ) * ( .43 + ( .28 * cos( ( 1.7 * age ) - ( 4.9 * beam ) ) ) ) ) ) );
+	return bow + ( tail * ( ( froth + ribbon ) + inner ) );
 
 }
 
@@ -439,9 +442,21 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( place < .5 ) {
 
 		let wall: f32 = mole( p );
+		let joint: vec2f = p - vec2f( -418., -186. );
+		let station: f32 = dot( joint, normalize( vec2f( 86., -10. ) ) );
+		let along: f32 = min( 0., dot( joint, normalize( vec2f( 218., 152. ) ) ) ) + max( 0., station );
+		let gap: f32 = 1. - smoothstep( .0, .032, abs( fract( along / 8.5 ) - .5 ) );
 		let cobble: f32 = noiseAt( p / 6.2 ).w;
 		let armor: vec3f = vec3f( .274, .268, .258 ) + ( .28 * cobble );
-		land = mix( land, mix( armor, vec3f( .69, .66, .59 ), 1. - smoothstep( 3., 4., wall ) ), 1. - smoothstep( 9., 11., wall ) );
+		var paving: vec3f = vec3f( .69, .66, .59 ) * ( ( 1. - ( .52 * gap ) ) + ( .13 * cobble ) );
+		let coping: f32 = 1. - smoothstep( .21, .57, abs( wall - 3.4 ) );
+		paving += vec3f( .19 ) * coping;
+		land = mix( land, mix( armor, paving, 1. - smoothstep( 3.6, 4.1, wall ) ), 1. - smoothstep( 8., 11., wall + ( 2.7 * cobble ) ) );
+		let beacon: f32 = length( tip );
+		let beaconShadow: f32 = line( tip, vec2f( 0. ), -sun.xy * 9. );
+		land *= 1. - ( .46 * ( 1. - smoothstep( .7, 1.8, beaconShadow ) ) );
+		land = mix( land, vec3f( .87, .86, .75 ), 1. - smoothstep( 1.65, 2.25, beacon ) );
+		land = mix( land, vec3f( .71, .185, .092 ), 1. - smoothstep( .62, 1.32, beacon ) );
 		trees *= smoothstep( 9., 14., wall );
 
 	}

@@ -112,11 +112,14 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
 float wake(vec2 q,float detail){
   float age=max(0.,-q.x);
   float beam=abs(q.y);
-  float train=abs(beam-.31*age);
+  float train=abs(beam-.31*age+.016*age*detail);
+  float span=1.+.027*age;
   float tail=(1.-smoothstep(4.,170.,age))*smoothstep(-2.,4.,-q.x);
   float bow=1.-smoothstep(.72,1.42,length(q*vec2(.31,1.)));
   float froth=exp(-beam/(1.+.035*age))*(.8+detail);
-  return bow+tail*(froth+exp(-train*.63)*(.43+.28*cos(1.7*age-4.9*beam)));
+  float ribbon=exp(-train*1.65/span)*(.46+.22*cos(.54*age-2.7*beam+detail));
+  float inner=exp(-abs(beam-.19*age)/span)*(.19+.13*detail);
+  return bow+tail*(froth+ribbon+inner);
 }
 // Angular height and radiance of one depth layer. Reuse its horizon
 // below the waterline for the reflected ray.
@@ -327,9 +330,21 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(place<.5){
     float wall=mole(p);
+    vec2 joint=p-vec2(-418.,-186.);
+    float station=dot(joint,normalize(vec2(86.,-10.)));
+    float along=min(0.,dot(joint,normalize(vec2(218.,152.))))+max(0.,station);
+    float gap=1.-smoothstep(.0,.032,abs(fract(along/8.5)-.5));
     float cobble=noiseAt(p/6.2).w;
     vec3 armor=vec3(.274,.268,.258)+.28*cobble;
-    land=mix(land,mix(armor,vec3(.69,.66,.59),1.-smoothstep(3.,4.,wall)),1.-smoothstep(9.,11.,wall));
+    vec3 paving=vec3(.69,.66,.59)*(1.-.52*gap+.13*cobble);
+    float coping=1.-smoothstep(.21,.57,abs(wall-3.4));
+    paving+=vec3(.19)*coping;
+    land=mix(land,mix(armor,paving,1.-smoothstep(3.6,4.1,wall)),1.-smoothstep(8.,11.,wall+2.7*cobble));
+    float beacon=length(tip);
+    float beaconShadow=line(tip,vec2(0.),-sun.xy*9.);
+    land*=1.-.46*(1.-smoothstep(.7,1.8,beaconShadow));
+    land=mix(land,vec3(.87,.86,.75),1.-smoothstep(1.65,2.25,beacon));
+    land=mix(land,vec3(.71,.185,.092),1.-smoothstep(.62,1.32,beacon));
     trees*=smoothstep(9.,14.,wall);
   }
   vec4 climate=noiseAt(p/9820.+vec2(.132*place,.46));
