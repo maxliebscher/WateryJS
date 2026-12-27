@@ -113,3 +113,17 @@ test('entrained air travels with runoff and decays in a sealed pool', () => {
   assert.ok(pool.water[12]>.3)
   assert.ok(pool.air[12]<.6*pool.water[12])
 })
+
+import { shoreSampler } from '../examples/stone-pool.js'
+
+test('shore contacts follow both triangular faces and include the far corner',()=>{
+  const p=new BufferAttribute(new Float32Array(12),3)
+  p.setY(1,1)
+  p.setY(2,2)
+  p.setY(3,6)
+  const height=shoreSampler(p,1)
+  assert.equal(height(-1.5,-1.5),.75)
+  assert.equal(height(0,0),1.5)
+  assert.equal(height(1.5,1.5),3.75)
+  assert.equal(height(3,3),6)
+})

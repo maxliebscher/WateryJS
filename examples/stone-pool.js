@@ -36,12 +36,13 @@ export function rock(scene,quality,dry){
   const p=stone.mesh.geometry.attributes.position
   for(let i=0;i<p.count;i++) p.setY(i,height(p.getX(i),p.getZ(i)))
   shelter(stone.mesh.geometry)
-  colonies(scene,height,quality==='low')
+  const surface=shoreSampler(p,segments)
+  colonies(scene,surface,quality==='low')
   stone.mesh.material.vertexColors=true
   scene.add(stone.mesh)
   scene.background=new T.Color(0xc0d6df)
   scene.fog=new T.FogExp2(0xacc7cb,.072)
-  const water=tide(scene,height,quality==='low')
+  const water=tide(scene,surface,quality==='low')
   const foam=createClingingFoam({quality,height,segments})
   foam.surge(.169,2.4)
   for(let i=0;i<102;i++) foam.update(.033)
@@ -54,6 +55,20 @@ export function rock(scene,quality,dry){
     water(dt)
   }
   return foam
+}
+
+// The continuous fault field can jump across a crack. Interpolate the
+// rendered triangle instead when attaching shells or locating breakers.
+export function shoreSampler(p,segments){
+  const side=segments+1
+  return (x,z)=>{
+    const u=Math.min(segments,Math.max(0,(x+3)*segments/6))
+    const v=Math.min(segments,Math.max(0,(z+3)*segments/6))
+    const i=Math.min(segments-1,Math.floor(u)), j=Math.min(segments-1,Math.floor(v))
+    const a=j*side+i, s=u-i, t=v-j
+    if(s+t<1) return p.getY(a)*(1-s-t)+p.getY(a+1)*s+p.getY(a+side)*t
+    return p.getY(a+side+1)*(s+t-1)+p.getY(a+1)*(1-t)+p.getY(a+side)*(1-s)
+  }
 }
 
 // Sample the actual displaced shore along the light direction. Eroded

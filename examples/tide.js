@@ -60,16 +60,16 @@ export function tide(scene, height, low) {
       const sx=.093*Math.cos(a)+.176*Math.cos(b)+.06*Math.cos(c)
       const sz=.232*Math.cos(a)-.132*Math.cos(b)+.192*Math.cos(c)
       const gap=y-shore[i]
-      const contact=Math.max(0,1-Math.abs(gap)*7)
+      const contact=Math.max(0,1-Math.abs(gap)*6)
       const dx=.22*sx+.15*Math.sin(a), dz=-.34+.14*sz
       const u=Math.min(1,Math.abs(dx)*dt*cells/8), v=Math.min(1,-dz*dt*cells/8)
       const j=i+(dx<0?1:-1)
       const carried=i%side && i%side<cells && i+side<p.count?
         (1-v)*((1-u)*air[i]+u*air[j])+v*((1-u)*air[i+side]+u*air[j+side]):0
       const birth=contact*Math.max(0,foam[i]+.37*Math.cos(a)-.19)
-      next[i]=Math.min(1,carried*(1-1.6*dt)+dt*birth*17)
-      tint.setW(i,next[i])
-      film.setXY(i,.5+.13*x+.029*dx,.5-.13*z+.021*sz+.013*Math.sin(a+b))
+      next[i]=Math.min(1,carried*(1-1.17*dt)+dt*birth*17)
+      tint.setW(i,Math.sqrt(next[i]))
+      film.setXY(i,.5+.13*x+.017*dx,.5-.13*z+.013*sz+.006*Math.sin(a+b))
       const sky=Math.max(0,.29-.74*sz-.36*sx)**3
       const glint=Math.max(0,1-26*((sx-.12)**2+(sz+.31)**2))**8
       const l=sky*.18+glint*.13
