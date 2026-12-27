@@ -219,7 +219,8 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float marsh=1.-smoothstep(.15,.83,abs(place-1.));
   vec4 tree=stand(shore,coarse);
   float grove=woodland(place,ground,coarse,scrub);
-  float crowns=(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(1.3+8.8*tree.x+1.6*top.w);
+  float gap=smoothstep(.04,.31,tree.x);
+  float crowns=gap*(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(1.3+8.8*tree.x+1.6*top.w);
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
   float rushes=marsh*tussocks(shore,scrub);
   float bluff=min(ground*(1.-.43*salt),6.+coarse.y*6.)*(1.-.61*marsh);
@@ -236,7 +237,7 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   bank=mix(bank,rush,forest*marsh);
   vec2 lightAxis=normalize(vec2(.58+.18*cos(place*2.1),.43*cos(place*2.8)));
   float leafLight=dot(tree.yz*2.-vec2(1.),lightAxis);
-  float cover=grove*smoothstep(.04,.44,tree.x);
+  float cover=grove*gap;
   float shade=stand(shore+lightAxis*5.,coarse).x-tree.x;
   bank=mix(bank,vec3(.183,.276,.114)*(.64+.81*tree.w+.48*leafLight),cover);
   bank*=1.-.36*grove*smoothstep(.09,.6,shade);
@@ -307,6 +308,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
         float fade=1.-smoothstep(.11,.77,distanceHit/env.w);
         vec3 face=tone*(.77+.34*light+fade*(.32*fleck.w+.23*fleck.z));
         face=mix(face,vec3(.37,.308,.21)*(.91+fleck.x),1.-smoothstep(.14,.55,height+.31*fleck.z));
+        // Break the shaded understory into gaps below taller crowns.
+        if(place<.5 && distanceHit<430.){
+          vec4 trunk=stand(point,noiseAt(point/2540.+noiseAt(point/9256.).xy*.39));
+          float bole=smoothstep(.72,.93,trunk.x+.23*fleck.w);
+          float baseShade=smoothstep(2.4,6.,relief)*(1.-smoothstep(.19,.62,height/max(.1,relief)));
+          float gaps=smoothstep(-.2,.12,fleck.z+.31*trunk.w);
+          vec3 shaded=mix(vec3(.076,.109,.064),vec3(.273,.241,.163),gaps);
+          face=mix(face,mix(shaded,vec3(.107,.081,.047),bole),.83*baseShade);
+        }
         float reliefLight=(previous.w-bank.w)*36./max(1.,reach-last);
         vec3 surfaceColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
         float visible=smoothstep(-.54,-.22,ray.z)*(1.-smoothstep(.24,.39,ray.z));

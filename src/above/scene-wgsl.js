@@ -326,7 +326,8 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let marsh: f32 = 1. - smoothstep( .15, .83, abs( place - 1. ) );
 	let tree: vec4f = stand( shore, coarse );
 	let grove: f32 = woodland( place, ground, coarse, scrub );
-	let crowns: f32 = ( ( ( 1. - marsh ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( 1.3 + ( 8.8 * tree.x ) ) + ( 1.6 * top.w ) );
+	let gap: f32 = smoothstep( .04, .31, tree.x );
+	let crowns: f32 = ( ( ( gap * ( 1. - marsh ) ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( 1.3 + ( 8.8 * tree.x ) ) + ( 1.6 * top.w ) );
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
 	let rushes: f32 = marsh * tussocks( shore, scrub );
 	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 6. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
@@ -345,7 +346,7 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	bank = mix( bank, rush, forest * marsh );
 	let lightAxis: vec2f = normalize( vec2f( .58 + ( .18 * cos( place * 2.1 ) ), .43 * cos( place * 2.8 ) ) );
 	let leafLight: f32 = dot( ( tree.yz * 2. ) - vec2f( 1. ), lightAxis );
-	let cover: f32 = grove * smoothstep( .04, .44, tree.x );
+	let cover: f32 = grove * gap;
 	let shade: f32 = stand( shore + ( lightAxis * 5. ), coarse ).x - tree.x;
 	bank = mix( bank, vec3f( .183, .276, .114 ) * ( ( .64 + ( .81 * tree.w ) ) + ( .48 * leafLight ) ), cover );
 	bank *= 1. - ( ( .36 * grove ) * smoothstep( .09, .6, shade ) );
@@ -442,6 +443,20 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 				let fade: f32 = 1. - smoothstep( .11, .77, distanceHit / env.w );
 				var face: vec3f = tone * ( ( .77 + ( .34 * light ) ) + ( fade * ( ( .32 * fleck.w ) + ( .23 * fleck.z ) ) ) );
 				face = mix( face, vec3f( .37, .308, .21 ) * ( .91 + fleck.x ), 1. - smoothstep( .14, .55, height + ( .31 * fleck.z ) ) );
+
+				// Break the shaded understory into gaps below taller crowns.
+
+				if ( ( place < .5 ) && ( distanceHit < 430. ) ) {
+
+					let trunk: vec4f = stand( point, noiseAt( ( point / 2540. ) + ( noiseAt( point / 9256. ).xy * .39 ) ) );
+					let bole: f32 = smoothstep( .72, .93, trunk.x + ( .23 * fleck.w ) );
+					let baseShade: f32 = smoothstep( 2.4, 6., relief ) * ( 1. - smoothstep( .19, .62, height / max( .1, relief ) ) );
+					let gaps: f32 = smoothstep( -.2, .12, fleck.z + ( .31 * trunk.w ) );
+					let shaded: vec3f = mix( vec3f( .076, .109, .064 ), vec3f( .273, .241, .163 ), gaps );
+					face = mix( face, mix( shaded, vec3f( .107, .081, .047 ), bole ), .83 * baseShade );
+
+				}
+
 				let reliefLight: f32 = ( ( previous.w - bank.w ) * 36. ) / max( 1., reach - last );
 				let surfaceColor: vec3f = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
 				let visible: f32 = smoothstep( -.54, -.22, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) );
