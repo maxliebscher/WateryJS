@@ -300,18 +300,39 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function brain(p,r,c){
-    grid(r>.3?100:60,r>.3?52:32,c,(u,t)=>{
-      const a=tau*u,b=t*2.14-.57,x=cos(a)*cos(b),z=sin(a)*cos(b)
-      const maze=sin(21*x+sin(z*11)*2+sin(7*x))+sin(19*z+2*cos(8*x))
-      const ridge=1-exp(-maze*maze*4)
-      const f=r*(.91+.09*ridge+.044*sin(6*a)*cos(b))
-      return [p.clone().add(radial(a,f*cos(b),.85*f*sin(b))),(.075+1.05*ridge)*(.35+t),0,1]
+    // Sample a warped three-dimensional labyrinth on the lobe so that
+    // grooves continue around its sides without stretching at the equator.
+    const n=r>.3&&p.z>0?176:r>.3?90:64
+    grid(n,n/2,c,(u,t)=>{
+      const a=tau*u,b=t*(PI/2+.63)-.63
+      const x=cos(a)*cos(b),y=sin(b),z=sin(a)*cos(b)
+      const scale=n>100?22:14
+      const X=scale*x+1.4*sin(7*z+4*y)
+      const Y=scale*y+1.8*cos(7*x+3*z)
+      const Z=scale*z+1.3*sin(6*y-3*x)
+      const maze=sin(X)*cos(Y)+sin(Y)*cos(Z)+sin(Z)*cos(X)
+      const ridge=1-exp(-maze*maze*4.5)
+      const f=r*(.916+.064*ridge+.038*sin(6*a)*cos(b))
+      return [p.clone().add(radial(a,f*cos(b),.85*f*y)),(.09+1.24*ridge)*(.41+t),0,.57]
     })
   }
   function antler(p,r,c){
     function grow(o,l,a,depth){
       const q=o.clone().add(radial(a,l*(.4+rand()),l*(.55+rand()*.6)))
-      rod(o,q,l*.19,l*.12,c,5)
+      const tangent=q.clone().sub(o).normalize()
+      const side=tangent.clone().cross(up).normalize()
+      const across=side.clone().cross(tangent)
+      grid(7,5,c,(u,t)=>{
+        const w=l*(.192-.064*t+.019*cos(4*tau*u+3*t))
+        const b=o.clone().lerp(q,t).addScaledVector(up,-.31*l*t*(1-t))
+        b.addScaledVector(side,w*cos(u*tau)).addScaledVector(across,w*sin(u*tau))
+        return [b,.52+.81*t,0,.7]
+      })
+      if(depth){
+        const next=seed
+        mound(q,l*.159,l*.167,c,8)
+        seed=next
+      }
       if(depth)for(let k=0;k<3;k++)grow(q,l*.68,a+k*2.1+rand(),depth-1)
       else mound(q,l*.13,l*.17,c.clone().lerp(new Color(0xffefac),.55),6)
     }
