@@ -102,3 +102,4 @@ Fresh 384 px low and enlarged views of every field, including both basins. Cut t
 9. Cloud banks give way to isolated white specks without a fine transitional layer.
 10. The healed planes are broad grey stripes when enlarged.
 40. Brash 512 px overhead and enlarged, then two 480 px checks. Replaced smooth arcs, uniform deposition and a rigid fork with current-driven particle trails. The first seven sources made parallel stripes. Grouped the sources and increased shear until the secondary train separated from the main drift.
+41. Low and close brash at 512, overhead at 480. Flat black faces, identical silhouettes and no grazing reflection prompted triangulated caps, sunward edges and sky reflection. The visible faces now separate at low angles, although some remain grey.

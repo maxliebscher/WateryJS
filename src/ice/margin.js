@@ -71,20 +71,22 @@ export function iceMargin(cover,size,seed,light,puddle=false){
     const pieces=1+Math.floor(r()**2*6)
     for(let piece=0;piece<pieces;piece++){
       const cx=x+.011*(r()-.5),cy=y+.005*(r()-.5)
-      const a=.00032+.0028*r()**3,b=a*(.27+r()*.7),t=r()*Math.PI
+      const a=.00022+.003*r()**4,b=a*(.21+r()*.62),t=r()*Math.PI
       const c=Math.cos(t),s=Math.sin(t),sides=4+Math.floor(4*r())
-      const h=.00018+a*(.09+.21*r()),shade=(.08+.31*r())*(.48+ice)
+      const h=.00014+a*(.12+.27*r()),shade=(.12+.27*r())*(.41+ice)
+      const tilt=(.3+r()*.49),cap=vertex(cx,cy,h,shade)
       const base=xyz.length/3
       for(let j=0;j<sides;j++){
         const angle=-j*Math.PI*2/sides
-        const u=Math.cos(angle)*(.65+.35*r()),v=Math.sin(angle)
+        const u=Math.cos(angle)*(.51+.49*r()),v=Math.sin(angle)*(.64+.36*r())
         const dx=a*u*c-b*v*s,dy=a*u*s+b*v*c
-        vertex(cx+dx,cy+dy,h*(1+.69*u),shade*(.9+.1*v))
+        const rim=Math.max(0,(-.25*dx-.97*dy)/a)
+        vertex(cx+dx,cy+dy,h*(1+tilt*u),shade*(.68+.37*v)+.47*rim)
         vertex(cx+dx,cy+dy,-.00015,.048)
       }
       for(let j=0;j<sides;j++){
         const p=base+2*j,q=base+2*((j+1)%sides)
-        if(j>0&&j<sides-1)ids.push(base,p,q)
+        ids.push(cap,p,q)
         ids.push(p,p+1,q,q,p+1,q+1)
       }
     }

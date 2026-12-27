@@ -223,7 +223,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(margin){
     const u=meshUV().x
     const facet=(puddle?vec3(.62,.39,.19):frost).mul(u.sub(2).max(0)).mul(micro.b.mul(.24).add(.78))
-    material.colorNode=mix(material.colorNode,facet,u.smoothstep(1.2,1.5).mul(puddle?1:age.smoothstep(.03,.42)))
+    const lit=puddle?facet:mix(facet,sky,fresnel.mul(.82)).add(facet.mul(glintFactor()))
+    function glintFactor(){
+      return sky.r.smoothstep(.52,1.3).mul(micro.b).mul(.44)
+    }
+    material.colorNode=mix(material.colorNode,lit,u.smoothstep(1.2,1.5).mul(puddle?1:age.smoothstep(.03,.42)))
   }
   let split=Infinity,release=Infinity
   function reset(){damage.value=0;advance.value=0;split=release=Infinity}
