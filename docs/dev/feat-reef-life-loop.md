@@ -202,3 +202,12 @@ the wet timber forks. Keep the existing framing and overall palette.
 88. Thorns and enlarged front arms. Thin bases, parallel needles, monochrome tips. Built fluted dermal collars and curved the shafts at varying angles. The pale sockets now separate individual spikes. Densest clusters remain dark.
 89. Garden and Dive, enlarged sponge mouths. Flat pipe caps, parallel chimneys, open backs. Curved the axes independently and turned the lip into a shaded inner wall and floor. Dark mouths and scalloped edges are legible against the red bodies.
 90. Thorns and Garden, two terminal profiles. Thick upright buds, same branching order, clipped tips. Slendered and tilted shafts, forked exposed apices and rounded the calice shoulders after the first render. Light now passes through the outer branches. Some small tips still look square.
+
+After pass 90, checked all four 1280 × 720 views and Dive at 3.8 seconds,
+enlarged crops, successive Light frames of Roots and Grass and an offscreen
+WebGPU Roots frame. Roots still has repetitive shell groups and large smooth
+patches on the inner supports. Narrow shell edges shimmer in Light and some
+schools cross in projection. All 445 tests passed. At 640 × 360 on SwiftShader
+the first Roots readback took 8.45 s and the refined frame took 45.45 s from
+navigation. Garden medians were 12076 ms on High and 2335.1 ms on Light.
+Both increased over pass 79. Hardware timing remains open.

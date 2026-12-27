@@ -65,7 +65,9 @@ hollow chimneys and soft tissue. Plate margins carry pale ridges, calices
 and patches of worn skeleton. The shared swell drives ribbons and fans.
 A second current travels diagonally through the meadow. Short blades sprout in pairs
 on the runners between mature shoots. Mangrove props share branching knees
-and take separate paths down to the local bed. A height survey estimates
+and take separate paths down to the local bed. A coverage field around each
+root leaves channels in its sponge crust. Barnacles grow from the local
+wood and sponge surfaces. Meadow star arms follow nearby gravel heights. A height survey estimates
 occlusion along eight directions. At construction, the triangles also cast
 into a 2048 × 1280 sun-space depth map. Nine depth comparisons per vertex
 bake cool shadows into the colours. Near the mangroves, a directional fill
@@ -83,10 +85,13 @@ fade to water colour. Refracted rays sample a generated canopy on a plane
 above the water. External objects are absent from this approximation.
 
 At construction a 10 cm grid records the highest triangle in each cell,
-allowing for plant sway. Each school can shift sideways to avoid tall
-obstacles. Each fish samples the grid at 128 points around its circuit and
-starts climbing before it reaches cover. The surface limits how high it can
-swim. Tight passages can still cause clipping and fish do not avoid one another.
+allowing for plant sway. During setup each swimmer after the first chooses
+among 32 combinations of phase, height and radius. The score uses the
+distance to the closest existing swimmer at the narrow end of the circuit.
+Schools shift sideways to avoid tall obstacles. Each adult samples the grid
+at 128 points and starts climbing before it reaches cover. Climbs preserve
+some height separation within the school, subject to surface clearance.
+Independent schools can still cross and there is no runtime collision solver.
 
 Terrain sections share vertex attributes and have separate index buffers
 and bounding spheres. Foreground sections span one metre and the distant
@@ -97,20 +102,20 @@ surfaces can require a second pass.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 2.64 M | 0.88 M |
-| Garden | 3.97 M | 1.41 M |
-| Roots | 4.58 M | 1.68 M |
-| Grass | 2.35 M | 0.96 M |
+| Thorns | 2.93 M | 0.93 M |
+| Garden | 4.34 M | 1.50 M |
+| Roots | 5.31 M | 1.80 M |
+| Grass | 2.69 M | 1.00 M |
 
 ### Software timing
 
-Timing used revision `3241b7d`, before the final fin detail pass.
+Timing used revision `6a858b2`.
 A cold navigation to animated Roots on High at 640 × 360 used local modules
 and a synchronous one-pixel WebGL readback in headless Chromium on SwiftShader.
 The earlier synchronous build at `84b106b` reached its first image at 19.75 s.
-The progressive build reached its first animated image at 7.10 s, including
-2.69 s constructing the coarse geometry. With rendering continuing during
-construction, the first refined readback completed at 43.41 s. This saves
+The progressive build reached its first animated image at 8.45 s, including
+3.18 s constructing the coarse geometry. With rendering continuing during
+construction, the first refined readback completed at 45.45 s. This saves
 time to first interaction at the expense of additional work before full detail.
 The single-run comparison includes shader compilation and software rendering.
 
@@ -122,8 +127,8 @@ rendering and a synchronous one-pixel WebGL readback. It excludes setup.
 
 | Setting | Drawing buffer | Samples (ms) | Median (ms) |
 | --- | --- | --- | ---: |
-| High | 640 × 360 | 8757.8, 8802.1, 8757.1 | 8757.8 |
-| Light | 480 × 270 | 1389.7, 1242.2, 1393.6 | 1389.7 |
+| High | 640 × 360 | 12149.6, 12076.0, 11210.8 | 12076.0 |
+| Light | 480 × 270 | 2366.8, 2335.1, 2022.9 | 2335.1 |
 
 The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU
