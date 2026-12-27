@@ -9,6 +9,7 @@ const quality=params.get('quality')||'high'
 const Renderer=params.has('webgpu')?(await import('three/webgpu')).WebGPURenderer:T.WebGLRenderer
 const renderer=new Renderer({antialias:quality==='high'}), scene=new T.Scene()
 if(renderer.isWebGPURenderer) await renderer.init()
+renderer.domElement.dataset.backend=renderer.backend?.isWebGPUBackend?'webgpu':'webgl2'
 document.body.append(renderer.domElement)
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
 camera.position.set(0,view==='eye'?.23:1.22,2.1)

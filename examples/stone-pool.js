@@ -25,6 +25,7 @@ export function rock(scene,quality,dry){
   const p=stone.mesh.geometry.attributes.position
   for(let i=0;i<p.count;i++) p.setY(i,height(p.getX(i),p.getZ(i)))
   scene.add(stone.mesh)
+  let water,base
   if(!dry){
     const sea=paint(1024)
     pixels(sea,(x,y,d,i)=>{
@@ -32,7 +33,8 @@ export function rock(scene,quality,dry){
       const l=12+h*62+v*34+180*Math.max(0,(v+n(65*x+h,96*y+v)+rand()*.32-1.42)*2)
       d[i]=l*.82; d[i+1]=l+35; d[i+2]=l+44; d[i+3]=255
     })
-    const water=surfaceLayer(sea.canvas,7,1,false)
+    water=surfaceLayer(sea.canvas,7,80,false)
+    base=water.mesh.geometry.attributes.uv.array.slice()
     water.mesh.position.y=-.065
     scene.add(water.mesh)
   }
@@ -40,5 +42,22 @@ export function rock(scene,quality,dry){
   foam.wash(dry?.194:.177)
   if(dry) for(let i=0;i<126;i++) foam.update(.15)
   else for(let i=0;i<24;i++) foam.update(.05)
+  if(water){
+    const advance=foam.update, uv=water.mesh.geometry.attributes.uv
+    const position=water.mesh.geometry.attributes.position
+    let time=0
+    foam.update=dt=>{
+      advance(dt)
+      time+=dt
+      for(let i=0;i<position.count;i++){
+        const u=base[2*i],v=base[2*i+1]
+        const swell=Math.sin(u*24+v*19+time*2.7), chop=Math.cos(v*73-u*14-time*4.6)
+        position.setY(i,.042*swell+.017*chop)
+        uv.setXY(i,u+.005*chop,v+.008*swell)
+      }
+      position.needsUpdate=true
+      uv.needsUpdate=true
+    }
+  }
   return foam
 }
