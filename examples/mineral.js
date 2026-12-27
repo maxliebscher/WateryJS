@@ -9,8 +9,9 @@ export function mineral(scene, camera) {
     const radius = Math.hypot(x*.42, (z-.28)*.59)
     const fault = n(x*.83,z*.83) - .5 + .32*(n(x*3,z*3)-.5)
     const bank = radius + .61*fault + .086*n(10*x,10*z)
-    const shelf = Math.tanh((bank-1)*4.3)
-    return -.53 + .85*shelf + .14*n(x*7,z*7) + .048*n(x*24,z*24)
+    const shelf = Math.tanh((bank-1)*3.25)
+    const ledge=.038*Math.sin(29*shelf+1.4*n(x*4,z*4))
+    return -.46 + .77*shelf + ledge + .14*n(x*7,z*7) + .048*n(x*24,z*24)
   }
   const strata = paint(1536)
   pixels(strata,(u,v,d,i)=>{
@@ -18,7 +19,7 @@ export function mineral(scene, camera) {
     const slope=h-elevation(x-.009,z-.009)
     const crust=Math.exp(-Math.abs(h-.055)*4)
     const grain=.58*n(x*45,z*45)+.42*random()
-    const l=(34+129*crust+51*grain+560*slope)*(1-.33*z)
+    const l=(27+61*crust+51*grain+1210*slope)*(1-.49*z)
     const trans=Math.exp(2.5*Math.min(0,h))
     d[i]=l*trans+12
     d[i+1]=l*trans+62*(1-trans)+14
@@ -29,6 +30,7 @@ export function mineral(scene, camera) {
   const p=floor.mesh.geometry.attributes.position
   for(let i=0;i<p.count;i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
   scene.add(floor.mesh)
+  accretions(scene,elevation)
   const milk=paint(768)
   pixels(milk,(u,v,d,i)=>{
     const fog=n(u*9,v*9)+.34*n(u*30,v*30)
@@ -99,4 +101,38 @@ function vents(scene, camera, elevation, random) {
       sync()
     }
   }
+}
+
+// Successive water levels deposit overlapping flanges. Each grows outward
+// from a point on the bank, with its long axis tangent to the contour.
+function accretions(scene, elevation) {
+  const rand=randomStream(768), matrix=new T.Matrix4(), tint=new T.Color()
+  const geo=new T.IcosahedronGeometry(1,1)
+  const p=geo.attributes.position
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
+    p.setY(i,y+.2*Math.sin(6*x+z)*Math.cos(7*z))
+  }
+  geo.computeVertexNormals()
+  const crust=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),5200)
+  const transform=new T.Object3D()
+  let count=0
+  for(let i=0;i<23000 && count<crust.count;i++){
+    const x=rand()*6-3,z=rand()*5-2.5,h=elevation(x,z)
+    if(h<-.28 || h>.32 || rand()<1.9*Math.abs(h)) continue
+    const a=elevation(x+.025,z)-h,b=elevation(x,z+.025)-h
+    const span=.018+.126*rand()**3
+    transform.position.set(x,h,z)
+    transform.rotation.set(.16*rand(),Math.atan2(a,b),.25*(rand()-.5))
+    transform.scale.set(span,span*(.14+.27*rand()),span*(.42+.5*rand()))
+    transform.updateMatrix()
+    matrix.copy(transform.matrix)
+    crust.setMatrixAt(count,matrix)
+    const value=(.18+.63*rand())*Math.exp(-4*Math.abs(h))
+    crust.setColorAt(count++,tint.setRGB(value,value*1.04,value*.95))
+  }
+  crust.count=count
+  const sun=new T.DirectionalLight(0xfff4d5,2.4)
+  sun.position.set(-2,3,-4)
+  scene.add(crust,sun,new T.HemisphereLight(0xdfffff,0x235450,1.3))
 }

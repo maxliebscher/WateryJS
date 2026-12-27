@@ -56,3 +56,20 @@ Portfolio decision remains open. The mineral wall stretches near steep edges, th
 33. Spring and deep in WebGPU and WebGL 2 plus wide, close and eye views. Missing gas, absent fines and inconsistent particle scale on WebGPU. Replaced point primitives with instanced camera-facing quads with explicit UVs. Plumes and drifting fines render on both backends without missing-attribute warnings. The spring and deep timings above predate this change.
 
 Repeating the same 512 × 288 low benchmark after pass 33 gave 588.2 ms for spring and 278.6 ms for deep. Explicit quads restored visible particles at a significant software cost. The full suite passed 445/445 without concurrent renders. An earlier run during rendering exceeded the existing swash warm-start limit (9498 ms against 9000 ms). No thresholds changed.
+
+## Third portfolio review
+
+Rendered the eight 416 × 234 views again with a 13° lens and a low camera. Cut the spring first. The same white outline runs around an otherwise grey bowl and the bank stretches vertically at eye level. The rock and pond also fail close inspection.
+
+1. The spring has a single cliff instead of overlapping shelves and broken mineral lips.
+2. The spring has an even turquoise fill and four visibly regular bubble emitters.
+3. Blue illumination shines through the machinery, losing directional shadows.
+4. The pond reflects a blurred flat pattern unrelated to the bank.
+5. The pond needs dark open water, patchier canopy shadow and finer leaf contact.
+6. Rock reads as a small isolated cutout under flat lighting.
+7. White sheets stay solid across depressions and the entire rock floods in one frame.
+8. The cold film looks like warm pollen in a second identical pot.
+9. Bubble centres orbit without following the film, with too few raft interiors.
+10. Salt crystals repeat as little forks with low coverage and weak directional spray.
+
+34. Spring wide, detail and low. Uniform band, stretched cliff, absent strata. Built contour-aligned deposits at several water levels. Relief breaks the outline, but discs project too far from steep faces.
