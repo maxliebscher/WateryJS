@@ -290,28 +290,46 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	var deep: vec3f = vec3f( .012, .095, .15 );
 	var absorb: vec3f = vec3f( .38, .16, .135 );
-	let drift: vec2f = vec2f( .32, -.61 ) * t;
+
+	// Backtrace along a curving plume. Its cross section spreads as the
+	// current slows, with separate sources for the two tidal outlets.
+
+	let delta: f32 = smoothstep( 1., 2., place );
+	let drift: vec2f = mix( vec2f( -.49, -.29 ), vec2f( .37, -.63 ), delta ) * t;
+	let run: f32 = max( 0., -p.y - mix( 151., 270., delta ) );
+	let bend: f32 = mix( 38. - ( run * .86 ), 176. + ( run * .58 ), delta );
+	let mouth: f32 = ( ( p.x - bend ) - ( 68. * n.y ) ) - ( 94. * sin( .006 * run ) );
+	let jet: f32 = mix( min( abs( mouth ), abs( mouth - 639. ) ), abs( mouth ), delta );
+	let halfWidth: f32 = mix( 74., 246., delta ) + ( .49 * run );
+	let plume: f32 = exp( -jet / halfWidth ) * ( 1. - smoothstep( 740., 2050., run ) );
 	let gyre: vec4f = noiseAt( ( ( p - drift ) / 7417. ) + vec2f( place * .256, .4 ) );
 	var current: vec2f = ( ( ( p + vec2f( 318. * place, 0. ) ) - drift ) + ( vec2f( 57., 22. ) * n.xy ) ) + ( gyre.xy * 312. );
 	current += vec2f( p.y * ( .11 + ( .19 * gyre.z ) ), 0. );
+	current = mix( current, ( vec2f( mouth / ( 1. + ( run * .002 ) ), p.y ) - drift ) + ( gyre.yx * 152. ), .78 * smoothstep( -112., 156., run ) );
 	let eddy: vec4f = noiseAt( current / vec2f( 382., 805. ) );
 	let flow: vec4f = noiseAt( ( current + ( eddy.xy * 44. ) ) / vec2f( 720., 2150. ) );
 	let silt: f32 = smoothstep( -.27, .34, ( ( ( ( flow.x + ( .35 * flow.y ) ) + ( .19 * eddy.z ) ) - ( .000085 * p.y ) ) - .06 ) + ( .48 * gyre.y ) );
 
 	if ( ( place > .5 ) && ( place < 3.5 ) ) {
 
+		let outflow: f32 = smoothstep( -40., 315., -p.y );
+		let splay: f32 = plume * ( ( .72 + ( .38 * eddy.z ) ) + ( .53 * flow.x ) );
+		let suspended: f32 = mix( .13 * silt, ( .08 * silt ) + ( .87 * splay ), outflow );
 		bottom = vec3f( .42, .384, .29 );
-		deep = mix( vec3f( .053, .151, .142 ), vec3f( .52, .46, .32 ), ( ( silt * ( 1. - smoothstep( 650., 2550., -p.y + ( gyre.x * 1700. ) ) ) ) * ( 1. - smoothstep( 2.1, 2.9, place ) ) ) * ( .19 + ( .57 * ( 1. - smoothstep( -530., -70., p.y ) ) ) ) );
+		deep = mix( vec3f( .053, .151, .142 ), vec3f( .52, .46, .32 ), suspended * ( 1. - smoothstep( 2.1, 2.9, place ) ) );
 		absorb = vec3f( 1.47, 1.05, 1.22 );
 
 	}
 
 	if ( ( place > .5 ) && ( place < 2.5 ) ) {
 
-		let front: f32 = smoothstep( -.012, .012, ( ( flow.z + ( .19 * eddy.y ) ) + ( .14 * n.z ) ) - ( .0005 * p.x ) );
-		let bloom: f32 = smoothstep( .03, .38, ( eddy.w * .45 ) + flow.w ) * front;
-		deep = mix( deep, vec3f( .315, .41, .162 ), bloom * .41 );
+		let algae: vec4f = noiseAt( ( ( ( p - drift ) + ( gyre.xy * 514. ) ) + ( 144. * n.yx ) ) / 1643. );
+		let front: f32 = smoothstep( -.012, .012, ( ( algae.z + ( .13 * eddy.y ) ) + ( .14 * n.z ) ) - ( .00013 * p.x ) );
+		let bloom: f32 = smoothstep( .03, .38, ( eddy.w * .25 ) + algae.w ) * front;
+		deep = mix( deep, vec3f( .315, .41, .162 ), ( bloom * .35 ) * ( 1. - smoothstep( 786., 2340., run ) ) );
 		deep *= .89 + ( .14 * front );
+		let seam: f32 = smoothstep( .35, .38, ( plume + ( .26 * eddy.y ) ) + ( .14 * flow.x ) );
+		deep = mix( deep, vec3f( .497, .49, .376 ), ( seam * .27 ) * smoothstep( 0., 176., run ) );
 
 	}
 

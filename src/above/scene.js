@@ -213,23 +213,39 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   vec3 deep=vec3(.012,.095,.15);
   vec3 absorb=vec3(.38,.16,.135);
-  vec2 drift=vec2(.32,-.61)*t;
+  // Backtrace along a curving plume. Its cross section spreads as the
+  // current slows, with separate sources for the two tidal outlets.
+  float delta=smoothstep(1.,2.,place);
+  vec2 drift=mix(vec2(-.49,-.29),vec2(.37,-.63),delta)*t;
+  float run=max(0.,-p.y-mix(151.,270.,delta));
+  float bend=mix(38.-run*.86,176.+run*.58,delta);
+  float mouth=p.x-bend-68.*n.y-94.*sin(.006*run);
+  float jet=mix(min(abs(mouth),abs(mouth-639.)),abs(mouth),delta);
+  float halfWidth=mix(74.,246.,delta)+.49*run;
+  float plume=exp(-jet/halfWidth)*(1.-smoothstep(740.,2050.,run));
   vec4 gyre=noiseAt((p-drift)/7417.+vec2(place*.256,.4));
   vec2 current=p+vec2(318.*place,0.)-drift+vec2(57.,22.)*n.xy+gyre.xy*312.;
   current+=vec2(p.y*(.11+.19*gyre.z),0.);
+  current=mix(current,vec2(mouth/(1.+run*.002),p.y)-drift+gyre.yx*152.,.78*smoothstep(-112.,156.,run));
   vec4 eddy=noiseAt(current/vec2(382.,805.));
   vec4 flow=noiseAt((current+eddy.xy*44.)/vec2(720.,2150.));
   float silt=smoothstep(-.27,.34,flow.x+.35*flow.y+.19*eddy.z-.000085*p.y-.06+.48*gyre.y);
   if(place>.5 && place<3.5){
+    float outflow=smoothstep(-40.,315.,-p.y);
+    float splay=plume*(.72+.38*eddy.z+.53*flow.x);
+    float suspended=mix(.13*silt,.08*silt+.87*splay,outflow);
     bottom=vec3(.42,.384,.29);
-    deep=mix(vec3(.053,.151,.142),vec3(.52,.46,.32),silt*(1.-smoothstep(650.,2550.,-p.y+gyre.x*1700.))*(1.-smoothstep(2.1,2.9,place))*(.19+.57*(1.-smoothstep(-530.,-70.,p.y))));
+    deep=mix(vec3(.053,.151,.142),vec3(.52,.46,.32),suspended*(1.-smoothstep(2.1,2.9,place)));
     absorb=vec3(1.47,1.05,1.22);
   }
   if(place>.5 && place<2.5){
-    float front=smoothstep(-.012,.012,flow.z+.19*eddy.y+.14*n.z-.0005*p.x);
-    float bloom=smoothstep(.03,.38,eddy.w*.45+flow.w)*front;
-    deep=mix(deep,vec3(.315,.41,.162),bloom*.41);
+    vec4 algae=noiseAt((p-drift+gyre.xy*514.+144.*n.yx)/1643.);
+    float front=smoothstep(-.012,.012,algae.z+.13*eddy.y+.14*n.z-.00013*p.x);
+    float bloom=smoothstep(.03,.38,eddy.w*.25+algae.w)*front;
+    deep=mix(deep,vec3(.315,.41,.162),bloom*.35*(1.-smoothstep(786.,2340.,run)));
     deep*=.89+.14*front;
+    float seam=smoothstep(.35,.38,plume+.26*eddy.y+.14*flow.x);
+    deep=mix(deep,vec3(.497,.49,.376),seam*.27*smoothstep(0.,176.,run));
   }
   if(place>3.5){
     float brine=smoothstep(306.,441.,p.x);
