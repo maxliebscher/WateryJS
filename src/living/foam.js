@@ -61,7 +61,9 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
   pixels(ctx,(x,y,d,i)=>{
     // Round pores expand into their neighbours as the lamella thins.
     // The bisector limits expansion only at actual points of contact.
-    const u=x*154+1.6*noise(x*32,y*32), v=y*154+noise(x*29+17,y*26)
+    const warp=noise(x*54,y*68)
+    const u=x*204+2.6*noise(x*32,y*32)+.82*warp
+    const v=y*204+2*noise(x*29+17,y*26)-.69*warp
     const ix=Math.floor(u), iy=Math.floor(v)
     let nearest=4, second=4, radius=0
     for(let j=iy-1;j<=iy+1;j++) for(let k=ix-1;k<=ix+1;k++){
@@ -74,8 +76,10 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
       }else if(d2<second) second=d2
     }
     const thickness=noise(u*.11,v*.11)+.24*noise(u*1.3,v*1.3)
-    const aperture=radius+.44-thickness
-    const edge=Math.max(Math.sqrt(nearest)-aperture,.046-(second-nearest))
+    // Rupture removes whole neighbouring walls in drained patches.
+    const rupture=Math.max(0,.53-thickness)
+    const aperture=radius+.38-thickness+2.7*rupture
+    const edge=Math.max(Math.sqrt(nearest)-aperture,.046-1.6*rupture-(second-nearest))
     const rim=Math.exp(-370*edge*edge)
     const g=183+42*rim+35*rand()+17*thickness
     d[i]=g; d[i+1]=g; d[i+2]=g-5
