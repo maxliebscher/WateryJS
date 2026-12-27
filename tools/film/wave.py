@@ -538,8 +538,9 @@ def ocean():
         # Entrained bubbles on the spent side of the break.
         churn = node(tree,"Attribute",attribute_name="churn").outputs["Fac"]
         bubbles = noise(tree,stream,16,(1.8,2.2,1.4),3)
-        flecks = ramp(tree,bubbles,.34,.63,(.24,)*3,(1,)*3)
-        cap = calc(tree,"MULTIPLY",churn,calc(tree,"MAXIMUM",edge,flecks))
+        flecks = ramp(tree,bubbles,.51,.68,(0,)*3,(.86,)*3)
+        strands_cap = calc(tree,"MULTIPLY",edge,tear)
+        cap = calc(tree,"MULTIPLY",churn,calc(tree,"MAXIMUM",strands_cap,flecks))
         white = calc(tree,"MAXIMUM",white,cap)
         relief_foam = node(tree,"Bump")
         relief_foam.inputs["Distance"].default_value = .003
@@ -1242,7 +1243,7 @@ def place(index, eye, origin, lateral, vertices, triangles):
 
 from transport import material as parcel_chart, jets, opening
 from retime import surface, ticks, match, advect_bins
-from landing import contacts, crown, footprint, smooth, shot_weights
+from landing import churn_mask, contacts, crown, footprint, smooth, shot_weights
 from hollow import corridor, fair_fringe
 from apron import repair
 
@@ -1313,11 +1314,15 @@ for number,time in ticks(int(first),int(last),factor):
         gate = opening(vertices, triangles, early, stretch)
     if view in ("outside","headland"):
         repair(vertices,triangles)
-    liquid = geometry("Wave", vertices[:,:3], triangles, water)
-    objects = [liquid]
     contact = landing(vertices)
     if meta.get("track"):
         contact = track_pose(meta["track"],index,origin,lateral)[2]
+    if late:
+        arrival = smooth((index-69)/1.4)*smooth((75-index)/3)
+        if arrival:
+            repair(vertices,triangles,contact,arrival)
+    liquid = geometry("Wave", vertices[:,:3], triangles, water)
+    objects = [liquid]
     print("Landing", contact)
     if mode == "clay":
         impact = None
@@ -1371,12 +1376,10 @@ for number,time in ticks(int(first),int(last),factor):
             curtain_mask *= 1-retain*(1-smooth((z-2.36)*3))
             sheet = np.maximum(sheet*(1-.89*curtain_mask),front)
             # Restrict aeration to low, already broken water.
-            spent = broken(x,y,z,contact)*smooth((3.14-z)/.64)*smooth((x-1.6)/1.4)
-            arrival = smooth((index-69)/1.4)*smooth((75-index)/3)
             water.node_tree.nodes["Wind coordinates"].inputs[1].default_value = (origin,-lateral,0)
             shear = arrival*smooth((3-abs(y+contact))/1.6)*smooth((2.72-z)/.35)
             attribute(liquid.data,"contact_shear",shear*smooth((2.8-abs(x-4))/1.4))
-            churn = arrival*spent
+            churn = arrival*churn_mask(vertices,contact,sheet,air,front)
             attribute(liquid.data,"churn",churn)
             attribute(liquid.data,"impact_front",front)
             attribute(liquid.data,"closing",curtain_mask)

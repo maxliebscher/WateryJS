@@ -103,22 +103,68 @@ def crown(events, frame, origin, lateral, seed, count=24000):
     return np.concatenate(batches),np.concatenate(labels)
 
 
-def footprint(vertices,events,frame,origin,lateral):
+def deposit(x,y,z,event,frame,origin):
+    start,px,_,speed = event
+    age = frame-start
+    t = age/24
+    dx = x+origin-px-speed*t
+    spread = .23+2.7*t
+    ripple = np.sin(17*y+3*np.sin(9*dx))+np.sin(29*dx+5*y)
+    return smooth(age/8)*smooth((28-age)/10)*smooth((2.96-z)/.57)*np.exp(
+        -((dx-.45*spread)/spread)**2)*(.72+.14*ripple)
+
+
+def footprint(vertices,events,frame,origin,lateral,blend=True):
     x,y,z = vertices[:,:3].T
-    lane = (lateral-y)*4-.5
+    lane = (lateral-y)*4
     front = np.zeros(len(x),'f')
-    for k,(start,px,_,speed) in events.items():
-        age = frame-start
-        if not 0<age<28:
+    active = {k:e for k,e in events.items() if 0<frame-e[0]<28}
+    for k,event in active.items():
+        ids = np.flatnonzero((lane>=k)&(lane<k+1)&(z<2.96))
+        front[ids] = deposit(x[ids],y[ids],z[ids],event,frame,origin)
+    if not blend:
+        return front
+
+    # Disjoint seam bands. Blend only where both deposits have support.
+    # Return excess to the same band, bounded by the two source values.
+    for k,event in active.items():
+        if k-1 not in active:
             continue
-        # Blend deposited foam across neighbouring tracks. A step at
-        # every lane edge also becomes a ridge in the wash bump map.
-        ids = np.flatnonzero((abs(lane-k)<.85)&(z<2.96))
-        weight = smooth((.85-abs(lane[ids]-k))/.70)
-        t = age/24
-        dx = x[ids]+origin-px-speed*t
-        spread = .23+2.7*t
-        ripple = np.sin(17*y[ids]+3*np.sin(9*dx))+np.sin(29*dx+5*y[ids])
-        front[ids] += weight*smooth(age/8)*smooth((28-age)/10)*smooth((2.96-z[ids])/.57)*np.exp(
-            -((dx-.45*spread)/spread)**2)*(.72+.14*ripple)
+        ids = np.flatnonzero((abs(lane-k)<.35)&(front>0))
+        if not len(ids):
+            continue
+        u = lane[ids]-k
+        a,b = [deposit(x[ids],y[ids],z[ids],e,frame,origin)
+               for e in (active[k-1],event)]
+        src = front[ids].astype(float)
+        target = a+(b-a)*smooth((u+.35)/.7)
+        # Limit transfer into exponentially small tails.
+        overlap = np.minimum(a,b)/np.maximum(np.maximum(a,b),1e-20)
+        weight = smooth(overlap*6)*smooth((.35-abs(u))/.35)
+        # Shift the common boundary value, preserving continuity even
+        # when the two sides have different sampling densities.
+        error = (target-src)*smooth(overlap*6)
+        lo,hi = np.minimum(a,b)-src,np.minimum(np.maximum(a,b),src.max())-src
+        lo = np.minimum(lo,0)
+        hi = np.maximum(hi,0)
+        delta = np.clip(error,lo,hi)
+        for _ in range(12):
+            excess = delta.sum()
+            if abs(excess)<1e-8*src.sum():
+                break
+            free = weight*((delta>lo) if excess>0 else (delta<hi))
+            if not free.sum():
+                break
+            delta = np.clip(delta-excess*free/free.sum(),lo,hi)
+        if abs(delta.sum())<1e-6*src.sum():
+            front[ids] = src+delta
     return front
+
+
+def churn_mask(vertices,contact,sheet,air,front):
+    # The spent side is a half-plane, not a source of bubbles. Require
+    # actual entrainment and fade with distance from the local impact.
+    x,y,z = vertices[:,:3].T
+    distance = np.hypot((x-3.85)/1.65,(y+contact+.55)/2.35)
+    strength = np.maximum(front,np.minimum(sheet,smooth(air/.62)))
+    return strength*smooth((1-distance)/.64)*smooth((3.14-z)/.64)

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 import numpy as np
 from transport import opening, material, jets
-from landing import bridges, crown, footprint, shot_weights
+from landing import churn_mask, smooth, bridges, crown, footprint, shot_weights
 
 
 class Transport(unittest.TestCase):
@@ -56,6 +56,50 @@ class Transport(unittest.TestCase):
         wash = footprint(v,{12:(68,27,2.4,7),13:(71,27,2.4,7)},75,24,0)
         self.assertGreater(wash.min(),.01)
         self.assertLess(np.ptp(wash),.001)
+
+    def test_blending_conserves_deposit_and_empty_lanes(self):
+        events = {12:(64,27,2.4,7),13:(67,27,2.4,6),15:(72,27,2.4,7)}
+        y,x = np.mgrid[-4.2:-2.7:121j,2:9:90j]
+        v = np.column_stack((x.ravel(),y.ravel(),np.full(x.size,2.2)))
+        for frame in (70,71):
+            source = footprint(v,events,frame,24,0,blend=False)
+            result = footprint(v,events,frame,24,0)
+            np.testing.assert_array_equal(result>0,source>0)
+            self.assertFalse(result[(v[:,1]<-3.5)|(v[:,1]>-3)].any())
+            self.assertGreater(np.max(abs(result-source)),.001)
+            self.assertEqual(result.max(),source.max())
+            np.testing.assert_allclose(result.sum(dtype=float),source.sum(dtype=float),rtol=1e-6)
+            zero = np.zeros_like(source)
+            self.assertFalse(churn_mask(v,3,zero,zero,zero).any())
+            mask = churn_mask(v,3,source,source,result)
+            self.assertFalse(mask[(v[:,0]>5.5)|(source==0)].any())
+            self.assertGreater(mask.max(),0)
+
+    def test_calm_foreground_has_no_extra_bubbles(self):
+        y,x = np.mgrid[-7.12:-4.13:30j,5.52:8.51:30j]
+        v = np.column_stack((x.ravel(),y.ravel(),np.full(x.size,2.06)))
+        full = np.ones(len(v))
+        self.assertFalse(churn_mask(v,3.86264,full,full,full).any())
+
+    def test_narrow_parallel_troughs(self):
+        from apron import repair
+        y,x = np.mgrid[-5.5:-2.5:151j,3:5.5:126j]
+        dips = sum(np.exp(-((y-centre)/.045)**2) for centre in (-4.35,-4,-3.65))
+        level = 2.22-.04*(x-4)
+        z = level-.006*dips*np.exp(-((x-4.25)/.66)**4)
+        v = np.column_stack((x.ravel(),y.ravel(),z.ravel()))
+        a = np.arange(x.size).reshape(x.shape)[:-1,:-1].ravel()
+        w = x.shape[1]
+        t = np.vstack((np.stack((a,a+1,a+w+1),1),np.stack((a,a+w+1,a+w),1)))
+        repair(v,t,4,smooth(1/1.4))
+        interior = abs(x-4.25)<.5
+        self.assertGreater((level-z)[interior].max(),.0059)
+        # Compare with both banks ten centimetres away. Volume
+        # preservation may lower the mean height of the whole patch.
+        residual = level-v[:,2].reshape(z.shape)
+        contrast = residual[5:-5]-.5*(residual[10:]+residual[:-10])
+        self.assertLess(abs(contrast).max(),.0001)
+        np.testing.assert_array_equal(v[:,:2],np.column_stack((x.ravel(),y.ravel())))
 
     def test_ballistics_survive_window_shift(self):
         events = {16:(71,26,2.42,7)}
