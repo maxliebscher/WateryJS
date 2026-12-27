@@ -1,4 +1,19 @@
-# Offline breaking wave
+# Breaking wave
+
+## Interactive WebGL 2 loop
+
+Run `npm run dev` and open `/examples/barrel.html`. Drag to orbit, switch between Outside and Tube, pause or select quarter speed. Use `?quality=lite` for 720p, reduced shader detail and fewer particles. The default renders up to 1080 pixels tall. Use `?view=tube&frame=0.25` for a still at a quarter second. The geometry repeats every second while the flow texture continues moving.
+
+The bundled `examples/peel.bin` uses the 3 cells/m phased run. To replace it locally from the full film export use Python 3 and NumPy from the repository root. No Blender render or impact export is required.
+
+```sh
+python3 -B tools/barrel/web.py .barrel-cache/film15 examples/peel.bin
+node --test test/web-peel.test.mjs
+```
+
+The exporter needs scene.json and WWF1 frames 40–69. It traces connected sections, aligns the curl, blends six overlapping phases and caps the ocean. WBL1 stores a 20-byte little-endian header (magic, three uint32 counts for phases, sections and surface columns, then float32 peel speed), followed by signed 16-bit X and height pairs at 4096 units/m for all interior columns. The last records each contain five floats for contact time in seconds, local X, height, crest coordinate and speed. Only connected trough contacts feed the instanced splash. Geometry uses 191 interior columns for coarse runs and 319 for production. The browser builds the two outer columns, underside and end caps once. Surface shading transports procedural foam in arc and crest coordinates. It approximates the flow without loading the raw markers.
+
+## Offline volume tools
 
 See [Cycles film export](wave-film.md) for offline rendering from raw checkpoints and parallel browser packing.
 
@@ -62,7 +77,7 @@ The last row extrapolates grid and marker counts, CFL substeps and relaxation pa
 
 ## Inspect
 
-Run `npm run dev` and open `/examples/barrel.html?view=tube&quality=film&cache=/.barrel-cache/5.wbc`. For g16 replace the cache path with `/.barrel-cache/g16.wbc`. Serve large files over HTTP with byte ranges. The player reads the frame index and decompresses one frame at a time. Servers returning the whole file require it to fit in a browser ArrayBuffer. Omit cache for the small bundled run. Its compact version is reproducible with `node tools/barrel/pack.mjs .barrel-cache/3 examples/barrel.wbc 47 76 --preview`. This filters the fine volume back down to solver resolution, quantizes channels and limits streaks. Views outside, tube, collapse and sheet begin at simulation frames 47, 52, 60 and 68. Add `&frame=0.125` to hold three frames after the camera start. Click the canvas to replay after the last frame. Slow playback keeps all frames. Set `quality=realtime` for fewer integration samples and a smaller streak budget. Both modes use the same volume and time base.
+Run `npm run dev` and open `/examples/barrel.html?view=tube&quality=film&cache=/.barrel-cache/5.wbc`. For g16 replace the cache path with `/.barrel-cache/g16.wbc`. Serve large files over HTTP with byte ranges. The player reads the frame index and decompresses one frame at a time. Servers returning the whole file require it to fit in a browser ArrayBuffer. Use `cache=/examples/barrel.wbc` for the bundled volume API example. The following options apply to explicit WBC playback. Its compact version is reproducible with `node tools/barrel/pack.mjs .barrel-cache/3 examples/barrel.wbc 47 76 --preview`. This filters the fine volume back down to solver resolution, quantizes channels and limits streaks. Views outside, tube, collapse and sheet begin at simulation frames 47, 52, 60 and 68. Add `&frame=0.125` to hold three frames after the camera start. Click the canvas to replay after the last frame. Slow playback keeps all frames. Set `quality=realtime` for fewer integration samples and a smaller streak budget. Both modes use the same volume and time base.
 
 `node tools/barrel/slice.mjs 6` writes diagnostic PGM slices every fourth frame to /tmp. `node tools/barrel/check.mjs .barrel-cache/5` follows a parcel selected at frame 47 until it reaches 0.5 m above still water and compares its travel time with gravity alone. The solver prints RMS face divergence before and after projection in inverse seconds, mean kinetic plus potential energy in J/kg, occupied-cell volume in cubic metres and peak speed in m/s. Occupied volume is resolution-sensitive. Each marker retains its original mass.
 
