@@ -239,10 +239,20 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   // Intersect the refracted segment with upright healed planes.
   if(lake){
+    // A younger fracture terminates against an older stress relief plane.
+    // Evaluate the kinks at both ends of the refracted segment.
+    const warp=wind.mul(.003).add(noise(p.mul(.49)).mul(.009))
+    const primary=q=>q.dot(vec2(.62,1)).sub(.77).add(warp)
     for(const [x,y,d] of [[.62,1,.77],[-.44,1,.39],[1,.12,.43]]){
       const axis=vec2(x,y)
-      const side=p.dot(axis).sub(d).add(wind.mul(.003)).add(noise(p.mul(.49)).mul(.009))
-      const span=shift.dot(axis)
+      const plane=q=>{
+        const offset=q.dot(axis).sub(d).add(warp)
+        if(x<0)return offset.add(q.x.sub(.31).max(0).mul(.17))
+        if(x===1)return offset.sub(q.y.sub(.54).max(0).mul(.23))
+        return offset
+      }
+      const side=plane(p)
+      const span=plane(p.add(shift)).sub(side)
       const z=side.negate().mul(span).div(span.mul(span).add(.0000001)).clamp()
       const distance=side.add(span.mul(z)).abs()
       const along=p.add(shift.mul(z)).dot(vec2(-y,x))
@@ -251,7 +261,10 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const clear=pockets.add(fibres.mul(.53)).smoothstep(-.21,.38)
       // Only inclusions between this intersection and the surface
       // attenuate its light. Reuse the gas samples from the colour pass.
+      const point=p.add(shift.mul(z))
       let visible=cracks
+      if(x<0)visible=visible.mul(primary(point).smoothstep(-.032,0).oneMinus())
+      if(x===1)visible=visible.mul(primary(point).smoothstep(.0,.021))
       for(const {depth,opacity} of extinction){
         const ahead=z.smoothstep(depth-.015,depth+.015)
         visible=visible.mul(opacity.mul(ahead).oneMinus())
