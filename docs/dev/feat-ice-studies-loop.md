@@ -284,3 +284,21 @@ Timed the overhead lake in Chromium SwiftShader WebGL 2 with lateral motion and 
 | Light | 5283 | 2233, 1590, 2099, 2017, 2367, 2002 | 2058 |
 
 Both medians rose from the previous review. These software measurements cannot establish hardware cost. The opening still has polygonal sides, moving plates lack collision response, and close vessel shots on light still lose small branches.
+
+## Ninth review
+
+Fresh 368 to 400 px low views and enlargements of all four cameras, including the break at water level. Cut the puddle impact from the reel first. The terraces hold up intact. The exposed slabs look machined and the two inner pieces overlap adjacent plates during recovery.
+
+1. Straight, square prism edges ignore the irregular fracture paths.
+2. The core can rise through adjacent hinged pieces.
+3. Thick white slab sides have no distinct wet and dry zones.
+4. Spokes from the opening run at constant width without fine branching.
+5. The buried leaf has an unbroken yellow spine and smooth brown tissue.
+6. Hoar at grazing angles sparkles as isolated points.
+7. Pale gas discs lose their dark cores against dense inclusions.
+8. The lake cloud forms a broad diagonal stripe with little fine internal structure.
+9. Vessel needle fronts merge into a uniform mat at the normal distance.
+10. The vessel rim has a bright uninterrupted band at film height.
+
+### Render passes
+100. Puddle 448 px overhead and water level close. Straight polygon edges, square corners and mismatched crack outlines. Rebuilt caps and tapered walls from short segments following the displaced seam field. Bevel highlights now follow the broken edge. Core overlap is still visible.

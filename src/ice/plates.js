@@ -17,21 +17,33 @@ export function impactPlates(seed){
       solid=clip(solid,[dx/len,0,dz/len],(dx*x+dz*z)/len+len*.5-.00035)
     }
     const start=xyz.length/3
-    for(const {n,pts} of solid){
-      const base=xyz.length/3
-      // Carry the undeformed sheet coordinates through the rigid motion.
-      // U above 5.5 identifies a plate rather than loose crushed ice.
-      const top=n[1]>.99
-      if(top){
-        xyz.push(0,0,0)
-        uv.push(6+x,z)
+    // Invert the small crack displacement used by the fracture field.
+    // Subdivide shared edges at the same spacing on both neighbouring cells.
+    const top=solid.find(face=>face.n[1]>.99).pts
+    const cap=xyz.length/3
+    xyz.push(0,0,0,0,-1,0)
+    uv.push(6+x,z,6+x,z)
+    for(let i=0;i<top.length;i+=3){
+      const j=(i+3)%top.length
+      const dx=top[j]-top[i],dz=top[j+2]-top[i+2]
+      const steps=Math.ceil(Math.hypot(dx,dz)/.004)
+      for(let k=0;k<steps;k++){
+        const a=top[i]+dx*k/steps,b=top[i+2]+dz*k/steps
+        const u=a-.0014*Math.sin(145*b)-.0023*Math.sin(68*b+39*a)
+        const v=b-.0011*Math.sin(101*a+55*b)
+        const chip=.5+.5*Math.sin(726*u+549*v)
+        const bevel=.0004+.0012*chip
+        const scale=1-bevel/Math.max(.006,Math.hypot(u-x,v-z))
+        xyz.push((u-x)*scale,0,(v-z)*scale,u-x,-.055-.14*chip,v-z,
+          (u-x)*(.93+.04*chip),-1,(v-z)*(.93+.04*chip))
+        for(let l=0;l<3;l++)uv.push(6+u,v)
       }
-      for(let j=0;j<pts.length;j+=3){
-        xyz.push(pts[j]-x,pts[j+1]-1,pts[j+2]-z)
-        uv.push(6+pts[j],pts[j+2])
-        if(top)ids.push(base,base+1+j/3,base+1+((j/3+1)%(pts.length/3)))
-        else if(j>=6)ids.push(base,base+j/3-1,base+j/3)
-      }
+    }
+    const end=xyz.length/3
+    for(let a=cap+2;a<end;a+=3){
+      const b=a+3===end?cap+2:a+3
+      ids.push(cap,a,b,cap+1,b+2,a+2)
+      for(let l=0;l<2;l++)ids.push(a+l,a+l+1,b+l,b+l,a+l+1,b+l+1)
     }
     // Find the supporting edge farthest from the loaded centre.
     // The two crushed core cells have no outer support.
