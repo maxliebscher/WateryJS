@@ -61,8 +61,10 @@ export function tarn(scene) {
   // Keep the bases at different depths and lay their broken reflections
   // on the continuation of the water outside the pigment grid.
   for(let i=0;i<230;i++){
-    const cx=r()*12-6, cz=-5.4+1.23*n(cx,1)-r()*1.7
-    const scale=.13+.63*n(cx*1.6,cz*.74)
+    const cx=r()*12-6
+    const spit=1.38*n(.61*cx,1)**2+.38*Math.cos(3*cx)
+    const cz=-5.1+spit-r()*1.6
+    const scale=(.09+.91*n(cx*1.6,cz*.74))*(.48+.92*n(cx*.76,4))
     for(let j=0;j<21;j++){
       const x=cx+.46*(r()-.5), z=cz+.39*(r()-.5)
       const length=scale*(.46+.76*r()), lean=.61*(r()-.34)
@@ -73,12 +75,15 @@ export function tarn(scene) {
         for(let k=0;k<=end;k++){
           const base=xyz.length/3, t=k/end
           const bend=length*(lean*t*t+.06*t)
-          const u=x+bend+(reflected?.047*Math.sin(29*z+32*t):0)
+          // Project the virtual tip towards the foreground and break
+          // its silhouette into rippled segments on the water plane.
+          const advance=reflected?t*length/(.45+t*length):0
+          const u=(x+bend)*(1-advance*.55)+.13*advance*Math.sin(29*z+32*t)
           const y=reflected?-.017:-.036+t*length
-          const v=z+(reflected?1.31*t*length:.24*t*t*length)
+          const v=z+(reflected?advance*(1-z)*.78:.24*t*t*length)
           const w=width*(1-.98*t)
           xyz.push(u-w,y,v,u+w,y,v)
-          const shade=reflected?.42*(1-t):.21+.86*t
+          const shade=reflected?(.26+.52*Math.sin(24*t+z)**2)*(1-t):.21+.86*t
           for(const l of [.49,1]) rgb.push(color.r*l*shade,color.g*l*shade,color.b*l*shade)
           if(k) faces.push(base-2,base-1,base,base,base-1,base+1)
         }
