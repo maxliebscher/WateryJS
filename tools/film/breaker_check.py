@@ -1,7 +1,7 @@
 """Small cache-independent checks for headland whitewater."""
 import unittest
 import numpy as np
-from breaker import billows, exposed_faces, rim
+from breaker import billows, exposed_faces, jets, rim
 
 
 class Breaker(unittest.TestCase):
@@ -34,6 +34,27 @@ class Breaker(unittest.TestCase):
         faces = np.array([[0,1,2],[1,2,3],[3,4,5]])
         depth = np.array([.6,.7,.5,.13,0,0])
         np.testing.assert_array_equal(exposed_faces(faces,depth),faces[1:])
+
+    def test_jets_follow_contact_and_gravity(self):
+        track = {'arrival':[None,34]}
+        self.assertEqual(len(jets(track,34,0,0,1)),0)
+        a = jets(track,36,0,0,1)
+        self.assertGreater(len(a),1000)
+        np.testing.assert_array_equal(a,jets(track,36,0,0,1))
+        b = jets(track,37,0,0,1)
+        # Match launch IDs by the unchanged transverse speed.
+        _,i,j = np.intersect1d(a[:,5],b[:,5],return_indices=True)
+        self.assertGreater(len(i),1000)
+        np.testing.assert_allclose(b[j,6],a[i,6]-9.81/24,atol=2e-6)
+        np.testing.assert_allclose(b[j,2],a[i,2]+a[i,6]/24-4.905/576,atol=2e-6)
+
+    def test_wall_and_waterline_are_never_cut(self):
+        wall = self.p.copy()
+        wall[:,0] -= 1
+        v = np.array([[2.4,-5,2.38],[3.4,-5,2.05]],'f')
+        _,_,mask,carpet = billows(np.vstack((wall,self.p)),v,4,21.85,1,70)
+        self.assertFalse(mask.any())
+        self.assertLess(carpet.max(),.6)
 
     def test_rim_follows_labels(self):
         ids = np.arange(len(self.p),dtype='uint32')

@@ -67,16 +67,28 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
     density = smooth(np.log1p(field[ids]*3.6)/2.9)
     density *= np.clip(.67+.47*detail+.32*curl,.08,1)
     density *= smooth((xyz[:,2]-1.91)/.18)
+    density *= smooth((4.92+.19*curl-xyz[:,0]-offset)/.68)
     density *= smooth((3.18+.15*curl+.1*detail-xyz[:,2])/.55)
     # Thin the upper fringe into lobes; retain a continuous base.
     density *= smooth((2.89+.21*curl+.16*detail-xyz[:,2])/.42)
+    # The envelope of entrained water excludes shards even in the
+    # gaps between lobes. Never punch out the receiving sea surface.
+    envelope = smooth(field.reshape(SIZE)/.25)
+    for _ in range(3):
+        for axis in range(3):
+            a = np.moveaxis(envelope,axis,0)
+            a[1:-1] = np.maximum(a[1:-1],.86*np.maximum(a[:-2],a[2:]))
     field.fill(0)
     field[ids] = density
     mask = np.zeros(len(vertices),'f')
     x,y,z = vertices[:,:3].T
     near = np.flatnonzero((x+offset>1.3)&(x+offset<6.45)&(z>2)&(z<3.82)&(abs(y+contact)<5.7))
+    lift = smooth((z[near]-2.23)/.19)*smooth((3.22-z[near])/.33)
+    # Leave the continuous rear wall behind the moving impact intact.
+    lift *= smooth((x[near]+offset-2.89)/.55)
+    lift *= smooth((4.86-x[near]-offset)/.49)
     for valid,index,k in stencil((vertices[near,:3]-lower)/STEP):
-        mask[near[valid]] += field[index]*k
+        mask[near[valid]] += envelope.ravel()[index]*lift[valid]*k
     # Deposit foam downstream of the actual footprint. Use time
     # since the peel passed each lane and stop at dry water.
     carpet = np.zeros_like(mask)
@@ -91,8 +103,11 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
         for valid,index,k in stencil(q):
             carpet[shore[valid]] += k*footprint.ravel()[index//SIZE[2]]*(1-.5*step)
     carpet[shore] *= smooth((2.31-z[shore])/.21)*np.exp(-2*age)
-    keep = density>.025
-    return xyz[keep].astype('f'),(.119*np.cbrt(density[keep])).astype('f'),mask,smooth(carpet)
+    # Compress the diffuse halo to a narrow iso-band. The displaced
+    # foam particles supply the edge below the grid scale.
+    density = smooth((density-.09)/.47)
+    keep = density>.012
+    return xyz[keep].astype('f'),(.103*np.cbrt(density[keep])).astype('f'),mask,.56*smooth(carpet)
 
 
 def rim(drops, labels, contact, capacity, offset=0):
@@ -129,6 +144,34 @@ def rim(drops, labels, contact, capacity, offset=0):
 
 def exposed_faces(triangles, immersion):
     """Cull buried glass. Leave the transition ring for per-ray fingers."""
-    buried = immersion > .36
+    buried = immersion > .32
     a,b,c = triangles.T
     return triangles[~(buried[a]&buried[b]&buried[c])]
+
+
+def jets(track, frame, origin, lateral, seed):
+    """Fixed launch records per half metre of measured contact."""
+    batches = []
+    for lane, hit in enumerate(track.get('arrival', ())):
+        if hit is None or not 0 < frame-hit < 18:
+            continue
+        rng = np.random.default_rng([seed & 0xffffffff, lane, 32])
+        # Bundles share a source and direction. Only shutter motion
+        # stretches individual particles.
+        n = 18432
+        a,b,c,d,e = rng.random((5,n//384)).repeat(384,axis=1)
+        u,v,w,s,r = rng.random((5,n))
+        birth = 7*a**2+1.6*u
+        t = (frame-hit-birth)/24
+        vx = 8.52+1+3.4*b+.63*(s-.5)
+        vy = 5*c-.8+.86*(v-.5)
+        vz = 2.4+4.1*d**2+1.12*(w-.5)
+        p = np.empty((n,7),'f')
+        p[:,0] = .355*(hit+birth)-3-origin+3.54+.15*(b-.5)+vx*t
+        p[:,1] = lateral-(lane+e)/2+.05*(v-.5)+vy*t
+        p[:,2] = 2.24+vz*t-4.905*t*t
+        p[:,4],p[:,5],p[:,6] = vx,vy,vz-9.81*t
+        p[:,3] = (.00033+.0068*r**3)*smooth(t*36)*smooth((.39-t)/.18)
+        p[:,3] *= smooth((3.93-p[:,2])/.55)*smooth((12+p[:,1])/.35)
+        batches.append(p[p[:,3]>0])
+    return np.concatenate(batches) if batches else np.empty((0,7),'f')
