@@ -901,6 +901,23 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		foam = ( power * breaking ) * ( ( crest * ( ( .24 + ( .54 * spill ) ) + ( .31 * aeration ) ) ) + ( ( decay * aeration ) * ( .72 + ( .65 * spill ) ) ) );
 		foam += ( wash * ( ( .19 + ( .57 * aeration ) ) + ( .12 * pores ) ) ) * ( .14 + ( .86 * sat( exposed ) ) );
 		foam += ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( 1. - ( .42 * age ) );
+
+		// A reflected train meets the incident swell at the rock armour.
+
+		let wallGap: f32 = mole( p ) - 9.;
+
+		if ( abs( wallGap ) < 42. ) {
+
+			let reflected: f32 = ( phase + ( .41 * wallGap ) ) + ( .31 * lace );
+			let rebound: f32 = sin( reflected ) + ( .57 * sin( phase + ( .8 * lace ) ) );
+			let side: f32 = smoothstep( -7., 8., tip.y - ( .29 * min( 0., tip.x ) ) );
+			let washWidth: f32 = ( 3.9 + ( 2.6 * rebound ) ) + ( 1.6 * pores );
+			let spray: f32 = 1. - smoothstep( .0, 7., wallGap - washWidth );
+			foam += ( spray * ( .24 + ( .46 * aeration ) ) ) * ( .49 + ( .51 * side ) );
+			water += ( ( vec3f( .034, .074, .072 ) * rebound ) * exp( -abs( wallGap ) * .082 ) ) * ( 1. - smoothstep( 27., 42., wallGap ) );
+
+		}
+
 		let outbound: vec2f = p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. );
 		let inbound: vec2f = vec2f( 1., -1. ) * ( vec2f( 690. - mod_float_float( t * 4.1, 2400. ), 525. ) - p );
 		vessel = mix( outbound, inbound, step( dot( inbound, inbound ), dot( outbound, outbound ) ) );
@@ -1049,6 +1066,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		land *= 1. - ( .46 * ( 1. - smoothstep( .7, 1.8, beaconShadow ) ) );
 		land = mix( land, vec3f( .87, .86, .75 ), 1. - smoothstep( 1.65, 2.25, beacon ) );
 		land = mix( land, vec3f( .71, .185, .092 ), 1. - smoothstep( .62, 1.32, beacon ) );
+		let wetStone: f32 = smoothstep( 5.3, 9., ( wall + ( 1.6 * cobble ) ) + ( .91 * sin( phase ) ) );
+		land *= 1. - ( ( .31 * wetStone ) * ( 1. - smoothstep( 10., 14., wall ) ) );
+		let capShadow: f32 = line( p, vec2f( -424., -189. ), vec2f( -335., -200. ) );
+		land *= 1. - ( .31 * ( 1. - smoothstep( .5, 2.4, capShadow ) ) );
 		trees *= smoothstep( 9., 14., wall );
 
 	}

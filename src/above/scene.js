@@ -655,6 +655,17 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     foam=power*breaking*(crest*(.24+.54*spill+.31*aeration)+decay*aeration*(.72+.65*spill));
     foam+=wash*(.19+.57*aeration+.12*pores)*(.14+.86*sat(exposed));
     foam+=stone*(wash+.32*breaking)*(.21+.69*aeration)*(1.-.42*age);
+    // A reflected train meets the incident swell at the rock armour.
+    float wallGap=mole(p)-9.;
+    if(abs(wallGap)<42.){
+      float reflected=phase+.41*wallGap+.31*lace;
+      float rebound=sin(reflected)+.57*sin(phase+.8*lace);
+      float side=smoothstep(-7.,8.,tip.y-.29*min(0.,tip.x));
+      float washWidth=3.9+2.6*rebound+1.6*pores;
+      float spray=1.-smoothstep(.0,7.,wallGap-washWidth);
+      foam+=spray*(.24+.46*aeration)*(.49+.51*side);
+      water+=vec3(.034,.074,.072)*rebound*exp(-abs(wallGap)*.082)*(1.-smoothstep(27.,42.,wallGap));
+    }
     vec2 outbound=p-vec2(mod(t*5.2+296.,2600.)-480.,-274.);
     vec2 inbound=vec2(1.,-1.)*(vec2(690.-mod(t*4.1,2400.),525.)-p);
     vessel=mix(outbound,inbound,step(dot(inbound,inbound),dot(outbound,outbound)));
@@ -780,6 +791,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land*=1.-.46*(1.-smoothstep(.7,1.8,beaconShadow));
     land=mix(land,vec3(.87,.86,.75),1.-smoothstep(1.65,2.25,beacon));
     land=mix(land,vec3(.71,.185,.092),1.-smoothstep(.62,1.32,beacon));
+    float wetStone=smoothstep(5.3,9.,wall+1.6*cobble+.91*sin(phase));
+    land*=1.-.31*wetStone*(1.-smoothstep(10.,14.,wall));
+    float capShadow=line(p,vec2(-424.,-189.),vec2(-335.,-200.));
+    land*=1.-.31*(1.-smoothstep(.5,2.4,capShadow));
     trees*=smoothstep(9.,14.,wall);
   }
   float bare=cliff*smoothstep(.16,.53,ledgeHeight)*(1.-smoothstep(1.86,3.8,-d));
