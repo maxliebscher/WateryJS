@@ -28,6 +28,17 @@ scene.render.engine = "CYCLES"
 scene.render.resolution_x = width
 scene.render.resolution_y = round(width*9/16)
 scene.render.resolution_percentage = 100
+crop = os.getenv("WATERY_CROP")
+if crop:
+    # Pixel coordinates from the top left. Leave the lens and full film
+    # dimensions untouched so comparisons retain the final pixel scale.
+    x, y, w, h = map(int, crop.split(","))
+    rows = scene.render.resolution_y
+    if not (0 <= x < x+w <= width and 0 <= y < y+h <= rows):
+        raise ValueError("WATERY_CROP needs x,y,width,height inside the film")
+    scene.render.use_border = scene.render.use_crop_to_border = True
+    scene.render.border_min_x, scene.render.border_max_x = x/width, (x+w)/width
+    scene.render.border_min_y, scene.render.border_max_y = 1-(y+h)/rows, 1-y/rows
 scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
@@ -781,8 +792,9 @@ for index in range(int(first), int(last)+1):
     print("Landing", contact)
     if mode == "body":
         # Preserve the film lens and crop the left third in image space.
-        scene.render.use_border = scene.render.use_crop_to_border = True
-        scene.render.border_max_x = 1/3
+        if not crop:
+            scene.render.use_border = scene.render.use_crop_to_border = True
+            scene.render.border_max_x = 1/3
         liquid.hide_render = True
     if mode == "coverage":
         # Conservative projected wall proxy, before spray occlusion.
