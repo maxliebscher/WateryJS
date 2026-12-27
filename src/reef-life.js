@@ -757,8 +757,27 @@ export function createReefLife({seed=423,light=false}={}){
     const x=13+rand()*4.6,z=rand()*3.8-2.6
     const q=V(x,pavement(x,z)-.004+rand()*.005,z)
     const r=.012+rand()**3*.045
-    mound(q,r,r*(.39+rand()*.61),pick([0x988a69,0xbfad80,0x697331,0x776451,0x716548]),6)
+    const h=r*(.39+rand()*.61),c=pick([0x988a69,0xbfad80,0x697331,0x776451,0x716548])
+    if(r>.032&&sin(x*14+z*9)>-.46)ledge(q,r,h*.78,c)
+    else mound(q,r,h,c,6)
   }
+  // Short filamentous algae colonise the cracks between larger blades.
+  const beforeTurf=seed
+  for(let i=0;i<(light?670:1800);i++){
+    const x=13.45+rand()*3.15,z=rand()*2.2-1.08
+    const growth=.47+.31*sin(x*17+2*cos(z*11))+.22*cos(z*34+9*x)
+    if(growth<.21)continue
+    const c=pick([0x898039,0xb6af46,0x678434,0x4c6030,0x735447])
+    for(let k=0;k<6;k++){
+      const a=2.4*k+i,l=(.013+.055*rand())*growth
+      const q=V(x,pavement(x,z)-.009,z).add(radial(a,.018*rand()))
+      grid(1,2,c,(u,t)=>{
+        const p=q.clone().add(radial(a,t*t*l*.64,t*l))
+        return [p.add(radial(a+1.57,(u-.5)*.011*(1-.82*t))),.42+1.18*t,t*.006]
+      },false)
+    }
+  }
+  seed=beforeTurf
   const beforeChips=seed
   for(let i=0;i<(light?380:1000);i++){
     const x=13+rand()*4,z=rand()*3-2
