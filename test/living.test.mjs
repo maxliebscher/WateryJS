@@ -71,3 +71,13 @@ test('a partial wash reaches only the newly crossed rows', () => {
   assert.equal(state.water[15],.5)
   assert.equal(state.water[11],.25)
 })
+
+test('bubble trajectories follow the same pigment through overlapping eddies', () => {
+  const anchors = new Float64Array([.45,.52,.57,.45,.2,.6,.81,.45])
+  const centres = anchors.slice(), pigment = anchors.slice()
+  for (const t of [0,5,14,27,83]) {
+    advectFilm(centres, anchors, t, true)
+    advectFilm(pigment, centres, t)
+    for (let i=0;i<anchors.length;i++) assert.ok(Math.abs(anchors[i]-pigment[i])<1e-12)
+  }
+})

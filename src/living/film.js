@@ -4,14 +4,16 @@ import { surfaceLayer } from './layers.js'
 
 // Backtrack a characteristic through two compact, incompressible rotations.
 // Integrate oscillating angular velocity analytically to avoid cumulative diffusion.
-export function advectFilm(uv,base,time){
+export function advectFilm(uv,base,time,forward=false){
   const first=1.6*Math.sin(.17*time), second=1.2*Math.sin(.23*time)
   for(let i=0;i<base.length;i+=2){
     let x=base[i], y=base[i+1]
-    for(let k=0;k<2;k++){
+    for(let stage=0;stage<2;stage++){
+      // Material points traverse the inverse rotations in reverse order.
+      const k=forward?1-stage:stage
       const dx=x-(k?.34:.62),dy=y-(k?.58:.42)
       const w=Math.max(0,1-(dx*dx+dy*dy)*9)
-      const a=w*w*(k?first:second), c=Math.cos(a)-1,s=Math.sin(a)
+      const a=(forward?-1:1)*w*w*(k?first:second), c=Math.cos(a)-1,s=Math.sin(a)
       x+=dx*c-dy*s
       y+=dx*s+dy*c
     }
@@ -37,10 +39,10 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
       const bend=n(5*x,3*y)
       const shear=3*y+.58*n(3*x,5*y)+.087*n(22*x,17*y)
       const fold=n(2*u+shear,v*.74)+.33*n(4*u,6*v)
-      const lane=shear+.21*fold+.012*n(85*x,71*y)
+      const lane=shear+.21*fold+.041*n(u*16,v*15)+.012*n(85*x,71*y)
       const thread=n(x*6,lane*31)+.37*n(u*5,lane*102)
       const density=Math.min(1,Math.max(0,2.1*(.75*fold+.48*bend+.36*thread-.63)))
-      const l=41+100*thread+47*n(u*2,v*3)+29*r()
+      const l=21+100*thread+41*r()+47*n(u*2,v*3)+29*r()
       data[i]=l*.89
       data[i+1]=l
       data[i+2]=l*1.04
@@ -62,12 +64,12 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
   })
   const layer=surfaceLayer(ctx.canvas,size,low?80:192)
   const uv=layer.mesh.geometry.attributes.uv, base=uv.array.slice()
-  const raft=bubbles(low?260:560,size,seed)
+  const raft=bubbles(low?260:560,size,seed,warm,advectFilm)
   layer.mesh.add(raft.mesh)
   let time=5
   function update(dt){
     time+=dt
-    raft.update(dt)
+    raft.update(dt,time)
     advectFilm(uv.array,base,time)
     uv.needsUpdate=true
   }

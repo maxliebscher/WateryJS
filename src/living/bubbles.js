@@ -20,7 +20,7 @@ function bubbleMap(){
   return map
 }
 
-export function bubbles(count,size,seed){
+export function bubbles(count,size,seed,warm,advect){
   const rand=randomStream(seed)
   const geometry=new BufferGeometry(), map=bubbleMap()
   // Three concentric rings describe a shallow spherical cap. The static
@@ -42,11 +42,13 @@ export function bubbles(count,size,seed){
     }
   }
   const x=new Float32Array(count), y=x.slice(), radius=x.slice(), life=x.slice()
+  const origin=new Float32Array(count*2), centres=origin.slice()
   function spawn(i){
-    const t=rand()*6.283, d=.393-.255*rand()**6
-    x[i]=.5+d*Math.cos(t)
-    y[i]=.5+d*Math.sin(t)
-    radius[i]=.0016+.017*rand()**5
+    const t=rand()*Math.PI*2
+    const d=rand()<(warm?.36:.75)?.11+.21*rand():.39-.051*rand()**2
+    origin[i*2]=.5+d*Math.cos(t)
+    origin[i*2+1]=.5+d*Math.sin(t)
+    radius[i]=.0013+(warm?.021:.008)*rand()**6
     life[i]=1+rand()*22
   }
   for(let i=0;i<count;i++){
@@ -72,16 +74,15 @@ export function bubbles(count,size,seed){
   const mesh=new Mesh(geometry,new MeshBasicMaterial({map,transparent:true,depthWrite:false}))
   mesh.frustumCulled=false
   mesh.renderOrder=3
-  let time=0
-  function update(dt){
-    time+=dt
+  function update(dt,time){
     for(let i=0;i<count;i++){
       life[i]-=dt
       if(life[i]<-.35) spawn(i)
-      const a=x[i]-.5,b=y[i]-.5
-      const t=dt*(.013+radius[i])
-      y[i]=.5+b*Math.cos(t)-a*Math.sin(t)
-      x[i]=.5+a*Math.cos(t)+b*Math.sin(t)
+    }
+    advect(centres,origin,time,true)
+    for(let i=0;i<count;i++){
+      x[i]=centres[2*i]
+      y[i]=centres[2*i+1]
       for(let j=0;j<i;j++){
         const dx=x[i]-x[j], dy=y[i]-y[j]
         if(life[j]>0 && life[i]>0 && dx*dx+dy*dy<.83*(radius[i]+radius[j])**2){
@@ -95,7 +96,7 @@ export function bubbles(count,size,seed){
     // a merge change area on the same frame.
     for(let i=0;i<count;i++){
       const s=size*radius[i]*Math.min(1,Math.max(0,life[i]*8))
-      const u=size*(x[i]-.5)+.01*Math.sin(time+i),v=size*(.5-y[i])
+      const u=size*(x[i]-.5),v=size*(.5-y[i])
       for(let j=0;j<stride;j++){
         p.setXYZ(i*stride+j,u+s*cap[j*3],.001+s*cap[j*3+1],v-s*cap[j*3+2])
       }
