@@ -85,18 +85,24 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     // Successive inner banks migrate east and rotate as the neck closes.
     vec2 slip=q+vec2(247.+.23*y,28.-.13*x)+n.zy*55.;
     float ring=length(slip*vec2(.59,1.));
-    float spacing=ring*.104+.000033*ring*ring+.008*y+.58*f.w;
+    float oldBend=length((slip+vec2(75.,-.24*x))*vec2(.51,1.19));
+    float spacing=mix(oldBend,ring,smoothstep(83.,412.,ring))*.121+.008*y+.6*f.w+2.*n.w;
     float scroll=sin(spacing)*smoothstep(68.,201.,ring)*(1.-smoothstep(323.,443.,r));
     float swale=sin(.53*spacing+2.7*n.w)*smoothstep(-425.,92.,x)*(1.-smoothstep(324.,411.,r));
-    vec2 cut=q+vec2(251.+.37*y,35.-.18*x)+vec2(76.*n.z,132.*n.y);
-    float lake=abs(length(cut*vec2(.68,1.))-146.)+max(0.,-cut.x-37.+104.*n.x);
-    float relic=abs(length((cut+vec2(69.,-53.))*vec2(.61,1.))-219.)+max(0.,cut.y+48.);
-    lake=min(lake+42.*n.w,relic+11.+21.*n.x);
+    vec2 cut=q+vec2(96.*n.z,106.*n.y)+14.*f.xy;
+    vec2 backwater=cut+vec2(68.*sin(.016*cut.y+1.4*n.x),27.*sin(.018*cut.x));
+    float west=line(backwater,vec2(-501.,142.),vec2(-344.,-114.));
+    float relic=min(line(backwater,vec2(-340.,-114.),vec2(-212.,-76.)),west);
+    float cutoff=abs(length((cut+vec2(263.,-37.))*vec2(.89,1.12))-132.);
+    float sill=max(0.,-cut.x-267.+54.*n.y);
+    float lake=min(relic+8.+34.*n.w,cutoff+sill+9.+36.*n.x);
+    float pool=line(cut,vec2(-117.,-172.),vec2(53.,-155.));
+    lake=min(lake,pool+14.+22.*n.z);
     float inner=smoothstep(-225.,170.,x)*(1.-smoothstep(362.,405.,r));
     float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
     float shelf=smoothstep(5.,62.,-crossStream)*smoothstep(-.19,.25,n.z+.36*f.y+.09);
     float depth=(6.-.086*river+bar)*(1.-.78*shelf);
-    return max(max(depth,1.65-lake*.074),-.92+.61*scroll+.33*swale+.96*n.z);
+    return max(max(depth,1.68-lake*.073),-.92+.61*scroll+.33*swale+.96*n.z);
   }
   // Linked fault depressions and an interrupted ridge across the playa.
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);

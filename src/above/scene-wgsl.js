@@ -123,19 +123,25 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 		let slip: vec2f = ( q + vec2f( 247. + ( .23 * y ), 28. - ( .13 * x ) ) ) + ( n.zy * 55. );
 		let ring: f32 = length( slip * vec2f( .59, 1. ) );
-		let spacing: f32 = ( ( ( ring * .104 ) + ( ( .000033 * ring ) * ring ) ) + ( .008 * y ) ) + ( .58 * f.w );
+		let oldBend: f32 = length( ( slip + vec2f( 75., -.24 * x ) ) * vec2f( .51, 1.19 ) );
+		let spacing: f32 = ( ( ( mix( oldBend, ring, smoothstep( 83., 412., ring ) ) * .121 ) + ( .008 * y ) ) + ( .6 * f.w ) ) + ( 2. * n.w );
 		let scroll: f32 = ( sin( spacing ) * smoothstep( 68., 201., ring ) ) * ( 1. - smoothstep( 323., 443., r ) );
 		let swale: f32 = ( sin( ( .53 * spacing ) + ( 2.7 * n.w ) ) * smoothstep( -425., 92., x ) ) * ( 1. - smoothstep( 324., 411., r ) );
-		let cut: vec2f = ( q + vec2f( 251. + ( .37 * y ), 35. - ( .18 * x ) ) ) + vec2f( 76. * n.z, 132. * n.y );
-		var lake: f32 = abs( length( cut * vec2f( .68, 1. ) ) - 146. ) + max( 0., ( -cut.x - 37. ) + ( 104. * n.x ) );
-		let relic: f32 = abs( length( ( cut + vec2f( 69., -53. ) ) * vec2f( .61, 1. ) ) - 219. ) + max( 0., cut.y + 48. );
-		lake = min( lake + ( 42. * n.w ), ( relic + 11. ) + ( 21. * n.x ) );
+		let cut: vec2f = ( q + vec2f( 96. * n.z, 106. * n.y ) ) + ( 14. * f.xy );
+		let backwater: vec2f = cut + vec2f( 68. * sin( ( .016 * cut.y ) + ( 1.4 * n.x ) ), 27. * sin( .018 * cut.x ) );
+		let west: f32 = line( backwater, vec2f( -501., 142. ), vec2f( -344., -114. ) );
+		let relic: f32 = min( line( backwater, vec2f( -340., -114. ), vec2f( -212., -76. ) ), west );
+		let cutoff: f32 = abs( length( ( cut + vec2f( 263., -37. ) ) * vec2f( .89, 1.12 ) ) - 132. );
+		let sill: f32 = max( 0., ( -cut.x - 267. ) + ( 54. * n.y ) );
+		var lake: f32 = min( ( relic + 8. ) + ( 34. * n.w ), ( ( cutoff + sill ) + 9. ) + ( 36. * n.x ) );
+		let pool: f32 = line( cut, vec2f( -117., -172. ), vec2f( 53., -155. ) );
+		lake = min( lake, ( pool + 14. ) + ( 22. * n.z ) );
 		let inner: f32 = smoothstep( -225., 170., x ) * ( 1. - smoothstep( 362., 405., r ) );
 		let bar: f32 = inner * ( ( ( .55 + ( 1.6 * n.y ) ) + ( .6 * f.z ) ) + ( .69 * sin( ( .038 * r ) + ( .009 * y ) ) ) );
 		let shelf: f32 = smoothstep( 5., 62., -crossStream ) * smoothstep( -.19, .25, ( n.z + ( .36 * f.y ) ) + .09 );
 		let depth: f32 = ( ( 6. - ( .086 * river ) ) + bar ) * ( 1. - ( .78 * shelf ) );
 
-		return max( max( depth, 1.65 - ( lake * .074 ) ), ( ( -.92 + ( .61 * scroll ) ) + ( .33 * swale ) ) + ( .96 * n.z ) );
+		return max( max( depth, 1.68 - ( lake * .073 ) ), ( ( -.92 + ( .61 * scroll ) ) + ( .33 * swale ) ) + ( .96 * n.z ) );
 
 	}
 
