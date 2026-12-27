@@ -111,6 +111,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   const frost=vec3(.79,.93,.97)
   const mask=cover?texture(cover,p):vec3(1,0,0)
   const ground=bed?texture(bed,p).rgb:vec3(.0003,.006,.005)
+  let clearLeaf
   let base=bed?texture(bed,p.add(shift)).rgb:ground
   if(puddle&&relief){
     // Resolve a near-surface leaf above the bed mip chain. The blade
@@ -130,6 +131,15 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       .mul(u.smoothstep(-1.38,-1.34)).mul(u.smoothstep(.84,1).oneMinus())
     const tissue=vec3(.31,.104,.032).mul(t.smoothstep(-.04,.04).mul(.58).add(.52))
       .mul(micro.b.add(.42)).add(vec3(.32,.23,.09).mul(vein.add(stem)))
+    // Gas rejected by the early freeze front gathers just beyond
+    // the blade. Leave a transparent zone inside this beaded boundary.
+    const border=t.abs().sub(u.mul(u).oneMinus().mul(.41))
+      .add(noise(p.mul(.92)).mul(.086))
+    clearLeaf=border.smoothstep(.096,.26).oneMinus()
+    const bead=border.sub(.185).abs().smoothstep(.006,.045).oneMinus()
+      .mul(micro.b.smoothstep(.38,.72))
+    const amber=base.mul(vec3(.55,.65,.69)).add(vec3(.012,.024,.026))
+    base=mix(base,amber,clearLeaf).add(frost.mul(bead).mul(.31))
     base=mix(base,tissue,blade.max(stem).mul(.88))
   }
   let col=base.mul(trans).add(vec3(.002,.038,.045).mul(trans.oneMinus())).toVar()
@@ -168,11 +178,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   if(puddle){
     // Air trapped below a receding shelf reflects light back through the slab.
-    const air=texture(cover,p.add(shift)).b
+    const air=texture(cover,p.add(shift)).b.mul(relief?clearLeaf.oneMinus():1)
     if(relief){
-      const ceiling=mask.b
+      const ceiling=mask.b.mul(clearLeaf.oneMinus())
       const displaced=texture(cover,p.sub(vec2(.25,.956).mul(thickness.div(size)))).b
-      const shade=displaced.sub(ceiling).max(0)
+      const shade=displaced.sub(ceiling).max(0).mul(clearLeaf.oneMinus())
       const side=ceiling.sub(air).abs()
       col=col.mul(shade.mul(.52).oneMinus())
         .add(frost.mul(side).mul(micro.b.add(.2)).mul(.38).mul(age))
@@ -289,7 +299,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     col=col.add(frost.mul(abrasion).mul(age).mul(.19))
   }
   col=mix(col,sky,fresnel).toVar()
-  if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()
+  if(clearLeaf)white=white.mul(clearLeaf.oneMinus())
+  if(cover)col=col.add(mask.g.mul(cracks).mul(.35).mul(clearLeaf?clearLeaf.oneMinus():1)).toVar()
   if(!vessel)col=mix(col,frost.mul(micro.b.mul(.32).add(.74)),lake?white.mul(.61):white).toVar()
 
   if(puddle){
