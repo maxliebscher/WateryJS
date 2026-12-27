@@ -900,7 +900,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let power: f32 = ( ( mix( .095, .93, cliff ) * ( .57 + ( .51 * group ) ) ) * sat( exposed ) ) * ( 1. - ( .94 * shadow ) );
 		foam = ( power * breaking ) * ( ( crest * ( ( .24 + ( .54 * spill ) ) + ( .31 * aeration ) ) ) + ( ( decay * aeration ) * ( .72 + ( .65 * spill ) ) ) );
 		foam += ( wash * ( ( .19 + ( .57 * aeration ) ) + ( .12 * pores ) ) ) * ( .14 + ( .86 * sat( exposed ) ) );
-		foam += ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( 1. - ( .42 * age ) );
+
+		// Entrained foam drains in the lee of exposed ledges. Combine
+		// overlapping layers as coverage so the rock can show through.
+
+		let backwash: f32 = noiseAt( ( driftUV + ( 9. * f.xy ) ) / vec2f( 23., 71. ) ).w;
+		let drainage: f32 = smoothstep( -.19, .25, backwash + ( .41 * pores ) );
+		let rockWash: f32 = ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( 1. - ( .42 * age ) );
+		let covered: f32 = 1. - exp( -1.27 * ( foam + rockWash ) );
+		let shelterRock: f32 = smoothstep( .03, .44, ledge ) * ( 1. - smoothstep( .24, 1.42, d ) );
+		foam = mix( foam + rockWash, ( covered * ( .83 + ( .41 * drainage ) ) ) * ( 1. - ( .62 * shelterRock ) ), cliff );
 
 		// A reflected train meets the incident swell at the rock armour.
 
