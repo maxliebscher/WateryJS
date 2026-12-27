@@ -100,7 +100,27 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   const frost=vec3(.79,.93,.97)
   const mask=cover?texture(cover,p):vec3(1,0,0)
   const ground=bed?texture(bed,p).rgb:vec3(.0003,.006,.005)
-  const base=bed?texture(bed,p.add(shift)).rgb:ground
+  let base=bed?texture(bed,p.add(shift)).rgb:ground
+  if(puddle&&relief){
+    // Resolve a near-surface leaf above the bed mip chain. The blade
+    // curls away from the midrib, increasing its refractive offset.
+    const delta=p.add(shift.mul(.46)).sub(vec2(.493,.552))
+    const u=delta.dot(vec2(.83,-.56)).div(.046)
+    const across=delta.dot(vec2(.56,.83)).div(.046)
+    const t=across.add(u.mul(u).mul(.09)).add(shift.y.mul(across.abs()).mul(5))
+    const phase=u.mul(5).add(u.mul(u).mul(.91)).add(noise(p.mul(.44)).mul(.38)).sub(t.abs().mul(4)).add(t.mul(.41))
+    const rib=phase.fract().sub(.5).abs()
+    const lobe=phase.mul(6.283).cos().mul(.051).add(.41).add(noise(p.mul(4)).mul(.22))
+    const edge=t.abs().sub(u.mul(u).oneMinus().mul(lobe))
+    const aa=edge.fwidth().clamp(.004,.08)
+    const blade=edge.div(aa).smoothstep(-1,1).oneMinus()
+    const vein=rib.smoothstep(.01,.065).oneMinus().mul(.21)
+    const stem=t.abs().smoothstep(.006,.026).oneMinus()
+      .mul(u.smoothstep(-1.38,-1.34)).mul(u.smoothstep(.84,1).oneMinus())
+    const tissue=vec3(.31,.104,.032).mul(t.smoothstep(-.04,.04).mul(.58).add(.52))
+      .mul(micro.b.add(.42)).add(vec3(.32,.23,.09).mul(vein.add(stem)))
+    base=mix(base,tissue,blade.max(stem).mul(.88))
+  }
   let col=base.mul(trans).add(vec3(.002,.038,.045).mul(trans.oneMinus())).toVar()
   if(lake||vessel){
     const layers=gasLayers(seed,n,count,vessel)

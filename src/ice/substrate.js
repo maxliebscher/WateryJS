@@ -219,7 +219,7 @@ function debris(n,data,map,r){
   // Curled leaves resting on the bottom. Broken lobes shadow the mud,
   // while the central rib and veins catch the transmitted light.
   for(let i=0;i<13;i++){
-    const x=i===0?.493:i===1?.71:r(),y=i===0?.61:i===1?.315:r()
+    const x=i===0?.327:i===1?.71:r(),y=i===0?.61:i===1?.315:r()
     const size=n*(.009+.022*r())
     ctx.save()
     ctx.translate(x*n,y*n)
