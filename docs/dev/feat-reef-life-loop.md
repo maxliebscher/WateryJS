@@ -22,3 +22,21 @@ Each pass records views, three visible gaps, intervention and outcome.
 19. Garden and Grass, three consecutive light frames each. Angular table tips, distant surface edge, texture drift on flexible tissue. Rounded branch ends, faded the far interface and anchored detail to rest positions. Motion holds together, but shared canopy bounds submit too many hidden triangles.
 20. All four views at 1280 × 720. Small plate rims shimmer, some stars hover, fish have solid triangle tails. Reduced small-form tessellation, split canopy bounds and seated the stars lower. Peak visible geometry falls to 2.13 M triangles. Tail shape remains conspicuous.
 21. All five controls on light, live WebGL dive strip and high Garden on WebGPU offscreen. Uniform fish flanks, flat tails, rigid turns. Forked each tail, added dorsal fins, iridescence, bars and pitching. Both detail levels draw offscreen on WebGPU. Schools still turn as groups and the waterline remains an approximation.
+
+## Portfolio review
+
+Fresh 1280 × 720 eye views and 150% detail crops of Roots, Garden, Grass and Thorns.
+Cut Roots first. Three matching umbrellas and a hard horizontal stripe dominate
+the composition even at thumbnail size. None of the four is ready to sign off.
+
+1. Roots have identical radial arches with no branching hierarchy.
+2. Garden lacks a single steep, layered outcrop. The tubes and tentacles appear detached.
+3. Root feet look threaded with beads instead of encrusted bark on a sloping bed.
+4. Grass is a uniform lawn hiding a bed of identical stones. The squirts look like fruit.
+5. The star has five intersecting inflated limbs with dots down their seams.
+6. Table branches hover in rows like upright dowels above the thorns.
+7. Crown spines are uniform cones arranged in bright straight ranks.
+8. The waterline reads as a horizontal sash and the light does not track the surface.
+9. Illumination lacks directional cast shadows and depth-dependent colour separation.
+10. Coral, sponge and rock share a blurry stamped fabric with too little fine relief.
+22. Roots. Radial symmetry, even girth, no forks. Staggered takeoff heights, curved each descending path and split long roots into daughter supports. Irregular openings now reveal the slope. The stripe remains.

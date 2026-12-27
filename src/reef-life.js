@@ -288,14 +288,32 @@ export function createReefLife({seed=423,light=false}={}){
     const c=pick([0x533e32,0x44332f,0x694e37])
     const toe=o.clone().add(radial(a,l))
     const y=bed(toe.x,toe.z)
-    const at=t=>o.clone().add(radial(a+.19*sin(5*t+a),l*sin(t*1.52),-(o.y-y+.13)*t*t))
-    grid(20,40,c,(u,t)=>{
-      const b=u*tau,p=at(t)
-      const axis=at(t+.001).sub(p).normalize(),side=radial(a+1.57,1)
-      const w=(.041+.078*(1-t)**3+.06*t**9)*(1+.12*sin(9*b+4*t+a)+.08*cos(4*b-t))
-      p.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
-      return [p,.68+.32*sin(9*b+4*t+a)+.19*sin(16*b+7*t)]
-    })
+    const phase=7*l+o.x
+    const rise=.22+.13*sin(phase)
+    const at=t=>{
+      const bow=t*(1-t)
+      const reach=l*(1-(1-t)**(1.7+.66*cos(a)))
+      return o.clone().add(radial(a,reach,(y-o.y-.08)*t+rise*bow*3))
+        .add(radial(a+1.57,bow*(.59*sin(phase+4*t)+.18*cos(9*t+a)),.15*bow*sin(12*t+a)))
+    }
+    function limb(path,r,n){
+      grid(n,32,c,(u,t)=>{
+        const b=u*tau,p=path(t)
+        const axis=path(Math.min(1,t+.0001)).sub(path(Math.max(t-.0001,0))).normalize()
+        const side=axis.clone().cross(radial(a+1.57,1)).normalize()
+        const grain=8*b+3*t+sin(7*t+phase+3*b)
+        const w=r*(.54+.92*(1-t)**5+.69*t**8+.09*cos(11*t+a))
+          *(1+.095*sin(grain)+.08*cos(4*b-t))
+        p.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
+        return [p,.84+.28*sin(grain)+.18*sin(15*b+6*t)]
+      })
+    }
+    limb(at,.065+.026*sin(phase),20)
+    if(l>.87){
+      const start=.26+.12*cos(phase)
+      const fork=t=>at(start+t*(1-start)).add(radial(a+1.2,.52*t*(2-t),-.22*t))
+      limb(fork,.039,10)
+    }
     for(let i=0;i<13;i++){
       const p=at(.73+.24*rand()).add(radial(i*2.4,.065))
       if(i%6===0)plates(p,.11,pick(rose))
@@ -305,8 +323,11 @@ export function createReefLife({seed=423,light=false}={}){
   }
   for(let i=0;i<4;i++){
     const o=V(10+2.4*sin(i*1.63),2.65,-.87-i*.72)
-    rod(o,o.clone().add(V(.3,2,0)),.22,.14,new Color(0x413425))
-    for(let j=0;j<13;j++)root(o,j*2.4,.46+rand()*1.17)
+    rod(o.clone().addScaledVector(up,-1.05),o.clone().add(V(.3,2,0)),.19,.14,new Color(0x413425))
+    for(let j=0;j<13;j++){
+      const foot=o.clone().add(V(.08*sin(j),-.43+.61*sin(8*j+i),.08*cos(j)))
+      root(foot,j*2.4+.22*sin(j*i),.32+rand()*1.33)
+    }
   }
   for(let i=0;i<120;i++){
     const j=i%4, trunk=V(10+2.4*sin(j*1.63),2.82+rand()*.63,-.87-j*.72)
