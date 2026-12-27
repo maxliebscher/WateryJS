@@ -374,6 +374,7 @@ export function createReefLife({seed=423,light=false}={}){
       }
     }
   }
+  const shelters=[]
   function table(p,r,c){
     const hub=p.clone().addScaledVector(up,r*.38)
     rod(p,hub,.074,.067,c)
@@ -395,6 +396,7 @@ export function createReefLife({seed=423,light=false}={}){
             const b=a+s*(1+k)
             const w=r*(.029+.021*rand())
             const tip=fork.clone().add(radial(b,.42*l,l))
+            if(j>=5&&s===1&&!k&&sin(a)>0)shelters.push({tip,a,w})
             grid(7,6,c,(u,t)=>{
               const width=w*(1-.37*t+.09*sin(u*19+5*t))
               const q=fork.clone().lerp(tip,t).add(radial(tau*u,width))
@@ -1303,12 +1305,14 @@ export function createReefLife({seed=423,light=false}={}){
   // through the turns, with velocity evaluated at their own travel time.
   const lanes=[
     [0,.9,-1.7,1.66,.86],[2.65,.84,-1.52,1.48,.76],[5,1.24,-1.72,1.16,.54],
-    [7.59,1.19,.47,.77,.26],[11.74,1.13,.14,.67,.39],[15,.69,-1.59,1.74,.81]
+    [7.59,1.19,.47,.77,.26],[11.74,1.13,.14,.67,.39],[15,.69,-1.59,1.74,.81],
+    [5,1.48,-.62,2.4,.74],[0,0,0,0,0]
   ]
   const pose=new Object3D()
   for(let k=0;k<lanes.length;k++){
-    const species=k%2?1:k===0?0:2
-    const count=light?13:27,geo=fishShape(species)
+    const solitary=k===6,fry=k===7
+    const species=solitary?0:fry?2:k%2?1:k===0?0:2
+    const count=solitary?1:fry?shelters.length:light?13:27,geo=fishShape(species)
     const mesh=new InstancedMesh(geo,scales,count)
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     mesh.frustumCulled=false
@@ -1323,6 +1327,7 @@ export function createReefLife({seed=423,light=false}={}){
     const members=[]
     for(let i=0;i<count;i++){
       const c=pick(species===0?[0xffedac,0xe6ecdb]:species===1?[0xffbf21,0xff9832]:[0x72d9ed,0x68adcc])
+      if(fry)c.setHex(i%3?0xffad29:0x5afaff)
       tint.setXYZ(i,c.r,c.g,c.b)
       phase.setX(i,tau*rand())
       cadence.setX(i,(species===0?12:species===1?21:17)+2*sin(i*7))
@@ -1330,13 +1335,37 @@ export function createReefLife({seed=423,light=false}={}){
         offset:rand()*.33-.165,radius:.73+.42*rand(),beat:rand()*tau})
     }
     group.add(mesh)
-    planShoal(lanes[k],members,clearance)
+    if(solitary){
+      Object.assign(members[0],{length:.325,delay:0,offset:0,radius:1})
+      cadence.setX(0,8.6)
+    }
+    if(!fry)planShoal(lanes[k],members,clearance)
     schools.push({mesh,lateral,members})
   }
   return {group,update(seconds){time.value=seconds
     for(let i=0;i<schools.length;i++){
-      const school=schools[i],lane=lanes[i],speed=.31+.032*i
-      const center=seconds*speed+i*2.7+.17*sin(seconds*1.28+i)
+      const school=schools[i],lane=lanes[i],speed=i===6?.19:.31+.032*i
+      if(i===7){
+        // Juveniles dart above the branch then fold back behind its tip.
+        for(let j=0;j<shelters.length;j++){
+          const {tip,a,w}=shelters[j],length=.033+.014*sin(j*3.1)
+          const phase=seconds*1.88+j*2.41+.34*sin(seconds+j)
+          const show=(.5+.5*sin(phase))**3
+          const yaw=-a+.83*sin(phase)
+          pose.position.copy(tip)
+          pose.position.x+=cos(a)*(w+.042+.056*show)
+          pose.position.z+=sin(a)*(w+.042+.056*show)
+          pose.position.y+=show*.134-.039
+          pose.scale.setScalar(length)
+          pose.rotation.set(0,yaw,.39*cos(phase),'YZX')
+          pose.updateMatrix()
+          school.mesh.setMatrixAt(j,pose.matrix)
+          school.lateral.setXYZ(j,sin(yaw)*length,0,cos(yaw)*length)
+        }
+        school.mesh.instanceMatrix.needsUpdate=school.lateral.needsUpdate=true
+        continue
+      }
+      const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+.17*sin(seconds*1.28+i)
       school.mesh.position.set(lane[0],lane[1]+.076*sin(3*center+i),lane[2])
       for(let j=0;j<school.members.length;j++){
         const f=school.members[j],beat=seconds*1.63+f.beat
