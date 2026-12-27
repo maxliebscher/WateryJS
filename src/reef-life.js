@@ -2114,6 +2114,7 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
     return {attributes,sections,lanes,lightField,focus,leaves,shelters,swimSeed,profiles:schools.map(s=>s.members.map(f=>f.climb))}
   }
   function refine(data,blend=false){
+    focus=data.focus
     if(!blend)reveal.value=1
     lightField.set(data.lightField)
     fishShadow.needsUpdate=true

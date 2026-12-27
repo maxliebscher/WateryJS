@@ -143,6 +143,7 @@ test('opening habitat survives worker transfer and cache replay at full local de
   const data=local.detail()
   const complete=full.detail()
   assert.equal(data.focus,5)
+  assert.equal(data.sections.length,1)
   assert.equal(data.swimSeed,complete.swimSeed)
   assert.deepEqual(data.leaves,complete.leaves)
   assert.deepEqual(data.shelters,complete.shelters)
@@ -173,5 +174,8 @@ test('opening habitat survives worker transfer and cache replay at full local de
   }
   const expected=schools(first)
   schools(replay).forEach((m,i)=>assert.deepEqual(m.instanceMatrix.array,expected[i].instanceMatrix.array))
+  first.refine(complete,true)
+  first.reveal(1)
+  assert.equal(first.detail().focus,null)
   for(const reef of [first,replay,local,full])reef.dispose()
 })
