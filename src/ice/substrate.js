@@ -68,24 +68,38 @@ export function iceSubstrate(kind,green,quality,seed){
       }else if(d<1){
         water=1
         const edge=ramp(.81,1,d)
-        const lead=Math.abs(x-.036-y*.24-.003*b-.0014*c-.004*Math.max(0,9*y))
-        const split=ramp(.001,.002,lead-.0035+y*.014)
-        const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
-        const stream=y+.052-.69*x*x-.27*x+.056*a+.003*c
-        // A windrow splits at the headland. Transverse filaments stretch
-        // downwind while a compressed skirt accumulates at the strandline.
-        const arc=y-.113+1.27*(x+.10)**2+.027*a+.003*c
-        const fork=arc+Math.max(0,x+.24)**2*1.61-.008*b
-        const fan=x-.24*y+.22*y*y+.024*b
-        const drag=noise(102*fan,6*y)+.51*noise(261*fan,18*y)
-        const packed=ramp(.54,1,d+.32*a+.16*c+drag*.51)
-        const ribbon=noise(4*x,arc*261)+.32*noise(32*x,arc*714)
-        const streamers=ramp(.055,0,Math.abs(arc))*(.48+ribbon)
-        const wake=ramp(.0037,.0002,Math.abs(arc))*(.85+c+b)
-          +ramp(.0029,0,Math.abs(fork))*(.83+a)
-        const brash=wake+streamers+packed*(.78+.64*drag+.32*grain)
-        ice=green?Math.max(0,Math.min(1,brash*(.8+1.3*grit+.7*c)+.6*edge**9)):split*shelf
-        const l=ice*(green?157+grain*62:184+grain*46+72*a+34*b+15*ramp(.015,.003,Math.abs(stream+.08)))
+        let l
+        if(!green){
+          const flank=x-.036-y*.24-.003*b-.0014*c-.004*Math.max(0,9*y)
+          const lead=Math.abs(flank)-.0047+y*.018
+          const fork=Math.abs(flank+.69*(y+.057)+.005*c)-.001+.029*Math.abs(y+.057)
+          const distance=Math.min(lead,y<-.057?fork:1)
+          const split=ramp(-.74/n,.74/n,distance)
+          const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
+          ice=split*shelf
+          const pressure=ramp(.016,0,Math.abs(distance))*(.4+c+.42*grit)
+          const drift=y-.066+.23*x+.056*a+.011*c
+          const seam=ramp(.012,0,Math.abs(drift))*(.64+b)
+          const crust=noise(x*22,drift*138)
+          const old=ramp(.16,-.12,a-.4*b+.12*crust+.17)
+          l=ice*(187+grain*43+58*a+27*b+seam*38+pressure*61+crust*28-old*59)
+          relief+=ice*(seam*.018+pressure*.036)
+        }else{
+          // A windrow splits at the headland. Transverse filaments stretch
+          // downwind while a compressed skirt accumulates at the strandline.
+          const arc=y-.113+1.27*(x+.10)**2+.027*a+.003*c
+          const fork=arc+Math.max(0,x+.24)**2*1.61-.008*b
+          const fan=x-.24*y+.22*y*y+.024*b
+          const drag=noise(102*fan,6*y)+.51*noise(261*fan,18*y)
+          const packed=ramp(.54,1,d+.32*a+.16*c+drag*.51)
+          const ribbon=noise(4*x,arc*261)+.32*noise(32*x,arc*714)
+          const streamers=ramp(.055,0,Math.abs(arc))*(.48+ribbon)
+          const wake=ramp(.0037,.0002,Math.abs(arc))*(.85+c+b)
+            +ramp(.0029,0,Math.abs(fork))*(.83+a)
+          const brash=wake+streamers+packed*(.78+.64*drag+.32*grain)
+          ice=Math.max(0,Math.min(1,brash*(.8+1.3*grit+.7*c)+.6*edge**9))
+          l=ice*(157+grain*62)
+        }
         r=5+l;g=(green?43+18*a:11)+l;h=(green?27+19*a:10)+l
         rim=edge**6
         if(d>.73&&c+.6*grit>.19){
