@@ -625,29 +625,25 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     absorb=vec3(1.35,1.14,1.26);
   }
   if(place>2.5 && place<3.5){
-    // Average sub-cell changes in signed offset before using it as a
-    // material coordinate. Keep the actual shoreline unfiltered.
     vec4 activeBed=riverHistory(p,n,f);
-    vec2 deltaUV=vec2(2.6,0.);
-    float neighbours=riverHistory(p+deltaUV,n,f).w+riverHistory(p-deltaUV,n,f).w
-      +riverHistory(p+deltaUV.yx,n,f).w+riverHistory(p-deltaUV.yx,n,f).w;
-    float offset=mix(activeBed.w,.25*neighbours,.7);
-    float bank=(offset*255.-32.)/.26+5.*f.x+1.4*g.w;
-    float distanceAlong=412.*atan(p.y/max(.1,p.x))+min(p.x,0.)*sign(p.y)*(-1.);
-    float speed=.38+.84*smoothstep(-54.,4.,bank);
-    vec2 parcel=vec2(distanceAlong+t*speed,bank+19.*n.x+7.*f.y);
-    vec4 strand=noiseAt(parcel/vec2(1280.,107.));
-    vec4 filament=noiseAt((parcel+strand.xy*6.)/vec2(354.,38.));
-    float fleck=smoothstep(-.06,.31,strand.y+.36*filament.x);
-    float shoaling=(1.-smoothstep(-68.,-4.,bank))*smoothstep(-144.,-69.,bank)*smoothstep(-.26,.18,n.z+.18*f.y+.16);
-    float suspension=(.13+.22*shoaling)*fleck;
+    // Backtrace in world metres. Cross-fade two short integrations to
+    // avoid stretching parcels indefinitely around the apex.
+    vec2 axis=normalize(vec2(p.y,-max(1.,p.x)));
+    vec2 current=axis*(.54+.81*smoothstep(.2,4.,d))+.32*n.zw;
+    float cycle=fract(t/76.);
+    vec2 bend=p+39.*n.zw+8.*f.xy;
+    vec2 a=bend-current*(76.*(cycle-.5));
+    vec2 b=bend-current*(76.*(fract(cycle+.5)-.5));
+    vec4 strand=mix(noiseAt(a/628.),noiseAt(b/628.),abs(2.*cycle-1.));
+    float shoaling=1.-smoothstep(.0,3.8,d);
+    float suspension=(.13+.19*shoaling)*smoothstep(-.28,.34,strand.y+.36*strand.z);
     float relic=smoothstep(.31,.91,activeBed.w);
     suspension=mix(suspension,.06+.09*n.w,relic);
     deep=mix(vec3(.061,.208,.184),vec3(.554,.467,.298),suspension);
-    vec4 bedforms=noiseAt(vec2(distanceAlong,bank+8.*f.z)/vec2(217.,49.));
+    vec4 bedforms=noiseAt(bend/159.);
     float gravel=smoothstep(-.25,.25,bedforms.x+.33*g.z);
     bottom=mix(vec3(.235,.228,.175),mix(vec3(.497,.433,.309),vec3(.739,.653,.475),gravel),shoaling);
-    deep=mix(deep,vec3(.055,.122,.098),relic);
+    deep=mix(deep,vec3(.144,.242,.112),relic);
     absorb=vec3(.94,.74,.83);
   }
   if(place>3.5){
