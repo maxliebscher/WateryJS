@@ -77,7 +77,7 @@ function tidal(map,noise){
   for(let i=0;i<h.length;i++){
     if(flow[i]<50)continue
     const scale=Math.sqrt(flow[i])
-    const radius=.82+.045*scale
+    const radius=1.04+.045*scale
     const reach=Math.ceil(radius*1.6)
     for(let dy=-reach;dy<=reach;dy++)for(let dx=-reach;dx<=reach;dx++){
       if(i%N+dx<0 || i%N+dx>=N)continue
@@ -85,6 +85,19 @@ function tidal(map,noise){
       const u=(dx*dx+dy*dy)/(radius*radius)
       const cut=(.58+.025*scale)*(1-u)-.21
       if(cut>depth[j])depth[j]=cut
+    }
+  }
+  // Carry outlet cross sections below low water. Ebb discharge
+  // broadens on the shelf as the channel loses its confinement.
+  for(const x of outlets){
+    const scale=Math.sqrt(flow[x])
+    for(let row=1;row<=64;row++){
+      const radius=.045*scale+.23*row
+      for(let dx=-Math.floor(radius);dx<=radius;dx++){
+        const j=(base-row)*N+x+dx
+        const cut=.025*scale*(1-(dx/radius)**2)*(1-row/64)
+        depth[j]=Math.max(depth[j],cut)
+      }
     }
   }
   for(let i=0;i<depth.length;i++)map[4*i]=encode(depth[i])

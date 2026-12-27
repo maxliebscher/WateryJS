@@ -18,7 +18,8 @@ vec4 basin(vec2 p){
   return basinAt(clamp(.5+p/2048.,vec2(.001),vec2(.999)));
 }
 vec4 riverHistory(vec2 p,vec4 n,vec4 f){
-  return basin(p+43.*n.xy+4.*f.xy);
+  float upland=smoothstep(746.,2179.,-p.x);
+  return basin(p+43.*n.xy+4.*f.xy+vec2(0.,upland*(362.*n.z+253.*sin(.003*p.x))));
 }
 vec2 saltPans(vec2 q,vec4 n){
   // Linked fault depressions and an interrupted ridge across the playa.
@@ -70,11 +71,17 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return min(min(beach+scour,head*.113),.52*(mole(p)-9.+3.*f.z));
   }
   if(place<1.5){
-    vec2 flood=p+193.*n.xy+17.*f.zw+noiseAt(p/624.).yx*64.+vec2(53.*sin(.009*p.y),0.);
-    float creek=(255.*basin(flood).r-64.)/32.;
+    vec2 flood=p+193.*n.xy+9.*f.zw+noiseAt(p/624.).yx*57.+vec2(53.*sin(.009*p.y),0.);
+    float coastScale=smoothstep(740.,2150.,abs(p.x));
+    flood+=vec2(0.,coastScale*(688.*region.x+237.*sin(.002*p.x)));
+    float inland=smoothstep(701.,1588.,flood.y);
+    flood+=vec2(inland*region.z*573.,0.);
+    float bankX=abs(4096.*fract((flood.x+1024.)/4096.)-2048.)-1024.;
+    vec2 catchUV=vec2(-bankX,1024.-abs(flood.y-1024.));
+    float creek=(255.*basin(catchUV).r-64.)/32.;
     float level=-.46+.98*n.w+.26*f.x-.00034*flood.y;
     float seaEdge=-.017*(flood.y+206.+155.*n.z+66.*sin(p.x*.006));
-    float margin=smoothstep(847.,1020.,max(abs(flood.x),flood.y));
+    float margin=smoothstep(1268.,1890.,flood.y);
     return max(seaEdge,max(level,creek-4.*margin));
   }
   if(place<2.5){
@@ -292,6 +299,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec4 f=noiseAt(p/174.);
   vec4 g=noiseAt(vec2(.82*p.x+.57*p.y,.82*p.y-.57*p.x)/27.3);
   float d=bed(p,place,n,f)+.038*g.r;
+  // Beyond survey scale a single pixel covers several creek banks.
+  // Filter signed relief before deciding whether the pixel is flooded.
+  float groundSpan=dist*1.12/env.w;
+  if(place>.5 && place<1.5 && groundSpan>3.){
+    vec2 shiftUV=vec2(groundSpan*.49,0.);
+    float wide=bed(p+shiftUV,place,n,f)+bed(p-shiftUV,place,n,f);
+    wide+=bed(p+shiftUV.yx,place,n,f)+bed(p-shiftUV.yx,place,n,f);
+    d=mix(d,(wide+d)*.2,smoothstep(3.,9.,groundSpan));
+  }
   // Tilted strata break into ledges and isolated stacks at the waterline.
   float cliff=marine*(1.-smoothstep(-592.,-487.,p.x));
   vec2 strataUV=vec2(.81*p.x+.58*p.y,.81*p.y-.58*p.x);
@@ -305,7 +321,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec4 swell=wave(windSpace/26.4,t/6.4,0.);
   vec4 w=fetch*swell+(.32+.33*fetch)*wave(windSpace/5.82,t/5.6,1.);
   vec2 chop=axis*w.x+crosswind*w.y;
-  float footprint=dist*1.12/env.w;
+  float footprint=groundSpan;
   // Grazing pixels stretch along the line of sight. Remove unresolved
   // slope variance from the reflected ray and broaden the solar lobe.
   float span=footprint/max(.025,-ray.z);
@@ -399,14 +415,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     deep=mix(deep,vec3(.497,.49,.376),seam*.27*smoothstep(0.,176.,run));
   }
   if(place>.5 && place<1.5){
-    vec2 throat=p+193.*n.xy+17.*f.zw+noiseAt(p/624.).yx*64.;
+    vec2 throat=p+193.*n.xy+9.*f.zw+noiseAt(p/624.).yx*57.;
     float offset=throat.x+53.*sin(.009*p.y);
     float influence=smoothstep(.15,1.3,d)*smoothstep(-295.,-89.,p.y);
     float velocity=.16+.72*smoothstep(.22,2.4,d);
     vec2 ebb=vec2(offset,throat.y+t*velocity);
     vec4 curl=noiseAt(ebb/vec2(171.,462.));
     vec4 ribbons=noiseAt((ebb+curl.xy*9.)/vec2(27.,343.));
-    float tidalLoad=smoothstep(-.24,.32,curl.x+.58*ribbons.y);
+    float tidalLoad=smoothstep(-.35,.43,curl.x+.24*ribbons.y+.26*eddy.y);
     vec3 channel=mix(vec3(.043,.194,.201),vec3(.39,.349,.221),.55*tidalLoad);
     deep=mix(deep,channel,influence);
     float deposition=smoothstep(-.34,.26,f.z+.53*g.y+.46*curl.w);
@@ -583,15 +599,16 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float reeds=smoothstep(-.19,.13,tuft.y+f.w+.67*n.x);
     vec3 stems=mix(vec3(.217,.25,.124),vec3(.398,.374,.219),reeds);
     stems*=.84+.71*tuft.w+.32*g.z;
-    vec3 mud=mix(vec3(.51,.461,.366),vec3(.314,.246,.174),smoothstep(.0,.32,highWater));
-    float mudFlat=1.-smoothstep(.12,.43,highWater+.12*patchwork.x);
+    vec3 mud=mix(vec3(.44,.401,.316),vec3(.314,.246,.174),smoothstep(.0,.32,highWater));
+    float mudFlat=(1.-smoothstep(.12,.43,highWater+.12*patchwork.x))*(1.-.52*smoothstep(.35,2.1,footprint));
     vec3 pioneer=mix(vec3(.363,.304,.172),vec3(.157,.271,.134),smoothstep(.21,.56,highWater));
     land=mix(mix(pioneer,land,smoothstep(.39,.83,highWater)),mud,mudFlat);
     land*=1.-.25*wrack;
-    water=mix(water,mud,.42*(1.-smoothstep(.04,.31,d)));
+    water=mix(water,mud,.28*(1.-smoothstep(.04,.31,d)));
     float fringe=1.-smoothstep(.15,.83,abs(d));
     float shade=fringe*max(0.,lee-clump);
     land=mix(land,stems*(.79+.55*clump),fringe*clump)*(1.-.51*shade);
+    land=mix(land,canopyTone*(.97+.39*patchwork.w),smoothstep(4.,13.,footprint)*.88);
     water=mix(water,stems,clump*(1.-smoothstep(.0,.17,d)))*(1.-.46*shade);
   }
   if(place>1.5 && place<2.5){
