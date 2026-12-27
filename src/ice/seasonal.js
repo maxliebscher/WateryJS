@@ -224,7 +224,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
           .mul(vec2(.115,.065)).add(vec2(.12,.22)))
         const shade=upstream.sub(sheet).smoothstep(-.09,.19)
         const scatter=cloud.mul(age).mul(shade.mul(-.53).add(1.07)).mul((light?1.19:1)*(.87-.46*depth))
-          .mul(shadow.oneMinus())
+          .mul(shadow.oneMinus()).clamp()
         col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
         extinction.push({depth,opacity:scatter.oneMinus().mul(lens.x.oneMinus()).oneMinus().toVar()})
       }
@@ -591,14 +591,15 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       .sub(crystal.mul(growth.oneMinus()).mul(.0006)))
     const packed=u.smoothstep(3.35,3.98)
     const powder=noise(p.mul(42)).mul(.77).add(noise(p.mul(16)).mul(.58))
-    const reflectance=u.sub(2).sub(packed.mul(2)).max(0)
+    // Diffuse sky fill reaches the lee face even in direct shadow.
+    const reflectance=mix(u.sub(2).max(0),u.sub(4).mul(.64).add(.39),packed)
     const facet=frost.mul(reflectance).mul(micro.b.mul(.53).add(.69).add(packed.mul(powder)).max(.12))
     const shade=u.sub(1.2).max(0).mul(u.smoothstep(1.8,2).oneMinus())
     // When a single sample spans several blades, blend back to
     // the filtered surface deposit. Include the projected shadow.
     const footprint=positionWorld.dFdx().length().max(positionWorld.dFdy().length())
     const resolved=footprint.smoothstep(.0012,.007).oneMinus()
-    const coverage=growth.mul(resolved).mul(u.fwidth().smoothstep(.42,1.8).oneMinus())
+    const coverage=growth.mul(resolved.max(packed.mul(.82))).mul(u.fwidth().smoothstep(.42,1.8).oneMinus())
     const shaded=material.colorNode.mul(shade.mul(coverage).oneMinus())
     material.colorNode=mix(shaded,facet,u.smoothstep(1.8,2).mul(coverage))
   }
