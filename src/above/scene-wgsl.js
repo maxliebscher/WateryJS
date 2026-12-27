@@ -654,23 +654,38 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		// spill tree. Each active outlet injects its own suspended load.
 
 		let travel: f32 = max( 0., -throat.y - 208. );
-		let spread: f32 = 1. + ( .004 * travel );
-		let inletX: f32 = throat.x + ( travel * ( ( .56 + ( .49 * eddy.z ) ) + ( .24 * flow.x ) ) );
+
+		// Resolve the local shelf current separately from the ebb. Jets
+		// spread faster across the sheltered shallows and turn offshore.
+
+		let shelfFlow: vec4f = noiseAt( ( ( p - drift ) + ( 88. * eddy.yw ) ) / vec2f( 2177., 1620. ) );
+		let coastal: f32 = smoothstep( .0, 376., travel );
+		let shallowFan: f32 = smoothstep( -.24, .23, shelfFlow.w + ( .53 * catchRegion.w ) );
+		let spread: f32 = 1. + ( ( .003 + ( .007 * shallowFan ) ) * travel );
+		let turn: f32 = ( ( .13 + ( .63 * coastal ) ) + ( .96 * shelfFlow.x ) ) + ( .21 * flow.x );
+		let inletX: f32 = ( throat.x + ( travel * turn ) ) + ( ( 59. * eddy.z ) * coastal );
 		var delivery: f32 = 0.;
 
 		if ( ( travel > 0. ) && ( travel < 2400. ) ) {
 
-			for ( var k: i32 = -3; k <= 3; k = k + 1 ) {
+			// Integrate a widening kernel at each source. Sparse samples
+			// across the shelf otherwise skip over narrow mouths.
 
-				let tap: f32 = f32( k );
-				let depth: f32 = basin( vec2f( inletX + ( ( tap * 14. ) * spread ), -210. ) ).r;
-				delivery += max( 0., depth - .25 ) * ( 1. - ( abs( tap ) * .24 ) );
+			for ( var k: i32 = 0; k < 3; k = k + 1 ) {
+
+				let sourceX: f32 = mix( -826., -14., step( .5, f32( k ) ) ) + ( 724. * step( 1.5, f32( k ) ) );
+				let flowDepth: f32 = max( .0, basin( vec2f( sourceX, -210. ) ).r - .25 );
+				let radius: f32 = ( 26. + ( 58. * flowDepth ) ) * spread;
+				let lateral: f32 = ( inletX - sourceX ) / radius;
+				delivery += ( flowDepth * exp( -lateral * lateral ) ) * 2.65;
 
 			}
 
 		}
 
-		let ebbLoad: f32 = sat( ( ( delivery * .59 ) + ( .28 * eddy.w ) ) + ( .16 * flow.w ) ) * exp( -travel * .00184 );
+		var ebbLoad: f32 = sat( ( ( delivery * .49 ) + ( .21 * eddy.w ) ) + ( .16 * flow.w ) ) * exp( -travel * ( .0011 + ( .002 * shallowFan ) ) );
+		let boundary: f32 = smoothstep( .36, .41, ebbLoad + ( .18 * shelfFlow.z ) );
+		ebbLoad = mix( ebbLoad, boundary, .24 * coastal );
 		let tidalSea: vec3f = mix( vec3f( .041, .177, .176 ), vec3f( .598, .487, .302 ), ebbLoad );
 		deep = mix( deep, tidalSea, .87 * smoothstep( .0, 92., travel ) );
 		let offset: f32 = throat.x;

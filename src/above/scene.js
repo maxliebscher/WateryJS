@@ -457,17 +457,29 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     // Backtrace ebb flow through the same cross section used by the
     // spill tree. Each active outlet injects its own suspended load.
     float travel=max(0.,-throat.y-208.);
-    float spread=1.+.004*travel;
-    float inletX=throat.x+travel*(.56+.49*eddy.z+.24*flow.x);
+    // Resolve the local shelf current separately from the ebb. Jets
+    // spread faster across the sheltered shallows and turn offshore.
+    vec4 shelfFlow=noiseAt((p-drift+88.*eddy.yw)/vec2(2177.,1620.));
+    float coastal=smoothstep(.0,376.,travel);
+    float shallowFan=smoothstep(-.24,.23,shelfFlow.w+.53*catchRegion.w);
+    float spread=1.+(.003+.007*shallowFan)*travel;
+    float turn=.13+.63*coastal+.96*shelfFlow.x+.21*flow.x;
+    float inletX=throat.x+travel*turn+59.*eddy.z*coastal;
     float delivery=0.;
     if(travel>0. && travel<2400.){
-      for(int k=-3;k<=3;k++){
-        float tap=float(k);
-        float depth=basin(vec2(inletX+tap*14.*spread,-210.)).r;
-        delivery+=max(0.,depth-.25)*(1.-abs(tap)*.24);
+      // Integrate a widening kernel at each source. Sparse samples
+      // across the shelf otherwise skip over narrow mouths.
+      for(int k=0;k<3;k++){
+        float sourceX=mix(-826.,-14.,step(.5,float(k)))+724.*step(1.5,float(k));
+        float flowDepth=max(.0,basin(vec2(sourceX,-210.)).r-.25);
+        float radius=(26.+58.*flowDepth)*spread;
+        float lateral=(inletX-sourceX)/radius;
+        delivery+=flowDepth*exp(-lateral*lateral)*2.65;
       }
     }
-    float ebbLoad=sat(delivery*.59+.28*eddy.w+.16*flow.w)*exp(-travel*.00184);
+    float ebbLoad=sat(delivery*.49+.21*eddy.w+.16*flow.w)*exp(-travel*(.0011+.002*shallowFan));
+    float boundary=smoothstep(.36,.41,ebbLoad+.18*shelfFlow.z);
+    ebbLoad=mix(ebbLoad,boundary,.24*coastal);
     vec3 tidalSea=mix(vec3(.041,.177,.176),vec3(.598,.487,.302),ebbLoad);
     deep=mix(deep,tidalSea,.87*smoothstep(.0,92.,travel));
     float offset=throat.x;
