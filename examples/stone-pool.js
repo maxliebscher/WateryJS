@@ -5,7 +5,8 @@ import { surfaceLayer } from '../src/living/layers.js'
 import { createClingingFoam } from '../src/living/foam.js'
 
 export function rock(scene,quality,dry){
-  const ctx=paint(1024), n=noiseField(49), rand=randomStream(48)
+  const detail=dry && quality!=='low'?2:1
+  const ctx=paint(1024*detail), n=noiseField(49), rand=randomStream(48)
   function height(x,z){
     const fissure=.11*n(3*x,4*z)+.045*n(11*x,11*z)+.017*n(32*x,32*z)
     const strata=.06*Math.tanh(7*Math.sin(5*x+8*z+n(x*3,z*3)*2))
@@ -43,19 +44,20 @@ export function rock(scene,quality,dry){
   if(dry){
     // An oblique spray fan breaks up into ribbons. Brine beads along
     // the outer front leave a narrow rim as their centres evaporate.
-    for(let i=0;i<630000;i++){
+    ctx.scale(detail,detail)
+    for(let i=0;i<630000*detail;i++){
       const x=rand(), y=rand(), u=x+.37*y, v=y-.37*x
       const curl=.19*n(4*u,5*v)+.06*n(9*u,16*v)
       const band=n(8*(u+curl),3*v)+.29*n(43*(u+curl),14*v)
       const density=band+.21*n(82*u,53*v)+.09*n(x*227,y*227)
       if(rand()>.92*Math.max(0,density-.4)**1.5) continue
-      const radius=.27+rand()**8*1.19
+      const radius=(.27+rand()**8*1.19)/Math.sqrt(detail)
       const tilt=.32+.63*(n(4*x,4*y)-.5)
       const shade=rand()
       ctx.fillStyle=shade<.34?'#e7ffffda':shade<.7?'#8bdfedf0':'#6aaebaad'
       ctx.beginPath()
       ctx.ellipse(x*1024,y*1024,radius,radius*(1.15+rand()),tilt,0,Math.PI*2)
-      if(radius>1.12 && shade<.61){
+      if(radius>1.12/Math.sqrt(detail) && shade<.61){
         ctx.strokeStyle=ctx.fillStyle
         ctx.lineWidth=.48+rand()*.63
         ctx.stroke()
