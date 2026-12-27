@@ -547,11 +547,14 @@ def ocean():
         # light carry thin edges and microbubbles scatter inside folds.
         fall = node(tree,"Attribute",attribute_name="fall").outputs["Fac"]
         chord = node(tree,"Attribute",attribute_name="chord").outputs["Fac"]
-        light = calc(tree,"POWER",math.e,calc(tree,"MULTIPLY",chord,-5.7))
+        light = calc(tree,"POWER",math.e,calc(tree,"MULTIPLY",chord,-12.0))
         flutes = noise(tree,stream,17,(.26,4.8,.14),4)
         channels = ramp(tree,flutes,.38,.64,(0,)*3,(1,)*3)
         lines = calc(tree,"MULTIPLY",fall,channels)
-        entrained = calc(tree,"MULTIPLY",lines,ramp(tree,air,.03,.43,(0,)*3,(.74,)*3))
+        white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",fall,.93)))
+        threads_air = ramp(tree,flutes,.54,.69,(0,)*3,(1,)*3)
+        entrained = calc(tree,"MULTIPLY",threads_air,calc(tree,"MULTIPLY",fall,
+                         ramp(tree,air,.02,.58,(.035,)*3,(.65,)*3)))
         white = calc(tree,"MAXIMUM",white,entrained)
         root = node(tree,"Attribute",attribute_name="boil").outputs["Fac"]
         tails = node(tree,"Attribute",attribute_name="tails").outputs["Fac"]
@@ -563,8 +566,14 @@ def ocean():
         strands_cap = calc(tree,"MULTIPLY",edge,tear)
         cap = calc(tree,"MULTIPLY",churn,calc(tree,"MAXIMUM",strands_cap,flecks))
         islands = calc(tree,"MULTIPLY",tails,calc(tree,"MAXIMUM",strands_cap,flecks))
-        ragged = calc(tree,"MULTIPLY",root,calc(tree,"ADD",.59,calc(tree,"MULTIPLY",bubbles,.82)))
-        root = ramp(tree,ragged,.07,.87,(0,)*3,(1,)*3)
+        # Break the runout into clumps at the waterline without
+        # perforating the opaque core higher on the breaking face.
+        billows = noise(tree,current,3.8,(.76,1.9,1.1),3)
+        gaps = ramp(tree,billows,.34,.57,(.95,)*3,(0,)*3)
+        low = ramp(tree,height.outputs[2],2.08,2.38,(1,)*3,(0,)*3)
+        ragged = calc(tree,"MULTIPLY",root,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",low,gaps)))
+        ragged = calc(tree,"MULTIPLY",ragged,calc(tree,"ADD",.35,calc(tree,"MULTIPLY",bubbles,1.26)))
+        root = ramp(tree,ragged,.055,.52,(0,)*3,(1,)*3)
         white = calc(tree,"MAXIMUM",white,calc(tree,"MAXIMUM",root,islands))
         white = calc(tree,"MAXIMUM",white,cap)
         chop_front = calc(tree,"MULTIPLY",splash,noise(tree,current,11,(1.8,2.4,.64),3))
@@ -600,6 +609,7 @@ def ocean():
         # Blend toward a height-based scattered return at that seam.
         diffuse_band = calc(tree,"MULTIPLY",opening_mask,calc(tree,"ADD",.53,node(tree,"Attribute",attribute_name="soft_face").outputs["Fac"]))
         tint = calc(tree,"MAXIMUM",diffuse_band,calc(tree,"MULTIPLY",tint,calc(tree,"SUBTRACT",1,boundary)))
+        tint = calc(tree,"MULTIPLY",tint,calc(tree,"SUBTRACT",1,fall))
     plug(tree, calc(tree, "MAXIMUM", white, tint), mix.inputs[0])
     plug(tree, glass.outputs[0], mix.inputs[1])
     froth_shader = diffuse(tree,pigment.outputs[0])
@@ -644,7 +654,12 @@ def ocean():
         plug(tree,boundary,foam_tint.inputs[0])
         foam_tint.inputs[1].default_value = (.91,.95,.98,1)
         foam_tint.inputs[2].default_value = (.78,1,.94,1)
-        plug(tree,foam_tint.outputs[0],pigment.inputs[2])
+        foam_color = node(tree,"MixRGB")
+        plug(tree,root,foam_color.inputs[0])
+        plug(tree,foam_tint.outputs[0],foam_color.inputs[1])
+        foam_light = calc(tree,"ADD",calc(tree,"MULTIPLY",billows,.62),calc(tree,"MULTIPLY",bubbles,.38))
+        plug(tree,ramp(tree,foam_light,.38,.58,(.2,.34,.47),(1,.99,.96)),foam_color.inputs[2])
+        plug(tree,foam_color.outputs[0],pigment.inputs[2])
     shadow = node(tree, "LightPath").outputs["Is Shadow Ray"]
     # Keep a continuous interface underneath the foam. A cutout here
     # exposes the absorbing back wall through a nearly horizontal ray.
@@ -664,12 +679,16 @@ def ocean():
                     (.0003,.0015,.003), (.004,.14,.132)), return_color.inputs[1])
     plug(tree, ramp(tree, small, .28, .74, (.003,.018,.028), (.022,.091,.109)), return_color.inputs[2])
     if view=="headland":
+        direction = node(tree,"VectorMath",operation="DOT_PRODUCT")
+        direction.inputs[0].default_value = z_up(dawn["sun"]).normalized()
+        plug(tree,node(tree,"NewGeometry").outputs["Incoming"],direction.inputs[1])
+        alignment = ramp(tree,direction.outputs["Value"],-.998,-.945,(1,)*3,(0,)*3)
         through = node(tree,"MixRGB")
         plug(tree,fall,through.inputs[0])
         plug(tree,return_color.inputs[1].links[0].from_socket,through.inputs[1])
         modulation = calc(tree,"ADD",.66,calc(tree,"MULTIPLY",channels,.51))
-        transmitted = calc(tree,"MULTIPLY",light,modulation)
-        plug(tree,ramp(tree,transmitted,0,1,(.0006,.026,.037),(.064,.39,.32)),through.inputs[2])
+        transmitted = calc(tree,"MULTIPLY",light,calc(tree,"MULTIPLY",alignment,modulation))
+        plug(tree,ramp(tree,transmitted,0,.8,(.0004,.007,.008),(.31,.59,.14)),through.inputs[2])
         plug(tree,through.outputs[0],return_color.inputs[1])
     reflected = node(tree, "MixRGB")
     plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", spreading if particle_body else wash, .19)), reflected.inputs[0])
@@ -745,7 +764,21 @@ def ocean():
         grain = calc(tree,"MULTIPLY",grain,calc(tree,"ADD",1,calc(tree,"MULTIPLY",grain_detail,.81)))
     # Return a small amount of transmitted light at the feathered edge.
     glow_gain = calc(tree, "ADD", grain, calc(tree, "MULTIPLY", fringe, .74))
-    plug(tree, calc(tree, "MULTIPLY", glow_gain, calc(tree, "SUBTRACT", 1, white)), glow.inputs["Strength"])
+    glow_gain = calc(tree,"MULTIPLY",glow_gain,calc(tree,"SUBTRACT",1,white))
+    if view=="headland":
+        # Diffuse skylight scattered back out of dense bubble clusters.
+        fill = node(tree,"VectorMath",operation="SCALE")
+        plug(tree,foam_color.outputs[0],fill.inputs[0])
+        plug(tree,calc(tree,"MULTIPLY",root,.16),fill.inputs["Scale"])
+        surface = node(tree,"VectorMath",operation="SCALE")
+        plug(tree,backlit.outputs[0],surface.inputs[0])
+        plug(tree,glow_gain,surface.inputs["Scale"])
+        result = node(tree,"VectorMath",operation="ADD")
+        plug(tree,fill.outputs[0],result.inputs[0])
+        plug(tree,surface.outputs[0],result.inputs[1])
+        plug(tree,result.outputs[0],glow.inputs[0])
+    else:
+        plug(tree,glow_gain,glow.inputs["Strength"])
     lit = node(tree, "AddShader")
     plug(tree, mix.outputs[0], lit.inputs[0])
     plug(tree, glow.outputs[0], lit.inputs[1])
@@ -1187,7 +1220,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
                 block[:,3] *= 1-fan*(1-(.008+.62*lanes*rim)*(.58+.42*rising))
         if labelled:
             from plume import fans
-            packets,packet_ids = fans(spray,ids,limit,contact)
+            packets,packet_ids = fans(spray,ids,limit,contact,opening_gain)
             if len(packets):
                 body = np.concatenate((body,packets))
                 labels = np.concatenate((labels,packet_ids))
@@ -1407,6 +1440,9 @@ for number,time in ticks(int(first),int(last),factor):
             tip, fringe = shoulder_spray(vertices,.355*index-3-origin,meta["seed"],lateral)
             attribute(liquid.data, "tip", tip)
             spray = np.concatenate((spray, fringe))
+        if view=="headland":
+            # Use original entrainment before the curtain suppression.
+            entrainment = np.maximum(air,sheet)
         if early:
             # Taper the boundary of the optical grid instead of exposing
             # zero-valued guard cells through a fully transparent cutout.
@@ -1461,7 +1497,10 @@ for number,time in ticks(int(first),int(last),factor):
 
         if view=="headland":
             from plume import runup
-            boil,tails,splash = runup(vertices,contact,sheet,air,front if late else 0)
+            boil,tails,splash = runup(vertices,contact,sheet,entrainment,front if late else 0)
+            # Keep the rising perforated sheet above the dense root open.
+            if early:
+                boil *= 1-early*smooth((vertices[:,2]-2.32)/.37)
             attribute(liquid.data,"boil",boil)
             attribute(liquid.data,"tails",tails)
             attribute(liquid.data,"splash",splash)
@@ -1499,7 +1538,7 @@ for number,time in ticks(int(first),int(last),factor):
         if early:
             bpy.context.view_layer.update()
             tear(groups,np.array(camera.matrix_world,dtype="f"),early,index/24)
-        cluster(groups,origin,lateral,index)
+        cluster(groups,origin,lateral,index,early,contact)
         del groups
     if len(spray):
         print("Visible drops", len(spray))

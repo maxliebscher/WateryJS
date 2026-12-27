@@ -45,7 +45,7 @@ def uniform(keys):
     return ((h^(h>>16))>>8)/16777216
 
 
-def cluster(groups,origin,lateral,frame):
+def cluster(groups,origin,lateral,frame,burst=0,contact=None):
     # Anchor interpolation to the moving crest, independent of tank jumps.
     offset = np.array([origin+3-.355*frame,-lateral,0],dtype='f')
     field = np.zeros(np.prod(SHAPE),dtype='f')
@@ -76,9 +76,43 @@ def cluster(groups,origin,lateral,frame):
             base = block[use,3]
             size = np.minimum(radius,base*1.35)
             gain = .045+1.38*ridge+.85*smooth((u-.965)/.035)
-            block[use,3] = size*gain*(1-root)+base*1.18*root
+            # Open gaps between the low rising packets. Keep the dense
+            # waterline and the lofted, sunlit drops intact.
+            height = block[use,2]
+            split = burst*smooth((height-2.27)/.43)*smooth((4.25-height)/.75)
+            jet = smooth((curl+.84*fold+.32)/1.18)
+            skirt = base*1.18*(1-split*(.97-.84*jet))
+            packet = size*gain*(1-root)+skirt*root
+            block[use,3] = packet*(1-split*(1-jet)*.97)
+            if burst:
+                # Fast beads have outrun the dense packet. Preserve
+                # sparse highlights through gaps in its optical mask.
+                fast = smooth((block[use,6]-1.8)/2.8)
+                rim = split*fast*smooth((u-.92)/.08)
+                block[use,3] = np.maximum(block[use,3],rim*np.minimum(.009,base*2))
+            block[use,0] += split*.19*fold
+            block[use,1] += split*.16*curl
             block[use,0] += .092*(1-root)*curl
             block[use,1] += .061*(1-root)*fold
+            if contact is not None:
+                # Sweep a fraction of the low runout into short jets.
+                # Follow the same parcel throughout the short arc.
+                across = block[use,1]+contact
+                lip = smooth((2.3-abs(across))/.9)*smooth((1.85-abs(block[use,0]-3.82))/.68)
+                lip *= smooth((height-2.01)/.13)*smooth((2.57+.62*burst-height)/.38)
+                speed = (1.55+2.6*burst)*lip*smooth((fold+.54*curl+.16)/.99)
+                # Stagger pulses by ID. Both displacement and its time
+                # derivative go to zero at the end of each pulse.
+                duration = .29+.13*burst
+                phase = (frame/(24*duration)+uniform(keys[start:start+len(block)][use]+583))%1
+                flight = speed*duration*np.sin(np.pi*phase)**2/np.pi
+                kick = speed*np.sin(2*np.pi*phase)
+                block[use,2] += flight
+                block[use,6] += kick
+                block[use,1] += flight*(.65+.35*curl)
+                block[use,5] += kick*(.65+.35*curl)
+                # Keep the trough covered by a thin, broken foam lace.
+                block[use,3] *= 1-lip*(1-jet)*.74
 
 
 def lip(vertices,lateral,frame,contact):
@@ -90,7 +124,7 @@ def lip(vertices,lateral,frame,contact):
     x,y,z = vertices[:,:3].T
     ids = np.flatnonzero((x>1.8)&(x<5.4)&(z>2.42)&(z<4.4)&
                          (y>-13)&(y<0)&(vertices[:,5]<-.15))
-    depth = np.zeros(len(x),'f')
+    depth = np.full(len(x),.38,'f')
     edge = np.zeros_like(depth)
     if not len(ids):
         return depth,edge,np.empty((0,8),'f')
@@ -121,7 +155,10 @@ def lip(vertices,lateral,frame,contact):
             w = (1-abs(u-i-k))*(1-abs(v-j-h))
             depth_sum += w*chord[cell]
             weight += w*mass[cell]
-    depth[ids] = depth_sum/np.maximum(.05,weight)
+    # Unsupported samples are not infinitely thin windows. Blend
+    # towards an optically thick chord where a second side is missing.
+    support = smooth(weight/.32)
+    depth[ids] = .38*(1-support)+support*depth_sum/np.maximum(.05,weight)
     active = smooth((-vertices[ids,5]-.24)/1.4)*smooth((.62-distance)/.25)
     active *= smooth((z[ids]-2.42)/.42)*smooth((4.4-z[ids])/.46)
     edge[ids] = active*smooth((y[ids]+contact+1.6)/1.15)
@@ -158,6 +195,12 @@ def runup(vertices,contact,sheet,air,front):
     motion = smooth((abs(vertices[:,5])-.16)/1.2)
     activity = np.maximum(motion,front)
     core = source*low*lift*smooth(foam/.22)*activity
+    # Raised fragments behind touchdown retain their entrained air
+    # even near the turning point of a flight.
+    spent = smooth((.48-across)/.84)*smooth((across+5)/1.4)
+    spent *= smooth((1.46-abs(x-3.6))/.56)
+    froth = spent*low*lift*smooth(foam/.13)
+    core = np.maximum(core,froth*np.maximum(motion,smooth((abs(vertices[:,3])-.4)/1.4)))
     # Shear draws uneven tongues out of the landing line. Require
     # wash or an actual low, fast parcel beneath the landing sheet.
     downstream = x-3.73
@@ -170,7 +213,7 @@ def runup(vertices,contact,sheet,air,front):
     return core,low*length*tongues*wet,low*length*tongues
 
 
-def fans(parents,labels,capacity,contact):
+def fans(parents,labels,capacity,contact,burst=0):
     """Sample short ballistic packets from ascending impact parcels."""
     x,y,z,r,_,_,w = parents[:,:7].T
     # Keep a fixed fraction per export for repeatable random access.
@@ -191,6 +234,11 @@ def fans(parents,labels,capacity,contact):
     vel[:,0] += 2.8*fan+uniform(child+202)-.5
     vel[:,1] += 1.8*np.cos(5*across+fan)+uniform(child+304)-.5
     vel[:,2] *= .66+.31*uniform(key+411)
+    # Separate spurs on the outside of each packet, with a shared
+    # launch direction and a small dispersion within each flight.
+    kick = burst*smooth((5-p[:,6])/2)*smooth((fan+.55)/1.25)
+    vel[:,2] += kick*(2.6+1.6*uniform(child+419))
+    vel[:,0] += kick*1.6
     out = np.empty((len(p),7),'f')
     out[:,:3] = p[:,:3]+t[:,None]*vel
     out[:,0] -= 2*t*t
@@ -201,4 +249,8 @@ def fans(parents,labels,capacity,contact):
     weight = smooth((p[:,6]-1)/2)*smooth((2.95-p[:,2])/.47)*smooth((p[:,2]-2.08)/.21)
     weight *= smooth((1.17-abs(p[:,0]-3.42))/.55)*smooth((1.48-abs(across+.35))/.66)
     out[:,3] = (.00009+.0098*uniform(child+499)**3)*weight*smooth(p[:,3]/.00052)
+    # The opening crop catches only the edge of the source. Keep
+    # beads on the leading spurs legible after optical thinning.
+    spur = smooth((abs(fan)-.53)/.41)
+    out[:,3] *= 1+burst*smooth((4.25-out[:,2])/.55)*(2.2*spur-.88)
     return out,child
