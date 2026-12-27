@@ -17,14 +17,8 @@ float mole(vec2 p){
 vec4 basin(vec2 p){
   return basinAt(clamp(.5+p/2048.,vec2(.001),vec2(.999)));
 }
-// Deform the channel and all its deposits in one local coordinate system.
-// The upper reach pinches in toward the neck while the downstream leg
-// swings out into a broader pool.
-vec2 bendFrame(vec2 q){
-  float inner=exp(-abs(q.x+467.)*.0037);
-  float shear=58.*sin(q.x*.0046+.55)+.055*q.x;
-  float flare=1.08+.39*inner-.1*sin(q.x*.006);
-  return vec2(q.x+.34*q.y-83.*sin(.006*q.y),q.y*flare+shear-71.);
+vec4 riverHistory(vec2 p,vec4 n,vec4 f){
+  return basin(p+43.*n.xy+4.*f.xy);
 }
 vec2 saltPans(vec2 q,vec4 n){
   // Linked fault depressions and an interrupted ridge across the playa.
@@ -92,45 +86,10 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return max(edge,max(terrace,braid+.12*f.y+.39*flood));
   }
   if(place<3.5){
-    q=bendFrame(q);
-    x=q.x;
-    y=q.y;
-    float r=length(q*vec2(.76,1.));
-    float elbow=abs(y)-365.-farField*235.*sin(x*.004+.6*n.x);
-    float turn=smoothstep(-378.,-113.,x);
-    float crossStream=mix(elbow,r-430.,turn);
-    float river=abs(crossStream);
-    river*=1.+.53*n.x+.095*f.z+.19*sin(.009*x+.004*y);
-    // Successive inner banks migrate east and rotate as the neck closes.
-    vec2 slip=q+vec2(247.+.23*y,28.-.13*x)+n.zy*55.;
-    float ring=length(slip*vec2(.59,1.));
-    float oldBend=length((slip+vec2(75.,-.24*x))*vec2(.51,1.19));
-    float migration=mix(oldBend,ring,smoothstep(83.,412.,ring));
-    float spacing=.083*migration+.000073*migration*migration+.008*y+.51*f.w+2.*n.w;
-    spacing+=1.55*sin(.018*y+.006*x)+1.2*n.x;
-    float scroll=sin(spacing)*smoothstep(68.,201.,ring)*(1.-smoothstep(323.,443.,r));
-    float swale=sin(.53*spacing+2.7*n.w)*smoothstep(-425.,92.,x)*(1.-smoothstep(324.,411.,r));
-    vec2 cut=q+vec2(96.*n.z,106.*n.y)+14.*f.xy;
-    vec2 meander=cut+vec2(355.,17.)+vec2(37.*n.w,56.*n.z);
-    float arc=length((meander+vec2(-.37*meander.y,0.))*vec2(.72,1.08));
-    float gap=max(0.,cut.y-12.+.66*(cut.x+330.));
-    float western=abs(arc-166.)+gap;
-    float eastern=abs(length((cut+vec2(258.,-28.))*vec2(.89,1.1))-139.);
-    float sill=max(0.,-cut.x-264.+55.*n.y);
-    float lake=confluence(western+11.+45.*n.w,eastern+sill+9.+39.*n.x,32.);
-    float pool=line(cut,vec2(-117.,-172.),vec2(53.,-155.));
-    lake=confluence(lake,pool+14.+22.*n.z,18.);
-    float inner=smoothstep(-225.,170.,x)*(1.-smoothstep(362.,405.,r));
-    float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
-    float shelf=smoothstep(5.,62.,-crossStream)*smoothstep(-.19,.25,n.z+.36*f.y+.09);
-    // Shallow migrating ridges cut by deeper return channels. Keep
-    // this relief inside the active bend, away from abandoned pools.
-    float inside=smoothstep(8.,39.,-crossStream)*(1.-smoothstep(66.,115.,-crossStream));
-    float dune=.257*crossStream+.056*x+.011*y+3.1*n.w+1.6*f.y;
-    float scallop=smoothstep(-.11,.38,sin(.023*x+.017*y+4.*n.x)+.43*f.w);
-    float relief=inside*(.42*sin(dune)*scallop-.81*(1.-scallop)+.36*f.z);
-    float depth=(6.-.086*river+bar)*(1.-.78*shelf)-relief;
-    return max(max(depth,1.68-lake*.073),-.92+.61*scroll+.33*swale+.96*n.z);
+    vec4 history=riverHistory(p,n,f);
+    float scar=(history.b*255.-64.)/32.;
+    float plain=-1.24+.85*n.w+.26*f.z;
+    return max(plain,scar+.51*n.z+.17*f.w);
   }
   vec2 pans=saltPans(q,n);
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
@@ -470,11 +429,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     absorb=vec3(1.35,1.14,1.26);
   }
   if(place>2.5 && place<3.5){
-    // Map the two reaches and the turning channel to a common moving strip.
-    vec2 arc=bendFrame(p+67.*n.xy+5.*f.xy);
-    float radial=length(arc*vec2(.76,1.));
-    float bank=mix(abs(arc.y)-365.,radial-430.,smoothstep(-378.,-113.,arc.x));
-    float distanceAlong=sign(arc.y)*(min(0.,arc.x)-430.*acos(clamp(arc.y*sign(arc.y)/max(.1,radial),0.,1.))+675.44);
+    float bank=-d*14.;
+    float distanceAlong=p.x+.37*p.y;
     float speed=.38+.84*smoothstep(-54.,4.,bank);
     vec2 parcel=vec2(distanceAlong+t*speed,bank+12.*n.x);
     vec4 strand=noiseAt(parcel/vec2(1280.,107.));
@@ -639,10 +595,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(land,pebbles,gravel);
   }
   if(place>2.5 && place<3.5){
-    vec2 scrollPoint=bendFrame(p);
-    float point=(1.-smoothstep(365.,435.,length(scrollPoint*vec2(.76,1.))))*smoothstep(165.,434.,scrollPoint.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);
+    float point=smoothstep(.03,.13,riverHistory(p,n,f).w)*(1.-smoothstep(.25,.49,riverHistory(p,n,f).w));
     float levee=smoothstep(-.05,.14,-d)*(1.-smoothstep(.25,1.02,-d));
-    land=mix(land,vec3(.75,.672,.517),point*levee);
+    land=mix(land,vec3(.75,.672,.517),point*levee*.41);
   }
   if(place>3.5){
     float rim=-d+.38*f.y+.14*g.z+1.45*n.w;

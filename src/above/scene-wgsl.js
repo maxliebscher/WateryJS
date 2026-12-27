@@ -41,17 +41,9 @@ fn basin( p: vec2f ) -> vec4f {
 
 }
 
-// Deform the channel and all its deposits in one local coordinate system.
-// The upper reach pinches in toward the neck while the downstream leg
-// swings out into a broader pool.
+fn riverHistory( p: vec2f, n: vec4f, f: vec4f ) -> vec4f {
 
-fn bendFrame( q: vec2f ) -> vec2f {
-
-	let inner: f32 = exp( -abs( q.x + 467. ) * .0037 );
-	let shear: f32 = ( 58. * sin( ( q.x * .0046 ) + .55 ) ) + ( .055 * q.x );
-	let flare: f32 = ( 1.08 + ( .39 * inner ) ) - ( .1 * sin( q.x * .006 ) );
-
-	return vec2f( ( q.x + ( .34 * q.y ) ) - ( 83. * sin( .006 * q.y ) ), ( ( q.y * flare ) + shear ) - 71. );
+	return basin( ( p + ( 43. * n.xy ) ) + ( 4. * f.xy ) );
 
 }
 
@@ -83,9 +75,9 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
 	let farField: f32 = smoothstep( 530., 2650., length( p ) );
-	var q: vec2f = ( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) ) + ( ( farField * region.xy ) * 1240. );
-	var x: f32 = q.x;
-	var y: f32 = q.y;
+	let q: vec2f = ( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) ) + ( ( farField * region.xy ) * 1240. );
+	let x: f32 = q.x;
+	let y: f32 = q.y;
 
 	if ( place < .5 ) {
 
@@ -141,50 +133,11 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 3.5 ) {
 
-		q = bendFrame( q );
-		x = q.x;
-		y = q.y;
-		let r: f32 = length( q * vec2f( .76, 1. ) );
-		let elbow: f32 = ( abs( y ) - 365. ) - ( ( farField * 235. ) * sin( ( x * .004 ) + ( .6 * n.x ) ) );
-		let turn: f32 = smoothstep( -378., -113., x );
-		let crossStream: f32 = mix( elbow, r - 430., turn );
-		var river: f32 = abs( crossStream );
-		river *= ( ( 1. + ( .53 * n.x ) ) + ( .095 * f.z ) ) + ( .19 * sin( ( .009 * x ) + ( .004 * y ) ) );
+		let history: vec4f = riverHistory( p, n, f );
+		let scar: f32 = ( ( history.b * 255. ) - 64. ) / 32.;
+		let plain: f32 = ( -1.24 + ( .85 * n.w ) ) + ( .26 * f.z );
 
-		// Successive inner banks migrate east and rotate as the neck closes.
-
-		let slip: vec2f = ( q + vec2f( 247. + ( .23 * y ), 28. - ( .13 * x ) ) ) + ( n.zy * 55. );
-		let ring: f32 = length( slip * vec2f( .59, 1. ) );
-		let oldBend: f32 = length( ( slip + vec2f( 75., -.24 * x ) ) * vec2f( .51, 1.19 ) );
-		let migration: f32 = mix( oldBend, ring, smoothstep( 83., 412., ring ) );
-		var spacing: f32 = ( ( ( ( .083 * migration ) + ( ( .000073 * migration ) * migration ) ) + ( .008 * y ) ) + ( .51 * f.w ) ) + ( 2. * n.w );
-		spacing += ( 1.55 * sin( ( .018 * y ) + ( .006 * x ) ) ) + ( 1.2 * n.x );
-		let scroll: f32 = ( sin( spacing ) * smoothstep( 68., 201., ring ) ) * ( 1. - smoothstep( 323., 443., r ) );
-		let swale: f32 = ( sin( ( .53 * spacing ) + ( 2.7 * n.w ) ) * smoothstep( -425., 92., x ) ) * ( 1. - smoothstep( 324., 411., r ) );
-		let cut: vec2f = ( q + vec2f( 96. * n.z, 106. * n.y ) ) + ( 14. * f.xy );
-		let meander: vec2f = ( cut + vec2f( 355., 17. ) ) + vec2f( 37. * n.w, 56. * n.z );
-		let arc: f32 = length( ( meander + vec2f( -.37 * meander.y, 0. ) ) * vec2f( .72, 1.08 ) );
-		let gap: f32 = max( 0., ( cut.y - 12. ) + ( .66 * ( cut.x + 330. ) ) );
-		let western: f32 = abs( arc - 166. ) + gap;
-		let eastern: f32 = abs( length( ( cut + vec2f( 258., -28. ) ) * vec2f( .89, 1.1 ) ) - 139. );
-		let sill: f32 = max( 0., ( -cut.x - 264. ) + ( 55. * n.y ) );
-		var lake: f32 = confluence( ( western + 11. ) + ( 45. * n.w ), ( ( eastern + sill ) + 9. ) + ( 39. * n.x ), 32. );
-		let pool: f32 = line( cut, vec2f( -117., -172. ), vec2f( 53., -155. ) );
-		lake = confluence( lake, ( pool + 14. ) + ( 22. * n.z ), 18. );
-		let inner: f32 = smoothstep( -225., 170., x ) * ( 1. - smoothstep( 362., 405., r ) );
-		let bar: f32 = inner * ( ( ( .55 + ( 1.6 * n.y ) ) + ( .6 * f.z ) ) + ( .69 * sin( ( .038 * r ) + ( .009 * y ) ) ) );
-		let shelf: f32 = smoothstep( 5., 62., -crossStream ) * smoothstep( -.19, .25, ( n.z + ( .36 * f.y ) ) + .09 );
-
-		// Shallow migrating ridges cut by deeper return channels. Keep
-		// this relief inside the active bend, away from abandoned pools.
-
-		let inside: f32 = smoothstep( 8., 39., -crossStream ) * ( 1. - smoothstep( 66., 115., -crossStream ) );
-		let dune: f32 = ( ( ( ( .257 * crossStream ) + ( .056 * x ) ) + ( .011 * y ) ) + ( 3.1 * n.w ) ) + ( 1.6 * f.y );
-		let scallop: f32 = smoothstep( -.11, .38, sin( ( ( .023 * x ) + ( .017 * y ) ) + ( 4. * n.x ) ) + ( .43 * f.w ) );
-		let relief: f32 = inside * ( ( ( ( .42 * sin( dune ) ) * scallop ) - ( .81 * ( 1. - scallop ) ) ) + ( .36 * f.z ) );
-		let depth: f32 = ( ( ( 6. - ( .086 * river ) ) + bar ) * ( 1. - ( .78 * shelf ) ) ) - relief;
-
-		return max( max( depth, 1.68 - ( lake * .073 ) ), ( ( -.92 + ( .61 * scroll ) ) + ( .33 * swale ) ) + ( .96 * n.z ) );
+		return max( plain, ( scar + ( .51 * n.z ) ) + ( .17 * f.w ) );
 
 	}
 
@@ -654,12 +607,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		// Map the two reaches and the turning channel to a common moving strip.
-
-		let arc: vec2f = bendFrame( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) );
-		let radial: f32 = length( arc * vec2f( .76, 1. ) );
-		let bank: f32 = mix( abs( arc.y ) - 365., radial - 430., smoothstep( -378., -113., arc.x ) );
-		let distanceAlong: f32 = sign( arc.y ) * ( ( min( 0., arc.x ) - ( 430. * acos( clamp( ( arc.y * sign( arc.y ) ) / max( .1, radial ), 0., 1. ) ) ) ) + 675.44 );
+		let bank: f32 = -d * 14.;
+		let distanceAlong: f32 = p.x + ( .37 * p.y );
 		let speed: f32 = .38 + ( .84 * smoothstep( -54., 4., bank ) );
 		let parcel: vec2f = vec2f( distanceAlong + ( t * speed ), bank + ( 12. * n.x ) );
 		let strand: vec4f = noiseAt( parcel / vec2f( 1280., 107. ) );
@@ -860,10 +809,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		let scrollPoint: vec2f = bendFrame( p );
-		let point: f32 = ( ( 1. - smoothstep( 365., 435., length( scrollPoint * vec2f( .76, 1. ) ) ) ) * smoothstep( 165., 434., scrollPoint.x ) ) * smoothstep( .0, .4, ( n.x + ( .32 * f.z ) ) + .18 );
+		let point: f32 = smoothstep( .03, .13, riverHistory( p, n, f ).w ) * ( 1. - smoothstep( .25, .49, riverHistory( p, n, f ).w ) );
 		let levee: f32 = smoothstep( -.05, .14, -d ) * ( 1. - smoothstep( .25, 1.02, -d ) );
-		land = mix( land, vec3f( .75, .672, .517 ), point * levee );
+		land = mix( land, vec3f( .75, .672, .517 ), ( point * levee ) * .41 );
 
 	}
 

@@ -95,6 +95,7 @@ export function catchment(){
   const noise=relief(1874)
   tidal(data,noise)
   fan(data,noise)
+  migration(data)
   return data
 }
 
@@ -139,6 +140,60 @@ function fan(map,noise){
       const depth=Math.log1p(discharge*3.2)*1.62-.82-Math.max(0,.15-discharge)*6
       const k=i*4+1
       map[k]=Math.max(encode(depth),map[k]*.91)
+    }
+  }
+}
+
+// Control stations carry an initial position and a cumulative displacement.
+// Sweep the channel belt in chronological order. Each flood erases the
+// previous bed only where it crosses it, preserving abandoned outer arcs.
+const stations=[
+  [-1510,420,0,0],[-1070,190,0,0],[-719,106,0,140],
+  [-466,132,140,183],[-304,194,327,236],[-148,158,461,218],
+  [-80,42,688,106],[-136,-98,817,-111],[-318,-132,820,-273],
+  [-510,-62,653,-296],[-723,-99,427,-218],[-1330,-285,236,4],[-1880,-74,0,0]
+]
+function migration(map){
+  const best=new Float32Array(N*N)
+  const knots=stations.map(()=>[0,0])
+  for(let epoch=0;epoch<=18;epoch++){
+    const t=epoch/18
+    for(let i=0;i<stations.length;i++){
+      const [x,y,dx,dy]=stations[i]
+      const surge=t+.052*Math.sin(13*t+i)*Math.sin(Math.PI*t)
+      knots[i][0]=x+dx*surge
+      knots[i][1]=y+dy*surge
+    }
+    best.fill(Infinity)
+    for(let k=1;k<knots.length-2;k++){
+      function position(axis,u){
+        const a=knots[k-1][axis],b=knots[k][axis],c=knots[k+1][axis],d=knots[k+2][axis]
+        return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)))
+      }
+      for(let j=0;j<20;j++){
+        const u=j/20,x=position(0,u),y=position(1,u)
+        const dx=position(0,u+.05)-x,dy=position(1,u+.05)-y
+        const length=Math.hypot(dx,dy)
+        const half=64+14*Math.sin((k+u)*2.1+t*4)+7*Math.cos(k*3+u*3)
+        const cx=Math.floor(x/4+256),cy=Math.floor(y/4+256)
+        for(let v=Math.max(0,cy-34);v<=Math.min(N-1,cy+34);v++){
+          for(let w=Math.max(0,cx-34);w<=Math.min(N-1,cx+34);w++){
+            const px=4*w-1022-x,py=4*v-1022-y
+            const along=Math.min(1,Math.max(0,(px*dx+py*dy)/(length*length)))
+            const r2=(px-dx*along)**2+(py-dy*along)**2,i=v*N+w
+            if(r2>=best[i] || r2>(epoch===18?112:76)**2)continue
+            best[i]=r2
+            const bank=Math.sqrt(r2)*Math.sign(py*dx-px*dy)
+            const inside=Math.max(0,-bank)
+            const age=1-t
+            const depth=epoch===18
+              ? Math.min((half-bank)*.13,(half+bank)*.052,5)
+              : -.72+.49*Math.cos(.083*bank+epoch*.7)+.16*age
+            map[4*i+2]=encode(depth)
+            map[4*i+3]=Math.max(1,Math.round(255*age))
+          }
+        }
+      }
     }
   }
 }
