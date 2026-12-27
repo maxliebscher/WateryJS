@@ -4,7 +4,8 @@ import {ramp,randomStream} from './fracture.js'
 
 export function iceSubstrate(kind,green,quality,seed){
   if(kind==='lake')return {}
-  const n=quality==='light'?768:1536,noise=freezeNoise(seed+(green?647:456)-6138),rand=randomStream(seed+237-6138)
+  // Separate basins have independent catchments and debris streams.
+  const n=quality==='light'?768:1536,noise=freezeNoise(seed^(green?5501:5682)),rand=randomStream(seed^5911)
   const data=new Uint8ClampedArray(n*n*4),map=new Uint8ClampedArray(data.length)
   const puddle=kind==='puddle',vessel=kind==='vessel'
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
@@ -22,7 +23,11 @@ export function iceSubstrate(kind,green,quality,seed){
       r=93*soil;g=(puddle?72:85)*soil;h=(puddle?59:66)*soil
       if(!puddle){
         const moss=ramp(-.17,.23,a+b*.5+c*.14)
-        const channel=ramp(.12,.015,Math.abs(b+.3*c+grit*.15))
+        const channel=ramp(.09,.008,Math.abs(b+.3*c+grit*.15))
+        const scarp=ramp(.12,.006,Math.abs(d-1.08+.31*a))
+        const light=34*(noise(x*148-.9,y*148-.3)-c)-29*scarp
+        const runoff=ramp(.018,.004,Math.abs(a+.48*b+.09*c))
+        r+=light-23*runoff;g+=light-16*runoff;h+=light-12*runoff
         g+=moss*13-channel*11;r-=moss*14+channel*13;h-=channel*9
       }
       if(puddle){
@@ -40,16 +45,18 @@ export function iceSubstrate(kind,green,quality,seed){
       }else if(d<1){
         water=1
         const edge=ramp(.81,1,d)
-        const lead=Math.abs(x-.036-y*.24-.003*b)
+        const lead=Math.abs(x-.036-y*.24-.003*b-.0014*c-.004*Math.max(0,9*y))
         const split=ramp(.001,.002,lead-.0035+y*.014)
         const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
-        const stream=y+.052-.69*x*x-.27*x+.045*a+.003*c
+        const stream=y+.052-.69*x*x-.27*x+.056*a+.003*c
+        const tongue=y-.15+.48*x-.16*Math.sin(x*5+.47)+.023*b
         const ribbon=Math.abs(Math.sin(stream*164+3*b+c))
         const packed=ramp(.54,1,d+.34*a+.14*c)
         const wake=ramp(.004,.0002,Math.abs(stream))*(.48+c+b)+.27*ramp(.043,0,Math.abs(stream))*ramp(.17,.015,ribbon)
-        const brash=wake+packed*(.47+.41*ribbon+.55*grain)
+        const strand=ramp(.032,.002,Math.abs(tongue))*(.21+grain*.44)
+        const brash=wake+strand+packed*(.47+.41*ribbon+.55*grain)
         ice=green?Math.min(1,brash*(.8+1.3*grit+.7*c)+.6*edge**9):split*shelf
-        const l=ice*(green?119+grain*62:187+grain*46+72*a+34*b)
+        const l=ice*(green?119+grain*62:184+grain*46+72*a+34*b+15*ramp(.015,.003,Math.abs(stream+.08)))
         r=5+l;g=(green?43+18*a:11)+l;h=(green?27+19*a:10)+l
         rim=edge**6
         if(d>.73&&c+.6*grit>.19){

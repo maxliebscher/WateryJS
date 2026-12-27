@@ -49,7 +49,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         const warp=texture(grain,w.mul(.83)).rg.sub(.5)
         const cloud=noise(w.mul(vec2(.24,.105)).add(warp.mul(.018))).add(noise(w.mul(4)).mul(.22))
           .add(noise(w.mul(19)).mul(.23)).add(sheet.mul(.53)).smoothstep(.206,.52)
-        col=mix(col,frost.mul(trans.pow(depth)),cloud.mul(age).mul(.65)).toVar()
+        col=mix(col,frost.mul(trans.pow(depth)),cloud.mul(age).mul(light?.76:.61)).toVar()
       }
       const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
       col=col.mul(lens.x.mul(vessel?.4:.97).oneMinus()).toVar()
@@ -59,11 +59,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(puddle){
     // Air trapped below a receding shelf reflects light back through the slab.
     const air=texture(cover,p.add(shift)).b
+    col=mix(col.mul(vec3(.39,.34,.28)),col,age.smoothstep(.02,.59))
     const bounce=ray.y.negate().oneMinus().pow(5).mul(.982).add(.018)
     col=mix(col,vec3(.85,.89,.92),air.mul(bounce.mul(3).add(micro.b.mul(.18))).mul(age))
   }
   const drift=noise(p.mul(vec2(.56,1.3))).add(wind.mul(.32)).add(micro.b.sub(.5).mul(.3))
-  const white=drift.add(snow.mul(.81)).smoothstep(.54,.86).mul(age)
+  const hoar=micro.a.oneMinus().mul(micro.b).mul(.17)
+  const white=drift.add(snow.mul(.81)).add(hoar).smoothstep(.54,.86).mul(age).mul(snow.mul(4).clamp())
   // Intersect the refracted segment with upright healed planes.
   if(lake){
     for(const [x,y,d] of [[.62,1,.77],[-.44,1,.39],[1,.12,.43]]){
@@ -85,7 +87,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   const reflected=v.negate().reflect(normal)
   const glint=reflected.dot(vec3(-.25,.153,-.956).normalize()).clamp()
-  const sky=mix(vec3(.075,.111,.13),vec3(.14,.235,.29),reflected.y.smoothstep(.021,.055)).add(vec3(1,.74,.46).mul(glint.pow(95).mul(.7).add(glint.pow(1800).mul(3))))
+  const sky=mix(vec3(.075,.111,.13),vec3(.14,.235,.29),reflected.y.smoothstep(.021,.055))
+    .add(vec3(1,.74,.46).mul(glint.pow(95).mul(.7).add(glint.pow(1800).mul(3))))
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()
@@ -107,15 +110,22 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const toe=plane(.58,.8,.034).max(plane(-.96,.28,.116))
       .max(plane(-.18,-.97,.052)).max(plane(1,-.28,-.058))
     const edge=heel.min(toe).add(wind.mul(.011)).add(micro.b.mul(.007))
+      .add(damage.oneMinus().mul(.047))
       .max(plane(-.53,.81,.083)).max(plane(.87,-.52,.092))
-    const raft=plane(.32,.89,.036).max(plane(-.54,-.74,-.018)).max(plane(1,-.38,-.046))
+    const raft=plane(.68,.75,.016).max(plane(-.92,.17,.057))
+      .max(plane(.3,-.88,-.012)).max(plane(.92,-.42,-.038))
     const hole=edge.max(raft.negate()).smoothstep(-.002,.001).oneMinus()
     const splinter=edge.sub(.003).abs().smoothstep(.001,.009).oneMinus()
     col=col.add(frost.mul(splinter).mul(damage).mul(micro.b)).toVar()
     col=col.add(cut.mul(radius.smoothstep(.09,.34).oneMinus()).mul(damage)).toVar()
     const water=vec3(.008,.015,.017).add(micro.b.mul(.012))
     col=mix(col,water,hole.mul(damage)).toVar()
-    col=col.add(frost.mul(raft.smoothstep(-.003,0).oneMinus()).mul(edge.smoothstep(0,.01).oneMinus()).mul(damage).mul(.17)).toVar()
+    // A tilted fragment keeps its own displaced bed reflection.
+    const tip=delta.x.add(.06).mul(12).clamp()
+    const chip=texture(bed,p.add(vec2(.012,-.007).mul(damage))).rgb
+      .mul(tip.add(.53)).add(frost.mul(.1))
+    const intact=raft.smoothstep(-.003,0).oneMinus().mul(edge.smoothstep(0,.01).oneMinus())
+    col=mix(col,chip,intact.mul(damage)).toVar()
   }
   const result=mix(ground,col,mask.r)
   material.colorNode=kind==='aerial'?mix(result,vec3(.002,.021,.014),mask.b.mul(age.smoothstep(.03,.72).oneMinus())):result

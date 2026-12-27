@@ -1,4 +1,4 @@
-import {positionWorldDirection,vec2,vec3,mix,texture} from "three/tsl"
+import {positionWorldDirection,vec2,vec3,mix,texture} from 'three/tsl'
 import {createWaterGrain} from '../src/microstructure.js'
 import * as T from 'three/webgpu'
 import {createSeasonalIce} from '../src/ice/index.js'
@@ -16,6 +16,12 @@ const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl')})
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),quality=params.has('light')?'light':'high'
+const tier=document.createElement('a'),link=new URL(location.href)
+if(quality==='light')link.searchParams.delete('light')
+else link.searchParams.set('light','')
+tier.href=link
+tier.textContent=quality==='light'?'Use high quality':'Use light quality'
+document.querySelector('footer').append(tier)
 const ice=await createSeasonalIce({kind,quality,brash:view==='brash'})
 const s=ice.size,camera=new T.PerspectiveCamera(42,1,s*.001,s*100)
 const sheet=new T.Mesh(new T.PlaneGeometry(s*30,s*30),ice.material)
@@ -37,9 +43,9 @@ if(grazing){
 camera.position.set(0,height*s,(grazing?.53:kind==='lake'?.13:.001)*s)
 camera.lookAt(0,0,0)
 function draw(){renderer.render(scene,camera)}
-function resize(){
+function sizeCanvas(){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth,innerHeight);draw()
+  renderer.setSize(innerWidth,innerHeight)
 }
 const input=document.querySelector('input'),u=ice.controls,h=u.thickness.value
 let frame=0
@@ -80,6 +86,6 @@ if(kind==='puddle'){
 }
 input.oninput=age
 input.onchange=syncLinks
-window.onresize=resize
-syncLinks();resize();age()
+window.onresize=()=>{sizeCanvas();draw()}
+syncLinks();sizeCanvas();age()
 document.body.dataset.ready='true'

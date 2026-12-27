@@ -1,0 +1,41 @@
+# Seasonal ice
+
+Open [Seasonal ice](../examples/ice-studies.html) with the development server running. Select Lake or Grazing for a close view of the same slab, Puddle for a point load, Vessel for backlit ice, and Aerial or Brash for a frozen basin. Drag the age slider to change the thickness and surface weathering together. Click the puddle to apply a load. Moving the slider resets the break.
+
+Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
+
+## A horizontal patch
+
+```js
+import * as T from 'three/webgpu'
+import {createSeasonalIce} from 'wateryjs/ice'
+
+const ice = await createSeasonalIce({kind: 'lake', seed: 6138, quality: 'high'})
+const geometry = new T.PlaneGeometry(ice.size, ice.size)
+const mesh = new T.Mesh(geometry, ice.material)
+mesh.rotation.x = -Math.PI / 2
+scene.add(mesh)
+
+ice.controls.thickness.value = .12
+ice.controls.age.value = .55
+ice.controls.bubbles.value = .8
+ice.controls.cracks.value = .45
+ice.controls.snow.value = .2
+
+// On teardown
+mesh.removeFromParent()
+geometry.dispose()
+ice.dispose()
+```
+
+The top is at world y = 0, centred on the origin. View the patch from above with a perspective camera. The four kinds are `lake`, `puddle`, `vessel` and `aerial`. Pass `brash: true` with `aerial` for the green basin. The returned size is the field width in metres. The lake tiles away from the centre. Other beds clamp at their boundaries.
+
+Thickness is positive and in metres. Age, bubble density, crack visibility and snow cover are independent uniforms in [0, 1]. The study page links them for its seasonal progression. Gas layers apply to the lake and vessel. The vessel has no snow. For a puddle, call `ice.step(x, z)` once per impact with coordinates in metres, then `ice.update(secondsSinceImpact)` while rendering. The return value of step is the time to release or Infinity if the surface holds. The response is illustrative and cannot predict safe ice thickness. The latest impact replaces the previous one. Call `ice.reset()` to restore the surface.
+
+## Optical model and cost
+
+A refracted ray at index 1.31 samples parallel gas layers, with density fields in the lake and spectral absorption along the path. Healed planes use signed distance along the segment. Surface reflection uses a low sun and an approximate sky. The bed is a generated colour field. Terraces, rafted floes and the local break are shaded relief without separate collision geometry. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
+
+Optional host-owned `bed` and `cover` textures replace the generated pair. Map world XZ divided by the field width plus 0.5 to UV. Use an sRGB bed and linear cover with red for ice, green for rim and blue for trapped air or basin extent. Puddle debris uses OffscreenCanvas where available.
+
+High quality samples five 2048-square RG8 gas planes, light uses three at 1024. The other fields use 1536 or 768 square textures. Generation happens at setup. Reuse the material, change uniform values in place and dispose it when finished. The example redraws on demand. Hardware frame time still needs measurement at 2560 × 1440.
