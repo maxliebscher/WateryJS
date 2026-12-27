@@ -33,7 +33,7 @@ export function depth(scene,camera,spring,low){
     const group=new T.Group()
     group.position.set((i%3-1)*1.48,-.19+r()*.13,(Math.floor(i/3)-1)*1.36)
     scene.add(group)
-    scatter(group,map,.62+r()*.65)
+    scatter(group,.62+r()*.65,low)
     const core=new T.Mesh(new T.RingGeometry(.26,.53,48),new T.MeshBasicMaterial({color:0x82e9ff,fog:true}))
     core.rotation.x=-Math.PI/2
     group.add(core)
@@ -130,14 +130,36 @@ function batchChamber(scene, material){
   }
 }
 
-function scatter(group,map,strength){
-  for(let i=0;i<6;i++){
-    const halo=new T.Sprite(new T.SpriteMaterial({
-      map,opacity:strength/(1+i)*.235,color:0x42caff,
-      blending:T.AdditiveBlending,depthWrite:false,fog:false
-    }))
-    halo.scale.setScalar(1.7+i*.74)
-    halo.position.y=.12+i*.49
-    group.add(halo)
+// Sample the cut-off above each slotted diffuser. Closed coaxial shells
+// let the depth buffer occlude the light behind each shaft and rail.
+function scatter(group,strength,low) {
+  const shells=low?5:10, segments=144, levels=12
+  const positions=[], colors=[], indices=[]
+  for(let shell=0;shell<shells;shell++){
+    const radial=(shell+.5)/shells
+    for(let k=0;k<=levels;k++){
+      const t=k/levels, y=.025+4*t*t
+      const radius=.23+radial*(.53+1.6*t*t)
+      const falloff=Math.exp(-1.26*y-3.8*(radial-.32)**2)
+      for(let j=0;j<=segments;j++){
+        const angle=j*2*Math.PI/segments
+        const shade=1-.86*Math.exp(-y*1.1)*Math.pow(.5+.5*Math.cos(angle*18),4)
+        const flux=strength*falloff*shade/shells
+        const i=positions.length/3
+        positions.push(radius*Math.cos(angle),y,radius*Math.sin(angle))
+        colors.push(.052*flux,.64*flux,flux)
+        if(k && j) indices.push(i-segments-2,i-1,i,i-segments-2,i,i-segments-1)
+      }
+    }
   }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setIndex(indices)
+  const material=new T.MeshBasicMaterial({
+    side:T.DoubleSide, vertexColors:true, blending:T.AdditiveBlending,
+    transparent:true, depthWrite:false, fog:false, opacity:.095
+  })
+  material.forceSinglePass=true
+  group.add(new T.Mesh(geo,material))
 }
