@@ -67,3 +67,31 @@ test('impact spray requires a wet rising face, drains, repeats and stays under 4
   }
   assert.deepEqual(run(),run())
 })
+
+test('impact fans shed 2–12 mm drops and expire in the absence of water',()=>{
+  const res=20,n=2*res+2
+  const scene={metresPerUnit:2,bodies:[{kind:'rock',positions:[0,0,0,.1,0,0,.1,-.05,0],indices:[0,1,2]}]}
+  const step=impact(scene,{at:x=>x+.01},res,6138,true)
+  const density=new Uint8Array(n*n*(res+2))
+  const speed=(x,y,z,v)=>v.set([0,0,1])
+  for(let i=0;i<density.length;i++)if(Math.floor(i/n)%(res+2)<=9)density[i]=120
+  let sheets=0,large=0
+  for(let i=0;i<12;i++){
+    const {fans,drops}=step({density},speed)
+    for(const fan of fans){
+      assert.equal(fan.length,9)
+      assert.ok(fan.every(Number.isFinite))
+      assert.ok(fan[5]>0&&fan[7]<=.24)
+      sheets++
+    }
+    for(const d of drops){
+      const mm=d[6]*4000
+      assert.ok(mm>=2&&mm<=12)
+      if(mm>4)large++
+    }
+  }
+  assert.ok(sheets>0&&large>0)
+  density.fill(0)
+  for(let i=0;i<12;i++)step({density},speed)
+  assert.equal(step({density},speed).fans.length,0)
+})

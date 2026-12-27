@@ -23,7 +23,7 @@ mkdirSync(out,{recursive:true})
 const net=reconstruct(meta.res,true,!!meta.mesh)
 const scene=meta.mesh?readMesh(join(input,'scene.wgm')):null
 const mesh=scene?distanceGrid(scene.bodies,meta.mesh):null
-const run=mesh?impact(scene,mesh,meta.res,meta.seed):null
+const run=mesh?impact(scene,mesh,meta.res,meta.seed,true):null
 if(mesh){
   writeFileSync(join(out,'scene.wgm'),scene.bytes)
   writeFileSync(join(out,'distance.f32'),mesh.distance)
@@ -32,7 +32,7 @@ if(mesh){
   for(let j=0;j<161;j++)for(let i=0;i<421;i++)profile[j*421+i]=face(i/140-1.5,j/100-.6)
   writeFileSync(join(out,'profile.f32'),profile)
 }
-writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2',life:true,impact:!!mesh}))
+writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2',life:true,impact:!!mesh,fans:!!mesh}))
 
 // Transfer marker velocities to a cell-centred grid, then interpolate
 // at the reconstructed vertices. The old density-only format has no motion.
@@ -136,6 +136,7 @@ for(let i=0;i<=last;i++){
   if(i<first)continue
   if(spray){
     limitStrain(net.position,net.indices.subarray(0,indices),field)
+    writeFileSync(join(out,name+'.wfj'),new Float32Array(spray.fans.flat()))
     writeFileSync(join(out,name+'.wfr'),spray.film)
     writeFileSync(join(out,name+'.wfa'),mist)
     if(points.length<9*(count+spray.drops.length)){
