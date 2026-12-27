@@ -29,7 +29,28 @@ def drift(drops,contact,offset,capacity):
     return float(np.clip(np.dot(x+offset-3.46,w)/(w.sum()+min(capacity,4000000)/2500),-.38,1.52))
 
 
-def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000, *, dx=None):
+def filaments(parcels, labels, weight, capacity):
+    """Trace tapered strings in metres along measured WWA trajectories.
+
+    A fixed label owns the length, taper and thickness even when the
+    moving window compacts or reorders the export.
+    """
+    from plume import uniform
+
+    key = labels.astype(np.uint32,copy=False)
+    use = (weight>0)&(uniform(key+413)<min(1,76000/min(capacity,4000000)))
+    key = key[use]
+    p = parcels[use]
+    u = np.linspace(-1,1,9,dtype='f')
+    t = (.004+.017*uniform(key+53)[:,None])*u
+    xyz = p[:,None,:3]+t[:,:,None]*p[:,None,4:7]
+    xyz[:,:,2] -= 4.905*t*t
+    width = (.014+.043*uniform(key+83)**3)*np.sqrt(weight[use])
+    radius = width[:,None]*(1-.52*u*u)
+    return xyz.reshape(-1,3).astype('f'),radius.ravel().astype('f')
+
+
+def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000, *, dx=None, labels=None):
     """Splat the ascending parcels and their short forward wash.
 
     Keep the lattice fixed across moving tank resets. Evaluate detail
@@ -42,40 +63,50 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000, *
         dx = drift(drops,contact,offset,capacity)
     offset -= dx
     field = np.zeros(np.prod(SIZE),'f')
-    current = np.zeros_like(field)
+    current = np.zeros((3,len(field)),dtype=field.dtype)
     x,y,z,r = drops[:,:4].T
     ids = np.flatnonzero((r>0)&(z<3.52)&(z>1.91)&(x+offset>1.7)&(x+offset<5.7)&
                          (y+contact<1.6)&(y+contact>-5.35))
+    strands = []
     for block in range(0,len(ids),131072):
         d = drops[ids[block:block+131072]]
         x,y,z,r = d[:,:4].T
         w = smooth((3.18-z)/.82)*smooth((5.27-abs(y+contact))/1.18)
         w *= smooth((1.38-y-contact)/1.1)*smooth((1.98-abs(x+offset-3.68))/.84)
         w *= np.minimum(1,(r/.001)**2)
+        if labels is not None:
+            from plume import uniform
+            keys = labels[ids[block:block+len(d)]]
+            strands.append(filaments(d,keys,w,capacity))
+            # Carry high-density knots with a fixed subset of parcels.
+            # E[u**9] = .1, so mean deposited mass is unchanged.
+            w *= .46+5.4*uniform(keys+682)**9
         for t in (0,.055,.11,.165):
             p = d[:,:3]+t*d[:,4:7]
             p[:,2] = np.maximum(2.04,z-(z-2.04)*t*5)
             for valid,index,k in stencil((p-lower)/STEP):
                 weight = k*w[valid]*(1-4*t)
                 np.add.at(field,index,weight)
-                np.add.at(current,index,weight*d[valid,4])
+                for axis in range(3):
+                    np.add.at(current[axis],index,weight*d[valid,4+axis])
     # WWA4 retains at most four million explicit parcels. Their
     # individual radii include lifetime fade but not sampling weight.
     sampling = 250000/min(capacity,4000000)
     field *= sampling
     current *= sampling
-    grid = np.stack((field,current)).reshape((2,*SIZE))
+    grid = np.vstack((field,current)).reshape((4,*SIZE))
     for _ in range(3):
         for axis in range(3):
             a = np.moveaxis(grid,axis+1,0)
             a[1:-1] = .25*(a[:-2]+2*a[1:-1]+a[2:])
     # Saturate optically dense cores without scaling their extent with
     # the number of secondary render drops.
-    field,current = grid.reshape(2,-1)
+    field = grid[0].ravel()
     ids = np.flatnonzero(field>.002)
     xyz = lower+STEP*np.column_stack(np.unravel_index(ids,SIZE))
     x,y,z = (xyz+shift).T
-    x = x-.056*(current[ids]/field[ids]-8.52)-.4*(z-2)
+    velocity = grid[1:].reshape(3,-1)[:,ids].T/field[ids,None]
+    x = x-.056*(velocity[:,0]-8.52)-.4*(z-2)
     y = y-.62*frame/24
     curl = np.sin(7*x+4*y+5*z)+.58*np.cos(13*y-11*z+4*x)
     detail = np.sin(10*z-5*y+2*curl)+.5*np.sin(21*x+16*y+curl)+.25*np.cos(43*z+25*y)
@@ -115,20 +146,38 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000, *
     carpet = np.zeros_like(mask)
     shore = near[z[near]<2.31]
     age = np.maximum(0,-(y[shore]+contact)/7)
-    reach = .6+2.1*np.minimum(.66,age)
+    # The low fan leaves a thinning film. Transport the footprint
+    # backwards from the receiver along its local surface current.
+    travel = np.minimum(.66,age)
+    reach = .76+2.45*travel
+    cross = .26*reach
+    if vertices.shape[1]>=6:
+        cross += np.clip(vertices[shore,4],-2,2)*travel*.33
     footprint = field.reshape(SIZE).max(axis=2)
     for step in (.08,.26,.45,.64,.82,1):
         q = (vertices[shore,:3]-lower)/STEP
         q[:,0] -= reach*step/STEP
+        q[:,1] -= cross*step/STEP
         q[:,2] = 1
         for valid,index,k in stencil(q):
-            carpet[shore[valid]] += k*footprint.ravel()[index//SIZE[2]]*(1-.5*step)
+            carpet[shore[valid]] += k*footprint.ravel()[index//SIZE[2]]*(1-.78*step)
     carpet[shore] *= smooth((2.31-z[shore])/.21)*np.exp(-1.6*age)
     # Compress the diffuse halo to a narrow iso-band. The displaced
     # foam particles supply the edge below the grid scale.
     density = smooth((density-.09)/.47)
     keep = density>.012
-    return xyz[keep].astype('f'),(.101*np.cbrt(density[keep])).astype('f'),mask,.56*smooth(carpet)
+    centres = xyz[keep].astype('f')
+    # Overlapping tapered splats trace the smoothed local velocity.
+    # Limit vertical stretch at the sea surface to avoid a sinking skirt.
+    sweep = np.clip(.009*velocity[keep],-.09,.09)
+    sweep[:,2] *= .55
+    width = (.072+.014*np.tanh(detail[keep]))*np.cbrt(density[keep])
+    centres = np.concatenate((centres-sweep,centres,centres+sweep))
+    radius = np.concatenate((.77*width,width,.61*width)).astype('f')
+    if strands:
+        centres = np.concatenate([centres]+[p for p,r in strands])
+        radius = np.concatenate([radius]+[r for p,r in strands])
+    return centres,radius,mask,.56*smooth(carpet)
 
 
 def rim(drops, labels, contact, capacity, offset=0, *, dx=None):
@@ -204,3 +253,20 @@ def jets(track, frame, origin, lateral, seed, *, with_ids=False):
     if with_ids:
         return particles, np.concatenate(labels) if labels else np.empty(0,np.int64)
     return particles
+
+
+def feather_edge(drops, labels, lateral, gain):
+    """Disperse the high spray at the spent end of the 16 m tank."""
+    from plume import uniform
+
+    if not gain:
+        return
+    for start in range(0,len(drops),131072):
+        block = drops[start:start+131072]
+        key = labels[start:start+len(block)]
+        y = block[:,1]-lateral
+        edge = gain*smooth((-y-15.06)/.86)*smooth((block[:,2]-3.46)/.86)
+        # Individual excursions soften the clipped side of the plume.
+        spread = uniform(key+6703)-.5
+        block[:,1] += .74*edge*spread
+        block[:,3] *= 1-edge*(.22+.39*uniform(key+4523))

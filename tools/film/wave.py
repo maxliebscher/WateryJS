@@ -573,13 +573,15 @@ def ocean():
         # Coverage controls where the lace survives. Using it as both
         # albedo and scatter weight would square away thin windrows.
         holes = ramp(tree,noise(tree,current,3,(.65,2.4,.7),3),.38,.52,(0,)*3,(1,)*3)
-        wash_noise = noise(tree,stream,1.52,(.86,2.1,.42),3)
+        wash_noise = noise(tree,stream,1.85,(.61,2.6,.42),4)
         contour = node(tree,"Math",operation="ABSOLUTE")
         plug(tree,calc(tree,"SUBTRACT",wash_noise,.51),contour.inputs[0])
-        windrows = ramp(tree,contour.outputs[0],.014,.042,(1,)*3,(0,)*3)
+        windrows = ramp(tree,calc(tree,"SUBTRACT",contour.outputs[0],width),-.025,.01,(1,)*3,(0,)*3)
         lace_mask = calc(tree,"MAXIMUM",windrows,calc(tree,"MULTIPLY",flecks,tear))
         wet = ramp(tree,carpet,.04,.47,(0,)*3,(1,)*3)
         wash_lace = calc(tree,"MULTIPLY",wet,calc(tree,"MULTIPLY",lace_mask,holes))
+        micro = ramp(tree,bubbles,.545,.64,(0,)*3,(.46,)*3)
+        wash_lace = calc(tree,"MAXIMUM",wash_lace,calc(tree,"MULTIPLY",micro,wet))
         islands = calc(tree,"MAXIMUM",islands,wash_lace)
         # Break the runout into clumps at the waterline without
         # perforating the opaque core higher on the breaking face.
@@ -721,7 +723,12 @@ def ocean():
         plug(tree,rim_light.outputs[0],through.inputs[2])
         plug(tree,through.outputs[0],return_color.inputs[1])
     reflected = node(tree, "MixRGB")
-    plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", spreading if particle_body else wash, .19)), reflected.inputs[0])
+    return_weight = calc(tree,"MULTIPLY",spreading if particle_body else wash,.19)
+    if view=="headland":
+        # Unresolved reflection of nearby foam on rippled gaps in the film.
+        echo = calc(tree,"MULTIPLY",carpet,ramp(tree,chop,.32,.71,(.06,)*3,(.42,)*3))
+        return_weight = calc(tree,"MAXIMUM",return_weight,echo)
+    plug(tree,calc(tree,"MULTIPLY",upward,return_weight),reflected.inputs[0])
     plug(tree, return_color.outputs[0], reflected.inputs[1])
     reflected.inputs[2].default_value = (.49,.65,.76,1)
     # Forward scattering through the lip and wind-rippled sun track.
@@ -749,9 +756,18 @@ def ocean():
         plug(tree,position,tank.inputs[0])
         wind = noise(tree,tank.outputs[0],21,(.87,1.8,.5),3)
         plug(tree,calc(tree,"ADD",wind,calc(tree,"MULTIPLY",chop_front,2)),ripple.inputs["Height"])
-        plug(tree,base_normal.outputs[0],ripple.inputs["Normal"])
+        # Small steep flanks of the runout turn the entire analytic
+        # sun lobe away. Resolve its mean slope over the bubbly film,
+        # retaining the short waves and the actual glass normal.
+        film = calc(tree,"MULTIPLY",shear,ramp(tree,height.outputs[2],2.24,2.4,(1,)*3,(0,)*3))
+        film = calc(tree,"MULTIPLY",film,ramp(tree,normal.outputs[2],.32,.68,(.87,)*3,(1,)*3))
+        mean = node(tree,"MixRGB")
+        plug(tree,calc(tree,"MULTIPLY",film,.76),mean.inputs[0])
+        plug(tree,base_normal.outputs[0],mean.inputs[1])
+        mean.inputs[2].default_value = (0,0,1,1)
+        plug(tree,mean.outputs[0],ripple.inputs["Normal"])
         transition = node(tree,"MixRGB")
-        plug(tree,calc(tree,"MULTIPLY",shear,upward),transition.inputs[0])
+        plug(tree,calc(tree,"MAXIMUM",film,calc(tree,"MULTIPLY",shear,upward)),transition.inputs[0])
         plug(tree,glint_normal,transition.inputs[1])
         plug(tree,ripple.outputs[0],transition.inputs[2])
         unit = node(tree,"VectorMath",operation="NORMALIZE")
@@ -898,12 +914,20 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
             # Approximately 55, 17 and 5 cm in the translating fan.
             lobes = noise(nodes,advect.outputs[0],1.8,(1,1.2,1),2)
             curls = noise(nodes,advect.outputs[0],6,(1,1,1),2)
-            grain = noise(nodes,advect.outputs[0],20,(1,1,1),2)
+            grain = noise(nodes,advect.outputs[0],22,(.46,1.3,1.15),2)
+            # Millimetre-scale bubble clusters break the 22 mm volume grid.
+            fizz = noise(nodes,advect.outputs[0],112,(.62,1,1),2)
             detail = calc(nodes,"ADD",calc(nodes,"MULTIPLY",curls,.34),calc(nodes,"MULTIPLY",grain,.22))
             billow = calc(nodes,"ADD",calc(nodes,"MULTIPLY",lobes,.44),detail)
-            variation = ramp(nodes,billow,.455,.58,(.0,)*3,(1.55,)*3)
-            body = calc(nodes,"MULTIPLY",density,variation)
-            extinction = ramp(nodes,body,.29,.88,(0,)*3,(44,)*3)
+            # Stretch cuts along the fan. Break the density before it
+            # saturates, including overlapping splats at the leading edge.
+            seam = noise(nodes,advect.outputs[0],13,(.24,1.1,1.6),3)
+            cleft = ramp(nodes,seam,.405,.495,(0,)*3,(1,)*3)
+            variation = ramp(nodes,billow,.478,.56,(0,)*3,(1.55,)*3)
+            variation = calc(nodes,"MULTIPLY",variation,cleft)
+            film = ramp(nodes,fizz,.38,.6,(.14,)*3,(1.48,)*3)
+            body = calc(nodes,"MULTIPLY",density,calc(nodes,"MULTIPLY",variation,film))
+            extinction = ramp(nodes,body,.34,.84,(0,)*3,(69,)*3)
     else:
         extinction = density
     plug(nodes, extinction, volume.inputs["Density"])
@@ -919,9 +943,22 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
         probe.inputs[1].default_value = .072*z_up(dawn["sun"]).normalized()
         occluder = noise(nodes,probe.outputs[0],6,(1,1,1),2)
         slope = calc(nodes,"SUBTRACT",curls,occluder)
-        plug(nodes,ramp(nodes,slope,.01,.19,(.45,.65,1),(1,.88,.69)),fill.inputs["Color"])
-        bounce = ramp(nodes,slope,-.08,.22,(.012,)*3,(.36,)*3)
-        plug(nodes,calc(nodes,"MULTIPLY",extinction,bounce),fill.inputs["Strength"])
+        height = node(nodes,"SeparateXYZ")
+        plug(nodes,node(nodes,"NewGeometry").outputs["Position"],height.inputs[0])
+        clearance = ramp(nodes,height.outputs[2],2.05,2.43,(.34,)*3,(1,)*3)
+        light = calc(nodes,"MULTIPLY",clearance,ramp(nodes,slope,-.02,.18,(0,)*3,(1,)*3))
+        scatter = node(nodes,"MixRGB")
+        plug(nodes,light,scatter.inputs[0])
+        plug(nodes,ramp(nodes,body,.3,1.6,(.63,.995,.94),(.92,.99,1)),scatter.inputs[1])
+        scatter.inputs[2].default_value = (1,.975,.91,1)
+        plug(nodes,scatter.outputs[0],volume.inputs["Color"])
+        plug(nodes,scatter.outputs[0],fill.inputs["Color"])
+        bounce = ramp(nodes,slope,-.04,.18,(.018,)*3,(.44,)*3)
+        # Scatter at the small, exposed bubble caps without filling
+        # empty space or washing out the contact shadow.
+        caps = ramp(nodes,fizz,.46,.59,(.18,)*3,(2.08,)*3)
+        bounce = calc(nodes,"MULTIPLY",bounce,caps)
+        plug(nodes,calc(nodes,"MULTIPLY",extinction,calc(nodes,"MULTIPLY",bounce,clearance)),fill.inputs["Strength"])
         combined = node(nodes,"AddShader")
         plug(nodes,volume.outputs[0],combined.inputs[0])
         plug(nodes,fill.outputs[0],combined.inputs[1])
@@ -1142,7 +1179,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         from breaker import billows, drift, rim, jets
         reference = origin+3-.355*index
         dx = drift(spray,contact,reference,limit)
-        landing_field = billows(spray,vertices,contact,origin,lateral,index,limit,dx=dx)
+        landing_field = billows(spray,vertices,contact,origin,lateral,index,limit,dx=dx,labels=ids)
         if ids is not None:
             shell_beads = rim(spray,ids,contact,limit,reference,dx=dx)
             if meta.get("track"):
@@ -1295,6 +1332,9 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
                 rim = smooth((np.abs(lane)-.12)/.53)
                 block[:,3] *= 1-fan*(1-(.008+.62*lanes*rim)*(.58+.42*rising))
         if labelled:
+            from breaker import feather_edge
+            feather_edge(body,labels,lateral,opening_gain)
+            feather_edge(spray,ids,lateral,opening_gain)
             from plume import fans
             packets,packet_ids = fans(spray,ids,limit,contact,opening_gain)
             if len(packets):

@@ -1,7 +1,7 @@
 """Small cache-independent checks for headland whitewater."""
 import unittest
 import numpy as np
-from breaker import billows, exposed_faces, jets, rim
+from breaker import billows, exposed_faces, jets, rim, filaments, feather_edge
 
 
 class Breaker(unittest.TestCase):
@@ -74,6 +74,35 @@ class Breaker(unittest.TestCase):
         _,_,mask,carpet = billows(np.vstack((wall,self.p)),v,4,21.85,1,70)
         self.assertFalse(mask.any())
         self.assertLess(carpet.max(),.6)
+
+    def test_filaments_follow_measured_velocity_and_ids(self):
+        ids = np.arange(len(self.p),dtype='uint32')
+        weight = np.ones(len(ids),'f')
+        a,r = filaments(self.p,ids,weight,250000)
+        moved = self.p.copy()
+        moved[:,:3] += moved[:,4:7]/24
+        b,q = filaments(moved[::-1],ids[::-1],weight,250000)
+        self.assertGreater(len(a),1000)
+        np.testing.assert_array_equal(q.reshape(-1,9)[::-1].ravel(),r)
+        np.testing.assert_allclose(b.reshape(-1,9,3)[::-1].reshape(-1,3),
+                                   a+self.p[0,4:7]/24,atol=1e-6)
+        self.assertGreater(np.ptp(r),.03)
+        self.assertTrue((np.diff(a[:,0].reshape(-1,9),axis=1)>0).all())
+
+    def test_tank_edge_disperses_only_high_spent_spray(self):
+        ids = np.arange(4,dtype='uint32')
+        a = self.p[:4].copy()
+        a[:,1] = [-12,-12,-8,-12]
+        a[1:,2] = 4.5
+        b = a[::-1].copy()
+        b[:,1] += 1
+        original = a.copy()
+        feather_edge(a,ids,4,1)
+        feather_edge(b,ids[::-1],5,1)
+        b[:,1] -= 1
+        np.testing.assert_allclose(a,b[::-1],atol=1e-6)
+        np.testing.assert_array_equal(a[[0,2]],original[[0,2]])
+        self.assertLess(a[1,3],original[1,3])
 
     def test_rim_follows_labels(self):
         ids = np.arange(len(self.p),dtype='uint32')
