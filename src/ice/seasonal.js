@@ -52,7 +52,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const local=uv.sub(.5).mul(size).sub(hit).div(.72).add(.5)
     // Match the footprint of a displaced vertex to the fracture atlas.
     // Preserve the full resolution seam only in the fragment stage.
-    const drop=puddle?texture(fracture,local).level(light?3:2).b.smoothstep(.001,.08).mul(damage).mul(.023)
+    const drop=puddle?texture(fracture,local).level(light?4:3).b.smoothstep(.014,.22).mul(damage).mul(.019)
       .mul(texture(cover,uv).level(0).r):0
     let anchor=meshUV().y
     if(puddle){
@@ -372,8 +372,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const delta=positionWorld.xz.sub(hit)
     const cell=texture(fracture,delta.div(.72).add(.5))
     const fall=cell.r.mul(damage)
-    const waterline=positionWorld.y.negate().smoothstep(.0005,.007)
-    const opening=plates?cell.b.smoothstep(.002,.06).max(waterline).mul(damage.smoothstep(0,.27))
+    // Resolve the waterline in the fracture field. A wider footprint
+    // displaces the mesh without exposing its triangle pattern at the seam.
+    const border=texture(fracture,delta.div(.72).add(.5)).level(1).b
+    const cut=cell.b.mul(.68).add(border.mul(.32))
+    const opening=plates?cut.smoothstep(.013,.079).mul(damage.smoothstep(0,.27))
       :fall.smoothstep(.19,.235)
     const front=advance.mul(.42).sub(delta.length()).smoothstep(.005,.068)
     const seam=cell.g.mul(front).mul(micro.b.add(.25))
