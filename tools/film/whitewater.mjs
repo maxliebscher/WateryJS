@@ -100,11 +100,11 @@ export function whitewater({r,width=16,seed,bed},capacity){
       data[d+6]=radius
       data[d+7]=impact?.95+random()*.92:.18+random()*.43
       data[d+8]=jet||mass[i]<.26?0:mass[i]<.7?1:2
-      // Two octaves of a band-limited field sampled once at launch.
-      // Carry it with the parcel through advection and phase changes.
-      const a=x*7.4-frame*.23,b=y*9.1,c=z*8.6
-      data[d+10]=(Math.sin(a+Math.sin(b))*Math.cos(c+b)+
-        .5*Math.sin(2*c+Math.cos(2*a))*Math.cos(2*b-2*a))/1.5
+      // Sample at birth in metres, then carry all three bands with the parcel.
+      const a=x-frame*.012,b=y+.031*Math.sin(13*z),c=z+.027*Math.sin(18*x)
+      data[d+10]=.46*Math.sin(a*15.708+c*4)*Math.cos(b*15.708-c*9)+
+        .32*Math.cos(c*52.36+b*12)*Math.sin(a*52.36-b*23)+
+        .22*Math.sin(b*157.08-a*53)*Math.cos(c*157.08+a*37)
       data[d+9]=jet?(rope>.62?11:5):0
     }
     const expired=count-survivors

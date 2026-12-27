@@ -13,7 +13,7 @@ const {r,width=16,seed}=meta
 if(meta.version!==2||!Number.isInteger(r)||r<2||r>24)throw Error('Invalid raw config')
 mkdirSync(out,{recursive:true})
 const manifest=join(out,'impact.json')
-const identity=JSON.stringify({...meta,capacity,pass:3})
+const identity=JSON.stringify({...meta,capacity,pass:4})
 if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==identity)throw Error('Different impact run in directory')
 writeFileSync(manifest,identity)
 const pilot=reconstruction(r,seed,width,false,true)
@@ -53,7 +53,7 @@ if(existsSync(checkpoint)){
 // phases separate and average the material-space noise by optical mass.
 const cells=400*200*240
 const mist=new Float32Array(cells),dense=new Float32Array(cells),noise=new Float32Array(cells)
-const drops=new Uint16Array(7*Math.min(capacity,4000000))
+const drops=new Uint16Array(8*Math.min(capacity,4000000))
 const histogram=new Uint32Array(4096)
 const voxels=new Float32Array(4*cells)
 const ids=new Uint32Array(voxels.buffer)
@@ -66,7 +66,7 @@ function exportFrame(f,field){
   }
   histogram.fill(0)
   for(let i=0;i<p.length;i+=11)if(p[i+8]===0)histogram[priority(i)]++
-  let threshold=0,available=drops.length/7
+  let threshold=0,available=drops.length/8
   while(threshold<histogram.length&&histogram[threshold]<=available)
     available-=histogram[threshold++]
   let n=0
@@ -96,6 +96,7 @@ function exportFrame(f,field){
     drops[n++]=Math.round(z*3000)
     drops[n++]=Math.round(radius*Math.sqrt(fade)*1e6)
     for(let j=3;j<=5;j++)drops[n++]=Math.max(0,Math.min(65535,32768+Math.round(p[i+j]*512)))
+    drops[n++]=Math.round((1+p[i+10])*32767)
   }
   let m=0
   for(let i=0;i<cells;i++)if(mist[i]+dense[i]>0){
@@ -105,8 +106,8 @@ function exportFrame(f,field){
     voxels[m++]=dense[i]?noise[i]/dense[i]:0
   }
   const header=Buffer.alloc(64)
-  header.write('WWA3')
-  for(const [i,x] of [f,m/4,n/7,...counts,r,capacity,seed>>>0].entries())header.writeUInt32LE(x,4+i*4)
+  header.write('WWA4')
+  for(const [i,x] of [f,m/4,n/8,...counts,r,capacity,seed>>>0].entries())header.writeUInt32LE(x,4+i*4)
   header.writeInt32LE(field.origin,40);header.writeInt32LE(field.lateral,44)
   atomic(join(out,String(f).padStart(5,'0')+'.wwa'),[header,voxels.subarray(0,m),drops.subarray(0,n)])
   return Array.from(counts)
