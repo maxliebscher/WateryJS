@@ -262,3 +262,20 @@ WebGL 2 on Chromium SwiftShader, local server. A single high 1280 × 720 pond na
 High layer update only, median of 80 after 20 warmups at 320 × 180 in ms, excluding reflection callbacks and draws. Rock 5.7, salt 2.3, spring 5.0, film 4.8, pollen 4.8, chamber 0.1. Low 512 × 288 full frame including synchronized readback, median of ten after four warmups in ms. Rock 353.7, spring 264.8, salt 149.5. These software measurements cannot establish the laptop GPU frame rate.
 
 Shader check and 451 tests passed in isolation.
+
+### Review after pass 106
+
+Fresh WebGL 2 high renders at 416 × 234 of all eight views, including grazing cameras and 13° details. Cut the shore first. Its fracture network disappears under fuzzy foam and its offshore water looks stretched. Ranked defects follow.
+
+1. Rock blocks merge into a rounded, uniform bed.
+2. Froth dissolves into grey airbrush strokes along the rock.
+3. Distant sea texture stretches into vertical bars.
+4. Salt has a regular cell size across the entire frame.
+5. The crust reads as icing with isolated small cubes.
+6. Spring walls have vertical streaks above a level mineral line.
+7. Warm bubbles sit alone and hardly show the room.
+8. The cold slick has a straight reed horizon and no convincing reflection.
+9. Blue risers read as black silhouettes at eye level.
+10. The fallen leaves look like rigid straight spears.
+
+107. Shore wide, detail and eye. Rounded blocks, shallow faults and muddy edges. Shared fault coordinates between runoff geometry and shading, shifted block levels and exposed fresh flake edges over dark joint interiors. Individual slabs separate now but their wet edges are still diffuse.

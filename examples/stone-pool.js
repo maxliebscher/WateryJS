@@ -7,20 +7,26 @@ import { createClingingFoam } from '../src/living/foam.js'
 
 export function rock(scene,quality){
   const ctx=paint(quality==='low'?896:1792), n=noiseField(49), rand=randomStream(48)
-  function height(x,z){
+  // Sample the same fault network for hydraulics and fine shading.
+  let joint, block, tilt, warp
+  function faults(x,z){
     // An exposed bedding plane continues inland. Two joint sets break
     // the seaward lip and feed narrow gullies between tilted blocks.
-    const warp=.19*(n(4*x,4*z)-.5)+.038*n(17*x,17*z)
+    warp=.19*(n(4*x,4*z)-.5)+.038*n(17*x,17*z)
     const u=1.15*x+.64*z+warp+.62*n(x*1.6,z)
     const v=1.61*z-.73*x+warp+.47*n(x,z*2)+.55*n(Math.floor(u),32)
     const a=u-Math.floor(u), b=v-Math.floor(v)
-    const joint=Math.min(a,1-a,b*.68,(1-b)*.68)
+    joint=Math.min(a,1-a,b*.68,(1-b)*.68)
+    block=n(Math.floor(u),Math.floor(v))
+    tilt=a-b
+  }
+  function height(x,z){
+    faults(x,z)
     const intact=n(2.4*x,3.8*z)
-    const block=n(Math.floor(u),Math.floor(v))
     const edge=z+1.12-.29*x-.38*Math.abs(x)+.71*(n(2*x,z)-.5)+warp
     const lip=Math.min(1,Math.max(0,edge*4+.52*block))
     const hollow=Math.max(0,n(x*2.35,z*2.35)-.46)
-    return -.36+.46*lip+.036*block+.021*(a-b)+.057*z
+    return -.36+.46*lip+.053*block+.028*tilt+.057*z
       -(.012+.148*intact**2)*Math.exp(-38*joint)-.24*hollow+.036*n(6*x,8*z)+.033*(n(x*12,z*15)-.5)+.012*n(x*46,z*46)
   }
   // Weathering follows softer strata. The same cut drives relief,
@@ -38,7 +44,13 @@ export function rock(scene,quality){
     const occlusion=Math.min(1,Math.max(0,(cleft(x-.004,z-.003)-cut)*260))
     const grain=58*n(x*98,z*116)+rand()*46
     const calcite=Math.max(0,n(x*7,z*5)+.52*n(x*29,z*41)-.97)
-    const l=12+43*n(3*x,4*z)+grain+5900*cut-62*occlusion
+    faults(x,z)
+    // Fresh fracture faces and a shadowed hairline inside each joint.
+    const distance=joint+.008*(n(57*x,61*z)-.5)
+    const shadow=Math.min(1,Math.max(0,1-distance*70))
+    const flake=Math.max(0,1-107*Math.abs(distance-.017))*n(27*x,33*z)
+    const l=(7+36*n(3*x,4*z)+grain+8100*cut-78*occlusion+82*flake)
+      *(.48+.84*block)*(1-.91*shadow)
     d[i]=l+167*calcite; d[i+1]=l*.91+121*calcite; d[i+2]=l*.83+71*calcite; d[i+3]=255
   })
   // Subdivide each runoff triangle in place, keeping the solver on
