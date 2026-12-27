@@ -1,3 +1,4 @@
+import { suspension } from './suspension.js'
 import * as T from 'three'
 import { noiseField, randomStream, paint, pixels } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
@@ -44,7 +45,7 @@ export function mineral(scene, camera) {
   camera.position.set(.35,3.8,2.4)
   camera.lookAt(0,0,.03)
   const uv=water.mesh.geometry.attributes.uv, base=uv.array.slice()
-  const rise=vents(scene,elevation,random)
+  const rise=vents(scene,camera,elevation,random)
   let time=0
   return dt=>{
     time+=dt
@@ -58,7 +59,7 @@ export function mineral(scene, camera) {
 }
 
 // A group shares one sprite size, while individual parcels rise at different speeds.
-function vents(scene, elevation, random) {
+function vents(scene, camera, elevation, random) {
   const sprite=paint(64)
   const rim=sprite.createRadialGradient(32,32,1,32,32,31)
   rim.addColorStop(0,'#2b706911')
@@ -76,14 +77,7 @@ function vents(scene, elevation, random) {
   for(let k=0;k<4;k++){
     const count=k===0?6400:Math.floor(740/k**2)
     const p=new T.BufferAttribute(new Float32Array(count*3),3)
-    const geometry=new T.BufferGeometry()
-    geometry.setAttribute('position',p)
-    const cloud=new T.Points(geometry,new T.PointsMaterial({
-      map,size:[.009,.022,.045,.086][k],transparent:true,opacity:k?.83:.44,depthWrite:false
-    }))
-    cloud.frustumCulled=false
-    cloud.renderOrder=-1
-    scene.add(cloud)
+    const sync=suspension(scene,camera,p,map,[.006,.014,.028,.052][k],k?.83:.44)
     const origin=new Float32Array(count*3)
     for(let i=0;i<count;i++){
       const vent=i%4
@@ -92,17 +86,17 @@ function vents(scene, elevation, random) {
       origin.set([x,Math.min(-.05,elevation(x,z)),z],3*i)
       p.setXYZ(i,x,random()*origin[i*3+1],z)
     }
-    streams.push({p,origin})
+    streams.push({p,origin,sync})
   }
   return (dt,time)=>{
     for(let k=0;k<streams.length;k++){
-      const {p,origin}=streams[k]
+      const {p,origin,sync}=streams[k]
       for(let i=0;i<p.count;i++){
         const y=p.getY(i)+dt*(.014+.082*k)*(1+(i%13)*.053)
         const phase=time*(.34+k)+i
         p.setXYZ(i,origin[i*3]+.052*Math.sin(phase),y>0?origin[i*3+1]:y,origin[i*3+2]+.051*Math.cos(phase*.75))
       }
-      p.needsUpdate=true
+      sync()
     }
   }
 }

@@ -1,3 +1,4 @@
+import { suspension } from './suspension.js'
 import * as T from 'three'
 import { randomStream, paint } from '../src/living/field.js'
 import { mineral } from './mineral.js'
@@ -14,57 +15,50 @@ export function depth(scene,camera,spring){
   ctx.fillStyle=glow
   ctx.fillRect(0,0,256,256)
   const map=new T.CanvasTexture(ctx.canvas)
-  const particles=new T.BufferGeometry(), p=new T.BufferAttribute(new Float32Array(3600),3)
+  if(spring) return { mesh:new T.Group(), update:mineral(scene,camera) }
+  const p=new T.BufferAttribute(new Float32Array(3600),3)
   for(let i=0;i<p.count;i++) p.setXYZ(i,10*r()-5,5*r(),6*r()-3)
-  particles.setAttribute('position',p)
-  if(!spring) scene.add(new T.Points(particles,new T.PointsMaterial({map,size:.068,transparent:true,opacity:.43,depthWrite:false})))
-  let rise
-  if(spring){
-    rise=mineral(scene,camera)
-  }else{
-    scene.background=new T.Color(0x003780)
-    camera.position.set(.78,6.65,3.15)
-    camera.lookAt(0,1.44,0)
-    const source=new T.PointLight(0x5bddff,13)
-    source.position.set(-1,.54,.3)
-    scene.add(source,new T.AmbientLight(0x479cfe,.6))
-    scene.fog=new T.FogExp2(0x004f9d,.19)
-    const pipe=new T.CylinderGeometry(.082,.16,5.5,20)
-    const dark=new T.MeshStandardMaterial({color:0x135599,metalness:.2})
-    chamber(scene,dark)
-    for(let i=0;i<9;i++){
-      const group=new T.Group()
-      group.position.set((i%3-1)*1.48,-.19+r()*.13,(Math.floor(i/3)-1)*1.36)
-      scene.add(group)
-      scatter(group,map,.62+r()*.65)
-      const core=new T.Mesh(new T.RingGeometry(.26,.53,48),new T.MeshBasicMaterial({color:0x82e9ff,fog:true}))
-      core.rotation.x=-Math.PI/2
-      group.add(core)
-      const rod=new T.Mesh(pipe,dark)
-      rod.position.set(0,2.7,0)
-      bundle(group,i,dark)
-      group.add(rod)
-      for(let j=0;j<18;j++){
-        const angle=j*Math.PI/9
-        const fin=new T.Mesh(new T.BoxGeometry(.37,.042,.023),dark)
-        fin.position.set(.416*Math.cos(angle),.033,.416*Math.sin(angle))
-        fin.rotation.y=-angle
-        group.add(fin)
-      }
-      for(let j=0;j<5;j++){
-        const collar=new T.Mesh(new T.CylinderGeometry(.182,.182,.12,20),dark)
-        collar.position.y=j-.8
-        rod.add(collar)
-      }
+  const sync=suspension(scene,camera,p,map,.038,.43)
+  scene.background=new T.Color(0x003780)
+  camera.position.set(.78,6.65,3.15)
+  camera.lookAt(0,1.44,0)
+  const source=new T.PointLight(0x5bddff,13)
+  source.position.set(-1,.54,.3)
+  scene.add(source,new T.AmbientLight(0x479cfe,.6))
+  scene.fog=new T.FogExp2(0x004f9d,.19)
+  const pipe=new T.CylinderGeometry(.082,.16,5.5,20)
+  const dark=new T.MeshStandardMaterial({color:0x135599,metalness:.2})
+  chamber(scene,dark)
+  for(let i=0;i<9;i++){
+    const group=new T.Group()
+    group.position.set((i%3-1)*1.48,-.19+r()*.13,(Math.floor(i/3)-1)*1.36)
+    scene.add(group)
+    scatter(group,map,.62+r()*.65)
+    const core=new T.Mesh(new T.RingGeometry(.26,.53,48),new T.MeshBasicMaterial({color:0x82e9ff,fog:true}))
+    core.rotation.x=-Math.PI/2
+    group.add(core)
+    const rod=new T.Mesh(pipe,dark)
+    rod.position.set(0,2.7,0)
+    bundle(group,i,dark)
+    group.add(rod)
+    for(let j=0;j<18;j++){
+      const angle=j*Math.PI/9
+      const fin=new T.Mesh(new T.BoxGeometry(.37,.042,.023),dark)
+      fin.position.set(.416*Math.cos(angle),.033,.416*Math.sin(angle))
+      fin.rotation.y=-angle
+      group.add(fin)
     }
-    batchChamber(scene,dark)
+    for(let j=0;j<5;j++){
+      const collar=new T.Mesh(new T.CylinderGeometry(.182,.182,.12,20),dark)
+      collar.position.y=j-.8
+      rod.add(collar)
+    }
   }
+  batchChamber(scene,dark)
 
   return {mesh:new T.Group(),update(dt){
-    rise?.(dt)
-    if(spring) return
     for(let i=0;i<p.count;i++) p.setZ(i,p.getZ(i)<-3?3:p.getZ(i)-dt*(.03+.00006*i))
-    p.needsUpdate=true
+    sync()
   }}
 }
 
