@@ -279,3 +279,4 @@ Fresh WebGL 2 high renders at 416 × 234 of all eight views, including grazing c
 10. The fallen leaves look like rigid straight spears.
 
 107. Shore wide, detail and eye. Rounded blocks, shallow faults and muddy edges. Shared fault coordinates between runoff geometry and shading, shifted block levels and exposed fresh flake edges over dark joint interiors. Individual slabs separate now but their wet edges are still diffuse.
+108. Shore wide, detail and eye twice. Soft contours, grey transition and sealed foam. Mapped interpolated air coverage to wet film and foam reflectance separately from pore opacity. The first cutoff showed triangles. Broadening the ramp and opening pores helps, though a few straight edges survive.

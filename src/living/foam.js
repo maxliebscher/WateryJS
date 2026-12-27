@@ -1,5 +1,5 @@
 import { crestPaths } from './crest.js'
-import { BufferAttribute } from 'three'
+import { BufferAttribute, CanvasTexture, SRGBColorSpace, NoColorSpace, LinearFilter } from 'three'
 import { surfaceLayer } from './layers.js'
 import { paint, noiseField, randomStream, pixels } from './field.js'
 
@@ -79,18 +79,37 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     const thickness=noise(u*.11,v*.11)+.24*noise(u*1.3,v*1.3)
     // Rupture removes whole neighbouring walls in drained patches.
     const rupture=Math.max(0,.53-thickness)
-    const aperture=radius+.38-thickness+2.7*rupture
+    const aperture=radius+.49-thickness+2.7*rupture
     const edge=Math.max(Math.sqrt(nearest)-aperture,.046-1.6*rupture-(second-nearest))
     const rim=Math.exp(-370*edge*edge)
     const g=183+42*rim+35*rand()+17*thickness
-    d[i]=g; d[i+1]=g; d[i+2]=g-5
-    d[i+3]=255*Math.min(1,Math.max(0,.5+9*edge,5*(thickness-.73)))
+    d[i+1]=g*Math.min(1,Math.max(0,.5+13*edge,5*(thickness-.84)))
+    d[i+3]=255
   })
   const layer=surfaceLayer(ctx.canvas,size,n-1), geo=layer.mesh.geometry
   const p=geo.attributes.position, h=new Float32Array(n*n), pore=h.slice()
   const color=new BufferAttribute(new Float32Array(n*n*4),4)
   geo.setAttribute('color',color)
-  layer.mesh.material.vertexColors=true
+  // Interpolate gas coverage before converting to reflectance. A narrow
+  // transition at the gas front leaves a translucent wet layer behind it.
+  const ramp=paint(128)
+  pixels(ramp,(x,y,d,i)=>{
+    const cap=Math.max(0,Math.min(1,(x-.29)*4.7))
+    d[i]=d[i+1]=d[i+2]=29+218*cap
+    d[i+3]=94+161*cap
+  })
+  const transfer=new CanvasTexture(ramp.canvas)
+  transfer.channel=1
+  transfer.colorSpace=SRGBColorSpace
+  transfer.generateMipmaps=false
+  transfer.minFilter=LinearFilter
+  const coverage=new BufferAttribute(new Float32Array(h.length*2),2)
+  geo.setAttribute('uv1',coverage)
+  const material=layer.mesh.material
+  material.alphaMap=material.map
+  material.alphaMap.colorSpace=NoColorSpace
+  material.map=transfer
+  material.vertexColors=true
   for(let i=0;i<h.length;i++){
     const x=p.getX(i),z=p.getZ(i)
     h[i]=height(x,z)
@@ -131,13 +150,13 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
       p.setY(i,h[i]+.003+Math.min(.066,d)*.88*retention)
       const raft=Math.min(1,f+s)
       const glint=w*sheen[i]*(1-raft)
-      const value=f*(.81+pore[i]*6)+s*.92+.012
-      const damp=w*(1-raft)
-      color.setXYZW(i,value+.32*glint,value+.44*glint,value+.5*glint,
-        Math.min(.97,.31*damp+.96*raft+.16*glint))
+      coverage.setXY(i,raft,.5)
+      const value=.82+pore[i]*7
+      color.setXYZW(i,value+8*glint,value+10*glint,value+11*glint,Math.min(1,w+raft*3))
     }
+    coverage.needsUpdate=true
     p.needsUpdate=true
     color.needsUpdate=true
   }
-  return {...layer,update,wash:level=>{paths.stop(); state.wash(level)},surge}
+  return {...layer,update,dispose(){transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
 }
