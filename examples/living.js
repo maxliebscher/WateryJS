@@ -38,8 +38,9 @@ if(view==='film'||view==='pollen'){
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
 }else{
   const mirror=glasshouse(scene,quality)
-  layer=createDuckweed(pondCover(quality))
-  litter(scene,layer)
+  const cover=pondCover(quality)
+  layer=createDuckweed(cover)
+  litter(scene,layer,cover.sunlight)
   reflect=pondReflection(renderer,scene,camera,mirror,layer.mesh,quality==='low')
 }
 scene.add(layer.mesh)

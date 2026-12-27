@@ -174,7 +174,7 @@ export function glasshouse(scene,quality) {
 }
 
 import * as T from 'three'
-export function litter(scene,layer){
+export function litter(scene,layer,sunlight){
   const r=randomStream(48), marks=randomStream(83)
   const points=[], colors=[], shade=[], alpha=[], faces=[]
   for(let i=0;i<78;i++){
@@ -196,8 +196,9 @@ export function litter(scene,layer){
         const h=.0006+spine+width*taper*(fold*s*s+.1*s*Math.sin(13*u+i))
         points.push(px,h,pz)
         const vein=Math.max(0,Math.cos(81*u-6*edge))**8
-        const wet=edge===1 && h<.017?marks()**4*.22:0
-        const l=(1+.37*vein)*(j===5?1.8:s<0?.45:1.04)*(.62+.73*marks())*(1.4+u*.36)
+        const sun=sunlight(px,pz)
+        const wet=edge===1 && h<.017?marks()**4*.22*sun:0
+        const l=(1+.37*vein)*(j===5?1.8:s<0?.45:1.04)*(.62+.73*marks())*(.73+u*.36)*sun
         colors.push(base.r*l+wet,base.g*l+wet,base.b*l+wet*.82)
         shade.push(px+.38*h+.003,.0003,pz+.31*h)
         alpha.push(.007,.009,.002,(.74-.34*edge)*Math.exp(-24*h))
