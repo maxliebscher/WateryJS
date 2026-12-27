@@ -211,3 +211,23 @@ schools cross in projection. All 445 tests passed. At 640 × 360 on SwiftShader
 the first Roots readback took 8.45 s and the refined frame took 45.45 s from
 navigation. Garden medians were 12076 ms on High and 2335.1 ms on Light.
 Both increased over pass 79. Hardware timing remains open.
+
+## Portfolio review after pass 90
+
+Four eye views at 2.7 s, Dive at 13.6 s, enlarged crops. Cut Grass first.
+The front star carries the whole frame. The meadow behind it loses its
+animals, substrate and sense of scale under one continuous dark canopy.
+
+1. Grass hides both smaller stars and has no path between the taller shoots.
+2. The meadow bed lacks a pale sediment layer gathered between rubble patches.
+3. Scattered vertical tubes lack the branching and waving understory of a mixed meadow.
+4. Root stands behind Garden and Roots still form identical dark tents.
+5. The nearest prop has a naked, almost straight foot surrounded by tiny repeated shell rosettes.
+6. On Dive, soft coral branches cross as rigid rods with little fan tissue.
+7. Garden and Dive have smooth domes sticking through the living shelves on the right.
+8. The crown body ends abruptly against a thin fringe of uniform pale antlers.
+9. The reef appears to end in a straight blue band behind the table.
+10. Small orange fish look self-lit and remain equally bright below shaded branches.
+
+### Render passes
+91. Grass at 2.7 s. Hidden secondary animals, uniform canopy, abrupt clearing. Split the current around low hummocks and shortened exposed shoots into stubble. Both smaller stars are visible through the gaps, though nearby tubes still obscure two rays.

@@ -935,6 +935,16 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     const algae=.64+.24*sin(x*11+3*sin(z*6))+.12*cos(36*z+12*x)
     return [V(x,pavement(x,z)-.23*Math.max(0,1-26*edge),z),algae]
   },false)
+  // The flow scours two shallow channels around the meadow hummocks.
+  // Leave stubble in the sheltered pockets between their outside bends.
+  function scour(x,z){
+    const dx=x-15
+    const fork=.05+.72*Math.min(1,Math.max(0,.35-z))
+    const offset=dx+.11*sin(5*z+dx*2)
+    const gap=Math.min(Math.abs(offset-fork),Math.abs(offset+fork*.86))
+    const width=.31+.078*sin(7*x+3*z)+.045*cos(9*z)
+    return exp(-((gap/width)**2)-((z+.18)**2)*1.12)
+  }
   const gravel=[]
   for(let i=0;i<(light?1400:4000);i++){
     const x=13+rand()*4.6,z=rand()*3.8-2.6
@@ -981,7 +991,8 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     const o=V(x,bed(x,z)+.04,z)
     // Older shoots trail a short rhizome. Successive nodes alternate
     // left and right with progressively shorter juvenile blade pairs.
-    if(!preview&&z> -1.7&&i%2===0){
+    const exposure=scour(x,z)
+    if(!preview&&exposure<.5&&z> -1.7&&i%2===0){
       let base=o
       const heading=1.2*sin(x*5+z*2)+i*2.4
       for(let j=1;j<=4;j++){
@@ -1002,12 +1013,13 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       }
     }
     const patchiness=.5+.5*sin(4*x+z*2)*cos(3*z+sin(7*x))
-    const length=.085+(.15+rand()*.49)*patchiness
+    const length=(.085+(.15+rand()*.49)*patchiness)*Math.max(.09,1-1.42*exposure)
     for(let j=0;j<7;j++){
       const a=rand()*tau,l=length*(.55+.45*rand()),w=.013+rand()*.027
       const c=pick([0x78972b,0x557c1f,0x96a83b,0x33572a])
       // Integrate the midrib by arc length. Older outer blades turn
       // down under their own weight while young inner ones stay upright.
+      if(l<.047)continue
       const close=!preview&&!light&&z>-.82&&Math.abs(x-15)<1.9
       const segments=close?18:light?6:11,mid=[o]
       const age=j/6,twist=sin(a*14+z*2)
