@@ -182,20 +182,32 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
   float rushes=marsh*tussocks(shore,scrub);
   float bluff=min(ground*(1.-.43*salt),6.+coarse.y*6.)*(1.-.61*marsh);
-  float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
+  // Distant terraces rise behind the immediate shore. Vary their
+  // elevation by catchment so the tidal horizon stays low.
+  vec4 ridge=noiseAt(shore/5380.+vec2(.31*place,.18));
+  float upland=smoothstep(251.,855.,reach)*(.34+.66*(1.-marsh));
+  float distant=9.+32.*ridge.z+14.*coarse.w+6.*scrub.y;
+  float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+upland*max(0.,distant));
   height+=rushes*.83*smoothstep(-.14,.11,ground);
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
   bank=mix(bank,rush,forest*marsh);
-  bank*=mix(1.,.6+.67*tree.w,grove);
+  vec2 lightAxis=normalize(vec2(.58+.18*cos(place*2.1),.43*cos(place*2.8)));
+  float leafLight=dot(tree.yz*2.-vec2(1.),lightAxis);
+  float cover=grove*smoothstep(.04,.44,tree.x);
+  float shade=stand(shore+lightAxis*5.,coarse).x-tree.x;
+  bank=mix(bank,vec3(.183,.276,.114)*(.64+.81*tree.w+.48*leafLight),cover);
+  bank*=1.-.36*grove*smoothstep(.09,.6,shade);
+  bank=mix(bank,vec3(.334,.324,.291)+.24*ridge.z,upland*.36);
+  bank*=1.+.54*top.x+.31*coarse.w;
   bank*=.94+.37*scrub.x+.37*top.w;
   if(place<.5){
     float wall=1.-smoothstep(7.,10.,mole(shore));
     height=mix(height,2.4+.68*top.w,wall);
     bank=mix(bank,vec3(.376,.355,.318)+.22*top.w,wall);
   }
-  return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00145)),height);
+  return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00109)),height);
 }
 // Dense near the camera, with increasing sample spacing out to 1.2 km.
 float bankRange(float row){
