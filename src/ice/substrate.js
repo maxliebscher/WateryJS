@@ -111,6 +111,16 @@ export function iceSubstrate(kind,green,quality,seed){
           const scour=ramp(.19,.42,wind-.46*b)
           const old=ramp(.16,-.12,a-.4*b+.12*crust+.17)
           l=ice*(187+grain*43+58*a+27*b+seam*38+pressure*46+crust*33-old*59-scour*46-lee*23-41*chips-38*glaze)
+          // Wind strips snow off the raised lip and deposits it in
+          // scalloped lobes downwind of the lead.
+          const down=flank+.006*c+.009*b
+          const length=.041+.11*ramp(-.26,.27,noise(7*x,37*y))
+          const band=noise(y*97-x*34+2*a,9*x)
+          const bare=ramp(.048,.002,Math.abs(down))*ramp(-.29,.21,band+b)
+          const tail=ramp(.003,.019,down)*ramp(length,.016,down)
+            *ramp(-.25,.25,band+.6*crust+.4*grain)
+          l+=ice*(tail*39-bare*63)
+          relief+=ice*(.026*tail-.01*bare)
           relief+=ice*(seam*.018+pressure*.042)-.009*ledge-.005*chips
         }else{
           const fan=x-.24*y+.22*y*y+.024*b
