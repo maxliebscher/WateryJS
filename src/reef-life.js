@@ -251,6 +251,68 @@ export function createReefLife({seed=423,light=false}={}){
     rod(o,o.clone().add(V(.3,2,0)),.22,.14,new Color(0x413425))
     for(let j=0;j<13;j++)root(o,j*2.4,.46+rand()*1.17)
   }
+  for(let i=0;i<640;i++){
+    const a=rand()*tau,p=V(10+rand()*11-5.5,3.3+rand()*1.75,rand()*8-5)
+    grid(6,3,pick([0x427b24,0x899e35,0x254920]),(u,t)=>[
+      p.clone().add(radial(a,u*.48,.18*u)).add(radial(a+1.57,.23*(t-.5)*sin(PI*u))),1.2+t],false)
+  }
+  const surface=patch()
+  surface.grid(180,120,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
+  const film=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
+  const p=positionLocal
+  film.positionNode=p.add(vec3(0,p.x.mul(7).add(time).add(p.z.mul(5)).sin().mul(.026)
+    .add(p.z.mul(17).sub(time.mul(2)).add(p.x.mul(3)).sin().mul(.012)),0))
+  const slope=positionWorld.x.mul(7).add(time).add(positionWorld.z.mul(5)).cos().mul(.18)
+    .add(positionWorld.z.mul(17).sub(time.mul(2)).add(positionWorld.x.mul(3)).cos().mul(.2))
+  const glance=positionWorld.sub(cameraPosition).normalize().y.add(slope)
+  film.colorNode=mix(vec3(.002,.085,.115),vec3(.39,.87,.85),glance.smoothstep(.04,.64))
+  film.opacityNode=glance.smoothstep(.08,.51).mul(-.69).add(.95)
+  group.add(surface.finish(film))
+  for(let i=0;i<(light?580:1250);i++){
+    const x=12.8+rand()*6,z=rand()*6-5
+    if(Math.hypot(x-15,z-.25)<.45&&rand()<.88)continue
+    const o=V(x,bed(x,z)+.04,z)
+    const length=.12+rand()*.42
+    for(let j=0;j<7;j++){
+      const a=rand()*tau,l=length*(.55+.45*rand()),w=.013+rand()*.027
+      const c=pick([0x78972b,0x557c1f,0x96a83b,0x33572a])
+      grid(1,7,c,(u,t)=>{
+        const q=o.clone().add(radial(a,l*t*t*.65,l*sin(t*(1.3+w*15))))
+        q.add(radial(a+1.57+t,w*(u-.5)*(1-t**6)))
+        return [q,.15+1.16*t,l*t*t*.3]
+      },false)
+    }
+  }
+  function star(x,z,r){
+    const o=V(x,bed(x,z)+.315,z)
+    const c=new Color(0xff7331)
+    mound(o,r*.33,r*.16,c,16)
+    for(let i=0;i<5;i++){
+      const a=1.257*i+x
+      grid(12,12,c,(u,t)=>{
+        const w=r*(.255-.22*t)
+        const q=o.clone().add(radial(a+.12*sin(4*t+i),t*r,-r*.19*t*t))
+        q.add(radial(a+1.57,w*cos(tau*u),.62*w*sin(tau*u)))
+        if(u===.25&&t>.18)mound(q,.012,.014,new Color(0xffdb87),6)
+        return [q,1.3]
+      })
+    }
+  }
+  function squirt(o,r){
+    const c=pick([0x813886,0xa13d39,0x51449a])
+    grid(16,12,c,(u,t)=>{
+      const w=r*(.48+.38*sin(PI*t*1.27))*(t>.91?.56:1)
+      return [o.clone().add(radial(tau*u,w,r*(t===1?1.32:2*t))).addScaledVector(up,.004*sin(tau*u*6)),t===1?.01:t>.9?3:.45+t]
+    })
+    rod(o.clone().addScaledVector(up,r),o.clone().add(V(r*.72,r*1.62,0)),r*.3,r*.24,c)
+  }
+  for(let i=0;i<80;i++){
+    const x=13+rand()*5,z=rand()*3-2
+    if(Math.hypot(x-15,z-.25)>.48)squirt(V(x,bed(x,z)+.12,z),.052+rand()*.13)
+  }
+  star(15,.27,.39)
+  star(15.56,-.44,.27)
+  star(14.36,-.59,.23)
   function crown(o,r){
     const skin=new Color(0x475465),spine=new Color(0x254751)
     mound(o,r*.54,r*.28,skin,32)
@@ -278,5 +340,6 @@ export function createReefLife({seed=423,light=false}={}){
     group.children.forEach(mesh=>mesh.geometry.dispose())
     mat.dispose()
     sky.dispose()
+    film.dispose()
   }}
 }
