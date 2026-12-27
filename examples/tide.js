@@ -1,3 +1,4 @@
+import { createWaveTrain } from '../src/swash/waves.js'
 import { BufferAttribute, MirroredRepeatWrapping } from 'three'
 import { surfaceLayer } from '../src/living/layers.js'
 import { paint, pixels, noiseField, randomStream } from '../src/living/field.js'
@@ -11,7 +12,7 @@ export function tide(scene, height, low, washAt) {
     const l=222+16*noise(u*153,v*315)+17*rand()
     data[i]=l; data[i+1]=l; data[i+2]=l; data[i+3]=255
   })
-  const cells=low?112:224, side=cells+1
+  const cells=low?96:156, side=cells+1
   const sea=surfaceLayer(texture.canvas,8,cells,false)
   // Beyond the inner eight metres a clamped border becomes a long
   // streak. Fold the fine ripples back and shear their offshore phase.
@@ -78,11 +79,22 @@ export function tide(scene, height, low, washAt) {
   const film=skin.attributes.uv
   let air=shore.slice(), next=shore.slice()
   scene.add(sea.mesh,lace.mesh)
+  // Sample the swash wave train at coarse intervals. The travelling
+  // fronts have varying arrivals and slants, independent of the chop.
+  const train=createWaveTrain({seed:218,anchor:-.22,period:3.7,jitter:.84,
+    depth:.34,angle:-.22,spread:.65,low:.125,high:.194})
+  const step=6, width=Math.ceil(cells/step)+1
+  const samples=new Float32Array(width*width)
   const blocked=new Uint8Array(side)
   let time=-1.24
   return dt=>{
     time+=dt
     blocked.fill(0)
+    for(let j=0;j<width;j++) for(let k=0;k<width;k++){
+      const i=Math.min(cells,j*step)*side+Math.min(cells,k*step)
+      const x=p.getX(i),z=p.getZ(i)
+      samples[j*width+k]=train.elevation(x,time-(z+.8)/train.celerity)
+    }
     const sa=Math.sin(-3*time),ca=Math.cos(-3*time)
     const sb=Math.sin(4*time),cb=Math.cos(4*time)
     for(let i=0;i<p.count;i++){
@@ -94,16 +106,20 @@ export function tide(scene, height, low, washAt) {
       // Incoming swell shoals on the submerged shelf. A shorter
       // reflected train travels back out through the incident crest.
       const shelf=Math.max(0,Math.min(1,2.4*(shore[i]+.37)))
-      const back=6*z+2*x+4.4*time+.68*b
-      const returnSlope=.019*shelf*Math.cos(back)
-      const crest=.091+.036*shelf+.037*a
-      const y=-.025+a*(crest-.0185*a)+.019*shelf*Math.sin(back)+band*(.021*b+.009*Math.sin(c))
-      const sx=-.85*crest*da+2*returnSlope+band*(.168*db+.045*dc)
-      const sz=3.1*crest*da+6*returnSlope+band*(-.126*db+.144*dc)
+      const col=i%side, row=Math.floor(i/side)
+      const u0=Math.min(width-2,Math.floor(col/step)), v0=Math.min(width-2,Math.floor(row/step))
+      const q=v0*width+u0, fu=col/step-u0, fv=row/step-v0
+      const top=samples[q]+fu*(samples[q+1]-samples[q])
+      const bottom=samples[q+width]+fu*(samples[q+width+1]-samples[q+width])
+      const swell=top+fv*(bottom-top)
+      const cross=4.2*x+2.7*z-4.1*time+.71*a
+      const crossSlope=.029*Math.cos(cross)
+      const y=-.037+swell*(.92+.19*shelf)+.026*a+.029*Math.sin(cross)+band*(.013*b+.006*Math.sin(c))
+      const sx=-.022*da+4.2*crossSlope+band*(.104*db+.03*dc)
+      const sz=(bottom-top)*spacing[row]/step+.081*da+2.7*crossSlope+band*(-.078*db+.096*dc)
       const gap=y-shore[i]
       // Sweep shoreward. Stop the feeder at the first exposed ledge,
       // letting the runoff solver carry water beyond the breaking edge.
-      const col=i%side
       const inland=blocked[col]
       const contact=inland?0:Math.max(0,1-Math.abs(gap)*5.4)
       if(gap<0) blocked[col]=1
@@ -121,11 +137,11 @@ export function tide(scene, height, low, washAt) {
       // Evaluate a broken sky and the dark intertidal reflection
       // with the slope of the moving wave, including short capillaries.
       const chop=band*(.053*Math.cos(32*x+44*z+2*b-11*time+9*foam[i])+.079*Math.sin(22*z-17*x+12*time+3*foam[i]))
-      const sky=Math.max(0,.35-.87*sz-.29*sx+chop)
+      const sky=Math.max(0,.34-.74*sz-.51*sx+chop)
       const glint=Math.max(0,1-24*((sx-.12+chop)**2+(sz+.31+chop)**2))
       const fourth=glint*glint*glint*glint
       const l=(sky*sky*.21+fourth*fourth*.45)*(1-.68*shelf)
-      const light=.88+.48*a+.32*b
+      const light=.97+.18*a+.13*b+.8*swell
       colors.setXYZ(i,.009+l,.103*light+l,.143*light+l)
       p.setY(i,inland?Math.min(y,shore[i]-.07):y)
       uv.setXY(i,.5+x*.124+.007*sx+.043*z*(1-band),.5+z*.124+.009*sz)
