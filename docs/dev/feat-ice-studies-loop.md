@@ -71,3 +71,4 @@ Fresh low and enlarged views of all four fields including both basins, 400 px. C
 9. Lake clouds have the same popcorn texture at each depth.
 10. The reflected horizon is unrelated to the distant treeline.
 30. Brash 512 px overhead and enlarged. The clean fork, thin windrow and uniform fringe led to two separate transverse flow coordinates with varying width. The main band widened, but the thin branch still needs individual fragments.
+31. Green basin overhead and close, white basin low. Small ice had no volume, no dark faces and no overlap. Added indexed wedges sampling the displaced surface. The first scatter looked like white dots. Grouping and shading them by local density produced darker broken rafts.

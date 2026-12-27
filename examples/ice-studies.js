@@ -30,6 +30,7 @@ const geometry=kind==='vessel'?new T.RingGeometry(0,width*.5,ice.segments,ice.se
 const sheet=new T.Mesh(geometry,ice.material)
 sheet.rotation.x=-Math.PI/2
 scene.add(sheet)
+if(ice.margin)sheet.add(new T.Mesh(ice.margin,ice.material))
 scene.background=new T.Color(.48,.62,.7)
 const angle=params.get('angle')
 const grazing=view==='grazing'||angle==='low',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.515:.68

@@ -1,5 +1,6 @@
 import {DataTexture,RGFormat,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {createWaterGrain} from '../microstructure.js'
+import {iceMargin} from './margin.js'
 import {iceSubstrate} from './substrate.js'
 import {gasLayers,impactField} from './freeze.js'
 import {edgeResponse,ramp} from './fracture.js'
@@ -9,7 +10,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(!Number.isFinite(size)||!Number.isFinite(seed)||!['high','light'].includes(quality))throw RangeError('Invalid ice field')
   if(!!bed!==!!cover||bed&&!(bed.isTexture&&cover.isTexture))throw TypeError('Expected bed and cover textures together')
   const T=await import('three/webgpu')
-  const {vec2,vec3,uniform,texture,positionWorld,positionLocal,cameraPosition,mix}=await import('three/tsl')
+  const {vec2,vec3,uniform,texture,positionWorld,positionLocal,cameraPosition,mix,uv:meshUV}=await import('three/tsl')
   const material=new T.MeshBasicNodeMaterial(),grain=createWaterGrain(seed),owned=[grain]
   const light=quality==='light',count=light?3:5,n=light?1024:2048
   const lake=kind==='lake',vessel=kind==='vessel',puddle=kind==='puddle'
@@ -20,6 +21,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     cover=generated.cover
     owned.push(bed,cover)
   }
+  const margin=relief&&!puddle?iceMargin(cover,size,seed,light):null
+  if(margin)owned.push(margin)
   const damage=uniform(0),advance=uniform(0),hit=uniform(new T.Vector2())
   let fracture
   if(puddle){
@@ -36,7 +39,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const local=uv.sub(.5).mul(size).sub(hit).div(.72).add(.5)
     const drop=puddle?texture(fracture,local).level(0).r.mul(damage).mul(.042)
       .mul(texture(cover,uv).level(0).r):0
-    material.positionNode=vec3(positionLocal.xy,height.sub(drop))
+    material.positionNode=vec3(positionLocal.xy,height.sub(drop).add(positionLocal.z))
   }
   if(vessel){
     // A wetted meniscus and rolled vessel lip rise above the frozen film.
@@ -187,6 +190,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     material.colorNode=mix(col,rim,d.smoothstep(.354,.357))
   }
   if(relief)material.colorNode=material.colorNode.mul(solar)
+  if(margin){
+    const u=meshUV().x
+    const facet=frost.mul(u.sub(2).max(0)).mul(micro.b.mul(.24).add(.78))
+    material.colorNode=mix(material.colorNode,facet,u.smoothstep(1.2,1.5).mul(age.smoothstep(.03,.42)))
+  }
   let split=Infinity,release=Infinity
   function reset(){damage.value=0;advance.value=0;split=release=Infinity}
   function step(x,z){
@@ -203,5 +211,5 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     damage.value=ramp(0,.29,seconds-release)
     return damage.value
   }
-  return {material,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
+  return {material,margin,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
 }
