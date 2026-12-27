@@ -72,13 +72,20 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float elbow=abs(y)-365.-farField*235.*sin(x*.004+.6*n.x);
     float turn=smoothstep(-378.,-113.,x);
     float river=mix(abs(elbow),abs(r-430.),turn);
-    river*=1.+.42*n.x+.095*f.z;
-    float ring=length((q+vec2(160.,0.))*vec2(.65,1.));
-    float scroll=sin(.081*ring+.004*x+1.6*n.w+f.y)*smoothstep(80.,225.,ring)*(1.-smoothstep(350.,485.,r));
-    float lake=abs(length((q+vec2(99.,0.))*vec2(1.,.72))-116.-28.*n.z)+max(x+45.+65.*n.y,0.);
+    river*=1.+.53*n.x+.095*f.z+.19*sin(.009*x+.004*y);
+    // Successive inner banks migrate east and rotate as the neck closes.
+    vec2 slip=q+vec2(247.+.23*y,28.-.13*x)+n.zy*55.;
+    float ring=length(slip*vec2(.59,1.));
+    float spacing=ring*.104+.000033*ring*ring+.008*y+.58*f.w;
+    float scroll=sin(spacing)*smoothstep(68.,201.,ring)*(1.-smoothstep(323.,443.,r));
+    float swale=sin(.53*spacing+2.7*n.w)*smoothstep(-425.,92.,x)*(1.-smoothstep(324.,411.,r));
+    vec2 cut=q+vec2(251.+.37*y,35.-.18*x)+vec2(76.*n.z,132.*n.y);
+    float lake=abs(length(cut*vec2(.68,1.))-146.)+max(0.,-cut.x-37.+104.*n.x);
+    float relic=abs(length((cut+vec2(69.,-53.))*vec2(.61,1.))-219.)+max(0.,cut.y+48.);
+    lake=min(lake+42.*n.w,relic+11.+21.*n.x);
     float inner=smoothstep(-225.,170.,x)*(1.-smoothstep(362.,405.,r));
     float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
-    return max(max(6.-.086*river+bar,1.65-lake*.074),-.78+.66*scroll+.89*n.z);
+    return max(max(6.-.086*river+bar,1.65-lake*.074),-.92+.61*scroll+.33*swale+.96*n.z);
   }
   // Linked fault depressions and an interrupted ridge across the playa.
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
@@ -237,7 +244,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(land,mix(vec3(.36,.337,.293),vec3(.69,.613,.504),smoothstep(.0,.52,-d)),gravel);
   }
   if(place>2.5 && place<3.5){
-    float point=smoothstep(-140.,130.,p.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);
+    float point=(1.-smoothstep(365.,435.,length(p*vec2(.76,1.))))*smoothstep(165.,434.,p.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);
     float levee=smoothstep(-.05,.14,-d)*(1.-smoothstep(.25,1.02,-d));
     land=mix(land,vec3(.75,.672,.517),point*levee);
   }

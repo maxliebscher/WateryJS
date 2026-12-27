@@ -109,14 +109,23 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let elbow: f32 = ( abs( y ) - 365. ) - ( ( farField * 235. ) * sin( ( x * .004 ) + ( .6 * n.x ) ) );
 		let turn: f32 = smoothstep( -378., -113., x );
 		var river: f32 = mix( abs( elbow ), abs( r - 430. ), turn );
-		river *= ( 1. + ( .42 * n.x ) ) + ( .095 * f.z );
-		let ring: f32 = length( ( q + vec2f( 160., 0. ) ) * vec2f( .65, 1. ) );
-		let scroll: f32 = ( sin( ( ( ( .081 * ring ) + ( .004 * x ) ) + ( 1.6 * n.w ) ) + f.y ) * smoothstep( 80., 225., ring ) ) * ( 1. - smoothstep( 350., 485., r ) );
-		let lake: f32 = abs( ( length( ( q + vec2f( 99., 0. ) ) * vec2f( 1., .72 ) ) - 116. ) - ( 28. * n.z ) ) + max( ( x + 45. ) + ( 65. * n.y ), 0. );
+		river *= ( ( 1. + ( .53 * n.x ) ) + ( .095 * f.z ) ) + ( .19 * sin( ( .009 * x ) + ( .004 * y ) ) );
+
+		// Successive inner banks migrate east and rotate as the neck closes.
+
+		let slip: vec2f = ( q + vec2f( 247. + ( .23 * y ), 28. - ( .13 * x ) ) ) + ( n.zy * 55. );
+		let ring: f32 = length( slip * vec2f( .59, 1. ) );
+		let spacing: f32 = ( ( ( ring * .104 ) + ( ( .000033 * ring ) * ring ) ) + ( .008 * y ) ) + ( .58 * f.w );
+		let scroll: f32 = ( sin( spacing ) * smoothstep( 68., 201., ring ) ) * ( 1. - smoothstep( 323., 443., r ) );
+		let swale: f32 = ( sin( ( .53 * spacing ) + ( 2.7 * n.w ) ) * smoothstep( -425., 92., x ) ) * ( 1. - smoothstep( 324., 411., r ) );
+		let cut: vec2f = ( q + vec2f( 251. + ( .37 * y ), 35. - ( .18 * x ) ) ) + vec2f( 76. * n.z, 132. * n.y );
+		var lake: f32 = abs( length( cut * vec2f( .68, 1. ) ) - 146. ) + max( 0., ( -cut.x - 37. ) + ( 104. * n.x ) );
+		let relic: f32 = abs( length( ( cut + vec2f( 69., -53. ) ) * vec2f( .61, 1. ) ) - 219. ) + max( 0., cut.y + 48. );
+		lake = min( lake + ( 42. * n.w ), ( relic + 11. ) + ( 21. * n.x ) );
 		let inner: f32 = smoothstep( -225., 170., x ) * ( 1. - smoothstep( 362., 405., r ) );
 		let bar: f32 = inner * ( ( ( .55 + ( 1.6 * n.y ) ) + ( .6 * f.z ) ) + ( .69 * sin( ( .038 * r ) + ( .009 * y ) ) ) );
 
-		return max( max( ( 6. - ( .086 * river ) ) + bar, 1.65 - ( lake * .074 ) ), ( -.78 + ( .66 * scroll ) ) + ( .89 * n.z ) );
+		return max( max( ( 6. - ( .086 * river ) ) + bar, 1.65 - ( lake * .074 ) ), ( ( -.92 + ( .61 * scroll ) ) + ( .33 * swale ) ) + ( .96 * n.z ) );
 
 	}
 
@@ -332,7 +341,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		let point: f32 = smoothstep( -140., 130., p.x ) * smoothstep( .0, .4, ( n.x + ( .32 * f.z ) ) + .18 );
+		let point: f32 = ( ( 1. - smoothstep( 365., 435., length( p * vec2f( .76, 1. ) ) ) ) * smoothstep( 165., 434., p.x ) ) * smoothstep( .0, .4, ( n.x + ( .32 * f.z ) ) + .18 );
 		let levee: f32 = smoothstep( -.05, .14, -d ) * ( 1. - smoothstep( .25, 1.02, -d ) );
 		land = mix( land, vec3f( .75, .672, .517 ), point * levee );
 
