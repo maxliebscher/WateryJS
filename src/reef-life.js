@@ -665,7 +665,8 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         .add(radial(a+1.57,bow*(.59*sin(phase+4*t)+.18*cos(9*t+a)),.15*bow*sin(12*t+a)))
     }
     function limb(path,r,n){
-      grid(n,32,c,(u,t)=>{
+      const distant=o.z< -1.9
+      grid(distant?Math.ceil(n*.68):n,distant?19:32,c,(u,t)=>{
         const b=u*tau,p=path(t)
         const axis=path(Math.min(1,t+.0001)).sub(path(Math.max(t-.0001,0))).normalize()
         const side=axis.clone().cross(radial(a+1.57,1)).normalize()
@@ -776,11 +777,16 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   const trees=[V(9.42,2.27,-.8),V(12.88,2.8,-2.16),V(10.43,2.62,-4.65),V(6.88,2.76,-3.23)]
   for(let i=0;i<trees.length;i++){
     const o=trees[i]
+    // Sheltered inland trees lean over the channel. Root families
+    // attach at distinct heights along the same curved trunk.
+    const lean=[0,-.87,.56,1.14][i]
+    const axis=t=>o.clone().add(V(.32*t*t+lean*(1-t)**2,
+      (i===0?2.65:3.58)*(t-1)+1.84,-.17*t+.36*lean*sin(PI*t)))
     // A fluted buttress narrows into the fork instead of ending in a cut cylinder.
     grid(32,28,new Color(0x554331),(u,t)=>{
       const a=tau*u
       const w=(.14+.091*(1-t)**3)*Math.min(1,t*9)*(1+.12*sin(7*a+3*t))
-      return [o.clone().add(radial(a,w,2.65*t-.81)).add(V(.32*t*t,0,-.17*t)),.81+.22*sin(14*a+2*t)]
+      return [axis(t).add(radial(a,w)),.81+.22*sin(14*a+2*t)]
     })
     const knees=[]
     for(let j=0;j<13;j++){
@@ -788,8 +794,10 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       // different open sector between families on each tree.
       const family=j%4, tier=Math.floor(j/4)
       const a=i*1.72+family*1.39+.22*sin(4*family+i)
-      const parent=o.clone().add(V(.07*sin(a),-.19+.34*sin(family*8+i),.07*cos(a)))
-      const foot=tier===0?parent:knees[family](.12+.094*tier)
+      const level=.27+.17*sin(family*8+i)+.09*cos(i*3+family)
+      const parent=i===0?o.clone().add(V(.07*sin(a),-.19+.34*sin(family*8),.07*cos(a)))
+        :axis(level).add(radial(a,.088))
+      const foot=tier===0?parent:knees[family](.12+.094*tier+(i===0?0:.18*sin(j+i)))
       const length=(tier===0?1.22+.58*rand():.34+.87*rand())*(i===0?1:.76)
       const path=root(foot,a+(tier%2?1:-1)*tier*.39,length)
       if(!tier)knees.push(path)
