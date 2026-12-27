@@ -731,7 +731,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float terrace=rim+6.*n.x+1.3*f.w+6.*n.z;
     float fan=smoothstep(.015,.115,drainage)*smoothstep(-52.,552.,-p.x+365.*n.w);
     float crust=smoothstep(.15,.43,rim)*(1.-smoothstep(2.,11.,terrace));
-    float seam=abs(fract(.44*rim+.31*n.z)-.5);
+    // Two former high stands. The older shelf retains dark fines,
+    // interrupted where runoff breaks through its raised rim.
+    float strand=rim+2.6*fan+.76*noiseAt(p/286.).y;
+    float seam=min(abs(strand-3.7),abs(strand-8.3));
+    float pond=1.-smoothstep(.24,1.96,abs(strand-5.3));
     float apron=1.-smoothstep(5.,16.,terrace);
     land=mix(vec3(.396,.341,.235),vec3(.664,.565,.455),smoothstep(.4,2.,rim));
     land=mix(land,vec3(.924,.92,.865),crust*(.88+.12*sin(12.*rim)));
@@ -754,7 +758,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     vec3 crystals=mix(vec3(.441,.395,.323),vec3(.946,.922,.786),gypsum);
     land=mix(land,crystals,ridge*.68);
     water=mix(water,crystals,ridge*gypsum*(1.-smoothstep(.02,.29,d)));
-    land*=.98-.17*(1.-smoothstep(.01,.08,seam))*apron+.18*n.w;
+    float fines=smoothstep(-.19,.21,minerals.x+.57*n.z+.34*f.w);
+    vec3 panMud=mix(vec3(.443,.417,.374),vec3(.632,.556,.422),fines);
+    land=mix(land,panMud,pond*(.23+.62*fines)*(1.-.81*fan));
+    land*=.98-.22*(1.-smoothstep(.03,.46,seam))*apron*(1.-fan)*fines+.18*n.w;
   }
   if(place<.5){
     float wall=mole(p);

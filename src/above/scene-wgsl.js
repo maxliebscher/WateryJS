@@ -990,7 +990,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let terrace: f32 = ( ( rim + ( 6. * n.x ) ) + ( 1.3 * f.w ) ) + ( 6. * n.z );
 		let fan: f32 = smoothstep( .015, .115, drainage ) * smoothstep( -52., 552., -p.x + ( 365. * n.w ) );
 		let crust: f32 = smoothstep( .15, .43, rim ) * ( 1. - smoothstep( 2., 11., terrace ) );
-		let seam: f32 = abs( fract( ( .44 * rim ) + ( .31 * n.z ) ) - .5 );
+
+		// Two former high stands. The older shelf retains dark fines,
+		// interrupted where runoff breaks through its raised rim.
+
+		let strand: f32 = ( rim + ( 2.6 * fan ) ) + ( .76 * noiseAt( p / 286. ).y );
+		let seam: f32 = min( abs( strand - 3.7 ), abs( strand - 8.3 ) );
+		let pond: f32 = 1. - smoothstep( .24, 1.96, abs( strand - 5.3 ) );
 		let apron: f32 = 1. - smoothstep( 5., 16., terrace );
 		land = mix( vec3f( .396, .341, .235 ), vec3f( .664, .565, .455 ), smoothstep( .4, 2., rim ) );
 		land = mix( land, vec3f( .924, .92, .865 ), crust * ( .88 + ( .12 * sin( 12. * rim ) ) ) );
@@ -1018,7 +1024,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let crystals: vec3f = mix( vec3f( .441, .395, .323 ), vec3f( .946, .922, .786 ), gypsum );
 		land = mix( land, crystals, ridge * .68 );
 		water = mix( water, crystals, ( ridge * gypsum ) * ( 1. - smoothstep( .02, .29, d ) ) );
-		land *= ( .98 - ( ( .17 * ( 1. - smoothstep( .01, .08, seam ) ) ) * apron ) ) + ( .18 * n.w );
+		let fines: f32 = smoothstep( -.19, .21, ( minerals.x + ( .57 * n.z ) ) + ( .34 * f.w ) );
+		let panMud: vec3f = mix( vec3f( .443, .417, .374 ), vec3f( .632, .556, .422 ), fines );
+		land = mix( land, panMud, ( pond * ( .23 + ( .62 * fines ) ) ) * ( 1. - ( .81 * fan ) ) );
+		land *= ( .98 - ( ( ( ( .22 * ( 1. - smoothstep( .03, .46, seam ) ) ) * apron ) * ( 1. - fan ) ) * fines ) ) + ( .18 * n.w );
 
 	}
 
