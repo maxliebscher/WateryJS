@@ -68,20 +68,20 @@ function vents(scene, camera, elevation, random, low) {
   const rim=sprite.createRadialGradient(32,32,1,32,32,31)
   rim.addColorStop(0,'#2b706911')
   rim.addColorStop(.71,'#16413d55')
-  rim.addColorStop(.88,'#eaffffd8')
+  rim.addColorStop(.88,'#eaffff85')
   rim.addColorStop(1,'#ffffff00')
   sprite.fillStyle=rim
   sprite.fillRect(0,0,64,64)
   sprite.fillStyle='#fff'
   sprite.beginPath()
-  sprite.ellipse(20,14,9,4,-.54,0,2*Math.PI)
+  sprite.ellipse(20,14,11,5,-.54,0,2*Math.PI)
   sprite.fill()
   const map=new T.CanvasTexture(sprite.canvas)
   const streams=[]
   for(let k=0;k<4;k++){
     const count=k===0?(low?900:5000):Math.floor((low?340:740)/k**2)
     const p=new T.BufferAttribute(new Float32Array(count*3),3)
-    const sync=suspension(scene,camera,p,map,[.006,.014,.028,.052][k],k?.83:.44)
+    const sync=suspension(scene,camera,p,map,[.006,.014,.028,.052][k],k?.83:.44,true)
     const origin=new Float32Array(count*3)
     for(let i=0;i<count;i++){
       const vent=i%4, width=.21+.63*random()**2
