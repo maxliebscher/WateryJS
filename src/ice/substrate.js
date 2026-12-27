@@ -186,7 +186,16 @@ export function iceSubstrate(kind,green,quality,seed){
     // Signed displacement stored separately from colour and optical coverage.
     if(!vessel){
       const land=puddle?(1-ice)*slope:slope*(1-water)
-      const bank=.34+.29*a+.24*b+.22*c+.12*grit
+      // Runoff threads around compact clods. Lower the channel along
+      // with its albedo and leave a band of drier clay at the shoulder.
+      const drain=Math.abs(x+.31+.29*y+.087*a+.019*b+.011*c)
+      const hollow=ramp(.049,.006,drain)*land
+      const clay=ramp(.041,.003,Math.abs(drain-.062))*land
+      const moss=ramp(.063,.31,a+b*.71+.31*grit)*land
+      r+=17*clay-24*hollow-17*moss
+      g+=5*clay-16*hollow+5*moss
+      h-=10*hollow+8*moss
+      const bank=.34+.29*a+.24*b+.22*c+.12*grit-.154*hollow+.064*clay
       relief+=land*Math.max(.015,bank)
       if(!puddle)relief+=ice*(.013+.018*rim)
     }
