@@ -53,8 +53,14 @@ export function depth(scene,camera,spring,low){
     core.rotation.x=-Math.PI/2
     group.add(core)
     const rod=new T.Mesh(pipe,dark)
-    rod.position.set(0,2.7,0)
-    bundle(group,i,dark)
+    // Leave service wells open above their lower manifolds. Full
+    // bundles extend through the water, while the short ones expose
+    // the diffuser and its scattered column from above.
+    const short=i===1||i===5||i===6
+    const length=short?.16+.035*(i%3):1
+    rod.scale.y=length
+    rod.position.set(0,2.75*length,0)
+    bundle(group,i,dark,length)
     group.add(rod)
     for(let j=0;j<18;j++){
       const angle=j*Math.PI/9
@@ -63,10 +69,20 @@ export function depth(scene,camera,spring,low){
       fin.rotation.y=-angle
       group.add(fin)
     }
-    for(let j=0;j<5;j++){
+    if(short){
+      const cover=new T.Mesh(new T.CylinderGeometry(.23,.26,.12,12),dark)
+      cover.position.y=5.5*length
+      group.add(cover)
+      for(let j=0;j<6;j++){
+        const bolt=new T.Mesh(new T.CylinderGeometry(.025,.025,.052,6),dark)
+        bolt.position.set(.174*Math.cos(j*Math.PI/3),cover.position.y+.066,.174*Math.sin(j*Math.PI/3))
+        group.add(bolt)
+      }
+    }
+    for(let j=0;j<(short?2:5);j++){
       const collar=new T.Mesh(new T.CylinderGeometry(.182,.182,.12,20),dark)
-      collar.position.y=j-.8
-      rod.add(collar)
+      collar.position.y=short?.18+j*.59:1.9+j*.84
+      group.add(collar)
     }
   }
   batchChamber(scene,dark)
@@ -76,11 +92,20 @@ export function depth(scene,camera,spring,low){
     const path=new T.CatmullRomCurve3([
       new T.Vector3(sign*4,2.1,-.8), new T.Vector3(sign*2.7,1.93,-.7),
       new T.Vector3(sign*2.45,.81,.61), new T.Vector3(sign*1.54,.8,.82),
-      new T.Vector3(sign*.74,.97,.72), new T.Vector3(sign*.72,1.35,-1.7)
+      new T.Vector3(sign*.74,.97,.72), new T.Vector3(sign*.72,.94,-1.15), new T.Vector3(0,.61,-1.36)
     ])
     scene.add(new T.Mesh(new T.TubeGeometry(path,48,.065,10,false),steel))
   }
 
+  // Jumper leads between the side couplings dip below the collars.
+  for(const z of [-1.36,0,1.36]){
+    const x=z>0?-1.48:0
+    const lead=new T.CatmullRomCurve3([
+      new T.Vector3(x,.41,z),new T.Vector3(x+.44,.32,z+.19),
+      new T.Vector3(x+1.12,.24,z+.15),new T.Vector3(x+1.48,.65,z)
+    ])
+    scene.add(new T.Mesh(new T.TubeGeometry(lead,22,.031,7,false),steel))
+  }
   const previous=new T.Quaternion(0,0,0,0)
   return {mesh:new T.Group(),update(dt){
     if(!previous.equals(camera.quaternion)){
@@ -119,14 +144,17 @@ function chamber(scene, dark) {
   }
 }
 
-function bundle(group, index, dark) {
+function bundle(group, index, dark, length) {
   const pipe=new T.CylinderGeometry(.036,.054,5.9,10)
   const frame=new T.Group()
   frame.rotation.y=index*2.39
+  frame.scale.y=length<1?length*5.5/5.9:length
   group.add(frame)
   for(let j=0;j<3+index%4;j++){
     const a=j*2.4
     const tube=new T.Mesh(pipe,dark)
+    const gauge=.58+.41*Math.sin(1.7*index+j)**2
+    tube.scale.set(gauge,1,gauge)
     tube.position.set(.19*Math.cos(a),2.95,.19*Math.sin(a))
     frame.add(tube)
   }
