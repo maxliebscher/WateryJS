@@ -13,7 +13,7 @@ const base=params.get('cache')||(view==='bay'?'/test-results/bay/r40':cove?'/tes
 const indexResponse=await fetch(base+'/index.json')
 if(cove&&!indexResponse.headers.get('content-type')?.includes('json')){
   document.body.style.color='white'
-  document.body.textContent='Bake the cove first. See docs/film.md for commands.'
+  document.body.textContent='Bake the cove first. See docs/foam-film.md for commands.'
   throw Error('Missing cove cache')
 }
 const meta=await indexResponse.json()

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {areaHistory} from '../tools/film/area.mjs'
+import {areaHistory} from '../tools/foam/film/area.mjs'
 
 test('an isolated advected footprint cannot grow when the samples spread',()=>{
   const limit=areaHistory(40)

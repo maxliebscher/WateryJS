@@ -1,10 +1,10 @@
 import {readFileSync,writeFileSync,renameSync,mkdirSync} from 'node:fs'
 import {join} from 'node:path'
 import {gunzipSync} from 'node:zlib'
-import {readFoamFrame} from '../../src/foam-cache.js'
-import {reconstruct} from '../../src/foam-surface.js'
-import {distanceGrid,readMesh} from '../foam/mesh.mjs'
-import {face} from '../../examples/inlet.js'
+import {readFoamFrame} from '../../../src/foam-cache.js'
+import {reconstruct} from '../../../src/foam-surface.js'
+import {distanceGrid,readMesh} from '../mesh.mjs'
+import {face} from '../../../examples/inlet.js'
 import {areaHistory} from './area.mjs'
 import {filmHistory} from './life.mjs'
 import {impact} from './impact.mjs'
@@ -12,7 +12,7 @@ import {charts,limitStrain} from './raft.mjs'
 import {filmRadius} from './particles.mjs'
 
 const [input,out,from='0',to]=process.argv.slice(2)
-if(!input||!out)throw Error('Usage: node tools/film/export.mjs CACHE OUTPUT [FIRST LAST]')
+if(!input||!out)throw Error('Usage: node tools/foam/film/export.mjs CACHE OUTPUT [FIRST LAST]')
 const meta=JSON.parse(readFileSync(join(input,'index.json')))
 const chartFrames=meta.mesh?8:24,transport=charts(chartFrames)
 const scale=meta.metresPerUnit??1

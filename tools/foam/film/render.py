@@ -892,7 +892,7 @@ def seal(inverse,n):
 def sheet(index, vertices, triangles):
     field_file = directory/f"{index:05}.wfs"
     if not field_file.exists():
-        raise ValueError("Missing surface fields. Run tools/film/export.mjs again.")
+        raise ValueError("Missing surface fields. Run tools/foam/film/export.mjs again.")
     fields = np.fromfile(field_file,"<f4").reshape(len(vertices),9)
     coverage = np.fromfile(directory/f"{index:05}.wfl","<f4") if meta.get("life") else np.ones(len(vertices),np.float32)
     if mesh_res:

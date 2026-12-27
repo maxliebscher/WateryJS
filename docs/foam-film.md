@@ -11,10 +11,10 @@ Export to a new directory so older sidecars cannot be read with a new manifest.
 
 ```sh
 node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/cove-v9/r40
-node tools/film/export.mjs test-results/cove-v9/r40 test-results/cove-v9/sheets40 0 63
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/sheets40 rock 0 63 test-results/cove-v9/rock7-40 128
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/sheets40 raft-close 30 32 test-results/cove-v9/close7-40 192
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove-v9/sheets40 foam-only 44 46 test-results/cove-v9/foam7-40 64
+node tools/foam/film/export.mjs test-results/cove-v9/r40 test-results/cove-v9/sheets40 0 63
+blender -b --factory-startup --python tools/foam/film/render.py -- test-results/cove-v9/sheets40 rock 0 63 test-results/cove-v9/rock7-40 128
+blender -b --factory-startup --python tools/foam/film/render.py -- test-results/cove-v9/sheets40 raft-close 30 32 test-results/cove-v9/close7-40 192
+blender -b --factory-startup --python tools/foam/film/render.py -- test-results/cove-v9/sheets40 foam-only 44 46 test-results/cove-v9/foam7-40 64
 ```
 
 See [bake sizes and WFC4](rendering.md#bake-locally) for 20, 40 and 80

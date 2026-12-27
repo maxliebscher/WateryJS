@@ -16,9 +16,9 @@ ready to bake. No generator checkout is required to run it.
 
 ```sh
 node tools/foam/bake.mjs --mesh public/cove.wgm --res 40 --seed 6138 --frames 144 --out test-results/cove/r40
-node tools/film/export.mjs test-results/cove/r40 test-results/cove/export40 0 143
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove/export40 gap 0 143 test-results/cove/gap40 128
-blender -b --factory-startup --python tools/film/render.py -- test-results/cove/export40 lee 0 143 test-results/cove/lee40 128
+node tools/foam/film/export.mjs test-results/cove/r40 test-results/cove/export40 0 143
+blender -b --factory-startup --python tools/foam/film/render.py -- test-results/cove/export40 gap 0 143 test-results/cove/gap40 128
+blender -b --factory-startup --python tools/foam/film/render.py -- test-results/cove/export40 lee 0 143 test-results/cove/lee40 128
 ```
 
 Assemble each sequence of five-digit PNGs at 24 fps. For a first check,
@@ -35,7 +35,7 @@ defaults to `/test-results/cove/r40`. Override with
 hold a frame. The browser uses the same markers, liquid surface, air and
 per-vertex wetness with approximate optics. The detailed bed scattering,
 mussel colonies, individual menisci and depth of field are film features.
-The older [inlet commands](film.md) still work without `--mesh`.
+The older [inlet commands](foam-film.md) still work without `--mesh`.
 
 ## Sizing
 
@@ -119,7 +119,7 @@ Water drains along descending triangle edges and evaporates. Coarse
 meshes need subdivision for a narrow wet band. Film export copies those
 files and writes `distance.f32` in little-endian scene units with X fastest,
 then Y and Z, dimensions (2r+1, r+1, 2r+1), starting at the domain minimum.
-This replaces the planar profile for mesh scenes. The [WFP1](film.md)
+This replaces the planar profile for mesh scenes. The [WFP1](foam-film.md)
 coordinates map (x,y,z) to (x,−z,y). Contact uses the same signed grid.
 The renderer ignores legacy kind 1 caps. It renders only clear kind 2 spray as separate particles.
 

@@ -16,9 +16,9 @@ change the render range to `60 61`. Assemble PNGs at 24 fps.
 ```sh
 r=40
 node tools/foam/bake.mjs --mesh public/bay.wgm --res "$r" --seed 6138 --frames 144 --out "test-results/bay/r$r"
-node tools/film/export.mjs "test-results/bay/r$r" "test-results/bay/f$r" 0 143
-blender -b --factory-startup --python tools/film/render.py -- "test-results/bay/f$r" bay 0 143 "test-results/bay/bay$r" 128
-blender -b --factory-startup --python tools/film/render.py -- "test-results/bay/f$r" lee 0 143 "test-results/bay/lee$r" 128
+node tools/foam/film/export.mjs "test-results/bay/r$r" "test-results/bay/f$r" 0 143
+blender -b --factory-startup --python tools/foam/film/render.py -- "test-results/bay/f$r" bay 0 143 "test-results/bay/bay$r" 128
+blender -b --factory-startup --python tools/foam/film/render.py -- "test-results/bay/f$r" lee 0 143 "test-results/bay/lee$r" 128
 ```
 
 Append `--resume` to the same bake command after interruption. Checkpoints

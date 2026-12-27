@@ -12,20 +12,20 @@ both review cameras, use these commands.
 
 ```sh
 node tools/foam/bake.mjs --mesh public/bay.wgm --res 20 --seed 6138 --frames 53 --out test-results/bay/r20
-node tools/film/export.mjs test-results/bay/r20 test-results/bay/f20 0 52
-blender -b --factory-startup --python tools/film/render.py -- test-results/bay/f20 bay 30 31 test-results/bay/bay20 128
-blender -b --factory-startup --python tools/film/render.py -- test-results/bay/f20 lee 50 51 test-results/bay/lee20 128
+node tools/foam/film/export.mjs test-results/bay/r20 test-results/bay/f20 0 52
+blender -b --factory-startup --python tools/foam/film/render.py -- test-results/bay/f20 bay 30 31 test-results/bay/bay20 128
+blender -b --factory-startup --python tools/foam/film/render.py -- test-results/bay/f20 lee 50 51 test-results/bay/lee20 128
 ```
 
 Append `--resume` to the same bake command to continue from its last
-checkpoint. For the inlet use the [film commands](film.md) with the
+checkpoint. For the inlet use the [film commands](foam-film.md) with the
 original cache. The numerical inlet comparison used 64 frames at 20 cells/m.
 
 ## Optical diagnostics
 
 ```sh
-WATERY_RAW=1 blender -b --factory-startup --python tools/film/probe.py -- test-results/bay/f20 bay 30 31 test-results/bay/raw
-blender -b --factory-startup --python tools/film/probe.py -- test-results/bay/f20 bay 30 31 test-results/bay/closed
+WATERY_RAW=1 blender -b --factory-startup --python tools/foam/film/probe.py -- test-results/bay/f20 bay 30 31 test-results/bay/raw
+blender -b --factory-startup --python tools/foam/film/probe.py -- test-results/bay/f20 bay 30 31 test-results/bay/closed
 ```
 
 Change `bay 30 31` to `lee 50 51` for the close view. The probe traces

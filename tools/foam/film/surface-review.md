@@ -14,12 +14,12 @@ Use a separate output directory when changing exporter revisions.
 Existing cache frames from 793528f can be read directly. For a 96-frame run:
 
 ```sh
-node tools/film/export.mjs out/c40 out/f40r12 0 95
-blender -b --factory-startup --python tools/film/render.py -- out/f40r12 bay 0 95 out/bay12 128
-blender -b --factory-startup --python tools/film/render.py -- out/f40r12 lee 0 95 out/lee12 128
-node --test tools/film/film.test.mjs
-python tools/film/check.py
-python tools/film/check.py out/f40r12 20 21 22 23 24 25 26 30 45 50
+node tools/foam/film/export.mjs out/c40 out/f40r12 0 95
+blender -b --factory-startup --python tools/foam/film/render.py -- out/f40r12 bay 0 95 out/bay12 128
+blender -b --factory-startup --python tools/foam/film/render.py -- out/f40r12 lee 0 95 out/lee12 128
+node --test tools/foam/film/film.test.mjs
+python tools/foam/film/check.py
+python tools/foam/film/check.py out/f40r12 20 21 22 23 24 25 26 30 45 50
 ```
 
 The Python checks need NumPy. On the local 53-frame bay export at 20 cells/m,

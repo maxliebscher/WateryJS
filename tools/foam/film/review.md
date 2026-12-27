@@ -8,13 +8,13 @@ cache and write separate film and image directories. Frame numbers are
 inclusive. No simulation or mesh regeneration is needed.
 
 ```sh
-node tools/film/export.mjs out/c40 out/f40 0 95
-blender -b --factory-startup --python tools/film/render.py -- out/f40 bay 0 95 out/bay40 128
-blender -b --factory-startup --python tools/film/render.py -- out/f40 lee 0 95 out/lee40 128
+node tools/foam/film/export.mjs out/c40 out/f40 0 95
+blender -b --factory-startup --python tools/foam/film/render.py -- out/f40 bay 0 95 out/bay40 128
+blender -b --factory-startup --python tools/foam/film/render.py -- out/f40 lee 0 95 out/lee40 128
 ```
 
 For a quick check, render 23–26 and 45–51 first. Run the separate film
-tests with `node --test tools/film/film.test.mjs`. For mesh exports with
+tests with `node --test tools/foam/film/film.test.mjs`. For mesh exports with
 `impact: true`, each frame adds two little-endian float32 arrays in [0,1].
 WFA has one entrained-air value per WFP liquid vertex. WFR has one draining
 film value per original WGM vertex in body order. Secondary drops use
@@ -67,7 +67,7 @@ and uses the collision cage, so it cannot certify that all highlights
 are clean. For the same diagnostic run:
 
 ```sh
-blender -b --factory-startup --python tools/film/probe.py -- out/f40 bay 35 36 out/rays
+blender -b --factory-startup --python tools/foam/film/probe.py -- out/f40 bay 35 36 out/rays
 ```
 
 Measured on positive foam edges right of x=0.1 before contact extension,

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {filmRadius} from '../tools/film/particles.mjs'
+import {filmRadius} from '../tools/foam/film/particles.mjs'
 import {readMesh} from '../tools/foam/mesh.mjs'
 import {entrain} from '../tools/foam/air.mjs'
 

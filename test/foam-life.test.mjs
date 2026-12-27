@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {filmHistory} from '../tools/film/life.mjs'
-import {charts} from '../tools/film/raft.mjs'
+import {filmHistory} from '../tools/foam/film/life.mjs'
+import {charts} from '../tools/foam/film/raft.mjs'
 
 const drift=(x,y,z,v)=>{v[0]=.24;v[1]=-.12;v[2]=.048}
 const parcel=i=>Float32Array.of(i*.01,i*.002,i*.005)

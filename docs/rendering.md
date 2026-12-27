@@ -534,7 +534,7 @@ The light test keeps the camera stationary and samples the lower half of a 768 Ã
 
 ## Wet foam
 
-For offline film output see [Cycles workflow](film.md). The browser provides real-time playback and a more detailed preview. The legacy query `quality=film` selects this preview.
+For offline film output see [Cycles workflow](foam-film.md). The browser provides real-time playback and a more detailed preview. The legacy query `quality=film` selects this preview.
 
 Run `npm run dev` and open [the inlet](../examples/foam.html) with
 `?view=rock&quality=preview`. The 40-frame sample in `public/wet-foam` plays

@@ -3,9 +3,9 @@
 Reuse the existing film export from round 12. If only the 96-frame bake exists, run the first command once.
 
 ```sh
-node tools/film/export.mjs out/c40 out/f40r12 0 95
-blender -b --factory-startup --python tools/film/render.py -- out/f40r12 bay 0 95 out/bay13 128
-blender -b --factory-startup --python tools/film/render.py -- out/f40r12 lee 0 95 out/lee13 128
+node tools/foam/film/export.mjs out/c40 out/f40r12 0 95
+blender -b --factory-startup --python tools/foam/film/render.py -- out/f40r12 bay 0 95 out/bay13 128
+blender -b --factory-startup --python tools/foam/film/render.py -- out/f40r12 lee 0 95 out/lee13 128
 ```
 
 The mesh scene uses one sky for all ray types. The old glossy-only sky boost caught large groups of similarly oriented facets together. Water now uses a single Cycles glass interface for reflection and transmission at IOR 1.333 (2.04% normal incidence), plus path-length absorption. Direct shadow rays still cross the surface transparently. Stone caustics are procedural. The rolled edge and runoff are shading relief. The runoff follows downhill mesh edges from the exported wet ledges and has no independent fluid state.

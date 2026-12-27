@@ -45,7 +45,7 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
   run('a',12)
   const {volume}=JSON.parse(readFileSync(join(dir,'a','index.json')))
   assert.ok(volume>1&&volume<1.3)
-  const exportFrame=folder=>execFileSync(process.execPath,['tools/film/export.mjs',
+  const exportFrame=folder=>execFileSync(process.execPath,['tools/foam/film/export.mjs',
     join(dir,'a'),join(dir,folder),'2','2'])
   exportFrame('movie')
   exportFrame('repeat')
