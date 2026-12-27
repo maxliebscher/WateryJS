@@ -13,7 +13,7 @@ const {r,width=16,seed}=meta
 if(meta.version!==2||!Number.isInteger(r)||r<2||r>24)throw Error('Invalid raw config')
 mkdirSync(out,{recursive:true})
 const manifest=join(out,'impact.json')
-const identity=JSON.stringify({...meta,capacity,pass:2})
+const identity=JSON.stringify({...meta,capacity,pass:3})
 if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==identity)throw Error('Different impact run in directory')
 writeFileSync(manifest,identity)
 const pilot=reconstruction(r,seed,width,false,true)
@@ -33,7 +33,7 @@ let begin=24
 if(existsSync(checkpoint)){
   const b=readFileSync(checkpoint)
   const pending=b.readUInt32LE(4)+1
-  if(b.toString('ascii',0,4)!=='WWS1'||pending<25||pending>81)throw Error('Invalid state')
+  if(b.toString('ascii',0,4)!=='WWS2'||pending<25||pending>81)throw Error('Invalid state')
   let resume=pending<=last+1
   for(let f=first;f<pending&&resume;f++)resume=existsSync(join(out,String(f).padStart(5,'0')+'.wwa'))
   if(resume){
@@ -44,70 +44,69 @@ if(existsSync(checkpoint)){
       pos+=h.byteLength
     }
     const count=b.readUInt32LE(12)
-    if(pos+count*40!==b.length)throw Error('Incomplete checkpoint')
-    spray.restore(new Float32Array(b.buffer,b.byteOffset+pos,count*10),b.readUInt32LE(8))
+    if(pos+count*44!==b.length)throw Error('Incomplete checkpoint')
+    spray.restore(new Float32Array(b.buffer,b.byteOffset+pos,count*11),b.readUInt32LE(8))
   }
 }
 
-// Reduce the full population into sparse 6.25 cm optical mass samples.
-// Retain a stable subset of large drops for explicit motion-blurred geometry.
-const bins=new Float32Array(320*160*192)
-const dense=new Float32Array(bins.length)
-const drops=new Float32Array(8*240000)
+// Sweep each parcel over 1/48 second on a 5 cm grid. Keep the two
+// phases separate and average the material-space noise by optical mass.
+const cells=400*200*240
+const mist=new Float32Array(cells),dense=new Float32Array(cells),noise=new Float32Array(cells)
+const drops=new Uint16Array(7*Math.min(capacity,4000000))
 const histogram=new Uint32Array(4096)
-const voxels=new Float32Array(3*bins.length)
+const voxels=new Float32Array(4*cells)
+const ids=new Uint32Array(voxels.buffer)
 function exportFrame(f,field){
   const p=spray.particles,counts=new Uint32Array(3)
-  bins.fill(0);dense.fill(0)
-  // Radius is invariant through compaction and exact after checkpoint I/O.
-  // Stable thinning avoids resampling distant drops on every frame.
+  mist.fill(0);dense.fill(0);noise.fill(0)
   const bits=new Uint32Array(p.buffer,p.byteOffset,p.length)
-  // Choose an order-independent threshold before packing. Filling the
-  // buffer in birth order alone would exclude the newest impact jets.
-  histogram.fill(0)
   function priority(i){
-    const hash=Math.imul(bits[i+6]^seed,0x9e3779b1)>>>0
-    return (hash>>>20)/(1+Math.min(1,p[i+9]/3))|0
+    return Math.imul(bits[i+6]^seed,0x9e3779b1)>>>20
   }
-  for(let i=0;i<p.length;i+=10){
-    if(p[i+8]===0&&p[i+6]>=.0014)histogram[priority(i)]++
-  }
-  let threshold=0,available=drops.length/8
+  histogram.fill(0)
+  for(let i=0;i<p.length;i+=11)if(p[i+8]===0)histogram[priority(i)]++
+  let threshold=0,available=drops.length/7
   while(threshold<histogram.length&&histogram[threshold]<=available)
     available-=histogram[threshold++]
   let n=0
-  for(let i=0;i<p.length;i+=10){
+  for(let i=0;i<p.length;i+=11){
     const x=p[i]-field.origin/r,y=p[i+1]-3,z=p[i+2]-field.lateral/r
     if(x<0||x>=20||y<0||y>=10||z<0||z>=12)continue
     const type=p[i+8]
     counts[type]++
     const fade=Math.min(1,6*p[i+7],z*.72,(12-z)*.72,p[i+2]*2,(width-p[i+2])*2)
-    const radius=p[i+6]
-    const id=(x*16|0)+320*((y*16|0)+160*(z*16|0))
-    const optical=Math.min(4,radius*1000)
-    // Keep entrained liquid and short-lived ejected ropes separate from
-    // dilute airborne spray. Only the former displaces the glass surface.
-    const weight=fade*optical
-    const jet=Math.min(1,p[i+9]/3)
-    const core=type===2?.56:type===1?1:jet
-    dense[id]+=weight*core
-    if(type===0)bins[id]+=weight*(1-core)
-    if(type!==0||radius<.0014)continue
-    if(priority(i)>=threshold)continue
-    const j=n
-    drops[j]=x-10;drops[j+1]=-z;drops[j+2]=y;drops[j+3]=radius*Math.sqrt(fade)
-    drops[j+4]=p[i+3];drops[j+5]=-p[i+5];drops[j+6]=p[i+4];drops[j+7]=0
-    n+=8
+    const radius=p[i+6],vx=p[i+3],vy=p[i+4],vz=p[i+5]
+    const weight=fade*Math.min(4,radius*1000)
+    const core=type===2?.56:type===1?1:Math.min(1,p[i+9]/3)
+    const steps=Math.min(7,1+Math.ceil(Math.max(Math.abs(vx),Math.abs(vy),Math.abs(vz))*20/48))
+    const water=weight*core/steps,air=type===0?weight*(1-core)/steps:0
+    for(let j=0;j<steps;j++){
+      const dt=((j+.5)/steps-.5)/48
+      const u=Math.floor((x+vx*dt)*20),v=Math.floor((y+vy*dt)*20),w=Math.floor((z+vz*dt)*20)
+      if(u<0||u>=400||v<0||v>=200||w<0||w>=240)continue
+      const id=u+400*(v+200*w)
+      mist[id]+=air
+      dense[id]+=water
+      noise[id]+=water*p[i+10]
+    }
+    if(type!==0||priority(i)>=threshold)continue
+    drops[n++]=Math.round(x*3000)
+    drops[n++]=Math.round(y*3000)
+    drops[n++]=Math.round(z*3000)
+    drops[n++]=Math.round(radius*Math.sqrt(fade)*1e6)
+    for(let j=3;j<=5;j++)drops[n++]=Math.max(0,Math.min(65535,32768+Math.round(p[i+j]*512)))
   }
   let m=0
-  for(let i=0;i<bins.length;i++)if(bins[i]+dense[i]>0){
-    voxels[m++]=i
-    voxels[m++]=bins[i]*8000000/capacity
+  for(let i=0;i<cells;i++)if(mist[i]+dense[i]>0){
+    ids[m++]=i
+    voxels[m++]=mist[i]*8000000/capacity
     voxels[m++]=dense[i]*8000000/capacity
+    voxels[m++]=dense[i]?noise[i]/dense[i]:0
   }
   const header=Buffer.alloc(64)
-  header.write('WWA2')
-  for(const [i,x] of [f,m/3,n/8,...counts,r,capacity,seed>>>0].entries())header.writeUInt32LE(x,4+i*4)
+  header.write('WWA3')
+  for(const [i,x] of [f,m/4,n/7,...counts,r,capacity,seed>>>0].entries())header.writeUInt32LE(x,4+i*4)
   header.writeInt32LE(field.origin,40);header.writeInt32LE(field.lateral,44)
   atomic(join(out,String(f).padStart(5,'0')+'.wwa'),[header,voxels.subarray(0,m),drops.subarray(0,n)])
   return Array.from(counts)
@@ -118,7 +117,7 @@ for(let f=begin;f<=last;f++){
   const counts=f>=first?exportFrame(f,field):[]
   if(f%8===0||f===last){
     const header=Buffer.alloc(16)
-    header.write('WWS1');header.writeUInt32LE(f,4)
+    header.write('WWS2');header.writeUInt32LE(f,4)
     header.writeUInt32LE(spray.state,8);header.writeUInt32LE(stats.count,12)
     atomic(checkpoint,[header,...pilot.history,spray.particles])
   }

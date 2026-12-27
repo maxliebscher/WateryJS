@@ -254,8 +254,9 @@ test('impact conserves the population across restart and respects the reef',()=>
     assert.deepEqual(other.particles,direct.particles)
     count+=stats.born-stats.expired
     const p=direct.particles
-    assert.equal(p.length,count*10)
-    for(let i=0;i<p.length;i+=10){
+    assert.equal(p.length,count*11)
+    for(let i=0;i<p.length;i+=11){
+      assert.ok(Math.abs(p[i+10])<=1)
       assert.ok(p[i+6]>=.0003&&p[i+6]<=.015)
       assert.ok(p[i+1]-p[i+6]>=direct.floor(p[i],p[i+2]))
     }
@@ -276,16 +277,23 @@ test('impact checkpoint restores the exact sidecar and rejects a different budge
       ['tools/film/impact.mjs',root,join(root,name),'24',last,cap],{stdio:'pipe'})
     run('full','26')
     const frame=readFileSync(join(root,'full','00026.wwa'))
-    assert.equal(frame.toString('ascii',0,4),'WWA2')
+    assert.equal(frame.toString('ascii',0,4),'WWA3')
     const bins=frame.readUInt32LE(8),drops=frame.readUInt32LE(12)
     assert.ok(bins>0&&drops>0)
-    assert.equal(frame.length,64+12*bins+32*drops)
+    assert.equal(frame.length,64+16*bins+14*drops)
     let mist=0,foam=0
-    for(let i=64;i<64+12*bins;i+=12){
+    for(let i=64;i<64+16*bins;i+=16){
+      assert.ok(frame.readUInt32LE(i)<400*200*240)
+      assert.ok(Math.abs(frame.readFloatLE(i+12))<=1)
       mist+=frame.readFloatLE(i+4)
       foam+=frame.readFloatLE(i+8)
     }
     assert.ok(mist>0&&foam>0)
+    for(let i=64+16*bins;i<frame.length;i+=14){
+      assert.ok(frame.readUInt16LE(i)<60001)
+      assert.ok(frame.readUInt16LE(i+6)<=15000)
+      assert.ok(frame.readUInt16LE(i+8)>32768)
+    }
     run('split','25')
     run('split','26')
     for(const file of ['00026.wwa','impact.state']){

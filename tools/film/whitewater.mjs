@@ -1,11 +1,11 @@
 import {seabed} from '../barrel/flip.mjs'
 
 // World-space metres, solver axes. Records are XYZ, velocity XYZ,
-// radius, lifetime, phase and remaining launch steps.
+// radius, lifetime, phase and remaining launch steps and a transported erosion sample.
 export function whitewater({r,width=16,seed,bed},capacity){
   const bottom=seabed(r,width,false,bed)
   const nx=20*r,ny=8*r,plane=nx*ny
-  const data=new Float32Array(10*capacity)
+  const data=new Float32Array(11*capacity)
   const sources=new Uint32Array(plane*12*r)
   const weights=new Float32Array(sources.length)
   let count=0,state=seed>>>0
@@ -18,7 +18,7 @@ export function whitewater({r,width=16,seed,bed},capacity){
   }
   function advance({mass,u,v,w,origin,lateral,vent},frame){
     let n=0
-    for(let j=0;j<count*10;j+=10){
+    for(let j=0;j<count*11;j+=11){
       let x=data[j],y=data[j+1],z=data[j+2]
       let vx=data[j+3],vy=data[j+4],vz=data[j+5]
       const radius=data[j+6],life=data[j+7]-1/24
@@ -40,10 +40,11 @@ export function whitewater({r,width=16,seed,bed},capacity){
       }
       x+=vx/24;y+=vy/24;z+=vz/24
       if(x<.1||x>=41.9||z<.1||z>=width-.1||y<floor(x,z)+radius+.0001)continue
-      const k=n++*10
+      const k=n++*11
       data[k]=x;data[k+1]=y;data[k+2]=z
       data[k+3]=vx;data[k+4]=vy;data[k+5]=vz
       data[k+6]=radius;data[k+7]=life;data[k+8]=phase
+      data[k+10]=data[j+10]
       data[k+9]=Math.max(0,data[j+9]-1)
     }
     const survivors=n
@@ -91,7 +92,7 @@ export function whitewater({r,width=16,seed,bed},capacity){
       const spread=.32+.68*(1-Math.max(0,rope))
       const side=random()<.19?-1:1
       const crest=!impact&&y>6.85
-      const d=n++*10
+      const d=n++*11
       data[d]=x;data[d+1]=y;data[d+2]=z
       data[d+3]=jet?.96*u[i]+side*(2.6+1.9*curl+random()*1.45*spread):u[i]+(random()-.5)*2-(crest?5:0)
       data[d+4]=jet?lip*(.8+.14*curl+.12*(random()-.5)):v[i]+(crest?random()*3.6:random()*1.25)
@@ -99,6 +100,11 @@ export function whitewater({r,width=16,seed,bed},capacity){
       data[d+6]=radius
       data[d+7]=impact?.95+random()*.92:.18+random()*.43
       data[d+8]=jet||mass[i]<.26?0:mass[i]<.7?1:2
+      // Two octaves of a band-limited field sampled once at launch.
+      // Carry it with the parcel through advection and phase changes.
+      const a=x*7.4-frame*.23,b=y*9.1,c=z*8.6
+      data[d+10]=(Math.sin(a+Math.sin(b))*Math.cos(c+b)+
+        .5*Math.sin(2*c+Math.cos(2*a))*Math.cos(2*b-2*a))/1.5
       data[d+9]=jet?(rope>.62?11:5):0
     }
     const expired=count-survivors
@@ -106,8 +112,8 @@ export function whitewater({r,width=16,seed,bed},capacity){
     return {count,born:n-survivors,expired}
   }
   function restore(array,randomState){
-    if(array.length%10||array.length>data.length)throw Error('Invalid particle checkpoint')
-    data.set(array);count=array.length/10;state=randomState>>>0
+    if(array.length%11||array.length>data.length)throw Error('Invalid particle checkpoint')
+    data.set(array);count=array.length/11;state=randomState>>>0
   }
-  return {advance,restore,floor,get particles(){return data.subarray(0,count*10)},get state(){return state}}
+  return {advance,restore,floor,get particles(){return data.subarray(0,count*11)},get state(){return state}}
 }
