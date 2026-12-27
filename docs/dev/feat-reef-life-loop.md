@@ -9,3 +9,7 @@ Each pass records views, three visible gaps, intervention and outcome.
 6. Roots and Garden. Cropped arches, absent waterline, buried soft tissue. Added grooved descending roots with attached colonies and cleared the garden centre. The root feet read better than the canopy.
 7. Roots at the waterline. Missing overhead glow, cut-off root forks, flat blue ceiling. Raised the eye, planted leaf clusters and displaced a translucent interface. The split is visible but ripples are broad.
 8. Grass. Hidden arms, uniform blade arcs, bare rubble. Built ribbon rosettes with flexible tips and five tapered arms. Blades catch light but rubble cuts through the star.
+9. Grass. Broken star outline, little colour contrast, too much ceiling. Lowered the sightline and added ascidians with paired siphons. The raised dots expose a mesh indexing fault.
+10. Grass at 1280 × 720 and enlarged arm crop. Corrupt arm triangles, chunky siphons, weak star colour. Deferred nodules until each arm closes and reduced squirt scale. Five connected arms now show, still too symmetrically dotted.
+11. Thorns and Garden. Empty midwater, broad fish bodies, rigid school spacing. Added six elliptical schools with flexing tails and individual heave. Silhouettes show but need more taper and drift.
+12. Thorns high and three consecutive light frames. Tall fish, regular spacing, broad surface ripples. Slimmed bodies, varied surge, refined the interface and split the reef into culled sections. Motion is continuous, though the light mesh still exceeds two million triangles.
