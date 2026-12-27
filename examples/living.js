@@ -1,3 +1,4 @@
+import { striders } from './striders.js'
 import { pondReflection } from './pond-reflection.js'
 import { tarn, vessel } from './vessel.js'
 import { depth } from './depth.js'
@@ -16,7 +17,7 @@ document.body.append(renderer.domElement)
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
 camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
-let layer,reflect
+let layer,reflect,insects
 if(view==='deep'||view==='spring'){
   layer=depth(scene,camera,view==='spring',quality==='low')
 }else
@@ -52,6 +53,7 @@ if(view==='film'||view==='pollen'){
   layer=createDuckweed(cover)
   for(const dent of dents) layer.dent(...dent)
   reflect=pondReflection(renderer,scene,camera,mirror,layer.mesh,quality==='low')
+  insects=striders(scene)
 }
 scene.add(layer.mesh)
 function resize(){
@@ -70,6 +72,7 @@ function frame(t){
     surge=0
   }
   layer.update(dt)
+  insects?.(dt)
   reflect?.(dt)
   last=t
   renderer.render(scene,camera)
