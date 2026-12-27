@@ -2,6 +2,28 @@
 
 Run from the repository root with Node 24 and Blender. The target is Blender 5.2 with an OptiX device. The CPU smoke tests used Blender 4.3.2. Check the console for the OptiX device name. If no OptiX device is available the script uses CPU Cycles. All five views share an export. Re-export from raw data to update the crest continuation, aeration and tube track. Older WWF1 files remain readable but retain their original mesh, particles and eye position. Blender 5 uses the Resolution Mode menu on Points to Volume. Blender 4 uses the node property. All paths below are local and disposable except the original solver checkpoints.
 
+## Reusing an existing impact pass
+
+For WWF1 and matching WWA4 files, skip both exporters. Keep `wave.py` and `foam_core.py` together. The core mesh is built in memory at render time. No additional cache files are required.
+
+```sh
+export WATERY_IMPACT=.barrel-cache/impact14-v4
+blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 49 50 .barrel-cache/r12/outside 96
+```
+
+Outside the tube, the core uses a rotated 3 cm lattice and a cubic B-spline filter. Jittered pairs conserve each transport bin's centroid. Five stratified samples integrate along each selected drop velocity with gravity. Rising drops at the waterline have a longer forward interval to form the splash crown. A dual surface closes the density threshold. Cycles shades it with a rough, near-white subsurface material and a normal-dependent approximation to diffuse skylight. This fill is an artistic approximation. Only the thin mist retains a volume shader, with cubic interpolation and a 0.45 step rate. Individual drops retain velocity blur. The tube keeps the earlier volumetric treatment.
+
+### Foam diagnostics
+
+Run `python3 tools/film/foam_check.py` with NumPy for checks of winding, closure on a known field, repeatability, velocity stretch and spectral detection. With WATERY_CROP the renderer prints estimated pixel periods for the reconstruction and transport cells from the front depth of the core. Pick a crop containing foam and pass those two values to the check. For example, with ImageMagick available for conversion and the printed periods in P1 and P2, run
+
+```sh
+convert .barrel-cache/crop14/00049.png -strip -depth 8 -colorspace Gray /tmp/foam.pgm
+python3 tools/film/foam_check.py /tmp/foam.pgm "$P1" "$P2"
+```
+
+The check windows the crop, suppresses the radial power falloff and flags directional peaks at least 32 times the local median power. It requires four cycles in the shorter side. Depth variation changes the projected period. A silhouette crossing the crop can also produce a directional peak, so inspect the image along with the score.
+
 ## Existing runs
 
 Use the directories containing config.json and the original numbered raw files in place of g14 and g16. No solve or WBC conversion is needed. The exporter reads version 2 frames from 24 through the inclusive end to reproduce the history of foam, displacement and entrained air. Do not mix seeds or change the configuration. The 14 cells/m run has a 16 m crest, the 16 cells/m run a 6 m crest.
@@ -13,7 +35,7 @@ node tools/film/wave-export.mjs .barrel-cache/g16 .barrel-cache/film16 47 76
 
 ## Peel and impact previews
 
-Reuse WWF1 and the original liquid solve. Build WWA4 below before rendering the body or film. Use frame numbers from the original 24 fps cache. The open section shrinks as the sheet lands. Start early to see the pocket, then follow the impact. Later frames show the spent bore.
+Reuse WWF1 and the original liquid solve. Build WWA4 below only if missing. Use frame numbers from the original 24 fps cache. The open section shrinks as the sheet lands. Start early to see the pocket, then follow the impact. Later frames show the spent bore.
 
 ```sh
 export WATERY_IMPACT=.barrel-cache/impact14-v4
@@ -31,7 +53,7 @@ WATERY_CROP=145,146,180,120 WATERY_WIDTH=1280 WATERY_IMPACT=.barrel-cache/impact
 
 Clay shades geometric normals without spray. Coverage prints the fraction of visible surface above 2.36 m in local height and at least 45 cm ahead of the detected landing line, excluding the far field beyond X = 4.9 m. It measures projected area before spray, including some sloping water at the foot. The body pass isolates the particle-derived foam and dense medium in the left third of the selected camera. The default film pass uses the selected view and includes the water, coast, foam, mist and drops.
 
-The renderer estimates contact from downward-moving lip vertices in 25 cm crest strips. A smooth gate around this line restricts particles to the broken end and the low landing strip. The broken region fades into a scattering volume. Only individual drops have a surface. A projected near-surface mass field drives spreading wash. These are render details, with no change to the water solve. The water material combines surface foam and roof tint in one diffuse closure and approximates in-water scatter with a height-dependent return.
+The renderer estimates contact from downward-moving lip vertices in 25 cm crest strips. A smooth gate around this line restricts particles to the broken end and the low landing strip. The broken region transitions to dense foam. A projected near-surface mass field drives spreading wash. These are render details, with no change to the water solve. The water material combines surface foam and roof tint in one diffuse closure and approximates in-water scatter with a height-dependent return.
 
 ## Two-phase impact replay
 
@@ -53,7 +75,7 @@ Repeat the same command after interruption. The pass replaces impact.state atomi
 
 The final number limits live particles to at most 20 million. Births depend on local energy, compression of air pockets, curvature and falling velocity. The pass integrates drag, gravity and phase changes at 24 Hz. It uses one-way coupling. The plume does not exert pressure on the primary mesh. Spray radii follow a truncated inverse-square distribution from 0.3 to 15 mm. The dense part uses all in-window particles, while only up to four million airborne samples become separate moving points. The air mask estimates optical coverage, not a measured gas fraction. Sheet openings are shader transparency based on falling speed, estimated front depth and advected noise. They do not change mesh topology.
 
-Particles deposit mass along a 1/48 second segment of their trajectory. Three noise bands (40, 12 and 4 cm) sampled at birth travel with the particles and erode the fringe. Cycles rasterizes the dense and airborne populations separately. The dense grid uses 2.5 cm voxels with additional particle samples in the shell. Its ramp reaches 51 per metre (about 0.6% unscattered transmission through 10 cm), with scatter colour 0.99, anisotropy 0.18 and ten volume bounces. Mist raster density is 0.03833. WWA3 files still render, but lack per-drop erosion. Older checkpoints cannot resume the new pass. Rerun the impact pass in a fresh directory to resolve the shell.
+Particles deposit mass along a 1/48 second segment of their trajectory. Three noise bands (40, 12 and 4 cm) sampled at birth travel with the particles and erode the fringe. In the tube, Cycles rasterizes the dense and airborne populations separately. The dense grid uses 2.5 cm voxels with additional particle samples in the shell. Its ramp reaches 51 per metre (about 0.6% unscattered transmission through 10 cm), with scatter colour 0.99, anisotropy 0.18 and ten volume bounces. Mist raster density is 0.03833. WWA3 files still render, but lack per-drop erosion. Older checkpoints cannot resume the new pass. Rerun the impact pass in a fresh directory to resolve the shell.
 
 ### Extra files and cost
 
