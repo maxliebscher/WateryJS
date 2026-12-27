@@ -323,7 +323,7 @@ export function createReefLife({seed=423,light=false}={}){
   },false)
   for(let i=0;i<5000;i++){
     const x=rand()*23-4,z=rand()*8-6,p=V(x,bed(x,z),z)
-    const scale=x>13?.52:1
+    const scale=x>13?.33:1
     mound(p,(.08+rand()*.26)*scale,(.06+rand()*.15)*scale,pick(earth),8)
   }
   for(let i=0;i<435;i++){
@@ -508,13 +508,34 @@ export function createReefLife({seed=423,light=false}={}){
   film.forceSinglePass=true
   film.opacityNode=facing.smoothstep(.56,.75).mul(-.81).add(.965).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
   group.add(surface.finish(film,false))
-  // Crushed carbonate, small encrusting patches and exposed root runners.
+  // A continuous carbonate pavement supports both the small chips and
+  // the exposed root runners. Use the same height field for animal contact.
+  const pavement=(x,z)=>bed(x,z)+.066+.011*sin(24*x+3*sin(9*z))*cos(31*z-9*x)
+    +.006*sin(65*x+32*z)
+  grid(light?92:164,light?88:148,new Color(0xbbb487),(u,t)=>{
+    const x=12.65+u*5.9,z=t*6.2-4.6
+    const edge=Math.min(u,t,1-u,1-t)
+    const algae=.64+.24*sin(x*11+3*sin(z*6))+.12*cos(36*z+12*x)
+    return [V(x,pavement(x,z)-.23*Math.max(0,1-26*edge),z),algae]
+  },false)
   for(let i=0;i<(light?1400:4000);i++){
     const x=13+rand()*4.6,z=rand()*3.8-2.6
-    const q=V(x,bed(x,z)+.035+rand()*.038,z)
-    const r=.012+rand()**3*.068
+    const q=V(x,pavement(x,z)-.004+rand()*.005,z)
+    const r=.012+rand()**3*.045
     mound(q,r,r*(.39+rand()*.61),pick([0x988a69,0xbfad80,0x697331,0x776451,0x716548]),6)
   }
+  const beforeChips=seed
+  for(let i=0;i<(light?380:1000);i++){
+    const x=13+rand()*4,z=rand()*3-2
+    const l=.018+.072*rand(),a=rand()*tau
+    const c=pick([0xccc6a1,0x948166,0xb6b89a,0x737249])
+    const q=V(x,pavement(x,z),z)
+    const end=q.clone().add(radial(a,l))
+    end.y=pavement(end.x,end.z)+.007
+    rod(q,end,.012,.008,c,6,1.4)
+    if(i%3===0)rod(q.clone().lerp(end,.46),end.clone().add(radial(a+.93,.033,.016)),.009,.006,c)
+  }
+  seed=beforeChips
   for(let i=0;i<(light?420:940);i++){
     const x=12.8+rand()*6,z=rand()*6-5
     if(Math.hypot(x-15,z-.25)<.45&&rand()<.88)continue
@@ -548,7 +569,7 @@ export function createReefLife({seed=423,light=false}={}){
         const side=width*s+.052*sin(5*t+i)*t
         const q=V(x,0,z).add(radial(a,r*along)).add(radial(a+PI/2,r*side))
         const h=.11*(1-t*t)*sqrt(1-s*s)+.038*(1-t)**3
-        q.y=bed(q.x,q.z)+.119+r*h+.009*sin(q.x*31+q.z*17)
+        q.y=pavement(q.x,q.z)+.038+r*h
         return q
       }
       grid(14,24,c,(u,t)=>{
