@@ -124,8 +124,16 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let bars: f32 = abs( sin( ( ( ( axis * .027 ) + ( 2.7 * n.z ) ) + ( 1.3 * f.w ) ) + ( .003 * y ) ) );
 		let flood: f32 = ( 1.48 - ( abs( u ) * 1.6 ) ) - ( 1.63 * bars );
 		let shelf: f32 = -.012 * min( ( ( y + 288. ) + ( 250. * n.z ) ) + ( 36. * f.w ), 0. );
+		let depth: f32 = ( ( max( -1.1, max( max( 2.56 - ( .033 * trunk ), threads ), flood ) ) + shelf ) - .53 ) + ( .78 * n.w );
 
-		return ( ( max( -1.1, max( max( 2.56 - ( .033 * trunk ), threads ), flood ) ) + shelf ) - .53 ) + ( .78 * n.w );
+		// Unroof smaller parallel rills on the flanks of the braid bars.
+
+		let gravel: vec2f = vec2f( axis / ( 1. + fan ), y );
+		let scar: vec4f = noiseAt( ( gravel + ( 8. * f.xz ) ) / vec2f( 102., 537. ) );
+		let chute: f32 = 1. - smoothstep( .012, .097, abs( scar.x + ( .23 * scar.z ) ) );
+		let shoal: f32 = 1. - smoothstep( .31, 1.52, abs( depth ) );
+
+		return depth + ( shoal * ( ( .48 * chute ) - ( .84 * scar.y ) ) );
 
 	}
 
@@ -651,7 +659,15 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
 
 		let gravel: f32 = 1. - smoothstep( .15, 1.32, ( -d + ( 1.5 * n.z ) ) + ( .37 * f.w ) );
-		land = mix( land, mix( vec3f( .36, .337, .293 ), vec3f( .69, .613, .504 ), smoothstep( .0, .52, -d ) ), gravel );
+		let wash: vec2f = vec2f( ( ( p.x + ( .34 * p.y ) ) + ( 108. * n.y ) ) + ( 31. * n.x ), p.y );
+		let driftLines: vec4f = noiseAt( ( wash + ( 6. * f.zw ) ) / vec2f( 37., 312. ) );
+		let coarse: vec4f = noiseAt( ( wash + ( 4.5 * g.xw ) ) / vec2f( 11., 79. ) );
+		let ridge: f32 = driftLines.z + ( ( .43 * coarse.x ) * ( 1. - smoothstep( .4, 2., footprint ) ) );
+		let litter: f32 = 1. - smoothstep( .01, .069, abs( ridge - .12 ) );
+		let dry: vec3f = vec3f( .726, .684, .579 ) * ( 1. + ( .47 * ridge ) );
+		var pebbles: vec3f = mix( vec3f( .294, .284, .256 ), dry, smoothstep( .04, .64, -d + ( .34 * ridge ) ) );
+		pebbles *= 1. - ( ( .26 * litter ) * ( 1. - smoothstep( .15, .83, footprint ) ) );
+		land = mix( land, pebbles, gravel );
 
 	}
 

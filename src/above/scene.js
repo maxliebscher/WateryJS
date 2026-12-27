@@ -85,7 +85,14 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float bars=abs(sin(axis*.027+2.7*n.z+1.3*f.w+.003*y));
     float flood=1.48-abs(u)*1.6-1.63*bars;
     float shelf=-.012*min(y+288.+250.*n.z+36.*f.w,0.);
-    return max(-1.1,max(max(2.56-.033*trunk,threads),flood))+shelf-.53+.78*n.w;
+    float depth=max(-1.1,max(max(2.56-.033*trunk,threads),flood))+shelf-.53+.78*n.w;
+    // Unroof smaller parallel rills on the flanks of the braid bars.
+    vec2 gravel=vec2(axis/(1.+fan),y);
+    vec4 scar=noiseAt((gravel+8.*f.xz)/vec2(102.,537.));
+    float chute=1.-smoothstep(.012,.097,abs(scar.x+.23*scar.z));
+    float shoal=1.-smoothstep(.31,1.52,abs(depth));
+    return depth+shoal*(.48*chute-.84*scar.y);
+
   }
   if(place<3.5){
     float r=length(q*vec2(.76,1.));
@@ -491,7 +498,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(place>1.5 && place<2.5){
     float gravel=1.-smoothstep(.15,1.32,-d+1.5*n.z+.37*f.w);
-    land=mix(land,mix(vec3(.36,.337,.293),vec3(.69,.613,.504),smoothstep(.0,.52,-d)),gravel);
+    vec2 wash=vec2(p.x+.34*p.y+108.*n.y+31.*n.x,p.y);
+    vec4 driftLines=noiseAt((wash+6.*f.zw)/vec2(37.,312.));
+    vec4 coarse=noiseAt((wash+4.5*g.xw)/vec2(11.,79.));
+    float ridge=driftLines.z+.43*coarse.x*(1.-smoothstep(.4,2.,footprint));
+    float litter=1.-smoothstep(.01,.069,abs(ridge-.12));
+    vec3 dry=vec3(.726,.684,.579)*(1.+.47*ridge);
+    vec3 pebbles=mix(vec3(.294,.284,.256),dry,smoothstep(.04,.64,-d+.34*ridge));
+    pebbles*=1.-.26*litter*(1.-smoothstep(.15,.83,footprint));
+    land=mix(land,pebbles,gravel);
   }
   if(place>2.5 && place<3.5){
     float point=(1.-smoothstep(365.,435.,length(p*vec2(.76,1.))))*smoothstep(165.,434.,p.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);
