@@ -108,7 +108,8 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     // so they rejoin downstream, leaving tapered mid-channel islands.
     float fan=smoothstep(-520.,615.,-y);
     float axis=x+.35*y+106.*n.y+68.*sin(y*.006);
-    float width=118.+fan*512.;
+    float upstream=smoothstep(85.,475.,y);
+    float width=118.+fan*512.+upstream*(216.+65.*n.w);
     float u=axis/width;
     float trunk=abs(axis-68.*sin(.012*y+2.*n.y));
     float a=abs(u+.59*sin(.008*y+3.*n.x)+.29*n.w);
@@ -118,12 +119,18 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float bars=abs(sin(axis*.027+2.7*n.z+1.3*f.w+.003*y));
     float flood=1.48-abs(u)*1.6-1.63*bars;
     float shelf=-.012*min(y+288.+250.*n.z+36.*f.w,0.);
-    float depth=max(-1.1,max(max(2.56-.033*trunk,threads),flood))+shelf-.53+.78*n.w;
+    // A former braid belt runs past the active fan. Its isolated pools
+    // are deepest where a falling side thread crosses the old bed.
+    float belt=abs(x+.67*y+288.+162.*n.y+57.*sin(.011*y+2.*n.x));
+    float floodway=abs(x-.52*y-306.+251.*n.z+61.*sin(.008*y));
+    float bypass=max(1.12-.046*belt+1.09*n.w,1.52-.031*floodway+1.4*n.y);
+    float mainBed=max(max(2.56-.033*trunk,threads),flood);
+    float depth=max(-1.1,max(mainBed,bypass))+shelf-.53+.78*n.w;
     // Unroof smaller parallel rills on the flanks of the braid bars.
     vec2 gravel=vec2(axis/(1.+fan),y);
     vec4 scar=noiseAt((gravel+8.*f.xz)/vec2(102.,537.));
     float chute=1.-smoothstep(.012,.097,abs(scar.x+.23*scar.z));
-    float shoal=1.-smoothstep(.31,1.52,abs(depth));
+    float shoal=(1.-smoothstep(.31,1.52,abs(depth)))*smoothstep(32.,121.,floodway);
     return depth+shoal*(.48*chute-.84*scar.y);
 
   }
@@ -335,7 +342,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   // Reproject oblique land rays to the profile intersection. Evaluate
   // ground materials there, keeping vertical faces for silhouettes.
   float roof=smoothstep(.031,.28,-ray.z)*smoothstep(3.,21.,cam.z);
-  p=mix(p,groundHit,roof*occlusionWeight);
+  vec2 shift=groundHit-p;
+  float trust=1.-smoothstep(6.,21.,length(shift));
+  p+=shift*roof*occlusionWeight*trust;
   // Each catchment has its own wind bearing and available fetch.
   float marine=1.-smoothstep(.0,1.,place);
   float fetch=mix(.22+.23*sin(2.4*place)*sin(2.4*place),1.,marine);
@@ -466,7 +475,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float station=p.y+48.*n.y;
     float spread=1.+1.72*smoothstep(-430.,380.,-station);
     float lateral=(p.x+.35*station+106.*n.y+68.*sin(.006*station))/spread;
-    vec2 stream=vec2(lateral,station);
+    float floodway=p.x-.52*p.y-306.+251.*n.z+61.*sin(.008*p.y);
+    float sideChannel=smoothstep(95.,238.,p.x)*(1.-smoothstep(50.,161.,abs(floodway)));
+    vec2 stream=vec2(mix(lateral,floodway,sideChannel),station);
     vec4 strata=noiseAt(stream/vec2(149.,638.));
     vec4 runnels=noiseAt((stream+strata.xy*12.)/vec2(46.,290.));
     float bedload=smoothstep(-.18,.22,strata.y+.42*runnels.w);
@@ -615,7 +626,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     water=mix(water,mud,.63*(1.-smoothstep(.04,.54,d)));
   }
   if(place>1.5 && place<2.5){
+    float oldBed=abs(p.x+.67*p.y+288.+162.*n.y+57.*sin(.011*p.y+2.*n.x));
     float gravel=1.-smoothstep(.15,1.32,-d+1.5*n.z+.37*f.w);
+    gravel=max(gravel,.69*(1.-smoothstep(54.,141.,oldBed+62.*f.x)));
     vec2 wash=vec2(p.x+.34*p.y+108.*n.y+31.*n.x,p.y);
     vec4 driftLines=noiseAt((wash+6.*f.zw)/vec2(37.,312.));
     vec4 coarse=noiseAt((wash+4.5*g.xw)/vec2(11.,79.));
@@ -691,14 +704,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   if(d<-.25 && place<3.5){
     vec4 tree=stand(p,n);
     float cover=woodland(place,-d,n,f)*(1.-bare);
-    float mask=cover*smoothstep(.06,.32,tree.x);
+    float visibleTree=1.-smoothstep(.41,2.4,footprint);
+    float mask=cover*mix(.58,smoothstep(.06,.32,tree.x),visibleTree);
     vec3 crownNormal=normalize(vec3(2.*tree.yz-vec2(1.),.67));
     float diffuse=sat(dot(crownNormal,sun));
-    vec3 foliage=mix(vec3(.065,.139,.085),vec3(.275,.366,.138),tree.w);
+    vec3 foliage=mix(vec3(.065,.139,.085),vec3(.275,.366,.138),mix(.5,tree.w,visibleTree));
     float filtered=1.-smoothstep(.52,3.8,footprint);
     foliage*=mix(1.,.56+diffuse+.39*g.w,filtered);
     vec4 caster=stand(p+sun.xy*5.4,n);
-    float shade=cover*smoothstep(.14,.41,caster.x-tree.x);
+    float shade=cover*visibleTree*smoothstep(.14,.41,caster.x-tree.x);
     land=mix(land,foliage,mask)* (1.-.41*shade);
   }
   // Compare occupied height with the sun ray at a footprint-sized step.

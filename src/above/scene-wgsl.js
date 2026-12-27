@@ -158,7 +158,8 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 		let fan: f32 = smoothstep( -520., 615., -y );
 		let axis: f32 = ( ( x + ( .35 * y ) ) + ( 106. * n.y ) ) + ( 68. * sin( y * .006 ) );
-		let width: f32 = 118. + ( fan * 512. );
+		let upstream: f32 = smoothstep( 85., 475., y );
+		let width: f32 = ( 118. + ( fan * 512. ) ) + ( upstream * ( 216. + ( 65. * n.w ) ) );
 		let u: f32 = axis / width;
 		let trunk: f32 = abs( axis - ( 68. * sin( ( .012 * y ) + ( 2. * n.y ) ) ) );
 		let a: f32 = abs( ( u + ( .59 * sin( ( .008 * y ) + ( 3. * n.x ) ) ) ) + ( .29 * n.w ) );
@@ -168,14 +169,22 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let bars: f32 = abs( sin( ( ( ( axis * .027 ) + ( 2.7 * n.z ) ) + ( 1.3 * f.w ) ) + ( .003 * y ) ) );
 		let flood: f32 = ( 1.48 - ( abs( u ) * 1.6 ) ) - ( 1.63 * bars );
 		let shelf: f32 = -.012 * min( ( ( y + 288. ) + ( 250. * n.z ) ) + ( 36. * f.w ), 0. );
-		let depth: f32 = ( ( max( -1.1, max( max( 2.56 - ( .033 * trunk ), threads ), flood ) ) + shelf ) - .53 ) + ( .78 * n.w );
+
+		// A former braid belt runs past the active fan. Its isolated pools
+		// are deepest where a falling side thread crosses the old bed.
+
+		let belt: f32 = abs( ( ( ( x + ( .67 * y ) ) + 288. ) + ( 162. * n.y ) ) + ( 57. * sin( ( .011 * y ) + ( 2. * n.x ) ) ) );
+		let floodway: f32 = abs( ( ( ( x - ( .52 * y ) ) - 306. ) + ( 251. * n.z ) ) + ( 61. * sin( .008 * y ) ) );
+		let bypass: f32 = max( ( 1.12 - ( .046 * belt ) ) + ( 1.09 * n.w ), ( 1.52 - ( .031 * floodway ) ) + ( 1.4 * n.y ) );
+		let mainBed: f32 = max( max( 2.56 - ( .033 * trunk ), threads ), flood );
+		let depth: f32 = ( ( max( -1.1, max( mainBed, bypass ) ) + shelf ) - .53 ) + ( .78 * n.w );
 
 		// Unroof smaller parallel rills on the flanks of the braid bars.
 
 		let gravel: vec2f = vec2f( axis / ( 1. + fan ), y );
 		let scar: vec4f = noiseAt( ( gravel + ( 8. * f.xz ) ) / vec2f( 102., 537. ) );
 		let chute: f32 = 1. - smoothstep( .012, .097, abs( scar.x + ( .23 * scar.z ) ) );
-		let shoal: f32 = 1. - smoothstep( .31, 1.52, abs( depth ) );
+		let shoal: f32 = ( 1. - smoothstep( .31, 1.52, abs( depth ) ) ) * smoothstep( 32., 121., floodway );
 
 		return depth + ( shoal * ( ( .48 * chute ) - ( .84 * scar.y ) ) );
 
@@ -473,7 +482,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	// ground materials there, keeping vertical faces for silhouettes.
 
 	let roof: f32 = smoothstep( .031, .28, -ray.z ) * smoothstep( 3., 21., cam.z );
-	p = mix( p, groundHit, roof * occlusionWeight );
+	let shift: vec2f = groundHit - p;
+	let trust: f32 = 1. - smoothstep( 6., 21., length( shift ) );
+	p += ( ( shift * roof ) * occlusionWeight ) * trust;
 
 	// Each catchment has its own wind bearing and available fetch.
 
@@ -641,7 +652,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let station: f32 = p.y + ( 48. * n.y );
 		let spread: f32 = 1. + ( 1.72 * smoothstep( -430., 380., -station ) );
 		let lateral: f32 = ( ( ( p.x + ( .35 * station ) ) + ( 106. * n.y ) ) + ( 68. * sin( .006 * station ) ) ) / spread;
-		let stream: vec2f = vec2f( lateral, station );
+		let floodway: f32 = ( ( ( p.x - ( .52 * p.y ) ) - 306. ) + ( 251. * n.z ) ) + ( 61. * sin( .008 * p.y ) );
+		let sideChannel: f32 = smoothstep( 95., 238., p.x ) * ( 1. - smoothstep( 50., 161., abs( floodway ) ) );
+		let stream: vec2f = vec2f( mix( lateral, floodway, sideChannel ), station );
 		let strata: vec4f = noiseAt( stream / vec2f( 149., 638. ) );
 		let runnels: vec4f = noiseAt( ( stream + ( strata.xy * 12. ) ) / vec2f( 46., 290. ) );
 		let bedload: f32 = smoothstep( -.18, .22, strata.y + ( .42 * runnels.w ) );
@@ -828,7 +841,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
 
-		let gravel: f32 = 1. - smoothstep( .15, 1.32, ( -d + ( 1.5 * n.z ) ) + ( .37 * f.w ) );
+		let oldBed: f32 = abs( ( ( ( p.x + ( .67 * p.y ) ) + 288. ) + ( 162. * n.y ) ) + ( 57. * sin( ( .011 * p.y ) + ( 2. * n.x ) ) ) );
+		var gravel: f32 = 1. - smoothstep( .15, 1.32, ( -d + ( 1.5 * n.z ) ) + ( .37 * f.w ) );
+		gravel = max( gravel, .69 * ( 1. - smoothstep( 54., 141., oldBed + ( 62. * f.x ) ) ) );
 		let wash: vec2f = vec2f( ( ( p.x + ( .34 * p.y ) ) + ( 108. * n.y ) ) + ( 31. * n.x ), p.y );
 		let driftLines: vec4f = noiseAt( ( wash + ( 6. * f.zw ) ) / vec2f( 37., 312. ) );
 		let coarse: vec4f = noiseAt( ( wash + ( 4.5 * g.xw ) ) / vec2f( 11., 79. ) );
@@ -926,14 +941,15 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		let tree: vec4f = stand( p, n );
 		let cover: f32 = woodland( place, -d, n, f ) * ( 1. - bare );
-		let mask: f32 = cover * smoothstep( .06, .32, tree.x );
+		let visibleTree: f32 = 1. - smoothstep( .41, 2.4, footprint );
+		let mask: f32 = cover * mix( .58, smoothstep( .06, .32, tree.x ), visibleTree );
 		let crownNormal: vec3f = normalize( vec3f( ( 2. * tree.yz ) - vec2f( 1. ), .67 ) );
 		let diffuse: f32 = sat( dot( crownNormal, sun ) );
-		var foliage: vec3f = mix( vec3f( .065, .139, .085 ), vec3f( .275, .366, .138 ), tree.w );
+		var foliage: vec3f = mix( vec3f( .065, .139, .085 ), vec3f( .275, .366, .138 ), mix( .5, tree.w, visibleTree ) );
 		let filtered: f32 = 1. - smoothstep( .52, 3.8, footprint );
 		foliage *= mix( 1., ( .56 + diffuse ) + ( .39 * g.w ), filtered );
 		let caster: vec4f = stand( p + ( sun.xy * 5.4 ), n );
-		let shade: f32 = cover * smoothstep( .14, .41, caster.x - tree.x );
+		let shade: f32 = ( cover * visibleTree ) * smoothstep( .14, .41, caster.x - tree.x );
 		land = mix( land, foliage, mask ) * ( 1. - ( .41 * shade ) );
 
 	}
