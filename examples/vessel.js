@@ -1,5 +1,6 @@
+import { surfaceLayer } from '../src/living/layers.js'
 import * as T from 'three'
-import { paint } from '../src/living/field.js'
+import { paint, pixels, noiseField, randomStream } from '../src/living/field.js'
 
 export function vessel(scene,camera,warm){
   const c=paint(1024)
@@ -28,4 +29,37 @@ export function vessel(scene,camera,warm){
   scene.add(rim,counter)
   camera.position.set(0,3.51,1.06)
   camera.lookAt(0,0,0)
+}
+
+// A shaded tarn continues underneath the transparent free slick.
+export function tarn(scene) {
+  const c=paint(768), n=noiseField(83)
+  pixels(c,(u,v,data,i)=>{
+    const ripples=n(18*u,124*v+n(u*9,v*8))
+    const sky=Math.max(0,.64-v)*(.4+n(u*12,v*4))
+    const l=7+sky*(40+85*ripples**3)
+    data[i]=l*.74
+    data[i+1]=l+9
+    data[i+2]=l+13
+    data[i+3]=255
+  })
+  const bed=surfaceLayer(c.canvas,20,1,false)
+  bed.mesh.position.y=-.018
+  scene.add(bed.mesh)
+  const bank=paint(1024), r=randomStream(4)
+  bank.fillStyle='#132526'
+  bank.fillRect(0,460,1024,564)
+  for(let i=0;i<3300;i++){
+    const x=r()*1024,h=180*n(x*.009,1)*r()**3
+    bank.strokeStyle=r()<.5?'#182a24':'#31443b'
+    bank.lineWidth=.6+r()*2
+    bank.beginPath()
+    bank.moveTo(x,475)
+    bank.quadraticCurveTo(x,465-h*.6,x+h*(r()-.5),455-h)
+    bank.stroke()
+  }
+  const reeds=surfaceLayer(bank.canvas,14,1)
+  reeds.mesh.rotation.x=Math.PI/2
+  reeds.mesh.position.set(0,-.52,-5.7)
+  scene.add(reeds.mesh)
 }

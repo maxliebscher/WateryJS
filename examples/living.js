@@ -1,5 +1,5 @@
 import { pondReflection } from './pond-reflection.js'
-import { vessel } from './vessel.js'
+import { tarn, vessel } from './vessel.js'
 import { depth } from './depth.js'
 import { rock } from './stone-pool.js'
 import { createSurfaceFilm } from '../src/living/film.js'
@@ -30,6 +30,7 @@ if(view==='film'||view==='pollen'){
   if(view==='pollen') vessel(scene,camera,true)
   else {
     camera.position.set(.13,2.68,.37)
+    tarn(scene)
     scene.fog=new T.FogExp2(0x102326,.124)
   }
   camera.lookAt(0,0,0)

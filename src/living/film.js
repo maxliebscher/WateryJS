@@ -46,7 +46,8 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
       data[i]=l*.89
       data[i+1]=l
       data[i+2]=l*1.04
-      data[i+3]=density*244
+      const margin=Math.min(x,y,1-x,1-y)
+      data[i+3]=density*244*Math.min(1,margin*(6+9*bend))
       return
     }
     const pigment=n(u,v)+.3*n(u*5,v*5)+.086*n(u*23,v*23)
