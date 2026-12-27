@@ -1,5 +1,5 @@
 import {reefClearance,planShoal,shoalLift} from './reef-swim.js'
-import {InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Float32BufferAttribute,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
+import {InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage,BufferAttribute,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
 import {dFdx,dFdy,positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportMipTexture,screenSize,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
 
 const {sin,cos,PI,sqrt,exp}=Math, tau=2*PI
@@ -58,26 +58,59 @@ function sunlight(positions,index){
 
 // Stitch rings, sharing seams for continuous normals on the living margins.
 function patch(coarse=false){
-  const positions=[],colors=[],index=[],flow=[],relief=[]
+  // Reserve one contiguous block per attribute. Geometric growth also
+  // covers custom seeds without boxing millions of vertex components.
+  let positions=new Float32Array(0),colors=positions,flow=positions,relief=positions
+  let index=new Uint32Array(0),vertices=0,used=0
+  function grow(array,size){
+    const result=new array.constructor(size)
+    result.set(array)
+    return result
+  }
   function grid(n,m,c,point,loop=true){
     if(coarse&&loop){
       n=Math.max(3,Math.round(n*.68))
       if(m>=5)m=Math.ceil(m*.68)
     }
-    const base=flow.length, width=loop?n:n+1
+    const base=vertices, width=loop?n:n+1
+    const count=width*(Math.floor(m)+1)
+    if(vertices+count>flow.length){
+      const size=Math.max(vertices+count,1024,Math.ceil(flow.length*1.6))
+      positions=grow(positions,3*size)
+      colors=grow(colors,3*size)
+      flow=grow(flow,size)
+      relief=grow(relief,size)
+    }
+    const needed=used+6*n*Math.floor(m)
+    if(needed>index.length)index=grow(index,Math.max(needed,2048,Math.ceil(index.length*1.6)))
     for(let j=0;j<=m;j++)for(let i=0;i<width;i++){
       const [p,k=1,bend=0,skin=0,tone=c]=point(i/n,j/m)
-      positions.push(p.x,p.y,p.z)
-      colors.push(tone.r*k,tone.g*k,tone.b*k)
-      flow.push(bend)
-      relief.push(skin)
-      if(j){
-        const a=base+j*width+i,b=base+j*width+(i+1)%width
-        if(loop||i<n)index.push(a-width,a,b,b,b-width,a-width)
+      const v=vertices++,offset=3*v
+      positions[offset]=p.x
+      positions[offset+1]=p.y
+      positions[offset+2]=p.z
+      colors[offset]=tone.r*k
+      colors[offset+1]=tone.g*k
+      colors[offset+2]=tone.b*k
+      flow[v]=bend
+      relief[v]=skin
+      if(j&&(loop||i<n)){
+        const a=base+j*width+i,b=i+1===width?a-i:a+1
+        index[used++]=a-width
+        index[used++]=a
+        index[used++]=b
+        index[used++]=b
+        index[used++]=b-width
+        index[used++]=a-width
       }
     }
   }
   function finish(material,shadeBed=true,tiles=null){
+    positions=positions.subarray(0,vertices*3)
+    colors=colors.subarray(0,vertices*3)
+    flow=flow.subarray(0,vertices)
+    relief=relief.subarray(0,vertices)
+    index=index.subarray(0,used)
     // Sample the canopy in eight directions for crevice occlusion.
     if(shadeBed){
       const shadow=sunlight(positions,index)
@@ -120,11 +153,11 @@ function patch(coarse=false){
       }
     }
     const geo=new BufferGeometry()
-    geo.setIndex(index)
-    geo.setAttribute('position',new Float32BufferAttribute(positions,3))
-    geo.setAttribute('pigment',new Float32BufferAttribute(colors,3))
-    geo.setAttribute('bend',new Float32BufferAttribute(flow,1))
-    if(tiles)geo.setAttribute('relief',new Float32BufferAttribute(relief,1))
+    geo.setIndex(new BufferAttribute(index,1))
+    geo.setAttribute('position',new BufferAttribute(positions,3))
+    geo.setAttribute('pigment',new BufferAttribute(colors,3))
+    geo.setAttribute('bend',new BufferAttribute(flow,1))
+    if(tiles)geo.setAttribute('relief',new BufferAttribute(relief,1))
     geo.computeVertexNormals()
     if(tiles){
       // Share attributes while culling individual sections of the dive.
@@ -137,13 +170,21 @@ function patch(coarse=false){
         const span=near?1:2
         const x=Math.floor(positions[j]/span),z=Math.floor(positions[j+2]/span)
         const key=100*x+z+(near?20000:positions[j+1]>2.1?10000:0)
-        if(!bins.has(key))bins.set(key,[])
-        bins.get(key).push(index[i],index[i+1],index[i+2])
+        let bin=bins.get(key)
+        if(!bin){
+          bin={data:new Uint32Array(768),length:0}
+          bins.set(key,bin)
+        }
+        if(bin.length===bin.data.length)bin.data=grow(bin.data,bin.length*2)
+        bin.data[bin.length++]=index[i]
+        bin.data[bin.length++]=index[i+1]
+        bin.data[bin.length++]=index[i+2]
       }
-      for(const indices of bins.values()){
+      for(const bin of bins.values()){
+        const indices=bin.data.slice(0,bin.length)
         const part=new BufferGeometry()
         for(const name in geo.attributes)part.setAttribute(name,geo.attributes[name])
-        part.setIndex(indices)
+        part.setIndex(new BufferAttribute(indices,1))
         const min=V(Infinity,Infinity,Infinity),max=V(-Infinity,-Infinity,-Infinity),v=new Vector3()
         for(const i of indices){
           v.fromArray(positions,3*i)
