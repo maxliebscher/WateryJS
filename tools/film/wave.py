@@ -648,7 +648,10 @@ def ocean():
         # Continuous glass between the air-filled fingers. Only actual
         # perforations and the detached beads open onto the background.
         transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,fall))
-        transparent = calc(tree,"MAXIMUM",transparent,cuts)
+        # Do not cut holes through the intact upper face.
+        lower = ramp(tree,height.outputs[2],3.08,3.64,(1,)*3,(0,)*3)
+        exposed = calc(tree,"MAXIMUM",lower,jet)
+        transparent = calc(tree,"MULTIPLY",calc(tree,"MAXIMUM",transparent,cuts),exposed)
         transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,root))
         foam_tint = node(tree,"MixRGB")
         plug(tree,boundary,foam_tint.inputs[0])
@@ -664,7 +667,14 @@ def ocean():
     # Keep a continuous interface underneath the foam. A cutout here
     # exposes the absorbing back wall through a nearly horizontal ray.
     cutout = ramp(tree, height.outputs[2], 2.16, 2.55, (0,)*3, (1,)*3)
-    plug(tree, calc(tree, "MAXIMUM", shadow, calc(tree, "MULTIPLY", transparent, cutout)), fade.inputs[0])
+    visibility = calc(tree,"MULTIPLY",transparent,cutout)
+    if view=="headland":
+        immersion = node(tree,"Attribute",attribute_name="immersion").outputs["Fac"]
+        # Fade out the liquid interface only inside the scattering field.
+        split = calc(tree,"ADD",.55,calc(tree,"MULTIPLY",channels,1.35))
+        inside = ramp(tree,calc(tree,"MULTIPLY",immersion,split),.024,.19,(0,)*3,(1,)*3)
+        visibility = calc(tree,"MAXIMUM",visibility,inside)
+    plug(tree,calc(tree,"MAXIMUM",shadow,visibility),fade.inputs[0])
     # Approximate single-scattered skylight without sampling another
     # volume closure along every refracted path. Keep the pocket dark.
     glow = node(tree, "Emission")
@@ -688,7 +698,12 @@ def ocean():
         plug(tree,return_color.inputs[1].links[0].from_socket,through.inputs[1])
         modulation = calc(tree,"ADD",.66,calc(tree,"MULTIPLY",channels,.51))
         transmitted = calc(tree,"MULTIPLY",light,calc(tree,"MULTIPLY",alignment,modulation))
-        plug(tree,ramp(tree,transmitted,0,.8,(.0004,.007,.008),(.31,.59,.14)),through.inputs[2])
+        emerald = ramp(tree,transmitted,0,.78,(.0004,.009,.009),(.044,.38,.21))
+        rim_light = node(tree,"MixRGB")
+        plug(tree,ramp(tree,transmitted,.66,1,(0,)*3,(1,)*3),rim_light.inputs[0])
+        plug(tree,emerald,rim_light.inputs[1])
+        rim_light.inputs[2].default_value = (.49,.77,.34,1)
+        plug(tree,rim_light.outputs[0],through.inputs[2])
         plug(tree,through.outputs[0],return_color.inputs[1])
     reflected = node(tree, "MixRGB")
     plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", spreading if particle_body else wash, .19)), reflected.inputs[0])
@@ -862,12 +877,29 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
         # depth three in ten centimetres, with a steep transition to air.
         core = ramp(nodes, density, .72, 1.12, (0,)*3, (1,)*3)
         extinction = calc(nodes, "MULTIPLY", core, 51)
+        if view=="headland":
+            advect = node(nodes,"VectorMath",operation="ADD",name="Drift")
+            plug(nodes,node(nodes,"NewGeometry").outputs["Position"],advect.inputs[0])
+            billow = noise(nodes,advect.outputs[0],5.2,(1,1.3,1),4)
+            variation = ramp(nodes,billow,.31,.67,(.18,)*3,(1.6,)*3)
+            extinction = calc(nodes,"MULTIPLY",density,calc(nodes,"MULTIPLY",variation,3.8))
     else:
         extinction = density
     plug(nodes, extinction, volume.inputs["Density"])
     volume.inputs["Anisotropy"].default_value = .18
     volume.inputs["Color"].default_value = (1,1,1,1) if particle_body else (.99,.99,.99,1)
-    plug(nodes, volume.outputs[0], output_node.inputs["Volume"])
+    if dense and view=="headland":
+        # Approximate multiply scattered skylight deep inside the spray.
+        fill = node(nodes,"Emission")
+        fill.inputs["Color"].default_value = (.58,.78,1,1)
+        bounce = ramp(nodes,billow,.31,.67,(.058,)*3,(.184,)*3)
+        plug(nodes,calc(nodes,"MULTIPLY",extinction,bounce),fill.inputs["Strength"])
+        combined = node(nodes,"AddShader")
+        plug(nodes,volume.outputs[0],combined.inputs[0])
+        plug(nodes,fill.outputs[0],combined.inputs[1])
+        plug(nodes,combined.outputs[0],output_node.inputs["Volume"])
+    else:
+        plug(nodes,volume.outputs[0],output_node.inputs["Volume"])
     raster = group.nodes.new("GeometryNodePointsToVolume")
     if hasattr(raster, "resolution_mode"):
         raster.resolution_mode = "VOXEL_SIZE"
@@ -889,12 +921,12 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
         raster.inputs["Voxel Size"].default_value = .055
         raster.inputs["Density"].default_value = .009 if particle_body else .03833
     elif dense:
-        raster.inputs["Voxel Size"].default_value = .025
+        raster.inputs["Voxel Size"].default_value = .036 if view=="headland" else .025
         raster.inputs["Density"].default_value = 1.0
     else:
         group.links.new(assign.outputs[0], join.inputs[0])
     group.links.new(join.outputs[0], target.inputs[0])
-    return mat, group
+    return (haze if dense and view=="headland" else mat), group
 
 
 def shoulder_spray(vertices, shift, seed, lateral):
@@ -1078,6 +1110,17 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         other[:,:3] += [x1-origin,lateral-y1,0]
         spray,ids = match(spray,ids,other,labels,index-n)
         del following,other,data
+    if view=="headland":
+        from breaker import billows, rim
+        landing_field = billows(spray,vertices,contact,origin,lateral,index,limit)
+        if ids is not None:
+            shell_beads = rim(spray,ids,contact,limit,origin+3-.355*index)
+            if len(shell_beads):
+                beads = geometry("Runout strings",shell_beads[:,:3],None,foam)
+                attribute(beads.data,"radius_m",shell_beads[:,3])
+                blur(beads,shell_beads[:,:3],shell_beads[:,4:])
+                beads.modifiers.new("Beads","NODES").node_group = foam_nodes
+                objects.append(beads)
     scale = 20 if swept else 16
     nx, ny, nz = 20*scale, 10*scale, 12*scale
     cells = packed[:,0].view("<i4") if swept else packed[:,0].astype(np.int32)
@@ -1246,7 +1289,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
             centres = np.concatenate((centres, spray[skin,:3]))
             radii = np.concatenate((radii, .016+.019*fringe[skin]))
         layers.append((centres, radii, group))
-    return mask, layers, spray, sheet, body, ids, labels
+    return mask, layers, spray, sheet, body, ids, labels, landing_field if view=="headland" else None
 
 
 def read_frame(index):
@@ -1412,8 +1455,17 @@ for number,time in ticks(int(first),int(last),factor):
         arrival = smooth((index-69)/1.4)*smooth((75-index)/3)
         if arrival:
             repair(vertices,triangles,contact,arrival)
+    objects = []
+    impact = None
+    if mode != "clay":
+        if not early:
+            stretch = curtain(vertices)
+        impact = whitewater(index, vertices, origin, lateral, stretch, contact)
+        if view=="headland" and impact is not None:
+            from breaker import exposed_faces
+            triangles = exposed_faces(triangles,impact[-1][2])
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
-    objects = [liquid]
+    objects.append(liquid)
     print("Landing", contact)
     if mode == "clay":
         impact = None
@@ -1423,17 +1475,14 @@ for number,time in ticks(int(first),int(last),factor):
             labels = parcel_chart(vertices[:,:3],root,index,meta,origin,lateral)
             attr = liquid.data.attributes.new("parcel","FLOAT_VECTOR","POINT")
             attr.data.foreach_set("vector",labels.ravel())
-        if not early:
-            stretch = curtain(vertices)
         attribute(liquid.data, "stretch", stretch)
         attribute(liquid.data, "foam", vertices[:,6])
         attribute(liquid.data, "lift", vertices[:,5])
         attribute(liquid.data, "drift", vertices[:,7]-origin)
         attribute(liquid.data, "lateral", np.full(len(vertices),lateral,dtype="f"))
         blur(liquid, vertices[:,:3], vertices[:,3:6]*(1 if view=="tube" else .018/shutter))
-        impact = whitewater(index, vertices, origin, lateral, stretch, contact)
     if impact is not None:
-        air, layers, spray, sheet, body, ids, child_ids = impact
+        air, layers, spray, sheet, body, ids, child_ids, landing_field = impact
         if view in ("headland","outside"):
             spray = np.concatenate((spray, spindrift(vertices,index,lateral)))
         if view in ("headland","tube"):
@@ -1501,8 +1550,12 @@ for number,time in ticks(int(first),int(last),factor):
             # Keep the rising perforated sheet above the dense root open.
             if early:
                 boil *= 1-early*smooth((vertices[:,2]-2.32)/.37)
-            attribute(liquid.data,"boil",boil)
-            attribute(liquid.data,"tails",tails)
+            centres, radii, immersion, carpet = landing_field
+            cloud_mat.node_tree.nodes["Drift"].inputs[1].default_value = (origin-.355*index,-lateral-.62*index/24,0)
+            layers.append((centres,radii,density_nodes))
+            attribute(liquid.data,"immersion",immersion)
+            attribute(liquid.data,"boil",boil*(1-smooth(immersion/.16)))
+            attribute(liquid.data,"tails",np.maximum(tails,carpet))
             attribute(liquid.data,"splash",splash)
         impact = True
         attribute(liquid.data, "wash", sheet)

@@ -1,0 +1,134 @@
+"""Transient headland whitewater field. All distances in metres."""
+import numpy as np
+from apron import smooth
+
+STEP = .09
+SIZE = (60, 88, 26)
+
+
+def stencil(q):
+    i = np.floor(q).astype(np.int32)
+    frac = q-i
+    valid = (i >= 0).all(1) & (i < np.array(SIZE)-1).all(1)
+    x,y,z = i[valid].T
+    a,b,c = frac[valid].T
+    for j in range(8):
+        index = ((x+(j&1))*SIZE[1]+y+((j>>1)&1))*SIZE[2]+z+(j>>2)
+        yield valid,index,(a if j&1 else 1-a)*(b if j&2 else 1-b)*(c if j&4 else 1-c)
+
+
+def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
+    """Splat the ascending parcels and their short forward wash.
+
+    Keep the lattice fixed across moving tank resets. Evaluate detail
+    in the translating breaker frame, backtraced along local currents.
+    """
+    shift = np.array([origin-.355*frame,-lateral,0])
+    lower = np.floor(np.array([-1.75,-contact-lateral-5.8,1.7])/STEP)*STEP-shift
+    offset = shift[0]+3
+    field = np.zeros(np.prod(SIZE),'f')
+    current = np.zeros_like(field)
+    x,y,z,r = drops[:,:4].T
+    ids = np.flatnonzero((r>0)&(z<3.52)&(z>1.91)&(x+offset>1.7)&(x+offset<5.7)&
+                         (y+contact<1.6)&(y+contact>-5.35))
+    for block in range(0,len(ids),131072):
+        d = drops[ids[block:block+131072]]
+        x,y,z,r = d[:,:4].T
+        w = smooth((3.18-z)/.82)*smooth((5.27-abs(y+contact))/1.18)
+        w *= smooth((1.38-y-contact)/1.1)*smooth((1.98-abs(x+offset-3.68))/.84)
+        w *= np.minimum(1,(r/.001)**2)
+        for t in (0,.055,.11,.165):
+            p = d[:,:3]+t*d[:,4:7]
+            p[:,2] = np.maximum(2.04,z-(z-2.04)*t*5)
+            for valid,index,k in stencil((p-lower)/STEP):
+                weight = k*w[valid]*(1-4*t)
+                np.add.at(field,index,weight)
+                np.add.at(current,index,weight*d[valid,4])
+    # WWA4 retains at most four million explicit parcels. Their
+    # individual radii include lifetime fade but not sampling weight.
+    sampling = 250000/min(capacity,4000000)
+    field *= sampling
+    current *= sampling
+    grid = np.stack((field,current)).reshape((2,*SIZE))
+    for _ in range(3):
+        for axis in range(3):
+            a = np.moveaxis(grid,axis+1,0)
+            a[1:-1] = .25*(a[:-2]+2*a[1:-1]+a[2:])
+    # Saturate optically dense cores without scaling their extent with
+    # the number of secondary render drops.
+    field,current = grid.reshape(2,-1)
+    ids = np.flatnonzero(field>.002)
+    xyz = lower+STEP*np.column_stack(np.unravel_index(ids,SIZE))
+    x,y,z = (xyz+shift).T
+    x = x-.056*(current[ids]/field[ids]-8.52)-.4*(z-2)
+    y = y-.62*frame/24
+    curl = np.sin(7*x+4*y+5*z)+.58*np.cos(13*y-11*z+4*x)
+    detail = np.sin(10*z-5*y+2*curl)+.5*np.sin(21*x+16*y+curl)+.25*np.cos(43*z+25*y)
+    density = smooth(np.log1p(field[ids]*3.6)/2.9)
+    density *= np.clip(.67+.47*detail+.32*curl,.08,1)
+    density *= smooth((xyz[:,2]-1.91)/.18)
+    density *= smooth((3.18+.15*curl+.1*detail-xyz[:,2])/.55)
+    # Thin the upper fringe into lobes; retain a continuous base.
+    density *= smooth((2.89+.21*curl+.16*detail-xyz[:,2])/.42)
+    field.fill(0)
+    field[ids] = density
+    mask = np.zeros(len(vertices),'f')
+    x,y,z = vertices[:,:3].T
+    near = np.flatnonzero((x+offset>1.3)&(x+offset<6.45)&(z>2)&(z<3.82)&(abs(y+contact)<5.7))
+    for valid,index,k in stencil((vertices[near,:3]-lower)/STEP):
+        mask[near[valid]] += field[index]*k
+    # Deposit foam downstream of the actual footprint. Use time
+    # since the peel passed each lane and stop at dry water.
+    carpet = np.zeros_like(mask)
+    shore = near[z[near]<2.31]
+    age = np.maximum(0,-(y[shore]+contact)/7)
+    reach = .26+1.6*np.minimum(.66,age)
+    footprint = field.reshape(SIZE).max(axis=2)
+    for step in (.25,.6,1):
+        q = (vertices[shore,:3]-lower)/STEP
+        q[:,0] -= reach*step/STEP
+        q[:,2] = 1
+        for valid,index,k in stencil(q):
+            carpet[shore[valid]] += k*footprint.ravel()[index//SIZE[2]]*(1-.5*step)
+    carpet[shore] *= smooth((2.31-z[shore])/.21)*np.exp(-2*age)
+    keep = density>.025
+    return xyz[keep].astype('f'),(.119*np.cbrt(density[keep])).astype('f'),mask,smooth(carpet)
+
+
+def rim(drops, labels, contact, capacity, offset=0):
+    """Bundles of fine beads anchored to labelled parcels on the low fan."""
+    from plume import uniform
+
+    x,y,z,r = drops[:,:4].T
+    active = (r>0)&(z>2.04)&(z<2.98)&(abs(x+offset-3.54)<1.53)&(abs(y+contact+.85)<2.21)
+    ids = np.flatnonzero(active)
+    ids = ids[uniform(labels[ids]+733)<min(1,270000/min(capacity,4000000))]
+    parent = drops[ids]
+    strength = smooth((parent[:,2]-2.04)/.21)*smooth((2.98-parent[:,2])/.47)
+    strength *= smooth((1.53-abs(parent[:,0]+offset-3.54))/.44)
+    strength *= smooth((2.21-abs(parent[:,1]+contact+.85))/.57)
+    strength *= smooth(parent[:,3]/.00052)
+    # A common speed vector stretches each parcel into a broken filament.
+    # No per-frame random numbers or velocity-independent shutter trails.
+    key = labels[ids].astype(np.uint32)
+    velocity = parent[:,4:7].copy()
+    velocity[:,0] *= .46
+    velocity[:,1] += 3*uniform(key+33)-.6
+    velocity[:,2] = .42*abs(velocity[:,2])+2.2*uniform(key+89)
+    slot = np.arange(12,dtype=np.uint32)
+    bead = key[:,None]^(slot*2654435761)
+    t = (.032+.069*uniform(key+11)[:,None])*(slot+uniform(bead+7))/12
+    cloud = np.empty((len(ids),12,7),'f')
+    cloud[:,:,:3] = parent[:,None,:3]+velocity[:,None,:]*t[:,:,None]
+    cloud[:,:,2] -= 4.905*t*t
+    cloud[:,:,4:] = velocity[:,None,:]
+    cloud[:,:,6] -= 9.81*t
+    cloud[:,:,3] = strength[:,None]*(.00038+.0062*uniform(bead+183)**2)
+    return cloud.reshape(-1,7)
+
+
+def exposed_faces(triangles, immersion):
+    """Cull buried glass. Leave the transition ring for per-ray fingers."""
+    buried = immersion > .36
+    a,b,c = triangles.T
+    return triangles[~(buried[a]&buried[b]&buried[c])]
