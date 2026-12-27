@@ -80,8 +80,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const wet=texture(cover,p).b
     slope=slope.add(gradient.clamp(-.38,.38).mul(puddle?.58:mix(.58,.038,wet)))
     if(!puddle){
-      const ripples=texture(grain,positionWorld.xz.mul(vec2(.056,.23))).rg.sub(.5)
-      slope=slope.add(ripples.mul(.13))
+      // Two crossing wind systems lose fetch in the lee of the pack.
+      const lakeMask=texture(cover,p)
+      const fetch=lakeMask.r.mul(age).smoothstep(.06,.68).oneMinus().mul(wet)
+      const q=positionWorld.xz
+      const gust=noise(q.mul(.0013))
+      const bent=q.add(vec2(gust.mul(.64),gust.mul(.22)))
+      const chop=texture(grain,bent.mul(vec2(.024,.135))).rg.sub(.5)
+      const cross=vec2(q.dot(vec2(.046,.025)),q.dot(vec2(-.14,.26)))
+      const capillary=texture(grain,cross).gr.sub(.5)
+      slope=slope.add(chop.mul(.14).add(capillary.mul(.11))
+        .mul(gust.add(.87)).mul(fetch))
     }
   }
   const normal=vec3(slope.x,1,slope.y).normalize()
