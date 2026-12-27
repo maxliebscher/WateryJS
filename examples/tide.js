@@ -19,7 +19,10 @@ export function tide(scene, height, low) {
   const sea=surfaceLayer(texture.canvas,8,cells,false)
   const geo=sea.mesh.geometry, p=geo.attributes.position, uv=geo.attributes.uv
   const colors=new BufferAttribute(new Float32Array(p.count*3),3)
-  const shore=new Float32Array(p.count), foam=shore.slice(), phase=shore.slice()
+  const shore=new Float32Array(p.count), foam=shore.slice()
+  // Separate spatial phase from frame phase. Only the wave distorted
+  // by its neighbour needs per-vertex trigonometry.
+  const sinA=shore.slice(), cosA=shore.slice(), sinB=shore.slice(), cosB=shore.slice()
   geo.setAttribute('color',colors)
   sea.mesh.material.vertexColors=true
   function stretch(x){ return x+.32*Math.sign(x)*Math.max(0,Math.abs(x)-2.4)**6 }
@@ -27,7 +30,12 @@ export function tide(scene, height, low) {
     const x=stretch(p.getX(i)), z=stretch(p.getZ(i))
     p.setXYZ(i,x,0,z)
     shore[i]=Math.abs(x)<3&&Math.abs(z)<3?height(x,z):-.8
-    phase[i]=5*noise(x*1.6,z*1.4)+2*noise(x*4,z*5)
+    const phase=5*noise(x*1.6,z*1.4)+2*noise(x*4,z*5)
+    const a=4*z+1.6*x+.6*phase, b=8*x-6*z+phase
+    sinA[i]=Math.sin(a)
+    cosA[i]=Math.cos(a)
+    sinB[i]=Math.sin(b)
+    cosB[i]=Math.cos(b)
     foam[i]=noise(x*5,z*5)+.46*noise(x*18,z*18)
   }
   // Advect air on the wave grid. A much finer film rides the same
@@ -61,26 +69,31 @@ export function tide(scene, height, low) {
   let time=0
   return dt=>{
     time+=dt
+    const sa=Math.sin(-3*time),ca=Math.cos(-3*time)
+    const sb=Math.sin(4*time),cb=Math.cos(4*time)
     for(let i=0;i<p.count;i++){
       const x=p.getX(i), z=p.getZ(i)
-      const a=4*z+1.6*x-3*time+.6*phase[i],b=8*x-6*z+4*time+phase[i],c=16*z+5*x+Math.sin(b)-6*time
-      const y=-.034+.058*Math.sin(a)+.022*Math.sin(b)+.012*Math.sin(c)
-      const sx=.093*Math.cos(a)+.176*Math.cos(b)+.06*Math.cos(c)
-      const sz=.232*Math.cos(a)-.132*Math.cos(b)+.192*Math.cos(c)
+      const a=sinA[i]*ca+cosA[i]*sa, da=cosA[i]*ca-sinA[i]*sa
+      const b=sinB[i]*cb+cosB[i]*sb, db=cosB[i]*cb-sinB[i]*sb
+      const c=16*z+5*x+b-6*time, dc=Math.cos(c)
+      const y=-.034+.058*a+.022*b+.012*Math.sin(c)
+      const sx=.093*da+.176*db+.06*dc
+      const sz=.232*da-.132*db+.192*dc
       const gap=y-shore[i]
       const contact=Math.max(0,1-Math.abs(gap)*8)
-      const dx=.27*sx+.22*Math.sin(a), dz=-.44+.29*sz
+      const dx=.27*sx+.22*a, dz=-.44+.29*sz
       const u=Math.min(1,Math.abs(dx)*dt*cells/8), v=Math.min(1,-dz*dt*cells/8)
       const j=i+(dx<0?1:-1)
       const carried=i%side && i%side<cells && i+side<p.count?
         (1-v)*((1-u)*air[i]+u*air[j])+v*((1-u)*air[i+side]+u*air[j+side]):0
-      const birth=contact*Math.max(0,foam[i]+.37*Math.cos(a)-.19)
+      const birth=contact*Math.max(0,foam[i]+.37*da-.19)
       next[i]=Math.min(1,carried*(1-1.17*dt)+dt*birth*17)
       tint.setW(i,Math.sqrt(next[i])*(.8+.2*foam[i]))
-      film.setXY(i,.5+.13*x+.017*dx,.5-.13*z+.013*sz+.006*Math.sin(a+b))
-      const sky=Math.max(0,.29-.74*sz-.36*sx)**3
-      const glint=Math.max(0,1-26*((sx-.12)**2+(sz+.31)**2))**8
-      const l=sky*.18+glint*.13
+      film.setXY(i,.5+.13*x+.017*dx,.5-.13*z+.013*sz+.006*(a*db+da*b))
+      const sky=Math.max(0,.29-.74*sz-.36*sx)
+      const glint=Math.max(0,1-26*((sx-.12)**2+(sz+.31)**2))
+      const fourth=glint*glint*glint*glint
+      const l=sky*sky*sky*.18+fourth*fourth*.13
       colors.setXYZ(i,.018+l,.101+l,.137+l)
       p.setY(i,y)
       uv.setXY(i,.5+x*.124+.007*sx,.5+z*.124+.009*sz)

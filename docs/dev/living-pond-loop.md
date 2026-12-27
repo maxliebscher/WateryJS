@@ -216,3 +216,14 @@ Fresh WebGL 2 high renders at 480 × 270 for all eight cameras, with 13° detail
 93. Eye, pond and grazing. Thin bank, visible stem gaps, bare reflected edge. Built an undercut moss profile with fine upright shoots. Broke the first continuous ridge into patches and pushed it behind the fern tips. Gaps now have depth, with sharp crests on low.
 94. Film and pollen at three angles. Vacant central folds, identical cap heights and indoor window glints on open water. Seeded narrow interior strings in material coordinates. Lowered tarn caps and replaced warm windows with broken sky arcs. The two environments read separately. Some cap groups merge very early.
 95. Deep wide, low and close. Nine duplicate towers, blocked diffusers, hanging pipe ends. Shortened three bundles, capped them with bolted flanges and joined the returns and bypass leads. Rerouted exposed ends after inspecting the first view. More light reaches the near row, but the central tower still blocks one diffuser.
+96. Rock 720p, macro, eye and WebGPU low. The expanded shore cost too much CPU time, repeated wave phases and recalculated powers per vertex. Cached the spatial sine and cosine terms, used the angle addition identities and squared the glint falloff. The largest channel change in the fixed 720p image was one 8-bit step. Tight turns remain angular.
+
+## Verification after pass 96
+
+Fresh WebGL 2 high detail and grazing inspections, four successive WebGPU low crops for each of the eight views and a separate final WebGPU rock check. The carpet opens, the two films flow and the brine reflection moves slightly. The small spring waves and individual hopper wells are hard to see on low. Hold rock and salt for another review before adding a study.
+
+On Chromium SwiftShader at 1280 × 720 high the pond returned a nonzero centre pixel after 4.01 s for the canopy and 17.81 s for full interaction. The suite passed 451/451.
+
+High preset CPU layer updates only, 16.67 ms step, 20 warmups and 80 measurements. Rock initially measured 13.5 ms median. Isolated instrumented runs of pass 95 and 96 gave medians of 9.8 and 6.0 ms respectively, with the tide portion dropping from 7.1 to 3.0 ms. The longest final update was 21.8 ms. This excludes rendering and periodic surge restarts. Other medians were 3.0 ms salt, 4.8 spring, 5.0 film and 4.1 pollen. Deep was below timer resolution at the median.
+
+Low preset WebGL 2 SwiftShader at 512 × 288, median over ten frames after four warmups with pixel readback. Final rock 238.5 ms, spring 207.9 ms and salt 170.3 ms. No hardware frame rate verified.
