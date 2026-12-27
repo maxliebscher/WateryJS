@@ -73,7 +73,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const drop=d.smoothstep(.387,.418)
     // Fold the outer rings down to form a tapered pan, then spread
     // the remaining rings onto the supporting plane.
-    const radius=d.sub(drop.mul(.05)).add(d.sub(.422).max(0).mul(22))
+    const radius=d.sub(drop.mul(.05)).add(d.sub(.422).max(0).mul(90))
     const xy=positionLocal.xy.mul(radius.div(d.max(.0001)))
     material.positionNode=vec3(xy,rise.sub(roll).sub(drop.mul(.18)).mul(size))
   }
@@ -437,9 +437,21 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const lip=metal.mul(grainLine.mul(.21).add(1)).add(frost.mul(frostLine))
     const height=positionWorld.y.div(size)
     const side=height.smoothstep(-.151,.03)
-    const shine=wall.x.add(.46).abs().smoothstep(.01,.26).oneMinus()
-    const steel=vec3(.19,.21,.23).mul(shine.mul(2).add(.53))
-      .mul(side.mul(.84).add(.21)).mul(noise(vec2(wall.x,height.mul(63))).mul(.24).add(1))
+    // Resolve the curved wall against the same window as the film.
+    // Below the horizon the reflected ray meets the warm support plane.
+    const wallNormal=vec3(wall.x,side.mul(.21).sub(.17),wall.y).normalize()
+    const outward=v.negate().reflect(wallNormal)
+    const room=radiance(outward,true)
+    const footprint=p.add(outward.xz.mul(height.add(.151).div(outward.y.negate().max(.08))))
+    const bounceGrain=noise(footprint.mul(vec2(.07,1.3)))
+    const woodLight=vec3(.21,.158,.121).mul(bounceGrain.mul(.38).add(.78))
+    const strip=outward.x.add(outward.z.mul(.37)).abs().smoothstep(.015,.33).oneMinus()
+    const reflectedLight=strip.mul(outward.z.smoothstep(-.28,.22))
+    const worktop=woodLight.mul(outward.y.add(1.31)).add(vec3(.29,.33,.36).mul(reflectedLight))
+    const steelLight=mix(worktop,room,outward.y.smoothstep(-.21,.06))
+    const polish=noise(vec2(wall.x.add(wall.y).mul(.79),height.mul(63)))
+    const steel=steelLight.mul(vec3(.86,.91,.94)).mul(side.mul(.53).add(.43))
+      .mul(polish.mul(.31).add(1))
     const rim=mix(steel,lip,height.smoothstep(.022,.035))
     const grainUV=vec2(p.x.add(p.y.mul(.18)),p.y.sub(p.x.mul(.18)))
     const grainBend=noise(grainUV.mul(vec2(.069,.21)))
