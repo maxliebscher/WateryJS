@@ -18,10 +18,18 @@ export function impactPlates(seed){
     const start=xyz.length/3
     for(const {n,pts} of solid){
       const base=xyz.length/3
+      // Distance from the top-face perimeter drives a thin crushed
+      // border. Each site is inside its own clipped cell.
+      const top=n[1]>.99
+      if(top){
+        xyz.push(0,0,0)
+        uv.push(4,0)
+      }
       for(let j=0;j<pts.length;j+=3){
         xyz.push(pts[j]-x,pts[j+1]-1,pts[j+2]-z)
-        uv.push(4.5+.24*n[1]-.21*n[2],0)
-        if(j>=6)ids.push(base,base+j/3-1,base+j/3)
+        uv.push(top?5:4.5-.21*n[2],0)
+        if(top)ids.push(base,base+1+j/3,base+1+((j/3+1)%(pts.length/3)))
+        else if(j>=6)ids.push(base,base+j/3-1,base+j/3)
       }
     }
     pieces.push({x,z,weight,start,end:xyz.length/3})
