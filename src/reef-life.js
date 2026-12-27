@@ -443,11 +443,33 @@ export function createReefLife({seed=423,light=false}={}){
     rod(p,o,r*.18,r*.16,c)
     for(let i=0;i<48;i++){
       const a=i*2.4,d=worm?1:sqrt(rand()),l=r*(.52+.5*rand())
-      grid(worm?3:7,worm?4:11,c,(u,t)=>{
-        const w=r*(worm?.014:.067)*(1-.55*t+.35*t**6)*(1-t**25)
-        const q=o.clone().add(radial(a+.25*sin(5*t+i),d*l*t,l*t*(1.15-.52*d))).add(radial(tau*u,w))
-        return [q,.31+1.9*t*t,t*t*r*.34]
-      })
+      if(worm){
+        // Paired fans of radioles with fine, banded pinnules.
+        const side=i%2?1:-1,phi=PI*(Math.floor(i/2)+.5)/24
+        const reach=l*.31+r*.68
+        const plume=t=>o.clone().add(V(side*reach*t*sin(phi),
+          reach*(.53+.48*cos(phi))*t+.1*r*sin(t*PI),r*t*(.18+.31*cos(phi))))
+        const tangent=V(side*cos(phi),-.48*sin(phi),-.31*sin(phi))
+        grid(1,8,c,(u,t)=>[plume(t).addScaledVector(tangent,(u-.5)*r*.058),
+          1.36+.87*cos(t*PI*6),r*.18*t*t],false)
+        if(r>.12&&!light)for(let k=2;k<13;k++){
+          const v=k/13
+          grid(1,1,c,(u,t)=>{
+            const f=v+t*.04+u*.012
+            return [plume(f).addScaledVector(tangent,t*r*.082*v),.96+.64*cos(v*PI*6),r*.18*f*f]
+          },false)
+        }
+      }else{
+        // Inner tentacles stand upright. The outer ring spreads over the lip.
+        grid(7,12,c,(u,t)=>{
+          const w=r*(.046+.015*sin(i))*(1-.23*t+.45*t**7)*sqrt(1-t**18)
+          const b=a+.26*sin(t*5+i)
+          const q=o.clone().add(radial(b,d*(.24*r+.77*l*t),l*t*(1.34-.82*d)))
+          q.x+=r*t*t*.19
+          q.add(radial(tau*u,w))
+          return [q,.34+1.1*t+.93*t**7,t*t*r*.27]
+        })
+      }
     }
   }
   for(let i=0;i<80;i++){
@@ -459,7 +481,7 @@ export function createReefLife({seed=423,light=false}={}){
   }
   sponge(V(5.29,.43,.69),.17,new Color(0xf34623))
   flower(V(4.62,.45,.64),.19,new Color(0xff9f50),false)
-  flower(V(5.1,.69,.32),.18,new Color(0xffdc98),true)
+  flower(V(5.077,.54,.866),.181,new Color(0xffdc98),true)
   // Descending prop roots flare at the substrate and host filter feeders.
   function root(o,a,l){
     const c=pick([0x533e32,0x44332f,0x694e37])
@@ -819,7 +841,7 @@ export function createReefLife({seed=423,light=false}={}){
   }
   fan(V(5.43,.44,.47),.55,new Color(0xf54471))
   fan(V(4.41,.4,.37),.42,new Color(0xf0783c))
-  flower(V(4.93,.44,.81),.115,new Color(0x9fe0a2),false)
+  flower(V(4.84,.49,.93),.139,new Color(0x9fe0a2),false)
   for(let i=0;i<1800;i++){
     const x=rand()*18-2,z=rand()*3-2
     const o=V(x,bed(x,z)+rand()*.18,z)
