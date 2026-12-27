@@ -246,9 +246,19 @@ export function createReefLife({seed=423,light=false}={}){
   function plates(p,r,c){
     for(let j=0;j<5;j++){
       const o=p.clone().add(radial(2.4*j,.28*r,j*r*.14)),s=rand()*6
-      grid(r<.17?22:light?28:52,r<.17?4:6,c,(u,t)=>{
-        const a=u*tau,f=t*r*(1-j*.1)*(1+.12*cos(a*5+s)+.06*sin(a*11))
-        return [o.clone().add(radial(a,f,f*(.18+.16*sin(a+s)+.09*sin(7*a+s)+.045*sin(a*(r<.17?9:17))))),(.14+t*t)*(t===1?1.8:1),0,.87]
+      // Close the lip by winding back towards the support. Concentrate
+      // samples around the bend and blend the pale growth band into it.
+      const segments=r<.17?28:light?48:80
+      grid(segments,r<.17?8:14,c,(u,t)=>{
+        const a=u*tau
+        const reach=sin(PI*t)
+        const scallop=sin(4*a+s+reach*.92)+.44*sin(9*a-2*s+reach)
+        const radius=r*(1-j*.105)*reach*(1+.092*scallop+.07*sin(3*a+s))
+        const warp=.13+.16*sin(a+s)+.11*scallop*reach+.028*sin(14*a+s)
+        const thickness=r*.041*cos(PI*t)
+        const q=o.clone().add(radial(a,radius,radius*warp+thickness))
+        const edge=reach**38
+        return [q,(.19+.83*reach+.94*edge)*(t>.5?.54:1),0,.87]
       })
     }
   }
