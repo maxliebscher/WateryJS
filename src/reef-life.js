@@ -327,20 +327,20 @@ export function createReefLife({seed=423,light=false}={}){
     // Tapering spokes produce paired lateral branchlets. Apices track
     // a common light envelope while the basal network stays connected.
     for(let i=0;i<17;i++){
-      const a=i*2.4,reach=r*(.81+.17*sin(a*3)+.08*cos(4*a))
+      const a=i*2.4,reach=r*(.88+.12*sin(a*3)+.08*cos(4*a))
       let joint=hub
       for(let j=1;j<=6;j++){
         const d=j/6
-        const base=hub.clone().add(radial(a+.08*sin(j+i),reach*d,r*(.27*d+.055*sin(i)*d)))
+        const base=hub.clone().add(radial(a+.08*sin(j+i),reach*d,r*(.21*d-.13*sin(a)*d+.094*sin(i)*d)))
         rod(joint,base,r*(.074-.04*d),r*(.061-.035*d),c,7,1.22)
         joint=base
         for(const s of [-1,1]){
           const fork=base.clone().add(radial(a+s*1.27,r*d*(.04+rand()*.16),r*(.04+.04*rand())))
           rod(base,fork,.018,.012,c,6)
           for(let k=0;k<(light?1:2);k++){
-            const l=r*(.17+.11*rand()-.085*d)
+            const l=r*(.168+.141*rand()-.071*d+.052*cos(2*a))
             const b=a+s*(1+k)
-            const w=r*(.024+.018*rand())
+            const w=r*(.029+.021*rand())
             const tip=fork.clone().add(radial(b,.42*l,l))
             grid(7,6,c,(u,t)=>{
               const width=w*(1-.37*t+.09*sin(u*19+5*t))
@@ -348,7 +348,17 @@ export function createReefLife({seed=423,light=false}={}){
               q.add(radial(b,.074*r*t*(1-t)))
               return [q,.56+.94*t,0,1]
             })
-            mound(tip,w*.73,w*.9,c.clone().lerp(new Color(0xfffbc3),.65),8)
+            mound(tip,w*.75,w*.94,c.clone().lerp(new Color(0xfffbc3),.58),8)
+            // Radial corallites bud along the outer face below the axial tip.
+            if(!light)for(let m=0;m<4;m++){
+              const azimuth=b+2.4*m
+              const origin=fork.clone().lerp(tip,.29+.155*m)
+              grid(6,4,c,(u,t)=>{
+                const lip=w*(.44-.11*t)*(t===1?.44:1)
+                const q=origin.clone().add(radial(azimuth,w*(.5+.61*t),w*(t===1?.48:t)))
+                return [q.add(radial(tau*u,lip)),t===1?.07:.56+1.24*t,0,1]
+              })
+            }
           }
         }
       }
@@ -417,7 +427,7 @@ export function createReefLife({seed=423,light=false}={}){
       if(z>-1.8&&r>.18)colonies.push({p,r,base})
     }
   }
-  table(V(-.44,.15,-.65),.62,new Color(0xbacd69))
+  table(V(-.46,.11,-.74),.82,new Color(0xc3b76d))
   table(V(5.42,.73,-.24),.46,new Color(0xffc28d))
   brain(V(4.78,.57,.45),.37,new Color(0xc9a373))
   for(let i=0;i<200;i++){
