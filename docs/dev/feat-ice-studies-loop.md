@@ -72,3 +72,4 @@ Fresh low and enlarged views of all four fields including both basins, 400 px. C
 10. The reflected horizon is unrelated to the distant treeline.
 30. Brash 512 px overhead and enlarged. The clean fork, thin windrow and uniform fringe led to two separate transverse flow coordinates with varying width. The main band widened, but the thin branch still needs individual fragments.
 31. Green basin overhead and close, white basin low. Small ice had no volume, no dark faces and no overlap. Added indexed wedges sampling the displaced surface. The first scatter looked like white dots. Grouping and shading them by local density produced darker broken rafts.
+32. White basin 640 px overhead and enlarged, 416 low. Uniform margins, flat crust and disconnected fork prompted a pressure lip, lee shadow and crossing wind streaks. The initial lip outlined the fork too strongly. Confined it to the main rupture and checked the light view.

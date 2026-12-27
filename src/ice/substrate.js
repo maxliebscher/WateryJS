@@ -71,19 +71,28 @@ export function iceSubstrate(kind,green,quality,seed){
         let l
         if(!green){
           const flank=x-.036-y*.24-.003*b-.0014*c-.004*Math.max(0,9*y)
-          const lead=Math.abs(flank)-.0047+y*.018
+          const hinge=Math.max(0,.042-y)*.028-Math.max(0,.008-y)*.041
+          const worn=noise(y*260,flank*57)
+          const lead=Math.abs(flank+hinge)-.0047+y*.019+.0018*worn
+            -.0025*ramp(.002,.021,-flank)*ramp(.3,.02,Math.abs(b))
           const fork=Math.abs(flank+.69*(y+.057)+.005*c)-.001+.029*Math.abs(y+.057)
           const distance=Math.min(lead,y<-.057?fork:1)
           const split=ramp(-.74/n,.74/n,distance)
           const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
           ice=split*shelf
-          const pressure=ramp(.016,0,Math.abs(distance))*(.4+c+.42*grit)
+          const track=lead-.003-.009*b-.005*c
+          const ridge=ramp(.0037,0,Math.abs(track))
+          const pressure=ramp(.024,0,Math.abs(distance))*(.28+c+.42*grit)+ridge*(.42+worn)
+          const lee=ramp(.008,0,Math.abs(track-.006))*(.61+grit)
           const drift=y-.066+.23*x+.056*a+.011*c
           const seam=ramp(.012,0,Math.abs(drift))*(.64+b)
-          const crust=noise(x*22,drift*138)
+          const plume=y-.43*x+.03*a+.014*b
+          const crust=noise(x*22,drift*138)+noise(14*x,plume*260)
+          const wind=noise(7*x,plume*48)+.4*noise(17*x,plume*136)
+          const scour=ramp(.19,.42,wind-.46*b)
           const old=ramp(.16,-.12,a-.4*b+.12*crust+.17)
-          l=ice*(187+grain*43+58*a+27*b+seam*38+pressure*61+crust*28-old*59)
-          relief+=ice*(seam*.018+pressure*.036)
+          l=ice*(187+grain*43+58*a+27*b+seam*38+pressure*46+crust*33-old*59-scour*46-lee*23)
+          relief+=ice*(seam*.018+pressure*.049)
         }else{
           // A windrow splits at the headland. Transverse filaments stretch
           // downwind while a compressed skirt accumulates at the strandline.
