@@ -18,7 +18,10 @@ export function travertine(noise, random, low){
     const mound=Math.max(0,wall)*(.42*noise(x,z)+.1*noise(5*x,5*z))
     const lip=Math.exp(-44*(wall-.43)**2)
     const crust=noise(x*16+wall*5,z*13)+.52*noise(x*36,z*32)
-    return -.32+.64*wall+shelf+mound+.073*noise(x*9,z*9)+(.018+.043*lip)*crust
+    const raw=-.32+.64*wall+shelf+mound+.073*noise(x*9,z*9)+(.018+.043*lip)*crust
+    // Accrete at successive standing water levels, flattening each shelf.
+    const phase=raw*104+.91*noise(7*x,7*z)
+    return raw-.0087*Math.sin(phase)*Math.exp(-24*raw*raw)
   }
   function elevation(x,z){
     const a=Math.atan2((z-.28)*.59,x*.42)
@@ -35,7 +38,9 @@ export function travertine(noise, random, low){
     // The azimuth is undefined at the centre, where the bottom is silt.
     const grain=noise(x*22+h*9,z*22-h*15)+noise(x*75-z*15,h*69+z*28)
     const seam=19*Math.sin(99*h+4*noise(4*x,4*z))
-    const rock=124+grain*53+seam+37*random()
+    const lace=noise(37*x+3*h,39*z-6*h)+.44*noise(104*x,97*z)
+    const flange=Math.max(0,Math.cos(104*h+lace*2))**3
+    const rock=124+grain*53+seam+37*random()+Math.exp(-28*h*h)*(56*flange+79*(lace-.72))
     const silt=167+49*noise(x*2,z*2)
     const l=silt+(rock-silt)*Math.min(1,Math.max(0,2*(h+.63)))
     d[i]=l+8

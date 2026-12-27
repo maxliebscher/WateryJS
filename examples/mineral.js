@@ -9,7 +9,6 @@ export function mineral(scene, camera, low) {
   const floor=travertine(n,random,low)
   const { elevation }=floor
   scene.add(floor.mesh)
-  accretions(scene,floor.mesh.geometry,low)
   const milk=paint(768)
   pixels(milk,(u,v,d,i)=>{
     const fog=n(u*9,v*9)+.34*n(u*30,v*30)
@@ -106,47 +105,4 @@ function vents(scene, camera, elevation, random, low) {
       sync()
     }
   }
-}
-
-// Successive water levels deposit overlapping flanges. Each grows outward
-// from a point on the bank, with its long axis tangent to the contour.
-function accretions(scene, terrain, low) {
-  const rand=randomStream(768), tint=new T.Color()
-  const geo=new T.IcosahedronGeometry(1,low?0:1)
-  const p=geo.attributes.position
-  for(let i=0;i<p.count;i++){
-    const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
-    p.setY(i,y+.2*Math.sin(6*x+z)*Math.cos(7*z))
-  }
-  // Preserve the smooth radial normals across the displaced facets.
-  const crust=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),low?3600:9000)
-  const transform=new T.Object3D()
-  const position=terrain.attributes.position, indices=terrain.index
-  const a=new T.Vector3(), b=new T.Vector3(), c=new T.Vector3()
-  const normal=new T.Vector3(), up=new T.Vector3(0,1,0)
-  let count=0
-  for(let i=0;i<125000 && count<crust.count;i++){
-    const face=3*Math.floor(rand()*indices.count/3)
-    a.fromBufferAttribute(position,indices.getX(face))
-    b.fromBufferAttribute(position,indices.getX(face+1)).sub(a)
-    c.fromBufferAttribute(position,indices.getX(face+2)).sub(a)
-    const u=Math.sqrt(rand()), v=rand()
-    a.addScaledVector(b,u*v).addScaledVector(c,u*(1-v))
-    const h=a.y
-    if(h<-.25 || h>.32 || rand()<2.4*Math.abs(h)) continue
-    normal.crossVectors(b,c).normalize()
-    const span=.005+.035*rand()**2
-    transform.position.copy(a).addScaledVector(normal,-span*.31)
-    transform.quaternion.setFromUnitVectors(up,normal)
-    transform.rotateY(rand()*Math.PI)
-    transform.scale.set(span,span*(.45+.42*rand()),span*(.42+.5*rand()))
-    transform.updateMatrix()
-    crust.setMatrixAt(count,transform.matrix)
-    const value=(.36+.48*rand())*Math.exp(-6*Math.abs(h-.07))*Math.max(.15,1-.6*a.z)
-    crust.setColorAt(count++,tint.setRGB(value,value*1.04,value*.95))
-  }
-  crust.count=count
-  const sun=new T.DirectionalLight(0xfff4d5,2.4)
-  sun.position.set(-2,3,-4)
-  scene.add(crust,sun,new T.HemisphereLight(0xdfffff,0x68858a,1.56))
 }
