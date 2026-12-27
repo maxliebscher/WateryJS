@@ -62,17 +62,24 @@ export function impactPlates(seed){
   geometry.setAttribute('uv',new Float32BufferAttribute(uv,2))
   geometry.setIndex(ids)
   geometry.setDrawRange(0,0)
-  function pose(x,z,h,t){
+  function pose(x,z,h,t,elapsed=0){
     geometry.setDrawRange(0,t>0?ids.length:0)
     if(t<=0)return
     for(let i=0;i<pieces.length;i++){
       const p=pieces[i],w=p.weight,u=p.u,v=p.v
-      const angle=t*(p.hinge?.17+.65*w:.82*w),c=Math.cos(angle),s=Math.sin(angle)
-      const drop=t*(p.hinge?.0015:.029+w*.014)
+      // Damped recovery after the load lifts. The heave frequency
+      // follows displaced water stiffness over slab and entrained mass.
+      const free=Math.max(0,elapsed-.27-.07*w)
+      const omega=Math.sqrt(9.81/(.92*h+.39*p.hinge+.017))
+      const recovery=Math.exp(-free*(4.1+2*w))*
+        (Math.cos(omega*free)+(4.1+2*w)/omega*Math.sin(omega*free))
+      const strain=t*(.61+.39*recovery)
+      const angle=strain*(p.hinge?.17+.65*w:.82*w),c=Math.cos(angle),s=Math.sin(angle)
+      const drop=t*(p.hinge?.0015:.004+.54*h+(.023+w*.014)*recovery)
       for(let j=p.start;j<p.end;j++){
         const a=xyz[3*j],b=xyz[3*j+2],y=xyz[3*j+1]*h
         const radial=a*u+b*v-p.hinge
-        const shift=radial*(c-1)-y*s-t*(p.hinge?.001:.005)
+        const shift=radial*(c-1)-y*s+t*(p.hinge?-.001:.013*(1-recovery))
         position.setXYZ(j,x+p.x+a+u*shift,-z-p.z-b-v*shift,.004-drop+radial*s+y*c)
       }
     }

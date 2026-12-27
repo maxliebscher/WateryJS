@@ -79,7 +79,7 @@ if(kind==='puddle'){
     const t=(time-start)*.001
     ice.update(t)
     draw()
-    if(t<1)frame=requestAnimationFrame(advance)
+    if(t<2.1)frame=requestAnimationFrame(advance)
   }
   renderer.domElement.onclick=e=>{
     ray.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera)

@@ -552,7 +552,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   function update(seconds){
     advance.value=ramp(0,.19,seconds-split)
     damage.value=ramp(0,.29,seconds-release)
-    plates?.pose(hit.value.x,hit.value.y,thickness.value,damage.value)
+    plates?.pose(hit.value.x,hit.value.y,thickness.value,damage.value,seconds-release)
     return damage.value
   }
   return {material,margin,plates:plates?.geometry,backgroundNode,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
