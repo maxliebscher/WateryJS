@@ -41,3 +41,4 @@ Ranked problems across the set
 10. The close lake has equally lit rings and scratches with little directional scattering.
 19. Low puddle and basin, enlarged puddle. Flat soil, absent banks and a stretched horizon prompted vertex displacement on a finite mesh. The first basin had vertical cliffs. Grading the shore into the catchment restored a sloped silhouette.
 20. Puddle 512 px, overhead, low and close. Even bands, centred depression and missing substrate prompted a sloping drainage profile with discrete height steps. Mud shows through at the low end. The arcs are still too continuous.
+21. Puddle at 640 px and light at 416. Sterile soil, uniform frost and unbroken highlights led to submerged leaves, irregular sediment intrusion and patchy lobes of frost. First leaves overwhelmed the surface. Thinned and varied them after the close crop.

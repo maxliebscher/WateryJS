@@ -45,21 +45,23 @@ export function iceSubstrate(kind,green,quality,seed){
         let lip=0,shadow=0
         for(let k=0;k<4;k++){
           const level=levels[k]
-          const contour=m-level+.011*Math.sin(27*x+3*k)+.036*a*k+.008*b
+          const contour=m-level+.011*Math.sin(27*x+3*k)+.036*a*k+.013*b+.005*c+.032*Math.sin(13*y+k+4*x)
           const width=.006+.005*ramp(-.2,.3,b)
-          const strength=ramp(-.19,.08,c*.25+a+.14*Math.sin(k+y*24)+.1)
+          const strength=ramp(-.14,.18,c*.38+a+.18*Math.sin(k+y*24)+.055)
           lip+=strength*ramp(width,0,Math.abs(contour))
           shadow+=strength*ramp(.021,0,Math.abs(contour-.012))
           relief+=.021*ramp(-.005,.005,contour)
         }
-        const chalk=ramp(.79,1.04,rough+.16*c+.10*b)
-        const l=133+grain*21+24*a+29*water-53*shadow+91*lip+48*chalk
+        const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
+        const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
+        const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
+        const l=116+grain*28+24*a+28*water-53*shadow+91*lip+48*chalk
         if(ice>.24){
-          const mud=basin*.86+.36*chalk
+          const mud=Math.min(1,basin*.86+ingress*.91+.18*grit+.18*c)
           r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
         }
-        const needles=Math.sin(Math.atan2(across,along)*420+4*b)
-        rim=chalk*(.46+.47*needles)+lip*.24
+        const needles=Math.sin(Math.atan2(across,along)*560+7*b+4*c)
+        rim=chalk*(.42+.5*needles)+lip*.14
       }else if(d<1){
         water=1
         const edge=ramp(.81,1,d)
@@ -147,6 +149,37 @@ function debris(n,data,map,r){
       line(-length,.42,length,.28,'#180f0bc9',1.2)
       line(-length,0,length,0,r()<.5?'#b59a7766':'#503a24af',.86)
       line(-length,-.44,.5,-.4,'#ecd4a65c',.19)
+    }
+    ctx.restore()
+  }
+  // Curled leaves resting on the bottom. Broken lobes shadow the mud,
+  // while the central rib and veins catch the transmitted light.
+  for(let i=0;i<13;i++){
+    const x=i===0?.493:i===1?.71:r(),y=i===0?.61:i===1?.315:r()
+    const size=n*(.009+.022*r())
+    ctx.save()
+    ctx.translate(x*n,y*n)
+    ctx.rotate(6.28*r())
+    ctx.scale(size,size)
+    const col=ctx.createLinearGradient(0,-.55,0,.55)
+    col.addColorStop(0,'#422a1cc9')
+    col.addColorStop(.49,'#ae6836dc')
+    col.addColorStop(.54,'#5d3523d9')
+    col.addColorStop(1,'#92613ab0')
+    ctx.beginPath()
+    for(let k=0;k<=66;k++){
+      const t=k*Math.PI/33
+      const w=.33+.11*Math.cos((8+2*(i%4))*t)+r()*.24
+      ctx.lineTo(Math.cos(t),Math.sin(t)*w+.12*Math.sin(2*t))
+    }
+    ctx.closePath()
+    ctx.globalAlpha=.54+.35*r();ctx.fillStyle=col
+    ctx.shadowColor='#210f08bb';ctx.shadowBlur=3;ctx.shadowOffsetY=2
+    ctx.fill();ctx.shadowColor='transparent'
+    line(-1.5,.04,.96,0,'#c7a670aa',.029)
+    for(let j=0;j<6;j++)for(const side of [-1,1]){
+      const u=j*.28-.81
+      line(u,.012,u+.32,side*.4*(1-u*u),'#f5c48674',.012)
     }
     ctx.restore()
   }
