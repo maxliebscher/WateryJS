@@ -695,7 +695,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec2 pans=saltPans(p+67.*n.xy+5.*f.xy+smoothstep(530.,2650.,length(p))*region.xy*1240.,n);
     float brine=smoothstep(-5.,5.,pans.x-pans.y);
     deep=mix(vec3(.021,.076,.048),vec3(.525,.235,.148),brine);
-    bottom=mix(vec3(.48,.56,.248),vec3(.94,.73,.47),brine);
+    bottom=mix(vec3(.314,.394,.195),vec3(.94,.73,.47),brine);
     absorb=vec3(1.45,.82,1.18);
     float edge=1.-smoothstep(.0,3.8,d);
     vec4 mat=noiseAt((p+f.yz*3.)/vec2(91.,126.));
@@ -704,13 +704,26 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec4 brackish=noiseAt(saltFlow/vec2(744.,452.));
     float dense=smoothstep(-.26,.24,brackish.w+.63*brackish.y);
     deep=mix(deep,mix(vec3(.348,.128,.097),vec3(.853,.457,.29),dense),.56*brine);
-    deep+=vec3(.021,.071,.037)*smoothstep(.0,.32,flow.y+.38*mat.z)*edge;
+    // A low-density tongue descends from the northern sill. Its
+    // widening edge rolls around the submerged spur west of the throat.
+    float travel=205.-p.y;
+    float width=12.+.19*max(0.,travel);
+    float jet=p.x-112.+.44*travel+38.*sin(.017*travel)+73.*n.x;
+    vec4 shear=noiseAt(vec2(jet+14.*f.x,travel-.63*t)/vec2(128.,491.));
+    float front=abs(jet+width*(.69*shear.x+.18*f.y))/width;
+    float reach=smoothstep(-62.,25.,travel)*(1.-smoothstep(185.,479.,travel));
+    float lensCover=(1.-smoothstep(.46,1.14,front))*reach*(1.-brine);
+    float pigment=smoothstep(-.16,.27,shear.z+.29*f.x);
+    vec3 bloom=mix(vec3(.067,.234,.149),vec3(.392,.534,.142),pigment);
+    deep=mix(deep,bloom,lensCover*.61);
+    bottom=mix(bottom,bloom,lensCover*.46);
+    absorb+=vec3(.13,.41,.19)*(1.-brine);
     // A shallow dense layer settles along the floor. Tilt its upper
     // surface toward the downwind end of each isolated basin.
     float chemocline=2.14+.0021*p.x+.58*brackish.w+.13*mat.y;
     float lower=smoothstep(.04,2.4,d-chemocline);
-    vec3 concentrate=mix(vec3(.009,.036,.034),vec3(.438,.173,.104),brine);
-    deep=mix(deep,concentrate,.78*lower);
+    vec3 concentrate=mix(vec3(.006,.021,.029),vec3(.438,.173,.104),brine);
+    deep=mix(deep,concentrate,.86*lower*(1.-.91*lensCover));
     vec4 brineEddy=noiseAt((saltFlow+47.*brackish.zw)/vec2(217.,598.));
     float suspension=smoothstep(-.07,.22,brineEddy.w+.65*brackish.y);
     float lens=exp(-abs(d-chemocline)*1.47)*suspension;

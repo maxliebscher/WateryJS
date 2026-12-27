@@ -966,7 +966,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let pans: vec2f = saltPans( ( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) ) + ( ( smoothstep( 530., 2650., length( p ) ) * region.xy ) * 1240. ), n );
 		let brine: f32 = smoothstep( -5., 5., pans.x - pans.y );
 		deep = mix( vec3f( .021, .076, .048 ), vec3f( .525, .235, .148 ), brine );
-		bottom = mix( vec3f( .48, .56, .248 ), vec3f( .94, .73, .47 ), brine );
+		bottom = mix( vec3f( .314, .394, .195 ), vec3f( .94, .73, .47 ), brine );
 		absorb = vec3f( 1.45, .82, 1.18 );
 		let edge: f32 = 1. - smoothstep( .0, 3.8, d );
 		let mat: vec4f = noiseAt( ( p + ( f.yz * 3. ) ) / vec2f( 91., 126. ) );
@@ -975,15 +975,30 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let brackish: vec4f = noiseAt( saltFlow / vec2f( 744., 452. ) );
 		let dense: f32 = smoothstep( -.26, .24, brackish.w + ( .63 * brackish.y ) );
 		deep = mix( deep, mix( vec3f( .348, .128, .097 ), vec3f( .853, .457, .29 ), dense ), .56 * brine );
-		deep += ( vec3f( .021, .071, .037 ) * smoothstep( .0, .32, flow.y + ( .38 * mat.z ) ) ) * edge;
+
+		// A low-density tongue descends from the northern sill. Its
+		// widening edge rolls around the submerged spur west of the throat.
+
+		let travel: f32 = 205. - p.y;
+		let width: f32 = 12. + ( .19 * max( 0., travel ) );
+		let jet: f32 = ( ( ( p.x - 112. ) + ( .44 * travel ) ) + ( 38. * sin( .017 * travel ) ) ) + ( 73. * n.x );
+		let shear: vec4f = noiseAt( vec2f( jet + ( 14. * f.x ), travel - ( .63 * t ) ) / vec2f( 128., 491. ) );
+		let front: f32 = abs( jet + ( width * ( ( .69 * shear.x ) + ( .18 * f.y ) ) ) ) / width;
+		let reach: f32 = smoothstep( -62., 25., travel ) * ( 1. - smoothstep( 185., 479., travel ) );
+		let lensCover: f32 = ( ( 1. - smoothstep( .46, 1.14, front ) ) * reach ) * ( 1. - brine );
+		let pigment: f32 = smoothstep( -.16, .27, shear.z + ( .29 * f.x ) );
+		let bloom: vec3f = mix( vec3f( .067, .234, .149 ), vec3f( .392, .534, .142 ), pigment );
+		deep = mix( deep, bloom, lensCover * .61 );
+		bottom = mix( bottom, bloom, lensCover * .46 );
+		absorb += vec3f( .13, .41, .19 ) * ( 1. - brine );
 
 		// A shallow dense layer settles along the floor. Tilt its upper
 		// surface toward the downwind end of each isolated basin.
 
 		let chemocline: f32 = ( ( 2.14 + ( .0021 * p.x ) ) + ( .58 * brackish.w ) ) + ( .13 * mat.y );
 		let lower: f32 = smoothstep( .04, 2.4, d - chemocline );
-		let concentrate: vec3f = mix( vec3f( .009, .036, .034 ), vec3f( .438, .173, .104 ), brine );
-		deep = mix( deep, concentrate, .78 * lower );
+		let concentrate: vec3f = mix( vec3f( .006, .021, .029 ), vec3f( .438, .173, .104 ), brine );
+		deep = mix( deep, concentrate, ( .86 * lower ) * ( 1. - ( .91 * lensCover ) ) );
 		let brineEddy: vec4f = noiseAt( ( saltFlow + ( 47. * brackish.zw ) ) / vec2f( 217., 598. ) );
 		let suspension: f32 = smoothstep( -.07, .22, brineEddy.w + ( .65 * brackish.y ) );
 		let lens: f32 = exp( -abs( d - chemocline ) * 1.47 ) * suspension;
