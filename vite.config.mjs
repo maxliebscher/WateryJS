@@ -12,6 +12,7 @@ export default defineConfig({
     courses:file('./examples/courses.html'),
     barrel:file('./examples/barrel.html'),
     still:file('./examples/still.html'),
-    living:file('./examples/living.html')
+    living:file('./examples/living.html'),
+    above:file('./examples/above.html')
   }}}
 })
