@@ -857,9 +857,20 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 				let sourceX: f32 = mix( -826., -14., step( .5, f32( k ) ) ) + ( 724. * step( 1.5, f32( k ) ) );
 				let flowDepth: f32 = max( .0, basin( vec2f( sourceX, -210. ) ).r - .25 );
-				let radius: f32 = ( 26. + ( 58. * flowDepth ) ) * spread;
-				let lateral: f32 = ( inletX - sourceX ) / radius;
-				delivery += ( flowDepth * exp( -lateral * lateral ) ) * 2.65;
+
+				// Recover the upstream momentum from the first inland
+				// cross-section. Off-centre channels turn as the jet expands.
+
+				let leftBank: f32 = basin( vec2f( sourceX - 28., -168. ) ).r;
+				let rightBank: f32 = basin( vec2f( sourceX + 28., -168. ) ).r;
+				let axisShift: f32 = ( rightBank - leftBank ) * .91;
+				let width: f32 = sat( ( leftBank + rightBank ) - .29 );
+				let radius: f32 = ( ( 24. + ( 45. * flowDepth ) ) * spread ) * ( .64 + ( .92 * width ) );
+				let lateral: f32 = ( ( inletX - sourceX ) + ( ( axisShift * travel ) * ( 1. - ( .55 * coastal ) ) ) ) / radius;
+				let entrainment: f32 = smoothstep( .22, 1.3, abs( lateral ) );
+				let jet: f32 = exp( ( -lateral * lateral ) * ( 1. + ( .82 * eddy.y ) ) );
+				let fringe: f32 = ( exp( -abs( lateral ) * .73 ) * entrainment ) * ( .42 + ( .77 * flow.z ) );
+				delivery += ( flowDepth * ( jet + fringe ) ) * mix( 1.43, 3.47, width );
 
 			}
 

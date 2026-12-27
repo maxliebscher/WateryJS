@@ -609,9 +609,18 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       for(int k=0;k<3;k++){
         float sourceX=mix(-826.,-14.,step(.5,float(k)))+724.*step(1.5,float(k));
         float flowDepth=max(.0,basin(vec2(sourceX,-210.)).r-.25);
-        float radius=(26.+58.*flowDepth)*spread;
-        float lateral=(inletX-sourceX)/radius;
-        delivery+=flowDepth*exp(-lateral*lateral)*2.65;
+        // Recover the upstream momentum from the first inland
+        // cross-section. Off-centre channels turn as the jet expands.
+        float leftBank=basin(vec2(sourceX-28.,-168.)).r;
+        float rightBank=basin(vec2(sourceX+28.,-168.)).r;
+        float axisShift=(rightBank-leftBank)*.91;
+        float width=sat(leftBank+rightBank-.29);
+        float radius=(24.+45.*flowDepth)*spread*(.64+.92*width);
+        float lateral=(inletX-sourceX+axisShift*travel*(1.-.55*coastal))/radius;
+        float entrainment=smoothstep(.22,1.3,abs(lateral));
+        float jet=exp(-lateral*lateral*(1.+.82*eddy.y));
+        float fringe=exp(-abs(lateral)*.73)*entrainment*(.42+.77*flow.z);
+        delivery+=flowDepth*(jet+fringe)*mix(1.43,3.47,width);
       }
     }
     float ebbLoad=sat(delivery*.49+.21*eddy.w+.16*flow.w)*exp(-travel*(.0011+.002*shallowFan));
