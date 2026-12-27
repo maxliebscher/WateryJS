@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace, PlaneGeometry, Mesh, MeshBasicMaterial } from 'three'
+import { BufferAttribute, CanvasTexture, SRGBColorSpace, PlaneGeometry, Mesh, MeshBasicMaterial } from 'three'
 import { paint, noiseField, randomStream } from './field.js'
 
 export function surfaceLayer(canvas, size, segments, transparent = true) {
@@ -14,32 +14,40 @@ export function surfaceLayer(canvas, size, segments, transparent = true) {
 export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
   const low = quality === 'low', n = low ? 1536 : 4096
   const ctx=paint(n), noise=noiseField(seed), rand=randomStream(seed)
-  ctx.scale(n,n)
+  const atlas=paint(512)
+  for(let k=0;k<1024;k++){
+    const species=rand(), g=35+215*(k%32)/31
+    atlas.setTransform(3,0,0,3,8+16*(k%32),8+16*(k>>5))
+    atlas.rotate(rand()*6.28)
+    for(let j=0;j<(species<.35?3:2);j++){
+      atlas.rotate(species<.35?2.1:2.9)
+      atlas.scale(.88,.88)
+      atlas.beginPath()
+      atlas.ellipse(.83,0,1.14,species<.2?.43:.84,0,0,6.29)
+      atlas.fillStyle='rgba(10,26,2,.8)'
+      atlas.lineWidth=.34
+      atlas.stroke()
+      atlas.fillStyle=`rgb(${g*(.39+species*.38)},${g},${g*.13})`
+      atlas.fill()
+      atlas.fillStyle='rgba(245,255,162,.42)'
+      atlas.fillRect(.75,-.38,.54,.16)
+    }
+  }
   for (let i=0;i<190000;i++) {
     const x=rand(), y=rand(), zone=noise(x*6,y*6), detail=noise(x*39,y*39)
-    const trail=Math.abs(x-.42-.14*Math.sin(y*8))
-    if (zone+.23*detail < .29 || trail<.007+.018*detail || rand()>.65+zone*.6) continue
-    const light=.27+.85*noise(x*5+9,y*5)**2+.19*detail
+    const trail=Math.abs(x-.42-.14*Math.sin(y*8)+.065*(noise(22*y,8)-.5))
+    if (zone+.23*detail < .29 || trail<.035*detail**2 || rand()>.65+zone*.6) continue
+    const light=.45+1.12*noise(x*5+9,y*5)**2+.19*detail
     const r=(.0007+rand()*.0012)*(1+zone*.35), species=rand()
-    ctx.setTransform(n*r,0,0,n*r,n*x,n*y)
-    ctx.rotate(rand()*6.28)
-    const g=(112+rand()*105)*light
-    for(let j=0;j<(species<.35?3:2);j++){
-      ctx.rotate(species<.35?2.1:2.9)
-      ctx.scale(.88,.88)
-      ctx.beginPath()
-      ctx.ellipse(.83,0,1.14,species<.2?.43:.84,0,0,6.29)
-      ctx.fillStyle='rgba(10,26,2,.8)'
-      ctx.lineWidth=.34
-      ctx.stroke()
-      ctx.fillStyle=`rgb(${g*(.39+species*.38)},${g},${g*.13})`
-      ctx.fill()
-      ctx.fillStyle='rgba(245,255,162,.42)'
-      ctx.fillRect(.75,-.38,.54,.16)
-    }
+    const k=Math.min(31,Math.floor(light*(12+rand()*14)))
+    const w=5*r*n
+    ctx.drawImage(atlas.canvas,k*16,Math.floor(rand()*32)*16,16,16,x*n-w/2,y*n-w/2,w,w)
   }
   const layer=surfaceLayer(ctx.canvas,size,low?80:160)
   const p=layer.mesh.geometry.attributes.position, base=p.array.slice()
+  const colors=new BufferAttribute(new Float32Array(p.count*4).fill(1),4)
+  layer.mesh.geometry.setAttribute('color',colors)
+  layer.mesh.material.vertexColors=true
   const touches=new Float32Array(3*12)
   let next=0, active=false
   function touch(x,z) {
@@ -58,18 +66,21 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
     }
     for(let i=0;i<base.length;i+=3) {
       const x=base[i], z=base[i+2]
-      let dx=0,dz=0,h=0
+      let dx=0,dz=0,h=0,alpha=1
       for(let j=0;j<touches.length;j+=3) {
         const a=touches[j+2]
         if(!a) continue
         const u=x-touches[j], v=z-touches[j+1], d=Math.sqrt(u*u+v*v), t=(1-a)/.12
         const f=.17*a*a*Math.exp(-d*4)/(d+.012)
+        alpha=Math.min(alpha,Math.max(0, d*25-1.6*a*a))
         dx+=u*f; dz+=v*f
         const s=d-1.1*t
         h+=.026*Math.sin(s*36)*Math.exp(-s*s*24-1.9*d)
       }
+      colors.setW(i/3,alpha)
       p.setXYZ(i/3,x+dx,h,z+dz)
     }
+    colors.needsUpdate=true
     p.needsUpdate=true
   }
   return {...layer,touch,update}

@@ -1,12 +1,15 @@
+import { glasshouse, litter } from './glasshouse.js'
 import * as T from 'three'
 import { createDuckweed } from '../src/living/layers.js'
 const params=new URLSearchParams(location.search), view=params.get('view')||'pond'
 const quality=params.get('quality')||'high'
-const renderer=new T.WebGLRenderer({antialias:true}), scene=new T.Scene()
+const renderer=new T.WebGLRenderer({antialias:quality==='high'}), scene=new T.Scene()
 document.body.append(renderer.domElement)
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
-camera.position.set(0,view==='eye'?.23:1.55,2.7)
+camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
+glasshouse(scene)
+litter(scene)
 const layer=createDuckweed({quality})
 scene.add(layer.mesh)
 function resize(){
@@ -24,3 +27,12 @@ function frame(t){
   requestAnimationFrame(frame)
 }
 frame(0)
+const ray=new T.Raycaster(), pointer=new T.Vector2(), hit=new T.Vector3()
+const plane=new T.Plane(new T.Vector3(0,1,0),0)
+function disturb(e){
+  pointer.set(e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2)
+  ray.setFromCamera(pointer,camera)
+  if(ray.ray.intersectPlane(plane,hit)) layer.touch(hit.x,hit.z)
+}
+addEventListener('pointerdown',disturb)
+addEventListener('pointermove',e=>{ if(e.buttons) disturb(e) })

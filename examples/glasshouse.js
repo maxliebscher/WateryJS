@@ -1,0 +1,103 @@
+import { paint, randomStream } from '../src/living/field.js'
+import { surfaceLayer } from '../src/living/layers.js'
+import { CanvasTexture, SRGBColorSpace } from 'three'
+
+export function glasshouse(scene) {
+  const c=paint(1536), r=randomStream(73)
+  c.scale(1.5,1.5)
+  const sky=c.createLinearGradient(0,0,0,560)
+  sky.addColorStop(0,'#dbfaff')
+  sky.addColorStop(1,'#112305')
+  c.fillStyle=sky
+  c.fillRect(0,0,1024,1024)
+  for(let i=0;i<22000;i++){
+    const x=r()*1024,y=10+r()*500+18*Math.sin(x*.012)
+    const l=12+r()*45
+    c.fillStyle=`hsl(${68+r()*56} 72% ${l}%)`
+    c.beginPath()
+    c.ellipse(x,y,3+r()*15,3+r()*6,r()*6,0,6.29)
+    c.fill()
+  }
+  for(let x=0;x<1024;x+=215){
+    c.fillStyle='#132919b0'
+    c.fillRect(x,0,5,585)
+  }
+  c.fillStyle='#a5e2dc33'
+  c.fillRect(0,260,1024,270)
+  scene.background=new CanvasTexture(c.canvas)
+  scene.background.colorSpace=SRGBColorSpace
+  const water=paint(1024)
+  water.fillStyle='#091606'
+  water.fillRect(0,0,1024,1024)
+  water.globalAlpha=.38
+  water.scale(1,-1)
+  water.drawImage(c.canvas,0,-1024,1024,1024)
+  const bank=paint(2048)
+  bank.scale(2,2)
+  for(let i=0;i<950;i++){
+    const x=r()*1024, y=880+r()*54
+    const length=(.18+r()**3)*56*(1.15+.67*Math.cos(.012*x))
+    const lean=r()*3-1.5, light=9+r()*31+14*Math.sin(x*.021)
+    bank.save()
+    bank.translate(x,y)
+    bank.rotate(lean)
+    bank.strokeStyle='#5e7933'
+    bank.beginPath()
+    bank.moveTo(0,0)
+    bank.quadraticCurveTo(0,-length*.5,length*.27,-length)
+    bank.stroke()
+    for(let k=1;k<=22;k++){
+      const t=k/22, w=(.015+.108*Math.sin(t*3))*length
+      for(let side=-1;side<=1;side+=2){
+        bank.fillStyle=`hsl(${68+25*r()} 78% ${light*(.6+t*.55)+7*r()}%)`
+        bank.beginPath()
+        bank.ellipse(t*t*length*.27+side*w*.68,-length*t,w,w*.21,-side*.54,0,6.29)
+        bank.fill()
+      }
+    }
+    bank.restore()
+  }
+  const edge=surfaceLayer(bank.canvas,9,1)
+  edge.mesh.rotation.x=Math.PI/2
+  edge.mesh.position.set(0,3.68,-2.62)
+  scene.add(edge.mesh)
+  water.globalAlpha=.72
+  water.drawImage(bank.canvas,0,-1030,1024,1024)
+  const mirror=surfaceLayer(water.canvas,6,128,false)
+  mirror.mesh.position.y=-.018
+  scene.add(mirror.mesh)
+  return mirror
+}
+
+import * as T from 'three'
+export function litter(scene){
+  const r=randomStream(48)
+  for(let i=0;i<78;i++){
+    const length=.085+.46*r()**2, width=length*(.05+.23*r())
+    const base=new T.Color(['#935212','#cc922c','#46321b','#72712c','#392d1d'][i%5])
+    const geo=new T.PlaneGeometry(length,width,28,8)
+    const p=geo.attributes.position, color=new T.BufferAttribute(new Float32Array(p.count*3),3)
+    const curl=r()*.22, bend=(r()-.5)*.37
+    for(let j=0;j<p.count;j++){
+      const u=p.getX(j)/length+.5, v=2*p.getY(j)/width
+      const taper=Math.abs(Math.sin(u*Math.PI))**.8
+      const height=.001+width*(.23*v*v*taper+curl*Math.cos(u*6.28)+.08*Math.sin(u*11)*v)
+      p.setXYZ(j,u*length,height+width*curl,width*v*taper*.5*(.84+.16*r())+length*bend*u*u)
+      const l=(v===0?1.8:v<0?.46:1.04)*(.74+.5*r())*(1.55+p.getX(j))
+      color.setXYZ(j,base.r*l,base.g*l,base.b*l)
+    }
+    geo.setAttribute('color',color)
+    const leaf=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
+    leaf.position.set(r()*5-2.5,0,r()*4-2.6)
+    leaf.rotation.y=r()*6.28
+    scene.add(leaf)
+    const shadow=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x100900,transparent:true,opacity:.68,side:T.DoubleSide}))
+    shadow.position.copy(leaf.position)
+    shadow.position.x+=.018
+    shadow.position.y=.002
+    shadow.rotation.copy(leaf.rotation)
+    shadow.scale.set(1,.01,1.3)
+    shadow.renderOrder=2
+    scene.add(shadow)
+  }
+}
