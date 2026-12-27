@@ -29,12 +29,13 @@ export function depth(scene,camera,spring,low){
   const pipe=new T.CylinderGeometry(.082,.16,5.5,20)
   const dark=new T.MeshStandardMaterial({color:0x135599,metalness:.2})
   chamber(scene,dark)
+  const volumes=[]
   for(let i=0;i<9;i++){
     const group=new T.Group()
     group.position.set((i%3-1)*1.48,-.19+r()*.13,(Math.floor(i/3)-1)*1.36)
     scene.add(group)
-    scatter(group,.62+r()*.65,low)
-    const core=new T.Mesh(new T.RingGeometry(.26,.53,48),new T.MeshBasicMaterial({color:0x82e9ff,fog:true}))
+    volumes.push(scatter(group,.62+r()*.65,low))
+    const core=new T.Mesh(new T.RingGeometry(.26,.53,48),new T.MeshBasicMaterial({color:0x82e9ff,fog:false}))
     core.rotation.x=-Math.PI/2
     group.add(core)
     const rod=new T.Mesh(pipe,dark)
@@ -56,7 +57,12 @@ export function depth(scene,camera,spring,low){
   }
   batchChamber(scene,dark)
 
+  const previous=new T.Quaternion(0,0,0,0)
   return {mesh:new T.Group(),update(dt){
+    if(!previous.equals(camera.quaternion)){
+      previous.copy(camera.quaternion)
+      for(let i=0;i<volumes.length;i++) volumes[i](previous)
+    }
     for(let i=0;i<p.count;i++) p.setZ(i,p.getZ(i)<-3?3:p.getZ(i)-dt*(.03+.00006*i))
     sync()
   }}
@@ -130,36 +136,44 @@ function batchChamber(scene, material){
   }
 }
 
-// Sample the cut-off above each slotted diffuser. Closed coaxial shells
-// let the depth buffer occlude the light behind each shaft and rail.
+// Integrate the column in camera-facing depth slices. The chamber depth
+// buffer cuts each ray off at the first piece of solid machinery.
 function scatter(group,strength,low) {
-  const shells=low?5:10, segments=144, levels=12
-  const positions=[], colors=[], indices=[]
-  for(let shell=0;shell<shells;shell++){
-    const radial=(shell+.5)/shells
-    for(let k=0;k<=levels;k++){
-      const t=k/levels, y=.025+4*t*t
-      const radius=.23+radial*(.53+1.6*t*t)
-      const falloff=Math.exp(-1.26*y-3.8*(radial-.32)**2)
-      for(let j=0;j<=segments;j++){
-        const angle=j*2*Math.PI/segments
-        const shade=1-.86*Math.exp(-y*1.1)*Math.pow(.5+.5*Math.cos(angle*18),4)
-        const flux=strength*falloff*shade/shells
-        const i=positions.length/3
-        positions.push(radius*Math.cos(angle),y,radius*Math.sin(angle))
-        colors.push(.052*flux,.64*flux,flux)
-        if(k && j) indices.push(i-segments-2,i-1,i,i-segments-2,i,i-segments-1)
-      }
+  const count=low?12:21, cells=low?24:42, side=cells+1
+  const samples=count*side*side
+  const p=new T.BufferAttribute(new Float32Array(samples*3),3)
+  const rgba=new T.BufferAttribute(new Float32Array(samples*4),4)
+  const indices=[]
+  for(let slice=0;slice<count;slice++){
+    for(let j=1;j<=cells;j++) for(let i=1;i<=cells;i++){
+      const n=(slice*side+j)*side+i
+      indices.push(n-side-1,n-1,n,n-side-1,n,n-side)
     }
   }
   const geo=new T.BufferGeometry()
-  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3))
-  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.setAttribute('position',p)
+  geo.setAttribute('color',rgba)
   geo.setIndex(indices)
   const material=new T.MeshBasicMaterial({
     side:T.DoubleSide, vertexColors:true, blending:T.AdditiveBlending,
-    transparent:true, depthWrite:false, fog:false, opacity:.095
+    transparent:true, depthWrite:false, fog:false
   })
   material.forceSinglePass=true
   group.add(new T.Mesh(geo,material))
+  const point=new T.Vector3()
+  return orientation=>{
+    for(let i=0;i<samples;i++){
+      point.set((i%side/cells-.5)*3,(Math.floor(i/side)%side/cells-.5)*3,
+        ((Math.floor(i/(side*side))+.5)/count-.5)*3).applyQuaternion(orientation)
+      const x=point.x,y=point.y+.76,z=point.z
+      p.setXYZ(i,x,y,z)
+      const r=Math.sqrt(x*x+z*z)
+      const beam=(r-.39)/(.32+.48*Math.max(y,0))
+      const slot=.5+.5*Math.cos(Math.atan2(z,x)*18)
+      const flux=Math.exp(-beam*beam-1.68*y)*(1-.68*slot**3*Math.exp(-y*3))
+      const fade=Math.min(1,Math.max(0,y*14),Math.max(0,(2-y)*2),Math.max(0,(1.34-r)*3))
+      rgba.setXYZW(i,.032,.64,1,1.9*strength*fade*flux/count)
+    }
+    p.needsUpdate=rgba.needsUpdate=true
+  }
 }
