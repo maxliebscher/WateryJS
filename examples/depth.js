@@ -139,7 +139,7 @@ function batchChamber(scene, material){
 function scatter(group,map,strength){
   for(let i=0;i<6;i++){
     const halo=new T.Sprite(new T.SpriteMaterial({
-      map,opacity:strength/(1+i)*.37,color:0x42caff,
+      map,opacity:strength/(1+i)*.235,color:0x42caff,
       blending:T.AdditiveBlending,depthWrite:false,fog:false
     }))
     halo.scale.setScalar(1.7+i*.74)

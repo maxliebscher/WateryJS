@@ -1,3 +1,4 @@
+import * as T from 'three'
 import { noiseField, paint, pixels, randomStream } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 import { createClingingFoam } from '../src/living/foam.js'
@@ -5,7 +6,14 @@ import { createClingingFoam } from '../src/living/foam.js'
 export function rock(scene,quality,dry){
   const ctx=paint(1024), n=noiseField(49), rand=randomStream(48)
   function height(x,z){
-    return .23*n(x,z)+.08*n(x*3,z*3)+.038*n(11*x,11*z)+.011*n(x*37,z*37)-.04*z-(dry?0:Math.max(0,Math.max(Math.abs(x+.3)*.65,Math.abs(z-.31))+.32*n(2*x,z*2)+.18*n(x*7,z*7)-1.52)*1.12)
+    const fissure=.11*n(3*x,4*z)+.045*n(11*x,11*z)+.017*n(32*x,32*z)
+    const strata=.06*Math.tanh(7*Math.sin(5*x+8*z+n(x*3,z*3)*2))
+    const rock=.13*n(2*x,z)+fissure+.47*strata-.03*z
+    if(dry) return rock
+    const u=x+.46*z+.45*n(x*2,z*2),v=z-.26*x+.31*n(x*3,z*2)
+    const ledge=Math.hypot(u*.51,v*.74)+.35*n(x*1.6,z*2)+.18*n(x*6,z*5)
+    const undercut=Math.tanh(9*(ledge-1.37))
+    return rock-.29*(1+undercut)
   }
   pixels(ctx,(u,v,d,i)=>{
     const x=6*u-3,z=6*v-3
@@ -27,13 +35,20 @@ export function rock(scene,quality,dry){
   scene.add(stone.mesh)
   let water,base
   if(!dry){
-    const sea=paint(1024)
+    scene.background=new T.Color(0xc0d6df)
+    scene.fog=new T.FogExp2(0xacc7cb,.072)
+    const sea=paint(1536)
     pixels(sea,(x,y,d,i)=>{
       const h=n(x*7,y*13), v=n(x*21+h*3,y*42+h*3)
-      const l=12+h*62+v*34+180*Math.max(0,(v+n(65*x+h,96*y+v)+rand()*.32-1.42)*2)
+      const filament=n(49*x+v,52*y+h)
+      const crest=Math.max(0,1-12*Math.abs(v-.54+.17*filament))
+      const l=15+h*67+v*36+135*crest*(.24+filament)+rand()*22
       d[i]=l*.82; d[i+1]=l+35; d[i+2]=l+44; d[i+3]=255
     })
-    water=surfaceLayer(sea.canvas,7,80,false)
+    water=surfaceLayer(sea.canvas,28,192,false)
+    const map=water.mesh.material.map
+    map.wrapS=map.wrapT=T.RepeatWrapping
+    map.repeat.set(4,4)
     base=water.mesh.geometry.attributes.uv.array.slice()
     water.mesh.position.y=-.065
     scene.add(water.mesh)
@@ -51,9 +66,9 @@ export function rock(scene,quality,dry){
       time+=dt
       for(let i=0;i<position.count;i++){
         const u=base[2*i],v=base[2*i+1]
-        const swell=Math.sin(u*24+v*19+time*2.7), chop=Math.cos(v*73-u*14-time*4.6)
+        const swell=Math.sin(u*96+v*76+time*2.7), chop=Math.cos(v*292-u*56-time*4.6)
         position.setY(i,.042*swell+.017*chop)
-        uv.setXY(i,u+.005*chop,v+.008*swell)
+        uv.setXY(i,u+.0015*chop,v+.002*swell)
       }
       position.needsUpdate=true
       uv.needsUpdate=true
