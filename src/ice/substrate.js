@@ -62,7 +62,16 @@ export function iceSubstrate(kind,green,quality,seed){
           const width=.006+.005*ramp(-.2,.3,b)
           const strength=ramp(-.14,.18,c*.38+a+.18*Math.sin(k+y*24)+.055)
           lip+=strength*ramp(width,0,Math.abs(contour))
-          shadow+=strength*ramp(.021,0,Math.abs(contour-.012))
+          // A draining cavity extends inwards until a tongue of mud
+          // reconnects the shelf to the bed. The next level seals it.
+          const span=.016+.071*pocket+.023*b
+          const gap=ramp(-span,-.008,contour)*ramp(.006,-.006,contour)
+          const hollow=gap*ramp(-.23,.14,a+fissure+.36*c+.11)
+          water=Math.max(water,.94*hollow)
+          relief+=.015*hollow
+          shadow+=strength*ramp(.014,0,Math.abs(contour-.009))*(.33+.67*pocket)
+          shadow+=.41*ramp(.009,0,Math.abs(contour+span))*(1-pocket)
+          lip+=.22*hollow
           lip+=.56*pocket*ramp(.004,0,Math.abs(contour+.019+.021*b))
           relief+=.021*ramp(-.005,.005,contour)
         }
