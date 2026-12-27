@@ -880,7 +880,17 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let channel: vec3f = mix( vec3f( .043, .194, .201 ), vec3f( .39, .349, .221 ), .55 * tidalLoad );
 		deep = mix( deep, channel, influence );
 		let deposition: f32 = smoothstep( -.34, .26, ( f.z + ( .53 * g.y ) ) + ( .46 * curl.w ) );
-		bottom = mix( vec3f( .133, .184, .131 ), vec3f( .297, .287, .182 ), deposition );
+		let inland: f32 = smoothstep( -246., -41., throat.y );
+		let marshLight: f32 = smoothstep( -.31, .27, ( catchRegion.x + curl.w ) + ( .31 * f.w ) );
+		let fines: vec3f = mix( vec3f( .127, .169, .108 ), vec3f( .277, .254, .146 ), deposition );
+		let silt: vec3f = mix( vec3f( .061, .154, .147 ), vec3f( .226, .331, .274 ), marshLight );
+		bottom = mix( fines, silt, inland );
+
+		// Low-order tributaries hold a deeper optical path through
+		// stained water than the clear layer above a coarse mouth bar.
+
+		absorb += inland * vec3f( 1.37, .91, .64 );
+		deep = mix( deep, vec3f( .04, .136, .143 ), inland * ( 1. - smoothstep( .25, 1.4, d ) ) );
 		slope += ( ( vec2f( ribbons.x, .31 * ribbons.w ) * .031 ) * influence ) * velocity;
 
 	}
@@ -1286,6 +1296,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 		let highWater: f32 = ( ( -d + ( .12 * f.y ) ) + ( .09 * tuft.w ) ) + ( .14 * clump );
 		let mouth: f32 = 1. - smoothstep( 68., 226., abs( ( p.y + 210. ) + ( 105. * n.z ) ) );
+		let wetMeadow: f32 = smoothstep( .15, .55, highWater ) * ( 1. - smoothstep( .65, 1.04, highWater ) );
+		let pasture: f32 = smoothstep( -.17, .23, ( patchwork.y + ( .54 * n.w ) ) + ( .26 * f.w ) );
 		let wrack: f32 = 1. - smoothstep( .018, .056, abs( highWater - .13 ) );
 		let reeds: f32 = smoothstep( -.19, .13, ( tuft.y + f.w ) + ( .67 * n.x ) );
 		var stems: vec3f = mix( vec3f( .217, .25, .124 ), vec3f( .398, .374, .219 ), reeds );
@@ -1296,6 +1308,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		land = mix( mix( pioneer, land, smoothstep( .39, .83, highWater ) ), mud, mudFlat );
 		let sod: vec3f = mix( vec3f( .135, .226, .121 ), vec3f( .268, .269, .142 ), dormant );
 		land = mix( land, sod, ( ( 1. - mouth ) * .69 ) * ( 1. - smoothstep( .15, .55, highWater ) ) );
+		let rushBed: vec3f = mix( vec3f( .203, .327, .137 ), vec3f( .462, .398, .194 ), pasture );
+		land = mix( land, rushBed, ( wetMeadow * ( 1. - mouth ) ) * .63 );
 		land *= 1. - ( ( .18 * wrack ) * mouth );
 		water = mix( water, mud, ( .28 * mouth ) * ( 1. - smoothstep( .04, .31, d ) ) );
 		let fringe: f32 = 1. - smoothstep( .15, .83, abs( d ) );

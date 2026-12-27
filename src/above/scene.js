@@ -629,7 +629,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec3 channel=mix(vec3(.043,.194,.201),vec3(.39,.349,.221),.55*tidalLoad);
     deep=mix(deep,channel,influence);
     float deposition=smoothstep(-.34,.26,f.z+.53*g.y+.46*curl.w);
-    bottom=mix(vec3(.133,.184,.131),vec3(.297,.287,.182),deposition);
+    float inland=smoothstep(-246.,-41.,throat.y);
+    float marshLight=smoothstep(-.31,.27,catchRegion.x+curl.w+.31*f.w);
+    vec3 fines=mix(vec3(.127,.169,.108),vec3(.277,.254,.146),deposition);
+    vec3 silt=mix(vec3(.061,.154,.147),vec3(.226,.331,.274),marshLight);
+    bottom=mix(fines,silt,inland);
+    // Low-order tributaries hold a deeper optical path through
+    // stained water than the clear layer above a coarse mouth bar.
+    absorb+=inland*vec3(1.37,.91,.64);
+    deep=mix(deep,vec3(.04,.136,.143),inland*(1.-smoothstep(.25,1.4,d)));
     slope+=vec2(ribbons.x,.31*ribbons.w)*.031*influence*velocity;
   }
   vec3 wetGravel=vec3(0.);
@@ -942,6 +950,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     }
     float highWater=-d+.12*f.y+.09*tuft.w+.14*clump;
     float mouth=1.-smoothstep(68.,226.,abs(p.y+210.+105.*n.z));
+    float wetMeadow=smoothstep(.15,.55,highWater)*(1.-smoothstep(.65,1.04,highWater));
+    float pasture=smoothstep(-.17,.23,patchwork.y+.54*n.w+.26*f.w);
     float wrack=1.-smoothstep(.018,.056,abs(highWater-.13));
 
     float reeds=smoothstep(-.19,.13,tuft.y+f.w+.67*n.x);
@@ -953,6 +963,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     land=mix(mix(pioneer,land,smoothstep(.39,.83,highWater)),mud,mudFlat);
     vec3 sod=mix(vec3(.135,.226,.121),vec3(.268,.269,.142),dormant);
     land=mix(land,sod,(1.-mouth)*.69*(1.-smoothstep(.15,.55,highWater)));
+    vec3 rushBed=mix(vec3(.203,.327,.137),vec3(.462,.398,.194),pasture);
+    land=mix(land,rushBed,wetMeadow*(1.-mouth)*.63);
     land*=1.-.18*wrack*mouth;
     water=mix(water,mud,.28*mouth*(1.-smoothstep(.04,.31,d)));
     float fringe=1.-smoothstep(.15,.83,abs(d));
