@@ -55,17 +55,17 @@ export function tide(scene, height, low, washAt) {
   }
   // Advect air on the wave grid. A much finer film rides the same
   // displacements, so torn holes still reveal the underlying sea.
-  const froth=paint(low?512:1024)
+  const froth=paint(low?768:1536)
   pixels(froth,(u,v,d,i)=>{
     // Split the foam into long filaments and open cells within
     // them. The displacement varies across the breaking wave.
     const warp=noise(u*23,v*19)
-    const x=78*u+1.24*warp+.46*noise(53*u,49*v)
-    const z=127*v+1.82*warp+.73*noise(72*u,56*v)
+    const x=151*u+3.46*warp+1.39*noise(53*u,49*v)
+    const z=192*v+3.22*warp+1.74*noise(72*u,56*v)
     const fold=noise(x*.23,z*.83)+.39*noise(x*.51,z*2)
     const membrane=Math.exp(-21*Math.abs(noise(x*1.41,z*1.46)-.53))
     const grain=noise(x*4.5,z*4.5)
-    const fill=Math.max(0,Math.min(1,(fold+.26*grain-.84)*5))
+    const fill=Math.max(0,Math.min(1,(fold+.53*grain-.98)*4))
     const white=196+41*grain+17*membrane
     d[i]=white; d[i+1]=white+15; d[i+2]=white+13
     d[i+3]=255*Math.min(1,fill+membrane*(.74+fold)+.27*fold)
@@ -79,7 +79,7 @@ export function tide(scene, height, low, washAt) {
   lace.mesh.material.polygonOffset=true
   lace.mesh.material.polygonOffsetFactor=-1
   const film=skin.attributes.uv
-  let air=shore.slice(), next=shore.slice()
+  let air=new Float32Array(p.count), next=air.slice()
   scene.add(sea.mesh,lace.mesh)
   // Sample the swash wave train at coarse intervals. The travelling
   // fronts have varying arrivals and slants, independent of the chop.
@@ -132,10 +132,11 @@ export function tide(scene, height, low, washAt) {
       const j=i+(dx<0?1:-1)
       const carried=i%side && i%side<cells && i+side<p.count?
         (1-v)*((1-u)*air[i]+u*air[j])+v*((1-u)*air[i+side]+u*air[j+side]):0
-      const birth=contact*Math.max(0,foam[i]-.44*da+.28*a+.14)
+      const rise=Math.max(0,Math.min(1,sz*2+.32))
+      const birth=contact*Math.max(0,foam[i]-.22+.88*rise+.16*b)
       next[i]=Math.min(1,carried*(1-1.26*dt)+dt*birth*24)
-      tint.setW(i,Math.sqrt(next[i])*(.8+.2*foam[i]))
-      film.setXY(i,.5+.13*x+.017*dx,.5-.13*z+.013*sz+.006*(a*db+da*b))
+      tint.setW(i,Math.min(1,Math.sqrt(next[i])*(.54+.62*foam[i])))
+      film.setXY(i,.5+.16*x+.013*dx,.5-.16*z+.011*b+.007*(a*db+da*b))
       // Evaluate a broken sky and the dark intertidal reflection
       // with the slope of the moving wave, including short capillaries.
       const chop=band*(.053*Math.cos(32*x+44*z+2*b-11*time+9*foam[i])+.079*Math.sin(22*z-17*x+12*time+3*foam[i]))
