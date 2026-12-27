@@ -256,6 +256,29 @@ foam.node_tree.links.new(opacity.outputs["Fac"],milk.inputs[0])
 foam.node_tree.links.new(milk.outputs[0],milky.inputs["Base Color"])
 milky.inputs["Coat Weight"].default_value = .33
 milky.inputs["Coat Roughness"].default_value = .047
+# Millimetre menisci below the geometric tessellation limit. Evaluate
+# each material chart separately so chart resets never sweep through UVs.
+def microfilm():
+    nodes,link = foam.node_tree.nodes,foam.node_tree.links.new
+    mix = nodes.new("ShaderNodeMixRGB")
+    for slot,name in ((2,"current"),(1,"alternate")):
+        attr = nodes.new("ShaderNodeAttribute")
+        attr.attribute_name = name
+        cells = nodes.new("ShaderNodeTexVoronoi")
+        cells.inputs["Scale"].default_value = 415*scale
+        link(attr.outputs["Vector"],cells.inputs["Vector"])
+        link(cells.outputs["Distance"],mix.inputs[slot])
+    bump = nodes.new("ShaderNodeBump")
+    bump.invert = True
+    bump.inputs["Strength"].default_value = .52
+    bump.inputs["Distance"].default_value = .00043/scale
+    link(mix.outputs[0],bump.inputs["Height"])
+    link(bump.outputs["Normal"],milky.inputs["Normal"])
+    link(bump.outputs["Normal"],milky.inputs["Coat Normal"])
+    return mix.inputs[0]
+
+
+chart_weight = microfilm()
 drop = shader("Spray", "Glass", (1, 1, 1), .028)
 drop[1].inputs["IOR"].default_value = 1.33
 
@@ -806,11 +829,11 @@ def sheet(index, vertices, triangles):
         np.add.at(normals,corner,cross)
     normals /= np.maximum(1e-10,np.linalg.norm(normals,axis=1,keepdims=True))
     coverage = np.fromfile(directory/f"{index:05}.wfl","<f4") if meta.get("life") else np.ones(len(vertices),np.float32)
-    data = np.column_stack((vertices,fields,normals,coverage))
     near = (abs(wall_gap(vertices))<.048)&(vertices[:,2]>-.08)&(normals[:,2]>.18)
     if meta.get("fields")!="WFS2":
         fields[:,2] = np.where(fields[:,2]>-.32,fields[:,0]-.47-
                                1.06*fields[:,1]/np.maximum(.001,fields[:,0]),-1)
+    data = np.column_stack((vertices,fields,normals,coverage))
     mask = (fields[:,2]>0) | near
     active = triangles[mask[triangles].any(axis=1)]
     if not len(active):
@@ -856,12 +879,14 @@ def sheet(index, vertices, triangles):
     # separates exposed rims into arcs and leaves short bridges where
     # adjoining caps meet. Never reserve a closed band around a raft.
     edge = data[:,8]
+    if meta.get("life"):
+        edge = edge-(.45+.53*age)*(1-fold)
     relief = dome/(.65+dome)
     exposed = np.clip(1-.24*edge,0,1)
-    erosion = (.045+.31*exposed+.18*age)*(1-.8*fold)
+    erosion = (.056+.36*exposed+.21*age)*(1-.8*fold)
     holes = .97-.36*age+.31*fold-aperture-.14*exposed
     bridges = relief+.22+.38*body+.48*fold-erosion
-    signed = np.minimum(edge+.6*(relief-.48),np.minimum(4*holes,2*bridges))
+    signed = np.minimum(edge+.93*(relief-.62),np.minimum(4*holes,2*bridges))
     gap = wall_gap(data)
     contact = np.minimum((.0055-gap)*190,np.minimum(data[:,17]-.055,data[:,2]+.08)*4)
     if mesh_res:
@@ -872,7 +897,7 @@ def sheet(index, vertices, triangles):
     ramp = np.clip(signed*1.65,0,1)
     coverage = np.maximum(data[:,18],np.clip(contact*2,0,1))
     thickness = (.000025+ramp*(.00019+.00031*body+.0009*fold+.00165*relief))*coverage/scale
-    opacity = ramp**.48*coverage*np.clip(.48+.28*body+.25*fold+.21*relief,0,1)
+    opacity = ramp**.48*coverage*np.clip(.39+.24*body+.26*fold+.22*relief,0,1)
     data = data[:,:18]
     data,faces = contour(np.column_stack((data,thickness,opacity)),faces,signed)
     if not len(faces):
@@ -892,6 +917,10 @@ def sheet(index, vertices, triangles):
     floor = data[ids,:3] - .00012*data[ids,15:18]
     xyz = np.concatenate((data[ids,:3]+data[ids,15:18]*data[ids,18:19],floor))
     ob = geometry("Rafts",xyz,shell,foam)
+    chart_weight.default_value = blend
+    for start,name in ((9,"current"),(12,"alternate")):
+        axis = ob.data.attributes.new(name,"FLOAT_VECTOR","POINT")
+        axis.data.foreach_set("vector",np.tile(data[ids,start:start+3].astype(np.float32).ravel(),2))
     attr = ob.data.attributes.new("opacity","FLOAT","POINT")
     # Two crossings give the integrated opacity of the column.
     alpha = 1-np.sqrt(1-data[ids,19])
