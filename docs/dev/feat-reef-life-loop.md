@@ -74,3 +74,4 @@ Garden reads best at a distance but loses the illusion at close range.
 
 ### Render passes
 36. Roots. Equal crowns, clipped forks, crowded horizon. Offset the main buttress, lowered its branch junctions and staggered the smaller trees in depth. The main arch now encloses a window of open water.
+37. Roots. Blue ribbons, missing reef reflection, repeated transparent layers. Projected reflected directions into a shared viewport capture and faded offscreen rays to water. A single pass now picks up the gold coral margins, with some bright speckling at grazing angles.

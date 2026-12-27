@@ -1,5 +1,5 @@
 import {DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Float32BufferAttribute,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
-import {texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
+import {cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportSharedTexture,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
 
 const {sin,cos,PI,sqrt,exp}=Math, tau=2*PI
 const V=(x,y,z)=>new Vector3(x,y,z)
@@ -496,8 +496,17 @@ export function createReefLife({seed=423,light=false}={}){
   const glint=reflection.dot(vec3(-.29,.35,-.89)).max(0).pow(46)
     .add(reflection.dot(vec3(.48,.26,-.83)).max(0).pow(12).mul(.29))
   const tint=mix(vec3(.002,.045,.073),vec3(.035,.36,.41),reflection.y.add(.33).clamp())
-  film.colorNode=tint.add(vec3(.66,.91,.85).mul(glint.mul(.39).add(window.mul(.48))))
-  film.opacityNode=facing.mul(-.69).add(.75).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
+  // Project the reflected ray into the already drawn reef. Fall back to
+  // open water where it leaves the viewport or points behind the diver.
+  const projected=cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(reflection,0)))
+  const ndc=projected.xy.div(projected.w.max(.001))
+  const valid=ndc.abs().x.max(ndc.abs().y).smoothstep(.76,1).oneMinus()
+    .mul(projected.w.smoothstep(.04,.25))
+  const reflected=viewportSharedTexture(ndc.mul(vec2(.5,-.5)).add(.5).clamp()).rgb
+  const mirror=mix(tint,reflected.mul(vec3(.72,.93,.97)),valid.mul(.87))
+  film.colorNode=mirror.add(vec3(.66,.91,.85).mul(glint.mul(.39).add(window.mul(.48))))
+  film.forceSinglePass=true
+  film.opacityNode=facing.smoothstep(.56,.75).mul(-.81).add(.965).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
   group.add(surface.finish(film,false))
   // Crushed carbonate, small encrusting patches and exposed root runners.
   for(let i=0;i<(light?1400:4000);i++){
