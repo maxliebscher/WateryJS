@@ -17,7 +17,7 @@ export function rock(scene,quality,dry){
   }
   pixels(ctx,(u,v,d,i)=>{
     const x=6*u-3,z=6*v-3
-    const l=35+100*n(5*x,6*z)+rand()*52+6400*(height(x,z)-height(x-.008,z-.008))
+    const l=13+90*n(5*x,6*z)+rand()*74+9400*(height(x,z)-height(x-.008,z-.008))
     d[i]=l; d[i+1]=l*(dry?1.06:.89); d[i+2]=l*(dry?1.12:.77); d[i+3]=255
   })
   if(dry){
@@ -42,7 +42,7 @@ export function rock(scene,quality,dry){
       const h=n(x*7,y*13), v=n(x*21+h*3,y*42+h*3)
       const filament=n(49*x+v,52*y+h)
       const crest=Math.max(0,1-12*Math.abs(v-.54+.17*filament))
-      const l=15+h*67+v*36+135*crest*(.24+filament)+rand()*22
+      const l=15+h*67+v*36+178*crest*(.08+filament)*n(x*12,y*17)**2+150*Math.max(0,filament+v+rand()*.36-1.42)+rand()*22
       d[i]=l*.82; d[i+1]=l+35; d[i+2]=l+44; d[i+3]=255
     })
     water=surfaceLayer(sea.canvas,28,192,false)

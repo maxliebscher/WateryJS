@@ -37,9 +37,21 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
   const low=quality==='low',n=low?161:321
   const ctx=paint(low?768:1536), noise=noiseField(seed), rand=randomStream(seed)
   pixels(ctx,(x,y,d,i)=>{
-    const g=235+20*rand()
+    // Air cells thin first at the centre, leaving connected liquid walls.
+    const u=x*125+noise(x*32,y*32), v=y*125+noise(x*29+17,y*26)
+    const ix=Math.floor(u), iy=Math.floor(v)
+    let nearest=4, second=4
+    for(let j=iy-1;j<=iy+1;j++) for(let k=ix-1;k<=ix+1;k++){
+      const dx=k+noise(k,j)-u, dy=j+noise(k+77,j+28)-v
+      const d2=dx*dx+dy*dy
+      if(d2<nearest){ second=nearest; nearest=d2 }
+      else if(d2<second) second=d2
+    }
+    const wall=Math.exp(-21*(second-nearest))
+    const thickness=noise(u*.18,v*.18)+.27*noise(u*2,v*2)
+    const g=197+34*wall+24*rand()
     d[i]=g; d[i+1]=g; d[i+2]=g-5
-    d[i+3]=255*Math.min(1,Math.max(0,6*(noise(x*72,y*72)+.32*rand()-.435)))
+    d[i+3]=255*Math.min(1,Math.max(0,wall+6*(thickness-.51)))
   })
   const layer=surfaceLayer(ctx.canvas,size,n-1), geo=layer.mesh.geometry
   const p=geo.attributes.position, h=new Float32Array(n*n), pore=h.slice()
@@ -57,10 +69,13 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
     state.step(dt)
     for(let i=0;i<h.length;i++){
       const d=state.water[i], w=state.wet[i], s=state.salt[i]*(1-w)
-      const f=Math.min(1,Math.max(0,(d-pore[i])*110))
-      const g=f*.92+s*.87+.009+.13*w*pore[i]*30
+      const f=Math.min(1,Math.max(0,(d-pore[i]*.72)*168))
+      // Follow the hydraulic head in hollows, cap the sheet on steep faces.
+      p.setY(i,h[i]+.003+Math.min(.066,d)*.88)
+      const g=f*.95+s*.87+.009+.13*w*pore[i]*30
       color.setXYZW(i,g,g,g,Math.min(.96,.66*w+.63*f+s))
     }
+    p.needsUpdate=true
     color.needsUpdate=true
   }
   return {...layer,update,wash:state.wash}
