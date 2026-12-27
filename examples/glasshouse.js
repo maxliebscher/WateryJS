@@ -175,7 +175,7 @@ export function glasshouse(scene,quality) {
 
 import * as T from 'three'
 export function litter(scene,layer,sunlight){
-  const r=randomStream(48), marks=randomStream(83)
+  const r=randomStream(48), marks=randomStream(83), rot=noiseField(979)
   const points=[], colors=[], shade=[], alpha=[], faces=[]
   for(let i=0;i<78;i++){
     const length=.085+.46*r()**2, width=length*(.05+.23*r())
@@ -190,19 +190,22 @@ export function litter(scene,layer,sunlight){
       const spine=width*curl*(Math.abs(u-.43)*1.6)**3
       for(let j=0;j<=10;j++){
         const s=(j-5)/5, edge=Math.abs(s)
-        const scar=1-marks()**9*edge*.29
+        // Lesions spread in from the margin. Keep the midrib intact.
+        const damage=Math.max(0,rot(u*9+i*31,s*1.6)+.32*rot(u*27,s*4+i)-.83+.28*edge)
+        const scar=1-edge*(marks()**9*.16+.56*damage)
         const v=width*s*taper*.5*scar+length*bend*u*u
         const px=x+a*u*length+b*v,pz=z-b*u*length+a*v
         const h=.0006+spine+width*taper*(fold*s*s+.1*s*Math.sin(13*u+i))
         points.push(px,h,pz)
-        const vein=Math.max(0,Math.cos(81*u-6*edge))**8
+        const vein=Math.max(0,Math.cos(81*u-6*edge+3*rot(5*u,i+s)))**8
         const sun=sunlight(px,pz)
         const wet=edge===1 && h<.017?marks()**4*.22*sun:0
-        const l=(1+.37*vein)*(j===5?1.8:s<0?.45:1.04)*(.62+.73*marks())*(.73+u*.36)*sun
-        colors.push(base.r*l+wet,base.g*l+wet,base.b*l+wet*.82)
+        const l=(1+.22*vein)*(j===5?1.8:s<0?.45:1.04)*(.62+.73*marks())*(.73+u*.36)*sun
+        const stain=Math.exp(-damage*3.4)
+        colors.push(base.r*l*stain+wet,base.g*l*stain*stain+wet,base.b*l*stain+wet*.82)
         shade.push(px+.38*h+.003,.0003,pz+.31*h)
         alpha.push(.007,.009,.002,(.74-.34*edge)*Math.exp(-24*h))
-        if(row && j){
+        if(row && j && damage<.55){
           const k=offset+row*11+j
           faces.push(k-12,k-11,k,k-12,k,k-1)
         }
