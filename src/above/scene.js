@@ -282,10 +282,12 @@ float tussocks(vec2 p,vec4 f){
 vec3 gravelFace(vec3 base,vec2 point,float level,float pixel){
   vec2 bed=vec2(.92*point.x+.39*point.y,.92*point.y-.39*point.x);
   vec4 fines=noiseAt(bed/4.7);
-  vec2 cell=bed/vec2(.53,.73);
+  vec4 gravelRuns=noiseAt(bed/22.);
+  vec2 cell=(bed+.72*gravelRuns.xy+.17*fines.zw)/vec2(.43,.58);
+  cell+=vec2(.49*floor(cell.y),0.);
   vec4 seed=noiseAt(floor(cell)*.217);
   vec2 delta=fract(cell)-.5-.32*seed.xy;
-  float radius=.216+.23*seed.w;
+  float radius=.186+.26*seed.w;
   float blur=clamp(pixel*1.7,.038,.29);
   float mask=1.-smoothstep(radius-blur,radius+blur,length(delta));
   float shadow=1.-smoothstep(radius-blur,radius+blur,length(delta+vec2(.084,.051)));
@@ -293,7 +295,7 @@ vec3 gravelFace(vec3 base,vec2 point,float level,float pixel){
   float light=clamp(dot(delta,vec2(.77,.64))/radius,-1.,1.);
   vec3 stone=mix(vec3(.308,.283,.239),vec3(.764,.691,.518),.5+seed.z);
   vec3 gravel=mix(base*(1.-.52*shadow),stone*(.93+.61*light),mask);
-  float broken=smoothstep(-.32,.19,noiseAt(point/33.).z+.67*fines.x);
+  float broken=smoothstep(-.28,.27,gravelRuns.z+.84*fines.x+.52*seed.y);
   return mix(base,gravel*(1.-.29*wet)+.16*fines.y,broken*(1.-smoothstep(.069,.43,pixel)));
 }
 // Angular height and radiance of one depth layer. Reuse its horizon
@@ -745,6 +747,18 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       milk=sat(milk+clarity*(.56*boil.w+.32*boil.x));
       slope+=clarity*carried.z*(.07*boil.xy+.81*chop);
     }
+    // Gravel splits the approaching thread. Two shear layers draw
+    // fines back together in the lee of the emergent head.
+    vec2 local=p-vec2(105.,37.);
+    float downstream=22.-local.y;
+    float width=4.+8.*smoothstep(-9.,14.,downstream)-5.*smoothstep(27.,86.,downstream);
+    float across=local.x+.39*local.y+4.*n.z+3.4*f.w+3.9*sin(local.y*.16);
+    float shear=abs(across)-width;
+    float reach=smoothstep(-26.,3.,downstream)*(1.-smoothstep(49.,101.,downstream));
+    float layer=exp(-abs(shear)*.22)*reach*smoothstep(.03,.46,d);
+    vec4 curls=noiseAt(vec2(shear+.67*g.w,downstream-t*1.3)/vec2(26.,73.));
+    milk=mix(milk,.72+.45*curls.z,layer*.73);
+    slope+=layer*(.048*curls.xy+.89*chop);
     // Sample the submerged extensions of the actual distributaries.
     // Spread their load across the shelf with distance and cross-current.
     float travel=max(0.,-p.y-308.);

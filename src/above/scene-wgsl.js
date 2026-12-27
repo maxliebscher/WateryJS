@@ -414,10 +414,12 @@ fn gravelFace( base: vec3f, point: vec2f, level: f32, pixel: f32 ) -> vec3f {
 
 	let bed: vec2f = vec2f( ( .92 * point.x ) + ( .39 * point.y ), ( .92 * point.y ) - ( .39 * point.x ) );
 	let fines: vec4f = noiseAt( bed / 4.7 );
-	let cell: vec2f = bed / vec2f( .53, .73 );
+	let gravelRuns: vec4f = noiseAt( bed / 22. );
+	var cell: vec2f = ( ( bed + ( .72 * gravelRuns.xy ) ) + ( .17 * fines.zw ) ) / vec2f( .43, .58 );
+	cell += vec2f( .49 * floor( cell.y ), 0. );
 	let seed: vec4f = noiseAt( floor( cell ) * .217 );
 	let delta: vec2f = ( fract( cell ) - .5 ) - ( .32 * seed.xy );
-	let radius: f32 = .216 + ( .23 * seed.w );
+	let radius: f32 = .186 + ( .26 * seed.w );
 	let blur: f32 = clamp( pixel * 1.7, .038, .29 );
 	let mask: f32 = 1. - smoothstep( radius - blur, radius + blur, length( delta ) );
 	let shadow: f32 = 1. - smoothstep( radius - blur, radius + blur, length( delta + vec2f( .084, .051 ) ) );
@@ -425,7 +427,7 @@ fn gravelFace( base: vec3f, point: vec2f, level: f32, pixel: f32 ) -> vec3f {
 	let light: f32 = clamp( dot( delta, vec2f( .77, .64 ) ) / radius, -1., 1. );
 	let stone: vec3f = mix( vec3f( .308, .283, .239 ), vec3f( .764, .691, .518 ), .5 + seed.z );
 	let gravel: vec3f = mix( base * ( 1. - ( .52 * shadow ) ), stone * ( .93 + ( .61 * light ) ), mask );
-	let broken: f32 = smoothstep( -.32, .19, noiseAt( point / 33. ).z + ( .67 * fines.x ) );
+	let broken: f32 = smoothstep( -.28, .27, ( gravelRuns.z + ( .84 * fines.x ) ) + ( .52 * seed.y ) );
 
 	return mix( base, ( gravel * ( 1. - ( .29 * wet ) ) ) + ( .16 * fines.y ), broken * ( 1. - smoothstep( .069, .43, pixel ) ) );
 
@@ -1035,6 +1037,20 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 			slope += ( clarity * carried.z ) * ( ( .07 * boil.xy ) + ( .81 * chop ) );
 
 		}
+
+		// Gravel splits the approaching thread. Two shear layers draw
+		// fines back together in the lee of the emergent head.
+
+		let local: vec2f = p - vec2f( 105., 37. );
+		let downstream: f32 = 22. - local.y;
+		let width: f32 = ( 4. + ( 8. * smoothstep( -9., 14., downstream ) ) ) - ( 5. * smoothstep( 27., 86., downstream ) );
+		let across: f32 = ( ( ( local.x + ( .39 * local.y ) ) + ( 4. * n.z ) ) + ( 3.4 * f.w ) ) + ( 3.9 * sin( local.y * .16 ) );
+		let shear: f32 = abs( across ) - width;
+		let reach: f32 = smoothstep( -26., 3., downstream ) * ( 1. - smoothstep( 49., 101., downstream ) );
+		let layer: f32 = ( exp( -abs( shear ) * .22 ) * reach ) * smoothstep( .03, .46, d );
+		let curls: vec4f = noiseAt( vec2f( shear + ( .67 * g.w ), downstream - ( t * 1.3 ) ) / vec2f( 26., 73. ) );
+		milk = mix( milk, .72 + ( .45 * curls.z ), layer * .73 );
+		slope += layer * ( ( .048 * curls.xy ) + ( .89 * chop ) );
 
 		// Sample the submerged extensions of the actual distributaries.
 		// Spread their load across the shelf with distance and cross-current.

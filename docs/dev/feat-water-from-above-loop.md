@@ -333,3 +333,4 @@ Fresh surveys and enlarged two-metre horizons for all five places at 14 s. Cut t
 
 136. Delta eye enlargement and detail. Rigid plan, plateau top and continuous toe. Curved the deposit, cut a diagonal chute and varied crest height by station. Water now separates the toe from the bar head, but both surfaces still look smooth.
 137. Delta eye with enlarged toe and 71 s flyover. Smooth material, missing contact shadows and uniform wet colour. Added channel-oriented clasts with lit faces, wet sorting and filtered shadow coverage. Texture survives projection but the flyover reveals rows of stones.
+138. Enlarged flyover and delta eye. Clasts in rows, unchanged roughness across the bar and no mixing in the lee. Warped and staggered clast runs, varied stone cover and transported fines along two converging shear layers. Rows recede, the lee is clearest from the approach.
