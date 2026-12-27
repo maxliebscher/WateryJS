@@ -328,3 +328,20 @@ cannot establish a speedup. Hardware timing remains open.
 130. Garden first draw at 640 × 360. Possible seed drift, missing anchors after transfer and uncertain cache fidelity. Added a regression test comparing central positions, canopy bytes and shelter lists with a complete reef, then checked transferred and cloned school matrices. The geometry test passes. The live reload missed the larger cache record.
 131. Garden, live cold start and reload. Combined cache value too large, duplicate planting on reload and slow initial delivery. Split the mesh into separate channel records in a single transaction. Confirmed a cache hit on reload. The payload arrived at 4.92 s cold and 1.39 s warm. Software frame readbacks took 20.02 and 13.65 s. The large swimmer is clipped at the top on entry.
 132. Animated Garden entry and enlarged banner fish. Cropped sail, top-edge tangent and overlapping branch tips. Start the animated Garden clock at 2.7 seconds while keeping fixed-time links exact. The whole banner fish is visible in blue water above the table.
+
+### Verification after pass 132
+
+446 tests passed. Checked WebGL 2 at 1280 × 720 for all four stops
+at 2.7 s and Dive at 13.6 s, including enlarged upper and central crops.
+Checked Roots in a 512 × 288 WebGPU offscreen target. The Garden entry
+retains the central plates, brain and summit silhouette. The independent
+animated loading check at 320 × 180 reached both the regional and distant
+states after the concurrent check timed out. With continuous software
+rendering and PNG readback those endpoints took 20.42 s and 140.19 s
+from navigation. This is a separate run from the isolated startup test.
+
+Garden medians on SwiftShader were 12240.5 ms on High and 1729.2 ms
+on Light. The worker cache helps repeat delivery. Full scene upload can
+still pause the animation and travel waits for the full build. Small fins
+alias on Light and distant props retain some repeated contours. The
+six-second hardware opening and 1440p frame budget remain unverified.

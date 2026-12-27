@@ -7,16 +7,18 @@ path. It reaches the meadow in about 33 seconds.
 
 For a repeatable frame use `/examples/reef-life.html?view=roots&time=1.5`.
 The other view names are `thorns`, `garden`, `grass` and `dive`. Omit
-`time` to animate. The default uses WebGL 2 through Three's WebGPURenderer.
+`time` to animate. Animated Garden enters at 2.7 seconds so the passing fish is in frame. The default uses WebGL 2 through Three's WebGPURenderer.
 Add `gpu=1` to let Three select WebGPU with its WebGL fallback.
 Use `quality=light` for fewer subdivisions, plants and fish, no MSAA and
 75% linear resolution. A seed is repeatable within a quality level.
 
-Animated High starts with a coarse but live version of the same colonies.
-A module worker builds the full terrain and transfers its typed buffers,
-fish clearance profiles and a compact copy of the sun depth map. The swap can cause a visible change in detail
-and a pause while uploading buffers. Light and fixed-time views build
-their requested geometry directly.
+Animated High waits for full-resolution colonies at the starting camera.
+A worker grows this region in parallel with renderer setup. The most recent
+opening is cached in IndexedDB when available. The next worker builds the
+complete coast, including geometry outside the opening. The example blends
+the distance in over 1.2 seconds. Uploading the new buffers can pause a frame.
+The controls and forward travel wait for that transition. Light and fixed-time
+views build their complete geometry directly.
 
 ## Use in a Three scene
 
@@ -51,12 +53,22 @@ shelter behind table branches. Adults follow lanes with their own turn phase, ta
 radius. Each body rolls according to the angular speed of its heading.
 The update reuses a single pose object and existing GPU buffers.
 
-For progressive loading, pass `preview: true` to the first construction.
-Build the full reef with the same seed and quality in a worker and send
-its `detail()` payload to `refine(payload)` on the first instance. See
-[the worker](../examples/reef-detail.js) for the transfer list. Transferring
-the buffers detaches them from the worker mesh. Apply the result before
-the next update. The original materials and school instances stay live.
+For a camera-first build, pass `focus` in metres along X to the worker's
+`createReefLife` call. The fixed stops use 0, 5, 10 and 15. Use the same
+quality and seed for both builds. Transfer `detail()` to the main thread
+and call `createReefLife({initial: payload})`. This reconstructs the scene
+without planting the terrain twice on the main thread. The payload includes
+the leaf texture, juvenile shelters, swimmer seed, light field and clearance
+profiles. See [the worker](../examples/reef-detail.js) for the transfer list.
+The example caches one opening, keyed by generation revision and position.
+Bump the key after changing planting, geometry, lane plans or payload format.
+
+Call `refine(fullPayload, true)` between frames and animate `reveal(t)`
+from zero to one. The outer band blends from open water into the reef.
+The near colonies keep their full geometry. Their shading can change where
+new geometry affects the sun map. Calling `refine(fullPayload)` without
+the second argument makes the entire dive visible immediately.
+The older `preview: true` option still builds coarse grids across the coast.
 
 ## How it works
 
@@ -90,9 +102,11 @@ Light shafts integrate over the submerged part of the view ray.
 The two wave slopes fade as the pixel footprint grows. The reflection samples
 a mip level based on how many screen pixels project into each surface pixel.
 Water-to-air Fresnel reflectance reaches one at the critical angle.
-Outside the window the surface reflects the opaque viewport. Offscreen directions
-fade to water colour. Refracted rays sample a generated canopy on a plane
-above the water. External objects are absent from this approximation.
+Outside the window a planar reflection camera looks down into the habitat
+from the mirrored eye. Its target uses 64% linear resolution on High and
+35% on Light. Two wave slopes perturb the reflection coordinates. The
+material fades to water colour at the target edges. Refracted rays sample
+a sun and sky gradient and a generated canopy above the water.
 
 At construction a 10 cm grid records the highest triangle in each cell,
 allowing for plant sway. During setup each swimmer after the first chooses
@@ -103,7 +117,7 @@ at 128 points and starts climbing before it reaches cover. Climbs preserve
 some height separation within the school, subject to surface clearance.
 Adjacent turns between Thorns and Garden use separate depth ranges.
 With the default seed the closest centre separation across the three
-adjusted pairs was 0.49 m on High and 0.59 m on Light in a 60-second
+adjusted pairs was 0.56 m on High and 0.61 m on Light in a 60-second
 sample at 30 Hz. Other seeds can shift lanes when avoiding obstacles.
 There is no runtime collision solver.
 
@@ -111,27 +125,33 @@ Terrain sections share vertex attributes and have separate index buffers
 and bounding spheres. Foreground sections span one metre and the distant
 banks use two-metre sections. The canopy is culled separately. Approximate submitted
 triangle counts below use a 16:9 frustum, the default seed and time 1.5 s.
-They include water and count every visible instance once. Transparent
-surfaces can require a second pass.
+They count the main camera only, including water and each visible instance
+once. The reflection adds a second camera with its own frustum.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 2.78 M | 0.88 M |
-| Garden | 4.51 M | 1.58 M |
-| Roots | 5.25 M | 1.74 M |
-| Grass | 2.55 M | 1.05 M |
+| Thorns | 3.05 M | 0.95 M |
+| Garden | 5.67 M | 1.83 M |
+| Roots | 6.98 M | 2.11 M |
+| Grass | 2.78 M | 1.16 M |
 
 ### Software timing
 
-Timing used revision `9db18ab`.
-A cold navigation to animated Roots on High at 640 × 360 used local modules
-and a synchronous one-pixel WebGL readback in headless Chromium on SwiftShader.
-The earlier synchronous build at `84b106b` reached its first image at 19.75 s.
-The progressive build reached its first animated image at 8.45 s, including
-3.72 s constructing the coarse geometry. With rendering continuing during
-construction, the first refined readback completed at 47.67 s. This saves
-time to first interaction at the expense of additional work before full detail.
-The single-run comparison includes shader compilation and software rendering.
+Startup was measured at `9e810fd` in headless Chromium on SwiftShader with
+local modules, WebGL 2 and a 640 × 360 viewport. The first animated Garden
+frame used full foreground geometry. The harness paused after that frame
+and suppressed the background build to isolate startup. Times from navigation
+include module loading. The frame measurement includes a synchronous
+one-pixel readback. Each row represents one run.
+
+| Garden opening | Worker payload available | First frame |
+| --- | ---: | ---: |
+| Cold | 4.92 s | 20.02 s |
+| IndexedDB hit | 1.39 s | 13.65 s |
+
+The six-second first-frame target remains unverified on hardware.
+The following frame measurements used the same rendering code at
+`5c6829f`, before the cache was split into separate attribute records.
 
 In headless Chromium with ANGLE SwiftShader and a 640 × 360 viewport,
 the Garden view took the following times in milliseconds per frame.
@@ -141,8 +161,8 @@ rendering and a synchronous one-pixel WebGL readback. It excludes setup.
 
 | Setting | Drawing buffer | Samples (ms) | Median (ms) |
 | --- | --- | --- | ---: |
-| High | 640 × 360 | 11232.0, 10412.9, 12478.5 | 11232.0 |
-| Light | 480 × 270 | 1971.2, 2035.3, 1571.3 | 1971.2 |
+| High | 640 × 360 | 12240.5, 12505.5, 11914.3 | 12240.5 |
+| Light | 480 × 270 | 1760.6, 1715.6, 1729.2 | 1729.2 |
 
 The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU
