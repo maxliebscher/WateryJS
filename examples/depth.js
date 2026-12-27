@@ -29,12 +29,12 @@ export function depth(scene,camera,spring,low){
   const pipe=new T.CylinderGeometry(.082,.16,5.5,20)
   const dark=new T.MeshStandardMaterial({color:0x135599,metalness:.2})
   chamber(scene,dark)
-  const volumes=[]
+  const volume=scatter(low)
   for(let i=0;i<9;i++){
     const group=new T.Group()
     group.position.set((i%3-1)*1.48,-.19+r()*.13,(Math.floor(i/3)-1)*1.36)
     scene.add(group)
-    volumes.push(scatter(group,.62+r()*.65,low))
+    volume.attach(group,.62+r()*.65)
     const core=new T.Mesh(new T.RingGeometry(.26,.53,48),new T.MeshBasicMaterial({color:0x82e9ff,fog:false}))
     core.rotation.x=-Math.PI/2
     group.add(core)
@@ -61,7 +61,7 @@ export function depth(scene,camera,spring,low){
   return {mesh:new T.Group(),update(dt){
     if(!previous.equals(camera.quaternion)){
       previous.copy(camera.quaternion)
-      for(let i=0;i<volumes.length;i++) volumes[i](previous)
+      volume.orient(previous)
     }
     for(let i=0;i<p.count;i++) p.setZ(i,p.getZ(i)<-3?3:p.getZ(i)-dt*(.03+.00006*i))
     sync()
@@ -138,30 +138,26 @@ function batchChamber(scene, material){
 
 // Integrate the column in camera-facing depth slices. The chamber depth
 // buffer cuts each ray off at the first piece of solid machinery.
-function scatter(group,strength,low) {
+function scatter(low) {
   const count=low?12:21, cells=low?24:42, side=cells+1
   const samples=count*side*side
   const p=new T.BufferAttribute(new Float32Array(samples*3),3)
   const rgba=new T.BufferAttribute(new Float32Array(samples*4),4)
-  const indices=[]
-  for(let slice=0;slice<count;slice++){
-    for(let j=1;j<=cells;j++) for(let i=1;i<=cells;i++){
-      const n=(slice*side+j)*side+i
-      indices.push(n-side-1,n-1,n,n-side-1,n,n-side)
-    }
-  }
+  const indices=new T.BufferAttribute(new Uint16Array(count*cells*cells*6),1)
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',p)
   geo.setAttribute('color',rgba)
   geo.setIndex(indices)
-  const material=new T.MeshBasicMaterial({
-    side:T.DoubleSide, vertexColors:true, blending:T.AdditiveBlending,
-    transparent:true, depthWrite:false, fog:false
-  })
-  material.forceSinglePass=true
-  group.add(new T.Mesh(geo,material))
+  function attach(group,opacity){
+    const material=new T.MeshBasicMaterial({
+      side:T.DoubleSide, vertexColors:true, blending:T.AdditiveBlending,
+      transparent:true, depthWrite:false, fog:false, opacity
+    })
+    material.forceSinglePass=true
+    group.add(new T.Mesh(geo,material))
+  }
   const point=new T.Vector3()
-  return orientation=>{
+  function orient(orientation){
     for(let i=0;i<samples;i++){
       point.set((i%side/cells-.5)*3,(Math.floor(i/side)%side/cells-.5)*3,
         ((Math.floor(i/(side*side))+.5)/count-.5)*3).applyQuaternion(orientation)
@@ -172,8 +168,22 @@ function scatter(group,strength,low) {
       const slot=.5+.5*Math.cos(Math.atan2(z,x)*18)
       const flux=Math.exp(-beam*beam-1.68*y)*(1-.68*slot**3*Math.exp(-y*3))
       const fade=Math.min(1,Math.max(0,y*14),Math.max(0,(2-y)*2),Math.max(0,(1.34-r)*3))
-      rgba.setXYZW(i,.032,.64,1,1.9*strength*fade*flux/count)
+      rgba.setXYZW(i,.032,.64,1,1.9*fade*flux/count)
     }
-    p.needsUpdate=rgba.needsUpdate=true
+    // Discard all-zero cells before rasterization. The nine parallel wells
+    // use the same local light field and differ only in source power.
+    let used=0
+    for(let slice=0;slice<count;slice++){
+      for(let j=1;j<=cells;j++) for(let i=1;i<=cells;i++){
+        const d=(slice*side+j)*side+i, c=d-1, b=d-side, a=b-1
+        if(!(rgba.getW(a)||rgba.getW(b)||rgba.getW(c)||rgba.getW(d))) continue
+        indices.setXYZ(used,a,c,d)
+        indices.setXYZ(used+3,a,d,b)
+        used+=6
+      }
+    }
+    geo.setDrawRange(0,used)
+    indices.needsUpdate=p.needsUpdate=rgba.needsUpdate=true
   }
+  return {attach,orient}
 }
