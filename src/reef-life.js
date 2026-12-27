@@ -1176,6 +1176,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   }
   function crown(o,r){
     const skin=new Color(0x466775),spine=new Color(0x517582)
+    const collar=new Color(0x85beb1),point=new Color(0xe4c599)
     const previous=seed
     // A low aboral shield bridges the rays. The central field bears
     // short papillae and scattered spines rather than full arm rows.
@@ -1211,16 +1212,23 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         for(let k=0;k<count;k++){
           const side=(k+.68*rand())/count*2-1
           const base=ray(t-.055*rand(),side*1.4,.86)
-          const dir=radial(a+side*1.8+rand()-.5,.29+t*.55,.95-.39*Math.abs(side)).normalize()
+          const lean=sin(9*i+3*k+4*j)
+          const dir=radial(a+side*1.8+rand()-.5+.38*lean,
+            .19+t*.56+.14*lean,1.08-.53*Math.abs(side)).normalize()
           const len=r*(.118+.242*rand())*(1-.39*t*t)*(.86+.19*cos(2*i))
           const axis=dir.clone().cross(up).normalize(),cross=axis.clone().cross(dir)
           const c=rand()<.26?new Color(0xb8653c):spine
-          grid(5,4,c,(u,v)=>{
-            const width=r*.014*(1-v*.99)*(1+.52*exp(-v*15))
+          // A fluted dermal collar grips a narrower tapering shaft.
+          // Concentrate samples at the shoulder of the socket.
+          grid(light?5:7,light?5:8,c,(u,t)=>{
+            const v=t*t
+            const cuff=exp(-((v-.08)**2)*205)
+            const width=r*.014*(1-v*.99)*(1+.98*cuff+.13*cos(3*u*tau+j))
             const h=base.clone().addScaledVector(dir,len*v)
-            h.addScaledVector(axis,width*cos(tau*u)+.004*v*v*sin(j+a))
-            h.addScaledVector(cross,width*sin(tau*u))
-            return [h,v===0?2.9:.54+v*v*2.9]
+            h.addScaledVector(axis,width*cos(tau*u)+.009*v*v*sin(j+a))
+            h.addScaledVector(cross,width*sin(tau*u)+.006*v*v*lean)
+            const tone=v<.1?collar:v>.92&&lean>.15?point:c
+            return [h,.58+.93*cuff+v*1.42,0,-.17,tone]
           })
         }
       }
