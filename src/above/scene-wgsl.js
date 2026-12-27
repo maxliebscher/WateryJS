@@ -622,20 +622,29 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		// Sample the submerged extensions of the actual distributaries.
 		// Spread their load across the shelf with distance and cross-current.
 
-		let travel: f32 = max( 0., -p.y - 302. );
-		let jetUV: vec2f = p + vec2f( ( ( .31 * p.y ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) ), 72. * n.x );
-		let trace: vec2f = jetUV + ( travel * ( ( .43 * eddy.xy ) + ( .26 * flow.xy ) ) );
+		let travel: f32 = max( 0., -p.y - 308. );
+		let offshore: f32 = smoothstep( .0, 328., travel );
+
+		// Backtrace the expanding outflow to the mouth. The coastal
+		// current bends the tips westward and entrains clear shelf water.
+
+		let stationY: f32 = p.y + travel;
+		let mouthUV: vec2f = vec2f( ( ( p.x + ( .31 * stationY ) ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * stationY ) ), stationY + ( 72. * n.x ) );
+		let plumeUV: vec2f = ( p - drift ) + ( 73. * eddy.zw );
+		let mixingLayer: vec4f = noiseAt( plumeUV / vec2f( 855., 628. ) );
+		let sweep: f32 = travel * ( ( ( .59 * offshore ) + ( .28 * mixingLayer.x ) ) + ( .11 * eddy.w ) );
+		let trace: vec2f = mouthUV + vec2f( sweep, 0. );
 		var transport: f32 = 0.;
 
 		for ( var j: i32 = -3; j <= 3; j = j + 1 ) {
 
-			let stepX: f32 = f32( j ) * ( .9 + ( .13 * travel ) );
+			let stepX: f32 = f32( j ) * ( 2. + ( .16 * travel ) );
 			transport += max( 0., basin( trace + vec2f( stepX, 0. ) ).g - .19 ) * ( 1. - ( .21 * abs( f32( j ) ) ) );
 
 		}
 
-		let cloudLoad: f32 = sat( ( ( transport * .67 ) + ( .26 * milk ) ) + ( .16 * flow.w ) );
-		let mixing: f32 = smoothstep( .04, .83, cloudLoad ) * exp( -travel * .0028 );
+		let cloudLoad: f32 = sat( ( ( transport * .89 ) + ( .24 * mixingLayer.w ) ) + ( .12 * flow.w ) );
+		let mixing: f32 = smoothstep( .02, .74, cloudLoad ) * exp( -travel * .0026 );
 		let river: f32 = 1. - smoothstep( 262., 459., -p.y );
 		bottom = mix( vec3f( .298, .38, .319 ), vec3f( .846, .681, .391 ), bedload );
 		let clear: vec3f = mix( vec3f( .024, .218, .268 ), vec3f( .064, .373, .387 ), river + ( .22 * eddy.y ) );

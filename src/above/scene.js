@@ -442,16 +442,23 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float milk=smoothstep(-.26,.26,suspendedLoad.y+.17*runnels.x);
     // Sample the submerged extensions of the actual distributaries.
     // Spread their load across the shelf with distance and cross-current.
-    float travel=max(0.,-p.y-302.);
-    vec2 jetUV=p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x);
-    vec2 trace=jetUV+travel*(.43*eddy.xy+.26*flow.xy);
+    float travel=max(0.,-p.y-308.);
+    float offshore=smoothstep(.0,328.,travel);
+    // Backtrace the expanding outflow to the mouth. The coastal
+    // current bends the tips westward and entrains clear shelf water.
+    float stationY=p.y+travel;
+    vec2 mouthUV=vec2(p.x+.31*stationY+112.*n.y+68.*sin(.006*stationY),stationY+72.*n.x);
+    vec2 plumeUV=p-drift+73.*eddy.zw;
+    vec4 mixingLayer=noiseAt(plumeUV/vec2(855.,628.));
+    float sweep=travel*(.59*offshore+.28*mixingLayer.x+.11*eddy.w);
+    vec2 trace=mouthUV+vec2(sweep,0.);
     float transport=0.;
     for(int j=-3;j<=3;j++){
-      float stepX=float(j)*(.9+.13*travel);
+      float stepX=float(j)*(2.+.16*travel);
       transport+=max(0.,basin(trace+vec2(stepX,0.)).g-.19)*(1.-.21*abs(float(j)));
     }
-    float cloudLoad=sat(transport*.67+.26*milk+.16*flow.w);
-    float mixing=smoothstep(.04,.83,cloudLoad)*exp(-travel*.0028);
+    float cloudLoad=sat(transport*.89+.24*mixingLayer.w+.12*flow.w);
+    float mixing=smoothstep(.02,.74,cloudLoad)*exp(-travel*.0026);
     float river=1.-smoothstep(262.,459.,-p.y);
     bottom=mix(vec3(.298,.38,.319),vec3(.846,.681,.391),bedload);
     vec3 clear=mix(vec3(.024,.218,.268),vec3(.064,.373,.387),river+.22*eddy.y);
