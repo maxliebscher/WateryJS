@@ -13,7 +13,7 @@ const {r,width=16,seed}=meta
 if(meta.version!==2||!Number.isInteger(r)||r<2||r>24)throw Error('Invalid raw config')
 mkdirSync(out,{recursive:true})
 const manifest=join(out,'impact.json')
-const identity=JSON.stringify({...meta,capacity,pass:meta.peel?5:4})
+const identity=JSON.stringify({...meta,capacity,pass:meta.peel?6:4})
 if(existsSync(manifest)&&readFileSync(manifest,'utf8')!==identity)throw Error('Different impact run in directory')
 writeFileSync(manifest,identity)
 const pilot=reconstruction(r,seed,width,false,true)
@@ -64,20 +64,34 @@ function exportFrame(f,field){
   mist.fill(0);dense.fill(0);noise.fill(0)
   const bits=new Uint32Array(p.buffer,p.byteOffset,p.length)
   function priority(i){
-    return Math.imul(bits[i+6]^seed,0x9e3779b1)>>>20
+    return Math.imul((labels?spray.ids[i/11]:bits[i+6])^seed,0x9e3779b1)>>>20
   }
-  histogram.fill(0)
-  for(let i=0;i<p.length;i+=11)if(p[i+8]===0)histogram[priority(i)]++
-  let threshold=0,available=drops.length/8
-  while(threshold<histogram.length&&histogram[threshold]<=available)
-    available-=histogram[threshold++]
+  // Keep the same inclusion decision for the lifetime of a labelled
+  // parcel. Leave headroom for variance at the four million record cap.
+  let threshold=capacity<=4000000?4096:Math.floor(4096*3950000/capacity)
+  if(!labels){
+    histogram.fill(0)
+    for(let i=0;i<p.length;i+=11)if(p[i+8]===0)histogram[priority(i)]++
+    let available=drops.length/8
+    threshold=0
+    while(threshold<histogram.length&&histogram[threshold]<=available)
+      available-=histogram[threshold++]
+  }
   let n=0
   for(let i=0;i<p.length;i+=11){
     const x=p[i]-field.origin/r,y=p[i+1]-3,z=p[i+2]-field.lateral/r
     if(x<0||x>=20||y<0||y>=10||z<0||z>=12)continue
     const type=p[i+8]
     counts[type]++
-    const fade=Math.min(1,6*p[i+7],z*.72,(12-z)*.72,p[i+2]*2,(width-p[i+2])*2)
+    let fade=Math.min(1,6*p[i+7],z*.72,(12-z)*.72,p[i+2]*2,(width-p[i+2])*2)
+    if(labels){
+      // Fade before the moving window drops an entire row. Coordinates
+      // use the continuous window rather than its integer grid origin.
+      const along=p[i+2]-Math.min(4,Math.max(0,2+(52-f)*.12))
+      const age=f-Math.floor(spray.ids[i/11]/capacity)
+      const u=Math.max(0,Math.min(1,(age+.5)/4,6*p[i+7],(Math.min(along,12-along)-.5/r)/1.4))
+      fade=u*u*(3-2*u)
+    }
     const radius=p[i+6],vx=p[i+3],vy=p[i+4],vz=p[i+5]
     const weight=fade*Math.min(4,radius*1000)
     const core=type===2?.56:type===1?1:Math.min(1,p[i+9]/3)
@@ -93,6 +107,7 @@ function exportFrame(f,field){
       noise[id]+=water*p[i+10]
     }
     if(type!==0||priority(i)>=threshold)continue
+    if(n>=drops.length)throw Error('Explicit parcel capacity exceeded')
     if(labels)labels[n/8]=spray.ids[i/11]
     drops[n++]=Math.round(x*3000)
     drops[n++]=Math.round(y*3000)
@@ -115,6 +130,7 @@ function exportFrame(f,field){
   const arrays=[header,voxels.subarray(0,m),drops.subarray(0,n)]
   if(labels){
     header.write('ID32',48)
+    header.write('AGE1',52)
     arrays.push(labels.subarray(0,n/8))
   }
   atomic(join(out,String(f).padStart(5,'0')+'.wwa'),arrays)

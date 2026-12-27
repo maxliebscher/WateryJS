@@ -1,4 +1,4 @@
-"""Stratified secondary droplets from WWA4 parcels. Units are metres and seconds."""
+"""Persistent secondary droplets from WWA4 parcels. Units are metres and seconds."""
 import numpy as np
 
 
@@ -7,16 +7,24 @@ def radii(u):
     return .0025/np.sqrt(1-u*(1-(2.5/15)**2))
 
 
-def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0)):
+def siblings(ids, seed, count, capacity):
+    # A stable fractional last sibling, independent of visibility, order,
+    # and every other parcel in the frame.
+    whole, remainder = divmod(count, min(4000000,capacity))
+    h = (ids ^ np.uint32(seed))*np.uint32(0x7feb352d)
+    h = (h^(h>>16))*np.uint32(0x846ca68b)
+    return whole+(h < (2**32*remainder)//min(4000000,capacity)).astype(np.int32)
+
+
+def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0), capacity=None):
     if not 1 <= count <= 20000000:
         raise ValueError("WATERY_DROPS must be between 1 and 20000000")
-    # Use the smoothed local entrainment and the transported scalar. Low
-    # densities must lose particle count, not the radius of every drop.
+    # The exported radius includes the square root of the optical fade.
     distance = np.linalg.norm(spray[:,:3]-np.asarray(camera,dtype='f'),axis=1)
-    strength = np.clip((local-.06)/2,0,1)
+    strength = np.clip((local-.06)/2,0,1) if ids is None else np.ones(len(spray),dtype="f")
     strength *= np.clip((distance-1.05)/1.15,0,1)**2
     strength *= np.clip((spray[:,2]-1.88)*3,0,1)
-    strength *= np.clip(spray[:,3]*1900,0,1)
+    strength *= np.clip(spray[:,3]*2100,0,1)**2
     strength *= np.clip(.74+spray[:,7]*1.6,.06,1)
     # Backtrace a short distance to keep the folds aligned with the flow.
     # Oblique bands at metre scales concentrate the carried mass in sheets.
@@ -25,25 +33,23 @@ def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0)):
     y += offset[1]
     roll = np.sin(3.4*x+1.6*y-2.7*z+spray[:,7])
     folds = np.cos(2.8*z-2.1*y+1.4*roll)+.64*np.sin(4.2*x+3*y+roll)
-    strength *= .025+.975*np.clip(.52+.92*folds,0,1)**2
-    cdf = np.cumsum(strength,dtype=np.float64)
-    if not len(cdf) or cdf[-1]<=0:
+    strength *= .18+.82*np.clip(.64+.82*folds,0,1)**2
+    if ids is None:
+        ids = np.rint((spray[:,7]+1)*32767).astype('uint32')
+    if not len(ids) or not np.any(strength):
         return np.empty((0,7),dtype='f')
-    # Preserve the onset of a breaker with only a few active parcels.
-    count = min(count, max(1, int(360*cdf[-1])))
-    out = np.empty((count,7),dtype=np.float32)
-    for start in range(0,count,131072):
+    copies = siblings(ids,seed,count,capacity or len(ids))
+    # Prefix sums only address output storage. The number of children
+    # never depends on the instantaneous sum of entrainment weights.
+    ends = np.cumsum(copies,dtype=np.int64)
+    out = np.empty((ends[-1],7),dtype=np.float32)
+    for start in range(0,len(out),131072):
         block = out[start:start+131072]
-        samples = (np.arange(start,start+len(block))+.5)*(cdf[-1]/count)
-        parent = np.searchsorted(cdf,samples)
+        index = np.arange(start,start+len(block))
+        parent = np.searchsorted(ends,index,side="right")
         p = spray[parent]
-        first = np.ceil((cdf[parent]-strength[parent])*count/cdf[-1]-.5)
-        rank = np.arange(start,start+len(block))-first
-        # The carried scalar survives particle compaction. Each sibling
-        # keeps its own quadrature offsets through the shutter.
-        label = ids[parent] if ids is not None else np.rint((p[:,7]+1)*32767).astype('uint32')
-        key = (label ^
-               rank.astype('uint32')*np.uint32(2654435761) ^ np.uint32(seed))
+        rank = index-ends[parent]+copies[parent]
+        key = (ids[parent] ^ rank.astype('uint32')*np.uint32(2654435761) ^ np.uint32(seed))
 
         def unit(channel):
             h = key+np.uint32(channel*7919)
@@ -70,7 +76,7 @@ def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0)):
         # approaching the lens during the exposure.
         near = np.linalg.norm(block[:,:3]-np.asarray(camera,dtype='f'),axis=1)
         radius = radii(unit(6))*(1-.46*tail)
-        block[:,3] = np.minimum(radius,near*.0019)
+        block[:,3] = np.minimum(np.minimum(radius*1.85,.015),near*.0019)*np.sqrt(strength[parent])
         block[:,4:] = velocity
         block[:,6] -= 9.81*t[:,0]
     return out

@@ -310,6 +310,17 @@ test('impact checkpoint restores the exact sidecar and rejects a different budge
     const labelled=readFileSync(join(root,'ids','00026.wwa'))
     assert.deepEqual(labelled,readFileSync(join(root,'resume','00026.wwa')))
     assert.equal(labelled.toString('ascii',48,52),'ID32')
+    assert.equal(labelled.toString('ascii',52,56),'AGE1')
+    // Changing population must not move the birth labels or make
+    // newly born drops appear at full size.
+    const base=64+16*bins
+    for(let i=0;i<drops;i++){
+      const label=labelled.readUInt32LE(frame.length+4*i)
+      const age=26-Math.floor(label/10000)
+      assert.ok(age>=0&&age<=2)
+      const u=(age+.5)/4
+      assert.ok(labelled.readUInt16LE(base+i*16+6)<=Math.ceil(15000*Math.sqrt(u*u*(3-2*u))))
+    }
     assert.equal(labelled.length,frame.length+4*drops)
     const keys=new Set()
     for(let i=frame.length;i<labelled.length;i+=4)keys.add(labelled.readUInt32LE(i))

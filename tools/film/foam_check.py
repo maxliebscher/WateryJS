@@ -1,7 +1,8 @@
 """CPU checks for the foam extractor and optional 8-bit PGM film crops."""
 import sys
 import numpy as np
-from foam_drops import populate, radii
+from foam_drops import populate, radii, siblings
+from flicker import residual
 
 
 def peak(image, period):
@@ -55,6 +56,24 @@ def check():
     rising = populate(*args,17,512)
     assert np.mean(rising[:,6])>3 and np.ptp(rising[:,5])>1
     assert np.ptp(drops[:,0])>4*np.ptp(drops[:,1])
+    # Random access and compaction must preserve the children of every
+    # surviving parcel, even when its neighbours change optical weight.
+    ids = np.array([3,5,21,31,57,79,115,151],dtype='uint32')
+    parent = spray.copy()
+    parent[:,0] = np.arange(len(parent))*.1
+    copies = siblings(ids,17,29,8)
+    children = populate(parent,args[1],args[2],17,29,ids,capacity=8)
+    for i in range(len(ids)):
+        survivor = populate(parent[i:i+1],np.zeros(1),args[2],17,29,ids[i:i+1],capacity=8)
+        start = copies[:i].sum()
+        assert np.array_equal(survivor,children[start:start+copies[i]])
+    # A translated texture has zero compensated residual. A flash
+    # shared by the seeds persists after independent noise subtraction.
+    base = np.random.default_rng(77).random((96,128))
+    pair = np.array([[np.roll(base,4*i,axis=1) for i in range(6)]]*2)
+    assert residual(pair)[0]<1e-8
+    pair[:,2] += .15
+    assert residual(pair)[0]>.06
     assert not len(populate(spray,np.zeros(8),(0,0,0),17,512))
     assert np.array_equal(metrics(np.zeros((64,64)))[1],np.zeros(4))
     assert np.all(metrics(np.indices((64,64)).sum(axis=0)%2*255)[1]>.45)
