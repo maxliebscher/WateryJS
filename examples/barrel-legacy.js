@@ -11,7 +11,7 @@ export async function startBarrel(){
   await renderer.init()
 
   const scene=new Scene(),camera=new PerspectiveCamera(48,1,.02,100)
-  const url=params.get('cache')??new URL('./barrel.wbc',import.meta.url)
+  const url=params.get('cache')
   const wave=await openBarrel({url,quality:params.get('quality')??'film'})
   scene.add(wave.group)
   const samples=Number(params.get('samples')??1)

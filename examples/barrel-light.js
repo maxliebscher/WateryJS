@@ -35,6 +35,7 @@ vec3 sky(vec3 d){
 export const water=light+`
 varying vec3 N;
 varying float arc;
+varying float depthM;
 void main(){
   vec3 eye=normalize(cameraPosition-world);
   vec3 normal=normalize(N);
@@ -48,23 +49,25 @@ void main(){
   normal=normalize(normal+vec3(rip.x*.21,(lines-.5)*.11,rip.y*.16+(lines-.5)*.19*curl));
   float fres=pow(1.-clamp(dot(normal,eye),0.,1.),4.);
   vec3 refl=reflect(-eye,normal);
-  vec3 base=mix(vec3(.01,.265,.33),vec3(.005,.51,.55),high);
-  base=mix(base,vec3(.025,.405,.46),smoothstep(3.2,6.,world.x));
-  float filaments=smoothstep(.56,.74,lines);
-  float thin=smoothstep(2.76,3.6,world.y)*(1.-smoothstep(3.8,4.5,world.y));
-  base+=vec3(.18,.21,.18)*thin*(.55+.45*max(0.,-normal.y));
-  base+=vec3(.1,.13,.11)*((lines-.5)*curl+rip.x*.39);
-  float under=clamp(-N.y,0.,1.);
-  float lip=smoothstep(2.6,3.08,world.x)*smoothstep(2.7,3.25,world.y)*(1.-smoothstep(3.52,4.24,world.y));
-  base*=1.-.28*curl*(1.-smoothstep(2.76,3.42,world.y))*(1.-tube);
-  base+=vec3(.105,.18,.16)*lip*(.5+lines)+vec3(.11,.14,.12)*tube*under;
-  base+=vec3(.18,.26,.27)*under*lip;
-  float rim=smoothstep(.28,.92,under)*smoothstep(2.62,3.04,world.x);
+  // Spectral attenuation through the actual folded section.
+  vec3 trans=exp(-vec3(2.35,.93,1.18)*depthM);
   float veil=fb(p*vec2(4.,1.7));
-  base+=mix(vec3(.045,.15,.13),vec3(.16,.18,.17),tube)*thin*veil;
-  base+=vec3(.041,.068,.078)*filaments*high;
-  base+=vec3(.09,.13,.14)*rim*(.6+veil);
-  vec3 c=mix(base,mix(vec3(.045,.31,.38),mix(vec3(.62,.85,.96),vec3(.21,.56,.81),max(0.,refl.y)),smoothstep(.0,.32,refl.y)),.052+.37*fres);
+  float under=max(0.,-normal.y);
+  float sun=clamp(dot(normal,normalize(vec3(.4,.8,-.25))),0.,1.);
+  vec3 base=mix(vec3(.009,.20,.27),vec3(.01,.47,.45),high);
+  base=mix(base,vec3(.035,.38,.43),smoothstep(3.2,6.,world.x));
+  base+=vec3(.08,.14,.12)*sun;
+  base+=vec3(.47,.37,.38)*trans*(.56+.68*veil)*(.64+.36*under);
+  base+=vec3(.35,.22,.2)*under*tube*(.27+veil);
+  base+=vec3(.0,.045,.045)*tube*curl;
+  base+=vec3(.18,.22,.2)*(veil-.5)*curl*(1.-.59*tube);
+  base+=vec3(.125,.153,.14)*(lines-.5)*curl;
+  base+=vec3(.1,.13,.13)*rip.x;
+  base+=vec3(.03,.07,.07)*curl*tube*high;
+  base*=1.-.23*curl*(1.-high)*(1.-tube);
+  vec3 skyLight=mix(vec3(.06,.32,.4),vec3(.72,.86,.96),smoothstep(-.04,.45,refl.y));
+  skyLight=mix(skyLight,sky(refl),.36*sun*high*smoothstep(.04,.3,refl.y));
+  vec3 c=mix(base,skyLight,.036+.44*fres+.27*sun*high);
   c+=vec3(.17,.24,.28)*pow(max(0.,dot(refl,normalize(vec3(-.6,.24,-.76)))),510.);
   vec2 lace=p*vec2(5.,4.);
   float fine=fb(lace*2.);
@@ -72,7 +75,19 @@ void main(){
   float foam=(1.-smoothstep(.009,.051,vein))*smoothstep(.44,.67,fb(p*1.65)+.13*fine);
   float wash=smoothstep(-1.9,.45,world.z)*(1.-smoothstep(4.,7.,world.x))*(1.-high);
   float mask=max(wash,.49*curl*(1.-high)+.07);
-  c=mix(c,vec3(.82,.95,1.),foam*mask*mix(.82,.27,tube));
-  c=mix(c,vec3(.66,.8,.88),smoothstep(7.,46.,length(world.xz)));
+  c=mix(c,vec3(.82,.95,1.),foam*mask*mix(.82,.14,tube));
+  float churn=(1.-smoothstep(.2,1.15,abs(world.z-.25)))*smoothstep(3.65,4.35,world.x)
+             *(1.-smoothstep(4.5,5.55,world.x))*(1.-smoothstep(2.12,2.52,world.y));
+  c=mix(c,vec3(.69,.85,.88),churn*(.36+.6*veil));
+  float spent=smoothstep(-.32,.95,world.z)*(1.-smoothstep(2.9,4.38,world.y));
+  float trail=spent*smoothstep(3.,4.7,world.x)*(1.-smoothstep(5.,7.,world.x));
+  c=mix(c,vec3(.73,.88,.92),spent*(.07+.20*veil)+trail*(.1+.58*foam+.18*fine));
+  float glint=pow(max(0.,dot(refl,normalize(vec3(.24,.08,-1.)))),15.);
+  c+=tube*glint*vec3(.33,.37,.38)*smoothstep(.49,.81,rip.x+.5)*smoothstep(.08,.84,normal.y)*(1.-high);
+  float distanceToSea=length(world.xz);
+  c=mix(c,vec3(.56,.71,.83),.39*tube*smoothstep(4.,12.,distanceToSea)*(1.-high));
+  c=mix(c,vec3(.66,.8,.88),smoothstep(7.,46.,distanceToSea));
+  vec3 shoulder=max(c-.64,0.);
+  c=min(c,.64)+.345*(1.-exp(-shoulder/.345));
   gl_FragColor=vec4(c,1.);
 }`

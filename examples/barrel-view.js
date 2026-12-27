@@ -1,3 +1,4 @@
+import {launches,sprayVertex,sprayFragment} from './barrel-spray.js'
 import * as T from 'three'
 import {decode,lens} from './peel.js'
 import {light,water} from './barrel-light.js'
@@ -27,11 +28,14 @@ export async function startBarrel(){
   grain.needsUpdate=true
   const uniforms={speed:{value:wave.speed},grain:{value:grain},time:{value:0},tube:{value:0}}
   const vertexShader=`
+  attribute float column;
+  varying float depthM;
   varying vec3 world;
   varying vec3 N;
   varying float arc;
   void main(){
     arc=float(gl_VertexID%${wave.stride})*${13.68/(wave.stride-5)};
+    depthM=column;
     world=position;
     N=normal;
     gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
@@ -39,6 +43,8 @@ export async function startBarrel(){
   const surface=new T.BufferGeometry()
   const position=new T.BufferAttribute(wave.positions,3).setUsage(T.DynamicDrawUsage)
   const normal=new T.BufferAttribute(wave.normals,3).setUsage(T.DynamicDrawUsage)
+  const column=new T.BufferAttribute(wave.thickness,1).setUsage(T.DynamicDrawUsage)
+  surface.setAttribute('column',column)
   surface.setAttribute('position',position)
   surface.setAttribute('normal',normal)
   surface.setIndex(new T.BufferAttribute(wave.index,1))
@@ -50,64 +56,38 @@ export async function startBarrel(){
     void main(){gl_FragColor=vec4(sky(normalize(world-cameraPosition)),1.);}`
   })))
 
-  // Persistent launch records. Only lanes with sustained lip contact emit.
-  // Phase wraps while each drop is invisible. All drops share an absorbing
-  // white scattering colour, so opacity composition commutes.
   const drops=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1))
-  const count=lite?6500:24000, records=new Float32Array(count*4)
-  const origins=new Float32Array(count*3)
-  for(let i=0;i<count;i++){
-    const k=(i%(wave.sources.length/5))*5
-    const delay=random()*.22
-    records[4*i]=wave.sources[k]+delay
-    records[4*i+1]=wave.sources[k+3]+(random()-.5)*.25+delay*wave.speed
-    records[4*i+2]=random()
-    records[4*i+3]=random()
-    origins[3*i]=wave.sources[k+1]
-    origins[3*i+1]=wave.sources[k+2]
-    origins[3*i+2]=wave.sources[k+4]
-  }
+  const composite=new T.Scene()
+  const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
+  const inverseSize=new T.Vector2()
+  uniforms.waterDepth={value:target.depthTexture}
+  uniforms.inverseSize={value:inverseSize}
+  const background=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+    depthTest:false,depthWrite:false,uniforms:{surface:{value:target.texture}},
+    vertexShader:`varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}`,
+    fragmentShader:`varying vec2 v;uniform sampler2D surface;
+      void main(){gl_FragColor=texture2D(surface,v);}`
+  }))
+  background.frustumCulled=false
+  composite.add(background)
+  const {count,origins,records,motion}=launches(wave,lite)
   drops.instanceCount=count
+  drops.setAttribute('motion',new T.InstancedBufferAttribute(motion,4))
   drops.setAttribute('source',new T.InstancedBufferAttribute(origins,3))
   drops.setAttribute('launch',new T.InstancedBufferAttribute(records,4))
   const spray=new T.Mesh(drops,new T.ShaderMaterial({
     uniforms,transparent:true,depthWrite:false,
-    vertexShader:`
-      uniform float time;
-      attribute vec4 launch;
-      attribute vec3 source;
-      varying vec2 coord;
-      varying float opacity;
-      void main(){
-        float t=fract(time-launch.x);
-        float a=launch.z,b=launch.w;
-        vec3 velocity=vec3(.8+a*3.,source.z*(.23+b*.73),1.5+3.4*a);
-        vec3 p=vec3(source.xy,launch.y)+velocity*t;
-        p.y-=4.905*t*t;
-        velocity.y-=9.81*t;
-        vec4 v=viewMatrix*vec4(p,1.);
-        vec2 dir=normalize((viewMatrix*vec4(velocity,0.)).xy+vec2(.0001));
-        float size=.0065/(1.-.8*fract(a*123.));
-        bool mist=fract(b*45.)<.08;
-        if(mist)size=.57;
-        v.xy+=dir*position.y*(size+.022)+vec2(dir.y,-dir.x)*position.x*size;
-        coord=uv*2.-1.;
-        opacity=(mist ? .042 : .57)*smoothstep(0.,.07,t)*(1.-smoothstep(.48,.8,t))*smoothstep(2.07,2.32,p.y);
-        gl_Position=projectionMatrix*v;
-      }`,
-    fragmentShader:`
-      varying vec2 coord;
-      varying float opacity;
-      void main(){gl_FragColor=vec4(.89,.97,1.,opacity*max(0.,1.-dot(coord,coord)));}`
+    defines:lite?{LITE:1}:{},
+    vertexShader:sprayVertex,fragmentShader:sprayFragment
   }))
   spray.frustumCulled=false
-  scene.add(spray)
+  composite.add(spray)
 
   let tube=params.get('view')==='tube',paused=params.has('frame'),slow=false
   let yaw=0,pitch=0,time=Number(params.get('frame')||0)
   function draw(t){
     wave.sample(t*24)
-    position.needsUpdate=normal.needsUpdate=true
+    column.needsUpdate=position.needsUpdate=normal.needsUpdate=true
     uniforms.time.value=t
     uniforms.tube.value=+tube
     if(tube){
@@ -118,14 +98,19 @@ export async function startBarrel(){
       camera.position.set(8.28+Math.sin(yaw)*1.3,3.03+pitch,1.65+3*Math.sin(yaw))
       camera.lookAt(2.4,3.27,-2.35)
     }
+    renderer.setRenderTarget(target)
     renderer.render(scene,camera)
+    renderer.setRenderTarget(null)
+    renderer.render(composite,camera)
   }
   function resize(){
     camera.aspect=innerWidth/innerHeight
     camera.fov=tube?72:48
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(1,(lite?720:1080)/innerHeight))
+    renderer.setPixelRatio(Math.min(1,1080/innerHeight)*(lite ? .5 : 1))
     renderer.setSize(innerWidth,innerHeight)
+    target.setSize(canvas.width,canvas.height)
+    inverseSize.set(1/canvas.width,1/canvas.height)
     draw(time)
   }
   addEventListener('resize',resize)

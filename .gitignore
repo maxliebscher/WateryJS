@@ -10,6 +10,6 @@ test-results/
 .barrel-cache/
 *.wbc
 *.wbc.part
-!examples/barrel.wbc
+!test/fixtures/barrel.wbc
 
 tools/film/__pycache__/

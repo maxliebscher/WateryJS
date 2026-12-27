@@ -45,7 +45,7 @@ test('worker restart restores FLIP history bit for bit',()=>{
 })
 
 test('sample seeks independently and shares density between quality levels',async()=>{
-  const file=readFileSync(new URL('../examples/barrel.wbc',import.meta.url))
+  const file=readFileSync(new URL('./fixtures/barrel.wbc',import.meta.url))
   const cache=file.buffer.slice(file.byteOffset,file.byteOffset+file.length)
   assert.ok(cache.byteLength<2e6)
   assert.throws(()=>indexBarrel(cache.slice(0,-1)))
@@ -141,7 +141,7 @@ test('film surface is closed, consistently oriented and retains velocities',()=>
 
 test('tube lens clears interpolated water through the late preview frames',async()=>{
   const {tubeEye}=await import('../examples/barrel-eye.js')
-  const bytes=readFileSync('examples/barrel.wbc')
+  const bytes=readFileSync('test/fixtures/barrel.wbc')
   const wave=createBarrel({cache:bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.length)})
   const r=wave.resolution
   for(let f=68;f<=71;f++){

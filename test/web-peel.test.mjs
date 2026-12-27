@@ -1,7 +1,8 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {decode,lens} from '../examples/peel.js'
+import {launches} from '../examples/barrel-spray.js'
+import {decode,lens,opticalPath} from '../examples/peel.js'
 
 const file=readFileSync(new URL('../examples/peel.bin',import.meta.url))
 const w=decode(file.buffer.slice(file.byteOffset,file.byteOffset+file.length))
@@ -61,4 +62,57 @@ test('web spray records contain contact phases and launch speeds',()=>{
     assert.ok(w.sources[i+4]>=5&&w.sources[i+4]<=11)
   }
   assert.throws(()=>decode(file.buffer.slice(file.byteOffset,file.byteOffset+file.length-4)),/Invalid phased/)
+})
+
+test('vertical light paths resolve both sides of a tapered overhang',()=>{
+  const section=new Float32Array([5,1,0, 1,1,0, 1,2,0, 2,2,0, 3,2,0, 4,2,0, 3,3,0, 2,4,0, 0,4,0])
+  const d=new Float32Array(9)
+  opticalPath(section,d,0,8)
+  assert.deepEqual([...d],[7,7,2,2,1,0,1,2,10])
+})
+
+test('lite geometry and particle budgets fit a quarter of full detail',()=>{
+  const lite=decode(file.buffer.slice(file.byteOffset,file.byteOffset+file.length),true)
+  assert.ok(lite.index.length*4<=w.index.length)
+  assert.ok(launches(lite,true).count*4<=launches(w,false).count)
+  for(let f=0;f<24;f+=.25){
+    lite.sample(f)
+    assert.ok(Number.isFinite(lens(lite)))
+    assert.ok(lite.thickness.every(x=>Number.isFinite(x)&&x>=0))
+  }
+})
+
+function smooth(x){
+  const u=Math.min(1,Math.max(0,x))
+  return u*u*(3-2*u)
+}
+
+// Sum droplet volumes before camera projection. Exclude the large mist
+// billboards, whose screen coverage does not represent liquid volume.
+function mass({count,records,origins,motion},time){
+  let sum=0
+  for(let i=0;i<count;i++){
+    const k=4*i
+    if(records[k+3]*45%1<.08)continue
+    const age=time-records[k],t=age-Math.floor(age)
+    const u=t/motion[k+3]
+    if(u>=1)continue
+    const y=origins[3*i+1]+motion[k+1]*t-4.905*t*t
+    const size=.006/(1-.78*(records[k+2]*123%1))
+    sum+=size**3*smooth(u/.09)*smooth((1-u)/.38)*smooth((y-1.94)/.31)
+  }
+  return sum
+}
+
+for(const lite of [false,true])test('contact spray mass and seam, '+(lite?'lite':'full'),()=>{
+  const spray=launches(w,lite)
+  const samples=Array.from({length:96},(_,i)=>mass(spray,i/96))
+  const mean=samples.reduce((a,b)=>a+b)/samples.length
+  const peak=Math.max(...samples.map(x=>Math.abs(x/mean-1)))
+  assert.ok(peak<.15,'maximum deviation '+peak)
+  assert.ok(Math.abs(mass(spray,1)-samples[0])<mean*1e-6)
+  assert.ok(Math.abs(mass(spray,1-1e-5)-samples[0])<mean*.001)
+  for(let i=0;i<spray.count;i++){
+    assert.ok(spray.records[4*i]>=w.sources[i%(w.sources.length/5)*5])
+  }
 })

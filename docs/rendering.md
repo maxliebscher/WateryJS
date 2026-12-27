@@ -217,7 +217,7 @@ See [offline baking and playback](barrel.md) for the worker commands, frame cach
 ```js
 import {createBarrel} from 'wateryjs/barrel'
 
-const cache=await (await fetch('/examples/barrel.wbc')).arrayBuffer()
+const cache=await (await fetch('/.barrel-cache/5.wbc')).arrayBuffer()
 const wave=createBarrel({cache,quality:'film'})
 scene.add(wave.group)
 const frame=await wave.decode(0)
