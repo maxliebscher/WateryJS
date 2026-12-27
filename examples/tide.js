@@ -1,4 +1,4 @@
-import { BufferAttribute } from 'three'
+import { BufferAttribute, MirroredRepeatWrapping } from 'three'
 import { surfaceLayer } from '../src/living/layers.js'
 import { paint, pixels, noiseField, randomStream } from '../src/living/field.js'
 
@@ -17,6 +17,10 @@ export function tide(scene, height, low) {
   })
   const cells=low?92:152, side=cells+1
   const sea=surfaceLayer(texture.canvas,8,cells,false)
+  // Beyond the inner eight metres a clamped border becomes a long
+  // streak. Fold the fine ripples back and shear their offshore phase.
+  const map=sea.mesh.material.map
+  map.wrapS=map.wrapT=MirroredRepeatWrapping
   const geo=sea.mesh.geometry, p=geo.attributes.position, uv=geo.attributes.uv
   const colors=new BufferAttribute(new Float32Array(p.count*3),3)
   const shore=new Float32Array(p.count), foam=shore.slice()
@@ -30,7 +34,7 @@ export function tide(scene, height, low) {
   function stretch(x){
     return .66*x+.67*Math.sign(x)*Math.max(0,Math.abs(x)-2.53)**6
   }
-  const spacing=new Float32Array(side)
+  const spacing=new Float32Array(side), resolved=new Float32Array(p.count)
   for(let i=0;i<side;i++){
     const u=8*(i/cells-.5)
     spacing[i]=2/(stretch(u+8/cells)-stretch(u-8/cells))
@@ -39,6 +43,9 @@ export function tide(scene, height, low) {
     const x=stretch(p.getX(i)), z=stretch(p.getZ(i))-.47
     p.setXYZ(i,x,0,z)
     shore[i]=Math.abs(x)<3&&Math.abs(z)<3?height(x,z):-.8
+    // Fade unresolved short waves as the offshore triangles widen.
+    const density=Math.min(spacing[i%side],spacing[Math.floor(i/side)])
+    resolved[i]=Math.min(1,density*.086)
     const phase=5*noise(x*1.6,z*1.4)+2*noise(x*4,z*5)
     const a=4*z+1.6*x+.6*phase, b=8*x-6*z+phase
     sinA[i]=Math.sin(a)
@@ -85,9 +92,10 @@ export function tide(scene, height, low) {
       const a=sinA[i]*ca+cosA[i]*sa, da=cosA[i]*ca-sinA[i]*sa
       const b=sinB[i]*cb+cosB[i]*sb, db=cosB[i]*cb-sinB[i]*sb
       const c=16*z+5*x+b-6*time, dc=Math.cos(c)
-      const y=-.034+.058*a+.022*b+.012*Math.sin(c)
-      const sx=.093*da+.176*db+.06*dc
-      const sz=.232*da-.132*db+.192*dc
+      const band=resolved[i]
+      const y=-.034+.058*a+band*(.022*b+.012*Math.sin(c))
+      const sx=.093*da+band*(.176*db+.06*dc)
+      const sz=.232*da+band*(-.132*db+.192*dc)
       const gap=y-shore[i]
       const contact=Math.max(0,1-Math.abs(gap)*8)
       const dx=.27*sx+.22*a, dz=-.44+.29*sz
@@ -105,7 +113,7 @@ export function tide(scene, height, low) {
       const l=sky*sky*sky*.18+fourth*fourth*.13
       colors.setXYZ(i,.018+l,.101+l,.137+l)
       p.setY(i,y)
-      uv.setXY(i,.5+x*.124+.007*sx,.5+z*.124+.009*sz)
+      uv.setXY(i,.5+x*.124+.007*sx+.043*z*(1-band),.5+z*.124+.009*sz)
     }
     const previous=air
     air=next
