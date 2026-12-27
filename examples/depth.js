@@ -56,7 +56,7 @@ export function depth(scene,camera,spring,low){
     // Leave service wells open above their lower manifolds. Full
     // bundles extend through the water, while the short ones expose
     // the diffuser and its scattered column from above.
-    const short=i===1||i===5||i===6
+    const short=i===1||(i>=4 && i<=7)
     const length=short?.16+.035*(i%3):1
     rod.scale.y=length
     rod.position.set(0,2.75*length,0)
@@ -89,6 +89,15 @@ export function depth(scene,camera,spring,low){
   // Two return pipes curl around the wells at staggered heights.
   const steel=new T.MeshStandardMaterial({color:0x367184,roughness:.36,metalness:.45})
   for(const sign of [-1,1]){
+    // Route the front feeds around the light shaft above the service cap.
+    const feed=new T.CatmullRomCurve3([
+      new T.Vector3(sign*.09,.86,0),new T.Vector3(sign*.17,1.14,0),
+      new T.Vector3(sign*.52,1.46,-.08),new T.Vector3(sign*.59,1.87,-.12),
+      new T.Vector3(sign*.59,5.55,-.12)
+    ])
+    const riser=new T.Mesh(new T.TubeGeometry(feed,36,.043,10),steel)
+    riser.position.z=1.36
+    scene.add(riser)
     const path=new T.CatmullRomCurve3([
       new T.Vector3(sign*4,2.1,-.8), new T.Vector3(sign*2.7,1.93,-.7),
       new T.Vector3(sign*2.45,.81,.61), new T.Vector3(sign*1.54,.8,.82),
