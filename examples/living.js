@@ -36,7 +36,7 @@ if(view==='film'||view==='pollen'){
     scene.fog=new T.FogExp2(0x102326,.124)
   }
   camera.lookAt(0,0,0)
-  scene.background=new T.Color(view==='film'?0x021317:0x502704)
+  if(view==='pollen') scene.background=new T.Color(0x502704)
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
 }else{
   const cover=pondCover(quality)

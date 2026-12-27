@@ -34,6 +34,15 @@ export function vessel(scene,camera,warm){
 // A shaded tarn continues underneath the transparent free slick.
 export function tarn(scene) {
   const c=paint(768), n=noiseField(83)
+  const haze=paint(512)
+  pixels(haze,(u,v,d,i)=>{
+    const ridge=.18+.13*n(5*u,1)+.047*n(22*u,2)
+    const light=29+51*Math.max(0,1-v*4)+19*n(u*16,v*5)
+    const mist=v<ridge?light:light*.47
+    d[i]=mist*.74; d[i+1]=mist+11; d[i+2]=mist+15; d[i+3]=255
+  })
+  scene.background=new T.CanvasTexture(haze.canvas)
+  scene.background.colorSpace=T.SRGBColorSpace
   pixels(c,(u,v,data,i)=>{
     const ripples=n(18*u,124*v+n(u*9,v*8))
     const sky=Math.max(0,.64-v)*(.4+n(u*12,v*4))
@@ -46,20 +55,38 @@ export function tarn(scene) {
   const bed=surfaceLayer(c.canvas,20,1,false)
   bed.mesh.position.y=-.018
   scene.add(bed.mesh)
-  const bank=paint(1024), r=randomStream(4)
-  bank.fillStyle='#132526'
-  bank.fillRect(0,460,1024,564)
-  for(let i=0;i<3300;i++){
-    const x=r()*1024,h=180*n(x*.009,1)*r()**3
-    bank.strokeStyle=r()<.5?'#182a24':'#31443b'
-    bank.lineWidth=.6+r()*2
-    bank.beginPath()
-    bank.moveTo(x,475)
-    bank.quadraticCurveTo(x,465-h*.6,x+h*(r()-.5),455-h)
-    bank.stroke()
+  const r=randomStream(4), xyz=[],rgb=[],faces=[]
+  const color=new T.Color()
+  // Keep the bases at different depths and lay their broken reflections
+  // on the continuation of the water outside the pigment grid.
+  for(let i=0;i<230;i++){
+    const cx=r()*12-6, cz=-5.4+1.23*n(cx,1)-r()*1.7
+    const scale=.13+.63*n(cx*1.6,cz*.74)
+    for(let j=0;j<21;j++){
+      const x=cx+.46*(r()-.5), z=cz+.39*(r()-.5)
+      const length=scale*(.46+.76*r()), lean=.61*(r()-.34)
+      const width=.006+.015*r()
+      color.setHSL(.16+.13*r(),.27+.35*r(),.08+r()**3*.36)
+      for(let reflected=0;reflected<2;reflected++){
+        const end=reflected?9:5
+        for(let k=0;k<=end;k++){
+          const base=xyz.length/3, t=k/end
+          const bend=length*(lean*t*t+.06*t)
+          const u=x+bend+(reflected?.047*Math.sin(29*z+32*t):0)
+          const y=reflected?-.017:-.036+t*length
+          const v=z+(reflected?1.31*t*length:.24*t*t*length)
+          const w=width*(1-.98*t)
+          xyz.push(u-w,y,v,u+w,y,v)
+          const shade=reflected?.42*(1-t):.21+.86*t
+          for(const l of [.49,1]) rgb.push(color.r*l*shade,color.g*l*shade,color.b*l*shade)
+          if(k) faces.push(base-2,base-1,base,base,base-1,base+1)
+        }
+      }
+    }
   }
-  const reeds=surfaceLayer(bank.canvas,14,1)
-  reeds.mesh.rotation.x=Math.PI/2
-  reeds.mesh.position.set(0,-.52,-5.7)
-  scene.add(reeds.mesh)
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+  geo.setIndex(faces)
+  scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
 }
