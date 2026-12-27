@@ -27,11 +27,11 @@ export function gasLayers(seed,n,count,vessel){
         if(d>1.3)continue
         const id=(j*n+i)*4,f=Math.min(1,b)
         p[id]=Math.max(p[id],255*f*ramp(1,.54,d))
-        p[id+1]=Math.max(p[id+1],255*f*ramp(.54,.91,d)*ramp(1.3,.96,d)*(.65+.35*v))
+        p[id+1]=Math.max(p[id+1],255*f*ramp(.54,.91,d)*ramp(1.3,.96,d)*(.52+.45*v))
       }
   }
-  for(let i=0;i<(vessel?4500:9200);i++){
-    const x=r()*n,y=r()*n,a=n*(.00048+.005*r()**8)*(vessel?.48:1)
+  for(let i=0;i<(vessel?4500:3800);i++){
+    const x=r()*n,y=r()*n,a=n*(.00048+.0048*r()**12)*(vessel?.48:1)
     const stack=r()<.17,start=Math.floor(count*r())
     for(let k=0;k<count;k++)if(k===start||stack&&r()<.74){
       const size=a*(.6+.6*r())
