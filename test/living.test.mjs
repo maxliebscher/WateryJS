@@ -3,7 +3,19 @@ import assert from 'node:assert/strict'
 import { Mesh, PlaneGeometry, BufferAttribute } from 'three'
 import { raisedFronds } from '../src/living/fronds.js'
 import { advectFilm } from '../src/living/film.js'
-import { runoff, shoreSampler } from '../src/living/foam.js'
+import { runoff } from '../src/living/foam.js'
+import * as living from 'wateryjs/living'
+import * as root from 'wateryjs'
+const { shoreSampler } = living
+
+test('living water exposes the same public functions through both package entries',()=>{
+  const names=['createClingingFoam','createDuckweed','createSurfaceFilm','shoreSampler']
+  assert.deepEqual(Object.keys(living).sort(),names)
+  for(const name of names){
+    assert.equal(typeof living[name],'function')
+    assert.equal(root[name],living[name])
+  }
+})
 
 test('film characteristics preserve area and leave the boundary anchored', () => {
   const h=.00001, base=new Float64Array([.48,.46,.48+h,.46,.48,.46+h,0,.4,1,.62])
@@ -124,6 +136,8 @@ test('shore contacts follow both triangular faces and include the far corner',()
   assert.equal(height(0,0),1.5)
   assert.equal(height(1.5,1.5),3.75)
   assert.equal(height(3,3),6)
+  const small=shoreSampler(p,1,2)
+  assert.equal(small(.5,.5),3.75)
 })
 
 import { ventWaves } from '../examples/vent-waves.js'

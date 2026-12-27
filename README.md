@@ -107,6 +107,12 @@ Use **Quality** in the dock on any of the 21 scenes. Hardware WebGPU starts on *
 
 The main lab selects WebGPU when available and falls back to WebGL 2. Use `?gpu` to require native WebGPU or `?gl` to exercise WebGL 2. In the cove, **Space** pauses, **H** hides the controls and **R** restarts the camera flight.
 
+## Living water
+
+Drag through the [glasshouse pond](https://maxliebscher.github.io/WateryJS/examples/living.html?view=pond) to part the duckweed. Watch the opening close from [water level](https://maxliebscher.github.io/WateryJS/examples/living.html?view=eye). The [mineral spring](https://maxliebscher.github.io/WateryJS/examples/living.html?view=spring) and [salt pools](https://maxliebscher.github.io/WateryJS/examples/living.html?view=salt) show how deposits and depth change the colour of shallow water.
+
+Open `/examples/living.html` locally. The [living water guide](docs/living-pond.md) covers the other fixed cameras and the typed `wateryjs/living` entry for duckweed, advected surface films and foam that drains over a height field.
+
 ## Quick start
 
 WateryJS uses metres, seconds and a Y-up scene. The host owns the renderer, clock, scene and camera. To try the package in another project, run `npm pack` at the root of this checkout. Install the resulting archive in your Three.js project with `npm install ./wateryjs-0.8.4.tgz three@0.185.1` after copying it there.

@@ -36,6 +36,7 @@
     "./barrel": { "types": "./src/barrel.d.ts", "default": "./src/barrel.js" },
     "./plunge": "./src/plunge.js",
     "./rapids": "./src/rapids.js",
+    "./living": { "types": "./src/living/index.d.ts", "default": "./src/living/index.js" },
     "./still": "./src/still.js"
   },
   "files": [

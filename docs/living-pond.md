@@ -15,10 +15,10 @@ The pond accepts touches at `canvas[data-stage="interactive"]`. The first carpet
 
 ## Attaching a layer
 
-The three factories create an independent, centred square in the XZ plane. Supply a size in metres and place the mesh in the coordinate system of the host water. The browser builds the seeded maps once using Canvas 2D. Create layers outside the frame loop.
+The three factories and `shoreSampler` are available from the package root and the typed `wateryjs/living` entry. The factories create an independent, centred square in the XZ plane. Supply a size in metres and place the mesh in the coordinate system of the host water. The browser builds the seeded maps once using Canvas 2D. Create layers outside the frame loop.
 
 ```js
-import { createDuckweed, createSurfaceFilm, createClingingFoam } from 'wateryjs'
+import { createDuckweed, createSurfaceFilm, createClingingFoam } from 'wateryjs/living'
 
 const cover = createDuckweed({ size: 6, seed: 17, quality: 'high' })
 cover.mesh.position.y = waterLevel + 0.003
@@ -51,4 +51,4 @@ Pass elapsed seconds once per simulation tick. Prefer a fixed step near 1/60 s f
 
 Film UVs follow inverse rotations with radius-dependent angular speed. The time integrals are bounded, so the pigment can unwind without resampling an already filtered frame. Bubble caps share one indexed mesh. Collisions combine projected area. Rafts follow the forward map of the same eddies, applying the inverse rotations in reverse order.
 
-Foam samples the local height function once. Use matching terrain tessellation for sharp relief (set `segments` to match the ground, default 320 on high and 160 on low). `wash(level)` fills up to a local elevation in metres. Call `washAt(x, z, level)` before an update to feed a breaking wave into the nearest runoff cell. Coordinates are local metres centred on the patch. Samples outside the patch are ignored. Use `surge(level, seconds)` to start a crest at the negative Z edge. Its arrival follows connected cells below the crest, scaled to reach the last accessible cell at the given time. Gas travels with the outgoing water flux and decays separately in trapped pools. Four-neighbour flux drains the open boundaries. The foam follows the water level with a capped lift, and cellular walls remain as the film thins. Evaporation reveals pale deposits near the wetting limit. The spring and submerged lights are example scenery. Hardware throughput at 1440p remains unmeasured.
+Foam samples the local height function once. For a centred square Three.js plane rotated into XZ and displaced in Y, pass `shoreSampler(geometry.attributes.position, segments, size)` as the height function. It uses the two triangles of each cell and clamps coordinates at the boundary. The first row must run along negative Z. Use matching terrain tessellation for sharp relief (set `segments` to match the ground, default 320 on high and 160 on low). `wash(level)` fills up to a local elevation in metres. Call `washAt(x, z, level)` before an update to feed a breaking wave into the nearest runoff cell. Coordinates are local metres centred on the patch. Samples outside the patch are ignored. Use `surge(level, seconds)` to start a crest at the negative Z edge. Its arrival follows connected cells below the crest, scaled to reach the last accessible cell at the given time. Gas travels with the outgoing water flux and decays separately in trapped pools. Four-neighbour flux drains the open boundaries. The foam follows the water level with a capped lift, and cellular walls remain as the film thins. Evaporation reveals pale deposits near the wetting limit. The spring and submerged lights are example scenery. Hardware throughput at 1440p remains unmeasured.
