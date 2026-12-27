@@ -14,16 +14,32 @@ export function iceMargin(cover,size,seed,light,puddle=false){
     return uv.length/2-1
   }
   if(puddle){
+    // Anchor each tuft to its host triangle. Match the fixed mip and
+    // bilinear texture coordinates used for displacement in the vertex shader.
+    const spacing=1.12/(light?192:448)
+    function sample(i,j){
+      const x=(i*spacing+.5)*n-.5,y=(j*spacing+.5)*n-.5
+      const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v
+      const k=4*(u+n*v)+3
+      return (data[k]*(1-a)+data[k+4]*a)*(1-b)
+        +(data[k+4*n]*(1-a)+data[k+4*n+4]*a)*b
+    }
+    function surface(x,y){
+      const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j
+      const left=sample(i,j+1),right=sample(i+1,j)
+      return u+v<=1?sample(i,j)*(1-u-v)+left*v+right*u
+        :sample(i+1,j+1)*(u+v-1)+left*(1-u)+right*(1-v)
+    }
     // Bent ribbons of winter grass and angular gravel on exposed mud.
     for(let i=0;i<(light?4400:12600);i++){
       const x=r()-.5,y=.59*(r()-.5)
       const k=4*(Math.floor((x+.5)*n)+n*Math.floor((y+.5)*n))
-      if(data[k]>24||Math.hypot(x,y-.2)<.063)continue
-      anchor=(data[k+3]-64)/255*.042*size
+      if(data[k]>24||Math.abs(x)>.49)continue
+      anchor=(surface(x/spacing,y/spacing)-64)/255*.042*size
       const t=r()*6.28
       const length=.0008+.005*r()**4,h=length*(.38+r()*.45)
       const shade=.12+.36*r()**3
-      if(r()<.09){
+      if(r()<.07&&data[k+3]>145){
         const blades=3+Math.floor(6*r())
         for(let j=0;j<blades;j++){
           const a=t+2.6*(r()-.5),u=Math.cos(a),v=Math.sin(a)
@@ -41,7 +57,7 @@ export function iceMargin(cover,size,seed,light,puddle=false){
         for(let j=0;j<6;j++){
           const a=t-j*Math.PI/3
           const l=length*(.5+.66*r())
-          vertex(x+Math.cos(a)*l,y+Math.sin(a)*l,-.0018,.042)
+          vertex(x+Math.cos(a)*l,y+Math.sin(a)*l,-.0011,.042)
           ids.push(base,base+j+1,base+(j+1)%6+1)
         }
       }

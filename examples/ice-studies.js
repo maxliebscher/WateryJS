@@ -34,7 +34,7 @@ const angle=params.get('angle')
 const grazing=view==='grazing'||angle==='low',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.515:.68
 if(grazing)scene.backgroundNode=ice.backgroundNode
 camera.position.set(0,height*s,(grazing?.53:kind==='lake'?.13:.001)*s)
-if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='aerial'?.13:kind==='vessel'?.30:.20)*s)
+if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='aerial'?.13:kind==='vessel'?.30:.158)*s)
 if(angle==='close')camera.position.set(0,.188*s,.065*s)
 camera.lookAt(0,0,0)
 function draw(){renderer.render(scene,camera)}

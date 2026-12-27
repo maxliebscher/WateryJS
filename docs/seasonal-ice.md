@@ -15,6 +15,8 @@ const geometry = new T.PlaneGeometry(ice.size, ice.size, ice.segments, ice.segme
 const mesh = new T.Mesh(geometry, ice.material)
 mesh.rotation.x = -Math.PI / 2
 scene.add(mesh)
+if (ice.margin) mesh.add(new T.Mesh(ice.margin, ice.material))
+scene.backgroundNode = ice.backgroundNode
 
 ice.controls.thickness.value = .12
 ice.controls.age.value = .55
@@ -23,18 +25,21 @@ ice.controls.cracks.value = .45
 ice.controls.snow.value = .2
 
 // On teardown
+scene.backgroundNode = null
 mesh.removeFromParent()
 geometry.dispose()
 ice.dispose()
 ```
 
-The top is at world y = 0, centred on the origin. View the patch from above with a perspective camera. The four kinds are `lake`, `puddle`, `vessel` and `aerial`. Pass `brash: true` with `aerial` for the green basin. The returned size is the field width in metres. The lake tiles away from the centre. Other beds clamp at their boundaries.
+The reference plane is at world y = 0, centred on the origin. View the patch from above with a perspective camera. The four kinds are `lake`, `puddle`, `vessel` and `aerial`. Pass `brash: true` with `aerial` for the green basin. The returned size is the field width in metres. The lake tiles away from the centre. Other beds clamp at their boundaries.
 
 Thickness is positive and in metres. Age, bubble density, crack visibility and snow cover are independent uniforms in [0, 1]. The study page links them for its seasonal progression. Gas layers apply to the lake and vessel. The vessel has no snow. For a puddle, call `ice.step(x, z)` once per impact with coordinates in metres, then `ice.update(secondsSinceImpact)` while rendering. The return value of step is the time to release or Infinity if the surface holds. The response is illustrative and cannot predict safe ice thickness. The latest impact replaces the previous one. Call `ice.reset()` to restore the surface.
 
 ## Optical model and cost
 
-A refracted ray at index 1.31 samples parallel gas layers, with density fields in the lake and spectral absorption along the path. Healed planes use signed distance along the segment. Surface reflection uses a low sun and an approximate sky. The bed is a generated colour field. The generated banks and terrace steps displace a subdivided grid. At impact, sectors pivot down around the fractured perimeter on that same grid. The opening is shaded water and individual floes have no collision geometry. Use the returned segment count for relief. For the vessel, use a RingGeometry with inner radius 0, outer radius 0.56 times the field width, ice.segments angular divisions and half as many radial divisions. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
+A refracted ray at index 1.31 samples parallel gas layers, with density fields in the lake and spectral absorption along the path. Healed planes use signed distance along the segment. Surface reflection uses a low sun and an approximate sky. The bed is a generated colour field. The generated banks and terrace steps displace a subdivided grid. At impact, the centre crushes first. Cracks branch between small inner plates and larger supported pieces on that same grid. The opening is shaded water and individual floes have no collision geometry. Use the returned segment count for relief. For the vessel, use a RingGeometry with inner radius 0, outer radius 0.56 times the field width, ice.segments angular divisions and half as many radial divisions. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
+
+The optional `ice.margin` geometry contains overlapping small floes on an aerial patch or grass and gravel around a puddle. Parent it to the surface without changing its local transform. Both meshes share the material. The patch UVs must stay in [0, 1] because the margin uses higher U coordinates for facet lighting. The optional `ice.backgroundNode` supplies the same sky the surface reflects. Clear the scene background node before disposal. The field owns the margin geometry and generated textures.
 
 Optional host-owned `bed` and `cover` textures replace the generated pair. Map world XZ divided by the field width plus 0.5 to UV. Use an sRGB bed and linear cover with red for ice, green for rim and blue for trapped air or basin extent. Puddle debris uses OffscreenCanvas where available.
 

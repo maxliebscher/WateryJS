@@ -79,3 +79,10 @@ Fresh low and enlarged views of all four fields including both basins, 400 px. C
 36. Vessel overhead, enlarged and low. Abrupt growth boundaries, clipped rows and a flat white rim prompted short deflected bubbles at contact, a curved reflective lip and a wet contact line. Round gas now separates the three fronts. The rim still looks clean at eye level.
 37. High lake 576 px top and close, light low at 480. Isolated round knots, even exposure and little layering led to a shared warped front with depth-specific striations and differential extinction. Dark windows now separate shallow wisps from deeper banks.
 38. Grazing 640 px and enlarged lake 480. Plain reflection band, detached skyline and weak low sun prompted a single radiance function with a rougher reflected disc. Both sides of the horizon now show corresponding wooded shapes.
+39. Puddle low at 512, intact and broken at 1280 × 720. Floating roots, an empty patch near the camera and foreground occlusion led to sampling the actual host triangle under every tuft and moving the low view over the shelf. Grass now tracks the slope without a camera exclusion zone. The nearest leaf is soft and the bank remains steep.
+
+### Third review checks
+
+All fields rendered again at 1280 × 720, with a three-frame grazing strip and a separate software WebGPU low-angle check of each preset. The green basin still has an overly regular arc. The hinged break uses a continuous displaced mesh.
+
+Lake overhead in Chromium software WebGL 2 at 1280 × 720 after the full test process finished. A small lateral camera step, render and synchronous one-pixel readback per sample. Dropped the first frame of each run (3387 and 1812 ms). High took 1287, 1387, 1781, 1049, 1461 and 1361 ms, median 1374 ms. Light took 884, 563, 766, 1841, 1568 and 1051 ms, median 967.5 ms. Six samples show substantial variation. No hardware throughput estimate.

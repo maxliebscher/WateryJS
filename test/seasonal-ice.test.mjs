@@ -19,6 +19,12 @@ test('seasonal gas maps repeat by seed with separate extinction and scatter',()=
 test('loads can be replayed and thicker ice resists failure',async t=>{
   const ice=await createSeasonalIce({kind:'puddle'})
   t.after(()=>ice.dispose())
+  const margin=ice.margin
+  assert.ok(margin.index.count>0)
+  assert.ok(margin.index.array.every(i=>i<margin.attributes.position.count))
+  assert.ok(margin.attributes.position.array.every(Number.isFinite))
+  assert.equal(margin.attributes.uv.count,margin.attributes.position.count)
+  assert.ok(ice.backgroundNode.isNode)
   const release=ice.step(.1,0)
   assert.ok(release>0&&release<.7)
   assert.equal(ice.update(release),0)
@@ -36,7 +42,7 @@ test('seasonal presets reject invalid setup',async()=>{
     await assert.rejects(createSeasonalIce(options),RangeError)
 })
 
-test('impact wedges retain a stationary perimeter and split at the contact',async()=>{
+test('impact plates retain a stationary perimeter and split at the contact',async()=>{
   const {impactField}=await import('../src/ice/freeze.js')
   const n=96,field=impactField(913,n)
   assert.deepEqual(field,impactField(913,n))
