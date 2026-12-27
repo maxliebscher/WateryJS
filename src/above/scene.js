@@ -932,19 +932,27 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     land=mix(land,pebbles,max(gravel,1.-smoothstep(.0,.49,-d)));
   }
   if(place>2.5 && place<3.5){
+    // The alpha byte changes semantics at a cutoff. Suppress false
+    // scrolls where the footprint straddles two migration epochs.
+    vec2 sampleStep=vec2(max(.84,footprint*.57),0.);
     float age=riverHistory(p,n,f).w;
+    vec2 westEast=vec2(riverHistory(p-sampleStep,n,f).w,riverHistory(p+sampleStep,n,f).w);
+    vec2 southNorth=vec2(riverHistory(p-sampleStep.yx,n,f).w,riverHistory(p+sampleStep.yx,n,f).w);
+    float variation=max(abs(westEast.x-westEast.y),abs(southNorth.x-southNorth.y));
+    float continuous=1.-smoothstep(.007,.032,variation);
+    age=mix(age,.25*(westEast.x+westEast.y+southNorth.x+southNorth.y),.65*continuous);
 
     float scrub=smoothstep(.26,.64,age+.29*f.x);
     float wet=smoothstep(.03,.41,age)*(1.-smoothstep(.14,.46,-d));
     land=mix(land,mix(vec3(.179,.128,.097),vec3(.275,.319,.118),sat(.37+f.z+n.x)),wet);
     land=mix(land,mix(vec3(.384,.302,.211),vec3(.143,.255,.087),scrub),.32*smoothstep(.25,.39,age));
-    float bar=smoothstep(.004,.016,age)*(1.-smoothstep(.079,.121,age));
+    float bar=continuous*smoothstep(.004,.016,age)*(1.-smoothstep(.079,.121,age));
     float scroll=sin(284.*age+1.31*f.y+3.1*n.x+1.37*n.z);
     float swale=smoothstep(.25,.82,scroll+.39*f.z);
     vec3 alluvium=mix(vec3(.71,.638,.48),vec3(.44,.381,.264),swale);
     float bench=1.-smoothstep(.43,1.34,-d+1.34*n.z+.48*f.w+.25*swale);
     land=mix(land,alluvium*(.89+.14*g.z+.13*f.w),bar*bench);
-    float bluff=smoothstep(.151,.178,age)*(1.-smoothstep(.227,.244,age));
+    float bluff=continuous*smoothstep(.151,.178,age)*(1.-smoothstep(.227,.244,age));
     land=mix(land,vec3(.268,.193,.129)+.084*f.w,bluff*bench*smoothstep(-.21,.17,f.x+n.w));
     // Stranded trunks and root forks. Filter their coverage across
     // the pixel and displace the ground shadow away from the sun.
@@ -1088,6 +1096,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
   }
   float margin=.05;
+  if(place>2.5 && place<3.5){
+    margin+=min(.31,.137*footprint);
+  }
   if(place>.5 && place<1.5){
     // Integrate muddy edges over the visible width of a pixel.
     margin+=min(.49,.169*footprint);

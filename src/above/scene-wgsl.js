@@ -1266,18 +1266,27 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		let age: f32 = riverHistory( p, n, f ).w;
+		// The alpha byte changes semantics at a cutoff. Suppress false
+		// scrolls where the footprint straddles two migration epochs.
+
+		let sampleStep: vec2f = vec2f( max( .84, footprint * .57 ), 0. );
+		var age: f32 = riverHistory( p, n, f ).w;
+		let westEast: vec2f = vec2f( riverHistory( p - sampleStep, n, f ).w, riverHistory( p + sampleStep, n, f ).w );
+		let southNorth: vec2f = vec2f( riverHistory( p - sampleStep.yx, n, f ).w, riverHistory( p + sampleStep.yx, n, f ).w );
+		let variation: f32 = max( abs( westEast.x - westEast.y ), abs( southNorth.x - southNorth.y ) );
+		let continuous: f32 = 1. - smoothstep( .007, .032, variation );
+		age = mix( age, .25 * ( ( ( westEast.x + westEast.y ) + southNorth.x ) + southNorth.y ), .65 * continuous );
 		let scrub: f32 = smoothstep( .26, .64, age + ( .29 * f.x ) );
 		let wet: f32 = smoothstep( .03, .41, age ) * ( 1. - smoothstep( .14, .46, -d ) );
 		land = mix( land, mix( vec3f( .179, .128, .097 ), vec3f( .275, .319, .118 ), sat( ( .37 + f.z ) + n.x ) ), wet );
 		land = mix( land, mix( vec3f( .384, .302, .211 ), vec3f( .143, .255, .087 ), scrub ), .32 * smoothstep( .25, .39, age ) );
-		let bar: f32 = smoothstep( .004, .016, age ) * ( 1. - smoothstep( .079, .121, age ) );
+		let bar: f32 = ( continuous * smoothstep( .004, .016, age ) ) * ( 1. - smoothstep( .079, .121, age ) );
 		let scroll: f32 = sin( ( ( ( 284. * age ) + ( 1.31 * f.y ) ) + ( 3.1 * n.x ) ) + ( 1.37 * n.z ) );
 		let swale: f32 = smoothstep( .25, .82, scroll + ( .39 * f.z ) );
 		let alluvium: vec3f = mix( vec3f( .71, .638, .48 ), vec3f( .44, .381, .264 ), swale );
 		let bench: f32 = 1. - smoothstep( .43, 1.34, ( ( -d + ( 1.34 * n.z ) ) + ( .48 * f.w ) ) + ( .25 * swale ) );
 		land = mix( land, alluvium * ( ( .89 + ( .14 * g.z ) ) + ( .13 * f.w ) ), bar * bench );
-		let bluff: f32 = smoothstep( .151, .178, age ) * ( 1. - smoothstep( .227, .244, age ) );
+		let bluff: f32 = ( continuous * smoothstep( .151, .178, age ) ) * ( 1. - smoothstep( .227, .244, age ) );
 		land = mix( land, vec3f( .268, .193, .129 ) + ( .084 * f.w ), ( bluff * bench ) * smoothstep( -.21, .17, f.x + n.w ) );
 
 		// Stranded trunks and root forks. Filter their coverage across
@@ -1468,6 +1477,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	}
 
 	var margin: f32 = .05;
+
+	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
+
+		margin += min( .31, .137 * footprint );
+
+	}
 
 	if ( ( place > .5 ) && ( place < 1.5 ) ) {
 
