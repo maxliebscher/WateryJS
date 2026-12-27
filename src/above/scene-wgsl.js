@@ -654,7 +654,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let neighbours: f32 = ( ( riverHistory( p + deltaUV, n, f ).w + riverHistory( p - deltaUV, n, f ).w ) + riverHistory( p + deltaUV.yx, n, f ).w ) + riverHistory( p - deltaUV.yx, n, f ).w;
 		let offset: f32 = mix( activeBed.w, .25 * neighbours, .7 );
 		let bank: f32 = ( ( ( ( offset * 255. ) - 32. ) / .26 ) + ( 5. * f.x ) ) + ( 1.4 * g.w );
-		let distanceAlong: f32 = ( 412. * atan( p.y, max( .1, p.x ) ) ) + ( ( min( p.x, 0. ) * sign( p.y ) ) * -1. );
+		let distanceAlong: f32 = ( 412. * atan( p.y / max( .1, p.x ) ) ) + ( ( min( p.x, 0. ) * sign( p.y ) ) * -1. );
 		let speed: f32 = .38 + ( .84 * smoothstep( -54., 4., bank ) );
 		let parcel: vec2f = vec2f( distanceAlong + ( t * speed ), ( bank + ( 19. * n.x ) ) + ( 7. * f.y ) );
 		let strand: vec4f = noiseAt( parcel / vec2f( 1280., 107. ) );

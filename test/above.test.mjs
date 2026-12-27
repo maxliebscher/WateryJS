@@ -97,3 +97,16 @@ test('catchment preserves wet oxbows outside the active channel and dry scrolls'
   }
   assert.ok(pools>500 && bars>1000 && river>5000)
 })
+
+test('delta threads split around dry bars and pass through the eye approach',()=>{
+  const map=catchment()
+  const depth=(x,y)=>map[(y*512+x)*4+1]-64
+  let splitRows=0
+  for(let y=190;y<400;y++){
+    let arms=0
+    for(let x=1;x<512;x++)if(depth(x,y)>0 && depth(x-1,y)<=0)arms++
+    if(arms>2)splitRows++
+  }
+  assert.ok(splitRows>150)
+  assert.ok(Math.abs(drawFlight({render:(...args)=>args},100,2,1)[2]-130)<1)
+})

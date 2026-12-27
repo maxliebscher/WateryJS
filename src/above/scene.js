@@ -467,7 +467,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
       +riverHistory(p+deltaUV.yx,n,f).w+riverHistory(p-deltaUV.yx,n,f).w;
     float offset=mix(activeBed.w,.25*neighbours,.7);
     float bank=(offset*255.-32.)/.26+5.*f.x+1.4*g.w;
-    float distanceAlong=412.*atan(p.y,max(.1,p.x))+min(p.x,0.)*sign(p.y)*(-1.);
+    float distanceAlong=412.*atan(p.y/max(.1,p.x))+min(p.x,0.)*sign(p.y)*(-1.);
     float speed=.38+.84*smoothstep(-54.,4.,bank);
     vec2 parcel=vec2(distanceAlong+t*speed,bank+19.*n.x+7.*f.y);
     vec4 strand=noiseAt(parcel/vec2(1280.,107.));
