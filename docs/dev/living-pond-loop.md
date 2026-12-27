@@ -159,3 +159,11 @@ Fresh 1280 × 720 WebGL 2 renders of all eight views at the fixed camera, 13° d
 71. Film and pollen wide, detail and eye. Empty lanes, oversized domes, solid luminous skirts. Folded fine wisps into the transported pigment and narrowed the cap highlight above a darker contact line. The bright skirts recede, though small bubbles now lose contrast.
 72. Salt wide, detail and low angle. Uniform discs, weak crust, unconnected grains. Reduced spray radius and deposited broken double rims near the last wet level. The wide view shows crust and open oxide, but the enlarged base still looks blurry.
 73. Salt at 1280 × 720, wide, detail and eye. Soft substrate, oversized beads, muddy transition to individual plates. Doubled the dry high atlas dimensions and scaled up the sample count while shrinking droplets. The crust resolves into grains. High incurs additional startup work and texture memory.
+
+## Verification after pass 73
+
+Reviewed all eight views in WebGPU low with four consecutive centre crops at 50 ms intervals. Pond opens locally, both pigments move, and the salt surface stays fixed. The short strip barely shows deep motion. WebGL 2 checks used 1280 × 720 for the initial review, 416–640 px working widths and a final 1280 × 720 salt check. Keep the spring and rock out of the portfolio. Close terrace streaks and a soft foam edge still show through. No additional study this round.
+
+Chromium SwiftShader WebGL 2 low at 512 × 288, after the other workloads stopped. Four warmup frames, then median of ten with synchronous pixel readback, in milliseconds. Rock 212.2, spring 209.0, deep 294.9, pond 300.1, eye 295.6, film 82.3, pollen 66.3, salt 184.2. These exclude startup and do not verify hardware throughput.
+
+The first suite run alongside rendering exceeded the swash warm-start threshold (10 s against 9 s). Repeated npm test alone without changing the threshold. All 449 tests passed.
