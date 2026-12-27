@@ -32,8 +32,9 @@ export function saltPan(scene,low,camera){
     const crest=Math.exp(-((edge/width)**2))
     const dry=Math.max(0,Math.min(1,(salt-.95+.42*cell-.53*edge)*5))
     const rim=Math.max(dry,Math.min(1,crest*2.7))
-    const pit=.008+.041*cell+.013*n(x*5,z*5)
-    height=.042*crest*(.56+.64*grain)+.014*rim+.006*dry*grain-pit*(1-rim)
+    const pit=.007+.024*cell+.009*n(x*5,z*5)
+    const shelf=Math.exp(-((edge/(width+.17))**2))
+    height=.035*crest*(.59+.47*grain)+.009*rim+.005*dry*grain-pit*(1-Math.max(shelf,dry))
     const pink=Math.min(1,Math.max(0,(n(.61*x,.75*z)+cell*.53-.54)*3))
     const light=69*cell+29*grain+23*salt
     const crust=146+47*grain+39*crest
@@ -46,16 +47,26 @@ export function saltPan(scene,low,camera){
     const fleck=rand()*14
     d[i]=red+fleck; d[i+1]=green+fleck; d[i+2]=blue+fleck; d[i+3]=255
   })
-  const layer=surfaceLayer(atlas.canvas,6,low?170:360,false)
+  const layer=surfaceLayer(atlas.canvas,6,low?190:384,false)
   const geo=layer.mesh.geometry, p=geo.attributes.position
   for(let i=0;i<p.count;i++){
     deposit(p.getX(i),p.getZ(i))
     p.setY(i,height)
   }
   geo.computeVertexNormals()
+  const side=Math.sqrt(p.count)
   const normal=geo.attributes.normal, rgb=new BufferAttribute(new Float32Array(p.count*3),3)
   for(let i=0;i<p.count;i++){
-    const l=.42+Math.max(0,.61*normal.getY(i)-.71*normal.getX(i)-.31*normal.getZ(i))
+    // Trace short rays into the ridge facing the light. The submerged
+    // floor receives diffuse skylight even under a tall crust.
+    let slope=0
+    for(let k=1;k<=12 && i%side>=k;k++){
+      const j=i-k-side*Math.round(k*.47)
+      if(j<0) break
+      slope=Math.max(slope,(p.getY(j)-p.getY(i))*side/(6.63*k))
+    }
+    const direct=Math.max(0,Math.min(1,(1-slope)*2))
+    const l=.28+.13/(1+slope)+direct*Math.max(0,.61*normal.getY(i)-.71*normal.getX(i)-.31*normal.getZ(i))
     rgb.setXYZ(i,l,l,l)
   }
   geo.setAttribute('color',rgb)
@@ -89,21 +100,25 @@ function hoppers(ground,low){
   geo.setIndex(indices)
   const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({vertexColors:true}),low?490:1850)
   const rand=randomStream(788),t=new T.Object3D(), tint=new T.Color()
-  const {position:p,normal}=ground.geometry.attributes
+  const {position:p,normal,color:bed}=ground.geometry.attributes
   const up=new T.Vector3(0,1,0), axis=new T.Vector3()
   let count=0
   for(let k=0;k<20000 && count<mesh.count;k++){
     const i=Math.floor(rand()*p.count)
     if(p.getY(i)<.008||Math.abs(p.getX(i))>2.66||Math.abs(p.getZ(i))>1.91) continue
-    const radius=.006+.026*rand()**3
+    if(normal.getY(i)<.72) continue
+    const radius=.006+.023*rand()**3
     t.position.fromBufferAttribute(p,i)
     t.quaternion.setFromUnitVectors(up,axis.fromBufferAttribute(normal,i))
     t.rotateY(.54+rand()*.63+Math.sin(t.position.z*5))
     t.scale.set(radius,radius*(.33+.47*rand()),radius)
-    t.position.addScaledVector(axis,-radius*.065)
+    t.position.addScaledVector(axis,-radius*.13)
+    const light=bed.getX(i)
+    const shade=light*(1-.45*radius/.029)
+    bed.setXYZ(i,shade,shade,shade*1.04)
     t.updateMatrix()
     mesh.setMatrixAt(count,t.matrix)
-    mesh.setColorAt(count++,tint.setScalar(.48+.44*rand()))
+    mesh.setColorAt(count++,tint.setScalar(light*(.47+.44*rand())))
   }
   mesh.count=count
   ground.add(mesh)
