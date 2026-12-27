@@ -113,11 +113,11 @@ function tidal(map,noise){
   }
 }
 
-export function catchment(){
+export function catchment(transport){
   const data=new Uint8Array(4*N*N)
   const noise=relief(1874)
   tidal(data,noise)
-  fan(data,noise)
+  fan(data,noise,transport)
   spillways(data,noise)
   migration(data)
   floodplain(data,noise)
@@ -127,7 +127,8 @@ export function catchment(){
 // Route a sheet of inflow down a sloping alluvial fan. Each row receives
 // both discharge and lateral momentum from the row above. Scour the fast
 // threads and deposit sediment where a thread loses carrying capacity.
-function fan(map,noise){
+function fan(map,noise,transport){
+  const load=new Float32Array(N*N)
   const h=new Float32Array(N*N), flux=h.slice(), momentum=h.slice()
   for(let y=0;y<N;y++){
     const width=105+.23*(N-y)
@@ -140,11 +141,16 @@ function fan(map,noise){
   for(let epoch=0;epoch<7;epoch++){
     flux.fill(0)
     momentum.fill(0)
+    load.fill(0)
     for(let x=0;x<N;x++)flux[N*(N-1)+x]=Math.exp(-((x-256)**2)/6820)
     for(let y=N-1;y>0;y--){
       for(let x=5;x<N-5;x++){
         const i=y*N+x,j=i-N,q=flux[i]
         if(q<.00001)continue
+        // Advect sediment mass along exactly the same split as water.
+        // Erode loose fines in fast runs and settle them in slow ones.
+        const carrying=q*(.17+.0032*noise[4*i]+.12*Math.tanh(q))
+        const silt=load[i]+.043*(carrying-load[i])
         const gradient=h[j-4]-h[j+4]
         // Flood pulses shift the fast lanes sideways. Exchange flow
         // across bars as the head rises, then confine it at low stage.
@@ -159,6 +165,15 @@ function fan(map,noise){
         flux[j-1]+=q*left
         flux[j]+=q*centre
         flux[j+1]+=q*right
+        load[j-1]+=silt*left
+        load[j]+=silt*centre
+        load[j+1]+=silt*right
+        if(transport && epoch===6){
+          transport[4*i]=Math.min(255,255*load[i]/q)
+          transport[4*i+1]=Math.min(255,Math.max(0,128+speed*88))
+          transport[4*i+2]=255*q/(1+q)
+          transport[4*i+3]=Math.min(255,Math.max(0,128+12*(carrying-load[i])))
+        }
         momentum[j-1]+=speed*q*left
         momentum[j]+=speed*q*centre
         momentum[j+1]+=speed*q*right

@@ -54,6 +54,9 @@ vec2 tidalUV(vec2 p,vec4 n,vec4 f,vec4 region){
     float bankX=abs(4096.*fract((flood.x+1024.)/4096.)-2048.)-1024.;
     return vec2(-bankX,flood.y);
 }
+vec2 fanPoint(vec2 p,vec4 n,vec4 f){
+  return p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x)+5.*f.xy;
+}
 float bed(vec2 p,float place,vec4 n,vec4 f){
   vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
   float farField=smoothstep(530.,2650.,length(p));
@@ -94,7 +97,7 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return max(seaEdge,max(level,creek-4.*margin));
   }
   if(place<2.5){
-    vec2 fanUV=p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x)+5.*f.xy;
+    vec2 fanUV=fanPoint(p,n,f);
     float braid=(255.*basin(fanUV).g-64.)/32.;
     float flood=smoothstep(113.,548.,-p.y+139.*n.z);
     float edge=-.012*(p.y+298.+221.*n.z+99.*n.w+32.*f.y+52.*sin(.009*p.x)+81.*exp(-abs(fanUV.x)*.005));
@@ -490,7 +493,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     vec4 runnels=noiseAt((stream+strata.xy*12.)/vec2(46.,290.));
     float bedload=smoothstep(-.18,.22,strata.y+.42*runnels.w);
     vec4 suspendedLoad=noiseAt((stream+vec2(6.*strata.x,1.12*t))/vec2(83.,880.));
-    float milk=smoothstep(-.26,.26,suspendedLoad.y+.17*runnels.x);
+    vec2 sampleUV=clamp(.5+fanPoint(p,n,f)/2048.,vec2(.001),vec2(.999));
+    vec4 carried=transportAt(sampleUV);
+    float milk=smoothstep(.54,.94,carried.x+.19*suspendedLoad.y+.12*runnels.x);
+    bedload=mix(bedload,1.-carried.w,.38*carried.z);
     // Sample the submerged extensions of the actual distributaries.
     // Spread their load across the shelf with distance and cross-current.
     float travel=max(0.,-p.y-308.);
@@ -513,7 +519,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float river=1.-smoothstep(262.,459.,-p.y);
     bottom=mix(vec3(.298,.38,.319),vec3(.846,.681,.391),bedload);
     vec3 clear=mix(vec3(.024,.218,.268),vec3(.064,.373,.387),river+.22*eddy.y);
-    deep=mix(clear,vec3(.736,.51,.233),mix(mixing,.46*milk,river));
+    deep=mix(clear,vec3(.736,.51,.233),mix(mixing,.56*milk,river));
     absorb=vec3(1.35,1.14,1.26);
   }
   if(place>2.5 && place<3.5){

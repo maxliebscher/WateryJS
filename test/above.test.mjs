@@ -101,7 +101,15 @@ test('catchment preserves wet oxbows outside the active channel and dry scrolls'
 })
 
 test('delta threads split around dry bars and pass through the eye approach',()=>{
-  const map=catchment()
+  const field=new Uint8Array(512*512*4)
+  const map=catchment(field)
+  let clear=0,turbid=0
+  for(let i=0;i<field.length;i+=4){
+    if(field[i+2]<64)continue
+    if(field[i]<135)clear++
+    if(field[i]>188)turbid++
+  }
+  assert.ok(clear>100 && turbid>100)
   const depth=(x,y)=>map[(y*512+x)*4+1]-64
   let splitRows=0
   for(let y=190;y<400;y++){

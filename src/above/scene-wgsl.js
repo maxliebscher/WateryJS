@@ -92,6 +92,12 @@ fn tidalUV( p: vec2f, n: vec4f, f: vec4f, region: vec4f ) -> vec2f {
 
 }
 
+fn fanPoint( p: vec2f, n: vec4f, f: vec4f ) -> vec2f {
+
+	return ( p + vec2f( ( ( .31 * p.y ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) ), 72. * n.x ) ) + ( 5. * f.xy );
+
+}
+
 fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
@@ -143,7 +149,7 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 2.5 ) {
 
-		let fanUV: vec2f = ( p + vec2f( ( ( .31 * p.y ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) ), 72. * n.x ) ) + ( 5. * f.xy );
+		let fanUV: vec2f = fanPoint( p, n, f );
 		let braid: f32 = ( ( 255. * basin( fanUV ).g ) - 64. ) / 32.;
 		let flood: f32 = smoothstep( 113., 548., -p.y + ( 139. * n.z ) );
 		let edge: f32 = -.012 * ( ( ( ( ( ( p.y + 298. ) + ( 221. * n.z ) ) + ( 99. * n.w ) ) + ( 32. * f.y ) ) + ( 52. * sin( .009 * p.x ) ) ) + ( 81. * exp( -abs( fanUV.x ) * .005 ) ) );
@@ -692,9 +698,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let stream: vec2f = vec2f( lateral, station );
 		let strata: vec4f = noiseAt( stream / vec2f( 149., 638. ) );
 		let runnels: vec4f = noiseAt( ( stream + ( strata.xy * 12. ) ) / vec2f( 46., 290. ) );
-		let bedload: f32 = smoothstep( -.18, .22, strata.y + ( .42 * runnels.w ) );
+		var bedload: f32 = smoothstep( -.18, .22, strata.y + ( .42 * runnels.w ) );
 		let suspendedLoad: vec4f = noiseAt( ( stream + vec2f( 6. * strata.x, 1.12 * t ) ) / vec2f( 83., 880. ) );
-		let milk: f32 = smoothstep( -.26, .26, suspendedLoad.y + ( .17 * runnels.x ) );
+		let sampleUV: vec2f = clamp( .5 + ( fanPoint( p, n, f ) / 2048. ), vec2f( .001 ), vec2f( .999 ) );
+		let carried: vec4f = transportAt( sampleUV );
+		let milk: f32 = smoothstep( .54, .94, ( carried.x + ( .19 * suspendedLoad.y ) ) + ( .12 * runnels.x ) );
+		bedload = mix( bedload, 1. - carried.w, .38 * carried.z );
 
 		// Sample the submerged extensions of the actual distributaries.
 		// Spread their load across the shelf with distance and cross-current.
@@ -725,7 +734,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let river: f32 = 1. - smoothstep( 262., 459., -p.y );
 		bottom = mix( vec3f( .298, .38, .319 ), vec3f( .846, .681, .391 ), bedload );
 		let clear: vec3f = mix( vec3f( .024, .218, .268 ), vec3f( .064, .373, .387 ), river + ( .22 * eddy.y ) );
-		deep = mix( clear, vec3f( .736, .51, .233 ), mix( mixing, .46 * milk, river ) );
+		deep = mix( clear, vec3f( .736, .51, .233 ), mix( mixing, .56 * milk, river ) );
 		absorb = vec3f( 1.35, 1.14, 1.26 );
 
 	}

@@ -8,7 +8,8 @@ void main(){gl_Position=vec4(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.,0.,1.);
 
 const fragment = `#version 300 es
 precision highp float;
-uniform sampler2D field,banks,crowns,basins;
+uniform sampler2D field,banks,crowns,basins,transport;
+vec4 transportAt(vec2 uv){return textureLod(transport,uv,0.);}
 vec4 basinAt(vec2 uv){return textureLod(basins,uv,0.);}
 vec4 crownAt(vec2 uv){return textureLod(crowns,uv,0.);}
 vec4 readBank(vec2 uv){return textureLod(banks,uv,0.);}
@@ -64,10 +65,16 @@ function webgl(canvas,atlas){
   gl.bindFramebuffer(gl.FRAMEBUFFER,target)
   gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,banks,0)
   gl.bindFramebuffer(gl.FRAMEBUFFER,null)
+  const sediment=new Uint8Array(512*512*4)
   const basins=gl.createTexture()
   gl.activeTexture(gl.TEXTURE4)
   gl.bindTexture(gl.TEXTURE_2D,basins)
-  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,catchment())
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,catchment(sediment))
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
+  const transport=gl.createTexture()
+  gl.activeTexture(gl.TEXTURE5)
+  gl.bindTexture(gl.TEXTURE_2D,transport)
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,sediment)
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR)
   const crowns=gl.createTexture()
   gl.activeTexture(gl.TEXTURE3)
@@ -80,6 +87,7 @@ function webgl(canvas,atlas){
   gl.activeTexture(gl.TEXTURE0)
   const program=link(gl,fragment)
   gl.useProgram(program)
+  gl.uniform1i(gl.getUniformLocation(program,"transport"),5)
   gl.uniform1i(gl.getUniformLocation(program,"basins"),4)
   gl.uniform1i(gl.getUniformLocation(program,"crowns"),3)
   const field=gl.createTexture(), sea=gl.createTexture()
@@ -114,6 +122,7 @@ function webgl(canvas,atlas){
       gl.deleteFramebuffer(target)
       gl.deleteTexture(banks)
       gl.deleteProgram(survey)
+      gl.deleteTexture(transport)
       gl.deleteTexture(basins)
       gl.deleteTexture(crowns)
       gl.deleteTexture(field)
