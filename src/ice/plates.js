@@ -1,5 +1,6 @@
 import {BufferGeometry,Float32BufferAttribute,DynamicDrawUsage} from 'three'
 import {box,clip} from './convex.js'
+import {randomStream} from './fracture.js'
 import {impactSites} from './freeze.js'
 
 // Intersect the same bisector planes as the fracture map. One closed
@@ -34,6 +35,20 @@ export function impactPlates(seed){
     }
     pieces.push({x,z,weight,start,end:xyz.length/3})
   }
+  // Small chips shed by the crushed centre rise back to the waterline
+  // as the heavy plates sink. Allocate their closed wedges only once.
+  const r=randomStream(seed+599),chips=[]
+  for(let i=0;i<38;i++){
+    const start=xyz.length/3,angle=r()*Math.PI*2,length=.001+.006*r()**3
+    const width=length*(.23+.61*r()),d=.014+.052*r()
+    const yaw=angle+2*r(),c=Math.cos(yaw),s=Math.sin(yaw)
+    for(const [a,b,y] of [[-length,0,0],[length,-width,0],[.4*length,width,.33],[0,0,-.8]]){
+      xyz.push(a*c-b*s,y*length,a*s+b*c)
+      uv.push(y<0?4.3:4.85+r()*.15,0)
+    }
+    for(const k of [0,2,1,0,1,3,1,2,3,2,0,3])ids.push(start+k)
+    chips.push({start,d,x:Math.cos(angle),z:Math.sin(angle),phase:r()*6.28})
+  }
   const geometry=new BufferGeometry()
   const position=new Float32BufferAttribute(xyz,3).setUsage(DynamicDrawUsage)
   geometry.setAttribute('position',position)
@@ -53,6 +68,14 @@ export function impactPlates(seed){
         const radial=a*u+b*v
         const shift=radial*(c-1)-y*s-t*.005
         position.setXYZ(j,x+p.x+a+u*shift,-z-p.z-b-v*shift,.004-drop+radial*s+y*c)
+      }
+    }
+    for(let i=0;i<chips.length;i++){
+      const chip=chips[i]
+      const d=chip.d*(.35+.65*t)
+      const lift=.006*Math.sin(6*t+chip.phase)*t*(1-t)-.001
+      for(let j=chip.start;j<chip.start+4;j++){
+        position.setXYZ(j,x+chip.x*d+xyz[3*j],-z-chip.z*d-xyz[3*j+2],lift+xyz[3*j+1])
       }
     }
     position.needsUpdate=true

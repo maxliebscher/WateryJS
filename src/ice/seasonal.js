@@ -501,7 +501,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const side=facet.y.abs().smoothstep(.42,.64).oneMinus()
     const waterDepth=positionWorld.y.negate().add(.002).max(0)
     const pass=waterDepth.mul(-67).exp()
-    const rim=u.smoothstep(4.84,4.99).mul(micro.b.mul(.49).add(.08))
+    const chips=noise(p.mul(23).add(positionWorld.y.mul(14)))
+    const broken=u.add(chips.mul(.19)).smoothstep(4.78,4.99)
+    const rim=broken.mul(micro.b.mul(.47).add(.16)).mul(chips.mul(1.7).add(.71))
     const fractured=frost.mul(side.mul(.37).add(rim).add(.062)).mul(micro.b.add(.33))
     const under=texture(bed,p.add(shift).add(facet.xz.mul(thickness.div(size)))).rgb
     const face=mix(vec3(.006,.021,.022),mix(under.mul(.66).add(fractured),
