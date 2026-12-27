@@ -87,18 +87,23 @@ export function iceSubstrate(kind,green,quality,seed){
         }else{
           // A windrow splits at the headland. Transverse filaments stretch
           // downwind while a compressed skirt accumulates at the strandline.
-          const arc=y-.113+1.27*(x+.10)**2+.027*a+.003*c
-          const fork=arc+Math.max(0,x+.24)**2*1.61-.008*b
+          // A curving convergence zone collects drifting fragments.
+          // Vary the normal width independently from the along-flow density.
+          const arc=y-.105+1.17*(x+.102)**2+.046*a+.011*b+.003*c
+          const fork=arc+Math.max(0,x+.244)**1.85*1.52-.021*b
           const fan=x-.24*y+.22*y*y+.024*b
           const drag=noise(102*fan,6*y)+.51*noise(261*fan,18*y)
-          const packed=ramp(.54,1,d+.32*a+.16*c+drag*.51)
-          const ribbon=noise(4*x,arc*261)+.32*noise(32*x,arc*714)
-          const streamers=ramp(.055,0,Math.abs(arc))*(.48+ribbon)
-          const wake=ramp(.0037,.0002,Math.abs(arc))*(.85+c+b)
-            +ramp(.0029,0,Math.abs(fork))*(.83+a)
-          const brash=wake+streamers+packed*(.78+.64*drag+.32*grain)
-          ice=Math.max(0,Math.min(1,brash*(.8+1.3*grit+.7*c)+.6*edge**9))
-          l=ice*(157+grain*62)
+          const packed=ramp(.48,.99,d+.33*a+.14*c+drag*.65)
+          const ribbon=noise(8*x,arc*198)+.52*noise(52*x,arc*614)
+          const narrow=noise(x*12,fork*342)
+          const streamers=ramp(.069,0,Math.abs(arc))*(.44+1.4*ribbon)
+          const forkWidth=.004+.018*ramp(-.26,.24,b+a)
+          const wake=ramp(.009,.001,Math.abs(arc))*(.6+c+b)
+            +ramp(forkWidth,0,Math.abs(fork))*(.54+narrow*1.55+.58*b)
+          const streak=noise(x*144+y*24,7*y+3*a)
+          const brash=wake+streamers+packed*(.68+.98*drag+streak+.32*grain)
+          ice=Math.max(0,Math.min(1,brash*(.8+1.4*grit+.7*c)+.6*edge**9))
+          l=ice*(157+grain*62)+Math.max(0,streak+drag*.5)*13
         }
         r=5+l;g=(green?43+18*a:11)+l;h=(green?27+19*a:10)+l
         rim=edge**6

@@ -55,3 +55,19 @@ Ranked problems across the set
 ### Timing check
 
 Chromium software WebGL 2, lake overhead at 1280 × 720, small lateral camera steps. Each sample includes rendering and a synchronous one-pixel readback. Discarded the first sample. With the test suite also running, the median was 1,045.5 ms high and 1,167.5 ms light. After the suite finished the six high samples were 2106, 1864, 866, 1617, 1073 and 970 ms (median 1345). Light gave 703, 596, 564, 643, 603 and 1128 ms (median 623). These are noisy CPU timings. The 1440p hardware target remains unverified.
+
+## Third review
+
+Fresh low and enlarged views of all four fields including both basins, 400 px. Cut the green basin first. The central line resembles a cable, the surrounding water gives no scale, and the distant fringe has no weight.
+
+1. Brash consists of two clean arcs with little variation in density or width.
+2. Rafted fragments vanish at low angles and have no stacked edges.
+3. The dark lead is a uniform incision through an almost featureless sheet.
+4. The puddle bank looks bare and polygonal at eye height.
+5. The shelf has smooth machined grooves instead of broken hollow edges.
+6. All failure seams intersect at one mathematical point.
+7. Needle fields end in a few abrupt straight boundaries.
+8. The vessel rim lacks reflected depth and contact shadows.
+9. Lake clouds have the same popcorn texture at each depth.
+10. The reflected horizon is unrelated to the distant treeline.
+30. Brash 512 px overhead and enlarged. The clean fork, thin windrow and uniform fringe led to two separate transverse flow coordinates with varying width. The main band widened, but the thin branch still needs individual fragments.
