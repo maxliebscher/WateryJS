@@ -75,7 +75,7 @@ test('canopy bake is stable and has openings and overlapping crowns',()=>{
   assert.ok(data.some((x,i)=>i%4===0&&x>190))
 })
 
-import {drainage} from '../src/above/catchment.js'
+import {catchment,drainage} from '../src/above/catchment.js'
 
 test('spill tree drains enclosed pits without losing discharge or wrapping rows',()=>{
   const terrain=Float32Array.from({length:128*128},(_,i)=>Math.sin(i*21.4)+Math.cos(i*.007))
@@ -83,4 +83,17 @@ test('spill tree drains enclosed pits without losing discharge or wrapping rows'
   assert.equal(flux[64],terrain.length)
   assert.ok(rank[64]>=5)
   for(let i=0;i<parent.length;i++)assert.ok(Math.abs(i%128-parent[i]%128)<=1)
+})
+
+test('catchment preserves wet oxbows outside the active channel and dry scrolls',()=>{
+  const map=catchment()
+  assert.equal(map.length,512*512*4)
+  let pools=0,bars=0,river=0
+  for(let i=0;i<map.length;i+=4){
+    const age=map[i+3],wet=map[i+2]>64
+    if(age===255 && wet)pools++
+    if(age>64 && age<255 && !wet)bars++
+    if(age>0 && age<64 && wet)river++
+  }
+  assert.ok(pools>500 && bars>1000 && river>5000)
 })

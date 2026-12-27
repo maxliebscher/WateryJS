@@ -136,8 +136,10 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let history: vec4f = riverHistory( p, n, f );
 		let scar: f32 = ( ( history.b * 255. ) - 64. ) / 32.;
 		let plain: f32 = ( -1.24 + ( .85 * n.w ) ) + ( .26 * f.z );
+		let inner: f32 = smoothstep( .002, .021, history.w ) * ( 1. - smoothstep( .047, .132, history.w ) );
+		let shoal: f32 = inner * ( ( .34 + ( 1.07 * sin( ( ( .025 * p.y ) + ( .014 * p.x ) ) + ( 4. * n.x ) ) ) ) + ( .64 * n.w ) );
 
-		return max( plain, ( scar + ( .51 * n.z ) ) + ( .17 * f.w ) );
+		return max( plain, ( ( scar + ( .87 * n.z ) ) + ( .28 * f.w ) ) - shoal );
 
 	}
 
@@ -607,19 +609,19 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		let bank: f32 = -d * 14.;
+		let bank: f32 = ( ( riverHistory( p, n, f ).w * 255. ) - 32. ) / .26;
 		let distanceAlong: f32 = p.x + ( .37 * p.y );
 		let speed: f32 = .38 + ( .84 * smoothstep( -54., 4., bank ) );
 		let parcel: vec2f = vec2f( distanceAlong + ( t * speed ), bank + ( 12. * n.x ) );
 		let strand: vec4f = noiseAt( parcel / vec2f( 1280., 107. ) );
 		let filament: vec4f = noiseAt( ( parcel + ( strand.xy * 6. ) ) / vec2f( 354., 38. ) );
 		let fleck: f32 = smoothstep( -.06, .31, strand.y + ( .36 * filament.x ) );
-		let shoaling: f32 = ( ( 1. - smoothstep( -57., 24., bank ) ) * smoothstep( -144., -69., bank ) ) * smoothstep( -.26, .18, ( n.z + ( .18 * f.y ) ) + .16 );
-		let suspension: f32 = ( .08 + ( .31 * shoaling ) ) * fleck;
-		deep = mix( vec3f( .066, .145, .122 ), vec3f( .554, .467, .298 ), suspension );
+		let shoaling: f32 = ( ( 1. - smoothstep( -68., -4., bank ) ) * smoothstep( -144., -69., bank ) ) * smoothstep( -.26, .18, ( n.z + ( .18 * f.y ) ) + .16 );
+		let suspension: f32 = ( .13 + ( .22 * shoaling ) ) * fleck;
+		deep = mix( vec3f( .061, .208, .184 ), vec3f( .554, .467, .298 ), suspension );
 		let bedforms: vec4f = noiseAt( vec2f( distanceAlong, bank ) / vec2f( 217., 31. ) );
 		let gravel: f32 = smoothstep( -.25, .25, bedforms.x + ( .33 * g.z ) );
-		bottom = mix( vec3f( .235, .228, .175 ), mix( vec3f( .497, .433, .309 ), vec3f( .818, .742, .574 ), gravel ), shoaling );
+		bottom = mix( vec3f( .235, .228, .175 ), mix( vec3f( .497, .433, .309 ), vec3f( .739, .653, .475 ), gravel ), shoaling );
 		absorb = vec3f( .94, .74, .83 );
 
 	}
@@ -809,9 +811,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		let point: f32 = smoothstep( .03, .13, riverHistory( p, n, f ).w ) * ( 1. - smoothstep( .25, .49, riverHistory( p, n, f ).w ) );
+		let age: f32 = riverHistory( p, n, f ).w;
+		let point: f32 = smoothstep( .004, .035, age ) * ( 1. - smoothstep( .057, .104, age ) );
+		let scrub: f32 = smoothstep( .26, .64, age );
+		land = mix( land, mix( vec3f( .384, .302, .211 ), vec3f( .143, .255, .087 ), scrub ), .32 * smoothstep( .25, .39, age ) );
 		let levee: f32 = smoothstep( -.05, .14, -d ) * ( 1. - smoothstep( .25, 1.02, -d ) );
-		land = mix( land, vec3f( .75, .672, .517 ), ( point * levee ) * .41 );
+		land = mix( land, vec3f( .75, .672, .517 ), ( point * levee ) * smoothstep( -.25, .25, n.w + ( f.y * .35 ) ) );
 
 	}
 

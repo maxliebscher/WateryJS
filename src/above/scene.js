@@ -89,7 +89,9 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     vec4 history=riverHistory(p,n,f);
     float scar=(history.b*255.-64.)/32.;
     float plain=-1.24+.85*n.w+.26*f.z;
-    return max(plain,scar+.51*n.z+.17*f.w);
+    float inner=smoothstep(.002,.021,history.w)*(1.-smoothstep(.047,.132,history.w));
+    float shoal=inner*(.34+1.07*sin(.025*p.y+.014*p.x+4.*n.x)+.64*n.w);
+    return max(plain,scar+.87*n.z+.28*f.w-shoal);
   }
   vec2 pans=saltPans(q,n);
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
@@ -429,19 +431,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     absorb=vec3(1.35,1.14,1.26);
   }
   if(place>2.5 && place<3.5){
-    float bank=-d*14.;
+    float bank=(riverHistory(p,n,f).w*255.-32.)/.26;
     float distanceAlong=p.x+.37*p.y;
     float speed=.38+.84*smoothstep(-54.,4.,bank);
     vec2 parcel=vec2(distanceAlong+t*speed,bank+12.*n.x);
     vec4 strand=noiseAt(parcel/vec2(1280.,107.));
     vec4 filament=noiseAt((parcel+strand.xy*6.)/vec2(354.,38.));
     float fleck=smoothstep(-.06,.31,strand.y+.36*filament.x);
-    float shoaling=(1.-smoothstep(-57.,24.,bank))*smoothstep(-144.,-69.,bank)*smoothstep(-.26,.18,n.z+.18*f.y+.16);
-    float suspension=(.08+.31*shoaling)*fleck;
-    deep=mix(vec3(.066,.145,.122),vec3(.554,.467,.298),suspension);
+    float shoaling=(1.-smoothstep(-68.,-4.,bank))*smoothstep(-144.,-69.,bank)*smoothstep(-.26,.18,n.z+.18*f.y+.16);
+    float suspension=(.13+.22*shoaling)*fleck;
+    deep=mix(vec3(.061,.208,.184),vec3(.554,.467,.298),suspension);
     vec4 bedforms=noiseAt(vec2(distanceAlong,bank)/vec2(217.,31.));
     float gravel=smoothstep(-.25,.25,bedforms.x+.33*g.z);
-    bottom=mix(vec3(.235,.228,.175),mix(vec3(.497,.433,.309),vec3(.818,.742,.574),gravel),shoaling);
+    bottom=mix(vec3(.235,.228,.175),mix(vec3(.497,.433,.309),vec3(.739,.653,.475),gravel),shoaling);
     absorb=vec3(.94,.74,.83);
   }
   if(place>3.5){
@@ -595,9 +597,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(land,pebbles,gravel);
   }
   if(place>2.5 && place<3.5){
-    float point=smoothstep(.03,.13,riverHistory(p,n,f).w)*(1.-smoothstep(.25,.49,riverHistory(p,n,f).w));
+    float age=riverHistory(p,n,f).w;
+    float point=smoothstep(.004,.035,age)*(1.-smoothstep(.057,.104,age));
+    float scrub=smoothstep(.26,.64,age);
+    land=mix(land,mix(vec3(.384,.302,.211),vec3(.143,.255,.087),scrub),.32*smoothstep(.25,.39,age));
     float levee=smoothstep(-.05,.14,-d)*(1.-smoothstep(.25,1.02,-d));
-    land=mix(land,vec3(.75,.672,.517),point*levee*.41);
+    land=mix(land,vec3(.75,.672,.517),point*levee*smoothstep(-.25,.25,n.w+f.y*.35));
   }
   if(place>3.5){
     float rim=-d+.38*f.y+.14*g.z+1.45*n.w;

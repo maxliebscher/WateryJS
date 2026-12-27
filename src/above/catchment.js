@@ -157,6 +157,8 @@ function migration(map){
   const best=new Float32Array(N*N)
   const knots=stations.map(()=>[0,0])
   for(let epoch=0;epoch<=18;epoch++){
+    // Avulsion leaves the first loop outside the next active belt.
+    if(epoch>0 && epoch<5)continue
     const t=epoch/18
     for(let i=0;i<stations.length;i++){
       const [x,y,dx,dy]=stations[i]
@@ -184,13 +186,14 @@ function migration(map){
             if(r2>=best[i] || r2>(epoch===18?112:76)**2)continue
             best[i]=r2
             const bank=Math.sqrt(r2)*Math.sign(py*dx-px*dy)
-            const inside=Math.max(0,-bank)
             const age=1-t
-            const depth=epoch===18
-              ? Math.min((half-bank)*.13,(half+bank)*.052,5)
-              : -.72+.49*Math.cos(.083*bank+epoch*.7)+.16*age
+            const depth=epoch===0
+              ? 1.53-.059*Math.abs(bank)
+              : epoch===18
+              ? Math.min((half-bank)*.16,(half+bank+14)*.044,5)
+              : -.65+.64*Math.cos(.083*bank+epoch*.7)+.16*age
             map[4*i+2]=encode(depth)
-            map[4*i+3]=Math.max(1,Math.round(255*age))
+            map[4*i+3]=epoch===18?Math.round(32+bank*.26):Math.round(64+191*age)
           }
         }
       }
