@@ -1241,21 +1241,25 @@ function growHabitat(seed,light,preview,focus,group,mat){
       }
     }
     const patchiness=.5+.5*sin(4*x+z*2)*cos(3*z+sin(7*x))
-    const length=(.085+(.15+rand()*.49)*patchiness)*Math.max(.09,1-1.42*exposure)
+    const shelter=Math.min(1,Math.hypot(x-15,z-.27)*1.5,
+      Math.hypot(x-15.56,z+.44)*2,Math.hypot(x-14.36,z+.59)*2)
+    const foreground=exp(-((x-14.64)**2)*4-((z-1.04)**2)*8)
+    const stretch=1+shelter*shelter*(.68+.21*sin(x*11+z*2))*(1-exposure)*(1-foreground)
+    const length=(.085+(.15+rand()*.49)*patchiness)*Math.max(.09,1-1.42*exposure)*stretch
     for(let j=0;j<7;j++){
-      const a=rand()*tau,l=length*(.55+.45*rand()),w=.013+rand()*.027
+      const a=rand()*tau,l=Math.min(length*(.47+.53*rand()),.88-.56*foreground),w=.008+rand()*.015
       const c=pick([0x78972b,0x557c1f,0x96a83b,0x33572a])
       // Integrate the midrib by arc length. Older outer blades turn
       // down under their own weight while young inner ones stay upright.
       if(l<.047)continue
       const close=!preview&&!light&&z>-.82&&Math.abs(x-15)<1.9
-      const segments=close?18:light?6:11,mid=[o]
+      const segments=close?24:light?8:14,mid=[o]
       const age=j/6,twist=sin(a*14+z*2)
       for(let k=1;k<=segments;k++){
         const t=(k-.5)/segments,tilt=.12+age*.47+t*t*(.81+1.55*age)+.17*twist
-        const heading=a+.43*sin(t*4+z)+.41*t*twist
+        const heading=a+.53*sin(t*4+z)+.53*t*twist
         const q=mid[k-1].clone().add(radial(heading,l/segments*sin(tilt),l/segments*cos(tilt)))
-        q.x+=l/segments*t*(.31+.14*cos(z*6))
+        q.x+=l/segments*t*(.47+.22*cos(z*6))
         mid.push(q)
       }
       const worn=age>.56&&twist>.02
@@ -1270,7 +1274,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
         const camber=(u-.5)*twist*t+.105*ridge+.08*cos(2*PI*u)
         q.add(radial(axis,width*(u-.5-.32*split),width*camber))
         const flecks=1+.1*sin(t*48+a)+.09*cos(t*26+z)
-        return [q,(.19+1.36*t+.29*ridge+.07*cos(6*PI*u))*flecks,l*t*t*.26,0,t>.86+.06*sin(7*u+a)?dry:c]
+        return [q,(.19+1.36*t+.29*ridge+.07*cos(6*PI*u))*flecks,l*t*t*(.19+.062*age),0,t>.86+.06*sin(7*u+a)?dry:c]
       },false)
     }
   }
