@@ -37,11 +37,21 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return max(-.38,max(3.-creek*.07,bank))-.69+.66*n.w-.021*min(y+114.+149.*n.z+36.*f.y,0.);
   }
   if(place<2.5){
-    float spread=1.2+sat((500.-y)/900.)*3.4;
-    float channel=abs(x/spread+48.*sin(y*.006)+95.*n.y);
-    float branch=x*.028/spread+y*.002+2.7*n.z+f.z*.29;
-    float braid=min(abs(sin(branch)),.31+abs(sin(branch+2.7*n.y+1.6*n.w)));
-    return max(3.2-.038*channel,3.6-5.8*braid-.008*abs(x/spread))-.66+1.21*n.w-.017*min(y+260.,0.);
+    // A widening gravel fan. Offset the individual threads independently
+    // so they rejoin downstream, leaving tapered mid-channel islands.
+    float fan=smoothstep(-520.,615.,-y);
+    float axis=x+.35*y+106.*n.y+68.*sin(y*.006);
+    float width=118.+fan*512.;
+    float u=axis/width;
+    float trunk=abs(axis-68.*sin(.012*y+2.*n.y));
+    float a=abs(u+.59*sin(.008*y+3.*n.x)+.29*n.w);
+    float b=abs(u-.73*sin(.005*y-1.6)+.41*n.z);
+    float c=abs(u+.91*sin(.004*y+.26)+.33*n.x);
+    float threads=max(2.6-a*12.,max(2.1-b*11.,1.43-c*9.));
+    float bars=abs(sin(axis*.027+2.7*n.z+1.3*f.w+.003*y));
+    float flood=1.48-abs(u)*1.6-1.63*bars;
+    float shelf=-.012*min(y+288.+250.*n.z+36.*f.w,0.);
+    return max(-1.1,max(max(2.56-.033*trunk,threads),flood))+shelf-.53+.78*n.w;
   }
   if(place<3.5){
     float r=length(q*vec2(.76,1.));
@@ -207,6 +217,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(vec3(.32,.288,.234),reed,marsh);
     land=mix(land,mix(vec3(.455,.432,.362),vec3(.195,.29,.198),mud),.43*(1.-smoothstep(2.,2.8,place)));
     land*=1.+.18*noiseAt(p/6.4).w*(1.-smoothstep(.4,3.,footprint));
+  }
+  if(place>1.5 && place<2.5){
+    float gravel=1.-smoothstep(.15,1.32,-d+1.5*n.z+.37*f.w);
+    land=mix(land,mix(vec3(.36,.337,.293),vec3(.69,.613,.504),smoothstep(.0,.52,-d)),gravel);
   }
   if(place>2.5 && place<3.5){
     float point=smoothstep(-140.,130.,p.x)*smoothstep(.0,.4,n.x+.32*f.z+.18);

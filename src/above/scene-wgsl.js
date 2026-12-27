@@ -64,12 +64,23 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 2.5 ) {
 
-		let spread: f32 = 1.2 + ( sat( ( 500. - y ) / 900. ) * 3.4 );
-		let channel: f32 = abs( ( ( x / spread ) + ( 48. * sin( y * .006 ) ) ) + ( 95. * n.y ) );
-		let branch: f32 = ( ( ( ( x * .028 ) / spread ) + ( y * .002 ) ) + ( 2.7 * n.z ) ) + ( f.z * .29 );
-		let braid: f32 = min( abs( sin( branch ) ), .31 + abs( sin( ( branch + ( 2.7 * n.y ) ) + ( 1.6 * n.w ) ) ) );
+		// A widening gravel fan. Offset the individual threads independently
+		// so they rejoin downstream, leaving tapered mid-channel islands.
 
-		return ( ( max( 3.2 - ( .038 * channel ), ( 3.6 - ( 5.8 * braid ) ) - ( .008 * abs( x / spread ) ) ) - .66 ) + ( 1.21 * n.w ) ) - ( .017 * min( y + 260., 0. ) );
+		let fan: f32 = smoothstep( -520., 615., -y );
+		let axis: f32 = ( ( x + ( .35 * y ) ) + ( 106. * n.y ) ) + ( 68. * sin( y * .006 ) );
+		let width: f32 = 118. + ( fan * 512. );
+		let u: f32 = axis / width;
+		let trunk: f32 = abs( axis - ( 68. * sin( ( .012 * y ) + ( 2. * n.y ) ) ) );
+		let a: f32 = abs( ( u + ( .59 * sin( ( .008 * y ) + ( 3. * n.x ) ) ) ) + ( .29 * n.w ) );
+		let b: f32 = abs( ( u - ( .73 * sin( ( .005 * y ) - 1.6 ) ) ) + ( .41 * n.z ) );
+		let c: f32 = abs( ( u + ( .91 * sin( ( .004 * y ) + .26 ) ) ) + ( .33 * n.x ) );
+		let threads: f32 = max( 2.6 - ( a * 12. ), max( 2.1 - ( b * 11. ), 1.43 - ( c * 9. ) ) );
+		let bars: f32 = abs( sin( ( ( ( axis * .027 ) + ( 2.7 * n.z ) ) + ( 1.3 * f.w ) ) + ( .003 * y ) ) );
+		let flood: f32 = ( 1.48 - ( abs( u ) * 1.6 ) ) - ( 1.63 * bars );
+		let shelf: f32 = -.012 * min( ( ( y + 288. ) + ( 250. * n.z ) ) + ( 36. * f.w ), 0. );
+
+		return ( ( max( -1.1, max( max( 2.56 - ( .033 * trunk ), threads ), flood ) ) + shelf ) - .53 ) + ( .78 * n.w );
 
 	}
 
@@ -290,6 +301,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		land = mix( vec3f( .32, .288, .234 ), reed, marsh );
 		land = mix( land, mix( vec3f( .455, .432, .362 ), vec3f( .195, .29, .198 ), mud ), .43 * ( 1. - smoothstep( 2., 2.8, place ) ) );
 		land *= 1. + ( ( .18 * noiseAt( p / 6.4 ).w ) * ( 1. - smoothstep( .4, 3., footprint ) ) );
+
+	}
+
+	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
+
+		let gravel: f32 = 1. - smoothstep( .15, 1.32, ( -d + ( 1.5 * n.z ) ) + ( .37 * f.w ) );
+		land = mix( land, mix( vec3f( .36, .337, .293 ), vec3f( .69, .613, .504 ), smoothstep( .0, .52, -d ) ), gravel );
 
 	}
 
