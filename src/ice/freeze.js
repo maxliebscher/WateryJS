@@ -72,35 +72,40 @@ export function gasLayers(seed,n,count,vessel){
   return layers
 }
 
-// Impact coordinates span 72 cm. Radial seams meet a closed polygon.
-// Each wedge has its own hinge and sinks towards the point of contact.
+// A compressed core splits into small plates inside a ring of larger
+// supported pieces. Distance to the bisector gives constant seam width
+// even where cracks run out towards the unbroken sheet.
 export function impactField(seed,n=512){
   const r=randomStream(seed+513),data=new Uint8ClampedArray(n*n*4)
-  const count=13,tau=Math.PI*2,angles=[],lengths=[],drops=[]
-  for(let i=0;i<count;i++){
-    angles.push((i+.61*r())*tau/count)
-    lengths.push(.069+.064*r())
-    drops.push(.16+.84*r())
+  const sites=[[.016,0,.92],[-.016,0,.81]]
+  for(const [count,radius] of [[8,.062],[12,.146]]){
+    const phase=r()*6.28
+    for(let i=0;i<count;i++){
+      const angle=phase+Math.PI*2*(i+.58*r())/count
+      const d=radius*(.75+.46*r())
+      sites.push([Math.cos(angle)*d,Math.sin(angle)*d*.84,radius>.1?0:.09+.85*r()**2])
+    }
   }
-  angles.push(angles[0]+tau)
-  lengths.push(lengths[0])
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
-    const x=(i/n-.5)*.72,y=(j/n-.5)*.72
-    const radius=Math.hypot(x,y)
-    let t=Math.atan2(y,x)+.04*Math.sin(33*x+25*y)+.011*Math.sin(113*y)
-    if(t<angles[0])t+=tau
-    let a=0
-    while(t>angles[a+1])a++
-    const u=t-angles[a],v=angles[a+1]-t
-    const limit=Math.sin(u+v)/(Math.sin(u)/lengths[a+1]+Math.sin(v)/lengths[a])
-    const gap=Math.min(u,v)*radius
-    const hinge=limit-radius+.002*(r()-.5)
-    const tip=Math.max(0,hinge/limit)
-    const split=ramp(.002,0,gap)*ramp(.33,.125,radius)
-    data[k]=255*tip*drops[a]
-    data[k+1]=255*Math.max(split,ramp(.004,0,Math.abs(hinge)))
-    data[k+2]=255*drops[a]
-    data[k+3]=255*ramp(.002,-.001,Math.min(gap-.002,hinge))
+    const u=(i/n-.5)*.72,v=(j/n-.5)*.72
+    const radius=Math.hypot(u,v)
+    if(radius>.33){data[k+3]=255;continue}
+    const x=u+.0014*Math.sin(145*v)+.0023*Math.sin(68*v+39*u)
+    const y=v+.0011*Math.sin(101*u+55*v)
+    let first=1,next=1,a=0,b=0
+    for(let h=0;h<sites.length;h++){
+      const site=sites[h],d=(x-site[0])**2+(y-site[1])**2
+      if(d<first){next=first;b=a;first=d;a=h}
+      else if(d<next){next=d;b=h}
+    }
+    const p=sites[a],q=sites[b]
+    const seam=(next-first)/(2*Math.hypot(p[0]-q[0],p[1]-q[1]))
+    const tip=ramp(.117,.012,radius)
+    const open=seam+.0008*(r()-.5)
+    data[k]=255*p[2]*tip
+    data[k+1]=255*ramp(.0024,.00047,open)*ramp(.33,.096,radius)
+    data[k+2]=255*p[2]
+    data[k+3]=255*(p[2]===0?1:ramp(.002,.0003,open))
   }
   return data
 }
