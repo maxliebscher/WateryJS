@@ -9,11 +9,20 @@ test('reef sections share finite buffers and shoals rewind without rebuilding ge
   assert.ok(tiles.length>10)
   const {attributes}=tiles[0].geometry
   for(const a of Object.values(attributes))assert.ok(a.array.every(Number.isFinite))
+  assert.ok(attributes.relief.array.includes(-1))
+  assert.ok(attributes.relief.array.includes(1))
+  assert.equal(attributes.relief.count,attributes.position.count)
   for(const {geometry:g} of tiles){
     assert.equal(g.attributes.position,attributes.position)
     assert.equal(g.index.count%3,0)
     assert.ok(g.index.array.every(i=>i<attributes.position.count))
-    assert.ok(Number.isFinite(g.boundingSphere.radius))
+    const {center,radius}=g.boundingSphere
+    assert.ok(Number.isFinite(radius))
+    const {position,bend}=attributes
+    for(const i of g.index.array){
+      const distance2=(position.getX(i)-center.x)**2+(position.getY(i)-center.y)**2+(position.getZ(i)-center.z)**2
+      assert.ok(distance2<=(radius-1.07*Math.abs(bend.getX(i)))**2)
+    }
   }
   const state=()=>meshes.map(m=>m.position.toArray())
   reef.update(1)

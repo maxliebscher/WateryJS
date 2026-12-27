@@ -51,7 +51,7 @@ function sunlight(positions,index){
 
 // Stitch rings, sharing seams for continuous normals on the living margins.
 function patch(coarse=false){
-  const positions=[],colors=[],index=[],flow=[]
+  const positions=[],colors=[],index=[],flow=[],relief=[]
   function grid(n,m,c,point,loop=true){
     if(coarse&&loop){
       n=Math.max(3,Math.round(n*.68))
@@ -59,10 +59,11 @@ function patch(coarse=false){
     }
     const base=flow.length, width=loop?n:n+1
     for(let j=0;j<=m;j++)for(let i=0;i<width;i++){
-      const [p,k=1,bend=0]=point(i/n,j/m)
+      const [p,k=1,bend=0,skin=0]=point(i/n,j/m)
       positions.push(p.x,p.y,p.z)
       colors.push(c.r*k,c.g*k,c.b*k)
       flow.push(bend)
+      relief.push(skin)
       if(j){
         const a=base+j*width+i,b=base+j*width+(i+1)%width
         if(loop||i<n)index.push(a-width,a,b,b,b-width,a-width)
@@ -110,6 +111,7 @@ function patch(coarse=false){
     geo.setAttribute('position',new Float32BufferAttribute(positions,3))
     geo.setAttribute('pigment',new Float32BufferAttribute(colors,3))
     geo.setAttribute('bend',new Float32BufferAttribute(flow,1))
+    if(tiles)geo.setAttribute('relief',new Float32BufferAttribute(relief,1))
     geo.computeVertexNormals()
     if(tiles){
       // Share attributes while culling individual sections of the dive.
@@ -149,9 +151,23 @@ function tissue(time){
   const bytes=new Uint8Array(256*256*4)
   for(let i=0;i<65536;i++){
     const x=i%256,y=i>>8,a=tau*x/256,b=tau*y/256
-    const f=sin(16*a+sin(4*b)*2)+cos(16*b+sin(5*a))
+    // Periodic, jittered corallites with radial septa and a dark mouth.
+    let nearest=2,angle=0
+    for(let j=-1;j<=1;j++)for(let k=-1;k<=1;k++){
+      const u=(x>>4)+k,v=(y>>4)+j,key=(u&15)*31+(v&15)*11
+      const dx=x/16-u-.5+.28*sin(key*4.74)
+      const dy=y/16-v-.5+.28*cos(key*7.31)
+      const d=dx*dx+dy*dy
+      if(d<nearest){
+        nearest=d
+        angle=Math.atan2(dy,dx)
+      }
+    }
+    const r=sqrt(nearest)
+    const ring=exp(-92*(r-.29)**2)
     bytes[4*i]=Math.abs(sin(i*12.9)*4375)%1*255
-    bytes[4*i+1]=64+190*exp(-5*(f-1.12)**2)
+    bytes[4*i+1]=82+ring*(116+52*cos(angle*12))-80*exp(-62*nearest)
+    bytes[4*i+3]=190-185*exp(-30*nearest)+50*exp(-180*(r-.18)**2)
     bytes[4*i+2]=255*exp(-70*(sin(3*a+sin(b*5))+sin(4*b+sin(a*4)))**2)
   }
   const map=new DataTexture(bytes,256,256)
@@ -170,12 +186,18 @@ function tissue(time){
     const uv=p.xz.add(p.y.mul(vec3(.35,0,.81).xz))
     const grain=texture(map,uv.mul(1.7)).add(texture(map,p.xy.sub(p.z.mul(.56)).mul(1.15))).mul(.5)
     const fleck=texture(map,p.zy.add(p.x.mul(.34)).mul(.23)).r
-    const ribs=texture(map,uv.mul(3)).g
+    const skin=attribute('relief','float')
+    const weights=normalWorld.mul(normalWorld)
+    const detail=texture(map,p.xz.mul(4.3)).mul(weights.y)
+      .add(texture(map,p.xy.mul(4.3)).mul(weights.z))
+      .add(texture(map,p.zy.mul(4.3)).mul(weights.x))
+    const ribs=skin.max(0).mul(detail.g.sub(.42)).mul(1.8)
+      .add(skin.negate().max(0).mul(detail.a.sub(.69)).mul(2.4))
     const floorUV=w.xz.sub(w.y.mul(.31))
     const refracted=floorUV.x.mul(7).add(floorUV.y.mul(5)).add(time).cos()
       .add(floorUV.y.mul(17).add(floorUV.x.mul(3)).sub(time.mul(2)).cos())
     const caustic=texture(map,floorUV.mul(.29).add(refracted.mul(.017)).add(time.mul(.012))).b
-    const m=grain.r.mul(.98).add(fleck.mul(.74)).add(ribs.mul(.97)).sub(.14).max(.08).mul(caustic.mul(1.4).add(1))
+    const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(1.4).add(1))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
     const beam=shaftUV.x.mul(4).add(shaftUV.y.mul(1.7)).add(time.mul(.42))
     const rays=beam.sin().add(beam.mul(2.26).sin().mul(.36)).max(0).pow(4).mul(.014)
@@ -226,7 +248,7 @@ export function createReefLife({seed=423,light=false}={}){
       const o=p.clone().add(radial(2.4*j,.28*r,j*r*.14)),s=rand()*6
       grid(r<.17?22:light?28:52,r<.17?4:6,c,(u,t)=>{
         const a=u*tau,f=t*r*(1-j*.1)*(1+.12*cos(a*5+s)+.06*sin(a*11))
-        return [o.clone().add(radial(a,f,f*(.18+.16*sin(a+s)+.09*sin(7*a+s)+.045*sin(a*(r<.17?9:17))))),(.14+t*t)*(t===1?1.8:1)]
+        return [o.clone().add(radial(a,f,f*(.18+.16*sin(a+s)+.09*sin(7*a+s)+.045*sin(a*(r<.17?9:17))))),(.14+t*t)*(t===1?1.8:1),0,.87]
       })
     }
   }
@@ -255,7 +277,7 @@ export function createReefLife({seed=423,light=false}={}){
               const width=w*(1-.37*t+.09*sin(u*19+5*t))
               const q=fork.clone().lerp(tip,t).add(radial(tau*u,width))
               q.add(radial(b,.074*r*t*(1-t)))
-              return [q,.56+.94*t]
+              return [q,.56+.94*t,0,1]
             })
             mound(tip,w*.73,w*.9,c.clone().lerp(new Color(0xfffbc3),.65),8)
           }
@@ -269,7 +291,7 @@ export function createReefLife({seed=423,light=false}={}){
       const maze=sin(21*x+sin(z*11)*2+sin(7*x))+sin(19*z+2*cos(8*x))
       const ridge=1-exp(-maze*maze*4)
       const f=r*(.91+.09*ridge+.044*sin(6*a)*cos(b))
-      return [p.clone().add(radial(a,f*cos(b),.85*f*sin(b))),(.075+1.05*ridge)*(.35+t)]
+      return [p.clone().add(radial(a,f*cos(b),.85*f*sin(b))),(.075+1.05*ridge)*(.35+t),0,1]
     })
   }
   function antler(p,r,c){
@@ -320,7 +342,7 @@ export function createReefLife({seed=423,light=false}={}){
         const w=r*(.154+.024*sin(6*y+i)+.009*sin(a*5+y*6))*(inside?.65:1)
         const q=o.clone().add(radial(a,w,h*y+.005*sin(a*3+i)))
         q.add(radial(b,.27*h*y))
-        return [q,inside?.08+.74*y**7:.39+y**2]
+        return [q,inside?.08+.74*y**7:.39+y**2,0,-1]
       })
     }
   }
@@ -421,7 +443,7 @@ export function createReefLife({seed=423,light=false}={}){
       const fold=sin(5*a+phase+1.6*t)+.41*sin(11*a-3*t+phase)
       const w=r*t*(1+.122*fold+.09*sin(3*a+phase))
       const q=o.clone().add(radial(a,w,r*(.27*t*t+.105*fold*t+.084*sin(3*a)*t)))
-      return [q,.3+.74*t+1.85*t**14+.11*fold*t]
+      return [q,.3+.74*t+1.85*t**14+.11*fold*t,0,.83]
     })
   }
   for(let i=0;i<430;i++){
@@ -627,7 +649,7 @@ export function createReefLife({seed=423,light=false}={}){
     const r=(1.03-.35*t-.47*t**4)*bulge
     return V(5+r*cos(a)-.17*t,.12+.85*t+.048*sin(6*a+t),.04+.9*r*sin(a))
   }
-  grid(96,36,new Color(0x93585b),(u,t)=>[shoulder(tau*u,t),.25+.43*t])
+  grid(96,36,new Color(0x93585b),(u,t)=>[shoulder(tau*u,t),.25+.43*t,0,1])
   for(let i=0;i<64;i++){
     const a=rand()*PI,t=.07+rand()*.84
     const q=shoulder(a,t)
@@ -640,6 +662,11 @@ export function createReefLife({seed=423,light=false}={}){
   antler(V(4.85,.88,-.03),.29,new Color(0xbfae88))
   fan(V(5.11,.82,-.12),.51,new Color(0xce6258))
   sponge(V(5.35,.49,.93),.153,new Color(0xec6630))
+  for(let i=0;i<320;i++){
+    const a=1.04+rand()*.63,t=.42+rand()*.41
+    const radius=.009+rand()**3*.035
+    mound(shoulder(a,t),radius,radius*1.14,pick([0xc89368,0x875777,0xac6350,0x694348]),8)
+  }
   seed=resume
   finish(mat,true,group)
   const plankton=patch()
