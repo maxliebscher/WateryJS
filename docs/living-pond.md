@@ -1,0 +1,52 @@
+# Living water
+
+Run `npm run dev` and open [the study](../examples/living.html). Drag across the pond to part the fronds. Each view is a fixed camera, framed for 16:9.
+
+| View | What to watch |
+| --- | --- |
+| [Pond](../examples/living.html?view=pond) and [eye level](../examples/living.html?view=eye) | Touch the carpet. The short wave travels ahead of the slowly closing opening. |
+| [Film](../examples/living.html?view=film) and [pollen](../examples/living.html?view=pollen) | Follow a particular fold through the eddies. Rafts coalesce at the perimeter. |
+| [Rock](../examples/living.html?view=rock) and [salt](../examples/living.html?view=salt) | The ledge floods every 14 simulation seconds. Salt starts after a drying interval. |
+| [Deep](../examples/living.html?view=deep) and [spring](../examples/living.html?view=spring) | Fog attenuates the shafts. In the spring a rising gas layer crosses the crust. |
+
+The default renderer uses WebGL 2. Append `&webgpu` to request Three.js WebGPURenderer, which can fall back to WebGL 2. Append `&quality=low` for smaller textures, coarser displacement and drainage grids, fewer bubbles and no MSAA.
+
+## Attaching a layer
+
+The three factories create an independent, centred square in the XZ plane. Supply a size in metres and place the mesh in the coordinate system of the host water. The browser builds the seeded maps once using Canvas 2D. Create layers outside the frame loop.
+
+```js
+import { createDuckweed, createSurfaceFilm, createClingingFoam } from 'wateryjs'
+
+const cover = createDuckweed({ size: 6, seed: 17, quality: 'high' })
+cover.mesh.position.y = waterLevel + 0.003
+scene.add(cover.mesh)
+cover.touch(0.3, -0.5)
+cover.dent(1, 0, 0.12, 0.008)
+
+const film = createSurfaceFilm({ size: 4, warm: true })
+film.mesh.position.set(6, waterLevel + 0.003, 0)
+scene.add(film.mesh)
+
+const foam = createClingingFoam({ size: 3, height: (x, z) => 0.05 * Math.sin(x + z) })
+foam.mesh.position.set(-5, waterLevel, 0)
+scene.add(foam.mesh)
+foam.wash(0.065)
+
+function advance(seconds) {
+  cover.update(seconds)
+  film.update(seconds)
+  foam.update(seconds)
+}
+
+function release(layer) {
+  layer.mesh.removeFromParent()
+  layer.dispose()
+}
+```
+
+Pass elapsed seconds once per simulation tick. Prefer a fixed step near 1/60 s for repeatable runoff. The update paths reuse typed arrays and mesh buffers. The host owns rendering, picking and water shading. Convert world hits to local coordinates before calling `touch(x, z)`. The newest twelve touches deform the carpet for about eight seconds. `dent(x, z, radius, depth)` adds a permanent depression. The carpet uses a baked sheet of individual blades, so blades within a grid cell deform together. The example uses a baked canopy reflection distorted by wave height.
+
+Film UVs follow inverse rotations with radius-dependent angular speed. The time integrals are bounded, so the pigment can unwind without resampling an already filtered frame. Bubble collisions combine projected area. Rafts drift independently of pigment.
+
+Foam samples the local height function once. Use matching terrain tessellation for sharp relief (320 subdivisions per side on high, 160 on low). `wash(level)` fills up to a local elevation in metres. Four-neighbour flux drains the open boundaries. Evaporation reveals pale deposits near the wetting limit. The spring and submerged lights are example scenery. Hardware throughput at 1440p remains unmeasured.
