@@ -11,7 +11,7 @@ test('visible particles remain below four millimetres across scales and legacy i
       assert.ok(size>0&&size<=radius&&2*size*scale<.004)
     }
   }
-  const {metresPerUnit}=readMesh('public/bay.wgm')
+  const {metresPerUnit}=readMesh('public/channel.wgm')
   const air=entrain({mesh:{scale:metresPerUnit}},24,6138)
   const packed=new Uint16Array(air.capacity*4)
   const count=air.encode(packed,new Int8Array(packed.length))
@@ -20,7 +20,7 @@ test('visible particles remain below four millimetres across scales and legacy i
 })
 
 test('the sand bed shares vertices and has continuous normals under water',()=>{
-  const {positions:p,indices:t}=readMesh('public/bay.wgm').bodies.find(b=>b.kind==='bed')
+  const {positions:p,indices:t}=readMesh('public/channel.wgm').bodies.find(b=>b.kind==='bed')
   const normals=new Map(),vertices=new Map()
   let adjacent=0
   for(let k=0;k<t.length;k+=3){
@@ -44,4 +44,20 @@ test('the sand bed shares vertices and has continuous normals under water',()=>{
     }
   }
   assert.ok(adjacent>10000)
+})
+
+test('channel art stays in sync and the arch spans a wet passage',async()=>{
+  const {distanceGrid}=await import('../tools/foam/mesh.mjs')
+  const {readFileSync}=await import('node:fs')
+  const {art,swell,bodies,bytes}=readMesh('public/channel.wgm')
+  assert.deepEqual(art,JSON.parse(readFileSync('public/channel.json')))
+  assert.ok(bytes.length<2e6)
+  assert.equal(swell.period,96)
+  assert.ok(art.cameras.channel.eye[1]<.35)
+  const rock=distanceGrid([bodies[0]],48)
+  assert.ok(rock.at(swell.axis,0,1.12)>.08)
+  let roof=false
+  for(let z=.85;z<1.38;z+=.025)
+    if(rock.at(swell.axis,.58,z)<0)roof=true
+  assert.ok(roof)
 })

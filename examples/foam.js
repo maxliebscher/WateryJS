@@ -3,15 +3,16 @@ import {createView} from './foam-view.js'
 
 const params=new URLSearchParams(location.search)
 const fixed=params.has('frame'),lite=params.get('quality')==='lite'
-let lee=params.get('view')==='lee',loaded=0,screen,frame=0,playing=!fixed,speed=1
+let steps=params.get('view')==='steps',loaded=0,screen,frame=0,playing=!fixed,speed=1
+let art
 const file=params.get('cache')||new URL('../cove.wfw',location.href)
 const status=document.querySelector('output')
 const controls=document.querySelector('nav')
-const [bay,close,toggle,slow,quality]=controls.querySelectorAll('button')
+const [channel,close,toggle,slow,quality]=controls.querySelectorAll('button')
 const seek=controls.querySelector('input')
 
 function start(bytes,info){
-  screen=createView(bytes,info,lite)
+  screen=createView(bytes,info,lite,art)
   const {count}=info
   const duration=count-1+8
   let last=performance.now(),drag=false
@@ -24,10 +25,10 @@ function start(bytes,info){
     if(!fixed&&seek.valueAsNumber!==Math.floor(frame))seek.valueAsNumber=Math.floor(frame)
   }
   function camera(value){
-    lee=value
-    bay.setAttribute('aria-pressed',!lee)
-    close.setAttribute('aria-pressed',lee)
-    screen.pose(lee)
+    steps=value
+    channel.setAttribute('aria-pressed',!steps)
+    close.setAttribute('aria-pressed',steps)
+    screen.pose(steps)
     screen.draw(frame)
   }
   let tick=0
@@ -41,12 +42,12 @@ function start(bytes,info){
     requestAnimationFrame(animate)
   }
   window.renderAt=t=>draw(t*24)
-  camera(lee)
+  camera(steps)
   if(fixed)draw(Number(params.get('frame')))
   else{
     controls.hidden=false
     seek.max=loaded-1
-    bay.onclick=()=>camera(false)
+    channel.onclick=()=>camera(false)
     close.onclick=()=>camera(true)
     toggle.onclick=()=>{
       playing=!playing
@@ -59,7 +60,7 @@ function start(bytes,info){
     quality.setAttribute('aria-pressed',lite)
     quality.onclick=()=>{
       const url=new URL(location.href)
-      url.searchParams.set('view',lee?'lee':'bay')
+      url.searchParams.set('view',steps?'steps':'channel')
       if(lite)url.searchParams.delete('quality')
       else url.searchParams.set('quality','lite')
       location.assign(url)
@@ -73,11 +74,11 @@ function start(bytes,info){
     canvas.onlostpointercapture=()=>{drag=false}
     canvas.onpointermove=e=>{
       if(!drag)return
-      screen.pose(lee,-e.movementX*.004,e.movementY*.004)
+      screen.pose(steps,-e.movementX*.004,e.movementY*.004)
       if(!playing)screen.draw(frame)
     }
     canvas.onwheel=e=>{
-      screen.pose(lee,0,0,e.deltaY*.0007)
+      screen.pose(steps,0,0,e.deltaY*.0007)
       if(!playing)screen.draw(frame)
     }
     requestAnimationFrame(animate)
@@ -88,6 +89,7 @@ function start(bytes,info){
 }
 
 try{
+  art=await (await fetch(new URL('../channel.json',location.href))).json()
   await stream(await fetch(file),(bytes,info,keys)=>{
     loaded=keys
     if(!fixed)seek.max=keys-1

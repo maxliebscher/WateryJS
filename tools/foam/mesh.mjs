@@ -5,6 +5,11 @@ export function readMesh(path){
   const bytes=readFileSync(path)
   const scene=JSON.parse(gunzipSync(bytes))
   if(scene.version!==1||!scene.bodies?.length)throw Error('Expected WGM version 1')
+  if(scene.swell){
+    const {period,force,axis}=scene.swell
+    if(!Number.isInteger(period)||period<24||period>240||!Number.isFinite(force)||force<=0||
+      force>12||!Number.isFinite(axis)||Math.abs(axis)>1)throw Error('Invalid swell')
+  }
   for(const {positions:p,indices:t,kind} of scene.bodies){
     if(!['rock','bed','ledge'].includes(kind)||!p.length||!t.length||p.length%3||t.length%3||
       !p.every(Number.isFinite)||!t.every(i=>Number.isSafeInteger(i)&&i>=0&&3*i<p.length))

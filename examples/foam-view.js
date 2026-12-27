@@ -1,8 +1,8 @@
 import * as T from 'three'
 import {side,points,bedSide,header,spray,fanPoints,contactSpray,interpolate} from './foam-web.js'
-import {water,surfaceVertex,stone,stoneVertex} from './cove-light.js'
+import {distanceSky,water,surfaceVertex,stone,stoneVertex} from './cove-light.js'
 
-export function createView(bytes,info,lite){
+export function createView(bytes,info,lite,art){
   const renderer=new T.WebGLRenderer({antialias:!lite,preserveDrawingBuffer:new URLSearchParams(location.search).has('frame')})
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(26,1,.012,12)
   const canvas=renderer.domElement
@@ -49,6 +49,10 @@ export function createView(bytes,info,lite){
     pixel:{value:new T.Vector2()},clipRange:{value:new T.Vector2(camera.near,camera.far)},
     wind:{value:new T.Vector2()},phase:{value:0},metres:{value:info.scale},
     bottom:{value:map(terrain,bedSide)},level:{value:level},grain:{value:grain}}
+  for(const name of ['sun','sunColor','sky','horizon','stone','seam','sea','sand'])
+    uniforms[name+'Tint']={value:new T.Vector3(...art[name])}
+  uniforms.sunTint.value.normalize()
+  uniforms.power={value:art.energy}
   function add(geometry,vertexShader,fragmentShader,pass=scene){
     const mesh=new T.Mesh(geometry,new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,
       side:T.DoubleSide,defines:lite?{LITE:1}:{}}))
@@ -74,6 +78,22 @@ export function createView(bytes,info,lite){
   rock.setAttribute('occlusion',new T.BufferAttribute(ao,1))
   rock.setAttribute('moisture',wet)
   add(rock,stoneVertex,stone,cliffs)
+  // Static occluders only. Cache the sun view once for both rock and water.
+  const light=new T.OrthographicCamera(-1.6,1.6,1.6,-1.6,.1,8)
+  light.position.copy(uniforms.sunTint.value).multiplyScalar(4)
+  light.position.z+=.5
+  light.lookAt(0,0,.5)
+  const size=lite?512:1536
+  const shade=new T.WebGLRenderTarget(size,size,{depthTexture:new T.DepthTexture(size,size)})
+  cliffs.overrideMaterial=new T.MeshBasicMaterial({side:T.DoubleSide})
+  renderer.setRenderTarget(shade)
+  renderer.render(cliffs,light)
+  renderer.setRenderTarget(null)
+  cliffs.overrideMaterial.dispose()
+  cliffs.overrideMaterial=null
+  uniforms.shade={value:shade.depthTexture}
+  uniforms.lightMatrix={value:new T.Matrix4().multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse)}
+  add(new T.PlaneGeometry(2,2),distanceSky.vertex,distanceSky.fragment,cliffs)
   const sea=new T.PlaneGeometry(2,2,side-1,side-1)
   sea.rotateX(-Math.PI/2)
   sea.translate(0,0,.5)
@@ -107,19 +127,20 @@ export function createView(bytes,info,lite){
   }))
   dust.frustumCulled=false
   scene.add(dust)
-  let yaw=0,pitch=0,zoom=1,lee=false
+  let yaw=0,pitch=0,zoom=1,steps=false
   function pose(close,dx=0,dy=0,dz=0){
-    if(close!==lee){yaw=pitch=0;zoom=1;lee=close}
-    yaw=T.MathUtils.clamp(yaw+dx,-.34,.34)
-    pitch=T.MathUtils.clamp(pitch+dy,-.17,.23)
-    zoom=T.MathUtils.clamp(zoom+dz,.76,1.08)
-    const target=lee?[-.041,.051,.451]:[.038,.098,.385]
-    const theta=(lee?-.79:-.322)+yaw,phi=(lee?.62:.738)+pitch
-    const r=(lee?.91:2.05)*zoom
+    if(close!==steps){yaw=pitch=0;zoom=1;steps=close}
+    yaw=T.MathUtils.clamp(yaw+dx,-.16,.16)
+    pitch=T.MathUtils.clamp(pitch+dy,-.04,.24)
+    zoom=T.MathUtils.clamp(zoom+dz,.83,1.04)
+    const {at:target,eye,lens}=steps?art.cameras.steps:art.cameras.channel
+    const x=eye[0]-target[0],y=eye[1]-target[1],z=eye[2]-target[2]
+    const theta=Math.atan2(x,z)+yaw,phi=Math.atan2(y,Math.hypot(x,z))+pitch
+    const r=Math.hypot(x,y,z)*zoom
     camera.position.set(target[0]+r*Math.sin(theta)*Math.cos(phi),
       target[1]+r*Math.sin(phi),target[2]+r*Math.cos(theta)*Math.cos(phi))
     camera.lookAt(...target)
-    camera.fov=2*Math.atan(.36/Math.max(1.13,camera.aspect))*180/Math.PI
+    camera.fov=2*Math.atan(18/lens/Math.max(1.13,camera.aspect))*180/Math.PI
     camera.updateProjectionMatrix()
   }
   function resize(){
@@ -129,7 +150,7 @@ export function createView(bytes,info,lite){
     shore.setSize(canvas.width,canvas.height)
     uniforms.pixel.value.set(1/canvas.width,1/canvas.height)
     canvas.style.cssText='width:100%;height:100vh;touch-action:none;cursor:grab'
-    pose(lee)
+    pose(steps)
   }
   resize()
   const {count,first,period}=info

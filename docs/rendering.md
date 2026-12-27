@@ -551,7 +551,7 @@ The light test keeps the camera stationary and samples the lower half of a 768 Ã
 
 ## Wet foam
 
-See [the interactive bay](../examples/cove.html), [web cache](foam-web.md) and [Cycles workflow](foam-film.md). The following commands bake the standalone inlet for offline use.
+See [Amber Narrows](../examples/cove.html), [web cache](foam-web.md) and [Cycles workflow](foam-film.md). The following commands bake the standalone inlet for offline use.
 
 ### Bake locally
 

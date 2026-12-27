@@ -1,7 +1,7 @@
-# Interactive bay
+# Amber Narrows in WebGL
 
 Run `npm run dev` and open [Cove](../examples/cove.html). Drag to orbit,
-scroll to zoom and use Bay or Lee to change the view. Pause, scrub or
+scroll to zoom and use Channel or Steps to change the view. Pause, scrub or
 select quarter speed. Lite caps the render size at 960 × 640, drops MSAA
 and omits the finest noise octave. Playback needs WebGL 2 and gzip
 DecompressionStream.
@@ -12,11 +12,11 @@ With Node 24, from the checkout, pass the directory containing the film
 export and the destination file. The packer needs no installed packages.
 
 ```sh
-node tools/foam/web.mjs out/f40r12 test-results/bay40.wfw
+node tools/foam/web.mjs test-results/channel-film40 test-results/channel40.wfw
 npm run dev
 ```
 
-Open `/examples/cove.html?view=bay&cache=/test-results/bay40.wfw`.
+Open `/examples/cove.html?view=channel&cache=/test-results/channel40.wfw`.
 Append `&quality=lite` or `&frame=47` for a fixed, zero-based capture
 relative to the start of the export. Serve the file as binary data.
 The gzip stream is part of the format, so do not mark it as HTTP gzip
@@ -29,12 +29,12 @@ uses 32-bit indices. Only the static rock cage has a 65,535 vertex limit.
 Both packed and decoded files must be below 12,000,000 bytes. Oversize
 inputs fail before replacing the output.
 
-The bundled bay uses 96 frames at 40 cells per metre. For a smaller local check run
+To reproduce the bundled 96-frame sample at 12 cells/m run
 
 ```sh
-node tools/foam/bake.mjs --mesh public/bay.wgm --res 14 --seed 6138 --frames 60 --out test-results/web15
-node tools/foam/film/export.mjs test-results/web15 test-results/f15 0 59
-node tools/foam/web.mjs test-results/f15 test-results/coarse.wfw
+node tools/foam/bake.mjs --mesh public/channel.wgm --res 12 --seed 6138 --frames 96 --out test-results/coarse
+node tools/foam/film/export.mjs test-results/coarse test-results/f12 0 95
+node tools/foam/web.mjs test-results/f12 public/cove.wfw
 node --test test/foam-web.test.mjs
 ```
 

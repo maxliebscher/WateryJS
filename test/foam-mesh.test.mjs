@@ -45,8 +45,8 @@ test('sphere, slotted block and overlapping solids have signed metric distances'
   near(distanceGrid([open],48).at(-.18,.13,.4),-.1)
 })
 
-test('closed tank conserves marker volume for each solid and passes water through the cove',()=>{
-  const bodies=readMesh('public/cove.wgm').bodies
+test('closed tank conserves marker volume for each solid and passes water through the channel',()=>{
+  const bodies=readMesh('public/channel.wgm').bodies
   for(const parts of [...fixtures,bodies]){
     const grid=distanceGrid(parts,40)
     const sim=liquid(12,6138,grid),initial=sim.metrics().volume

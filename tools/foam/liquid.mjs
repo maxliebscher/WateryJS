@@ -96,12 +96,20 @@ export function liquid(res,seed,mesh=null){
   let before=0,after=0
   function step(dt,time){
     occupancy()
-    const phase=2*Math.PI*time/((bay?90:64)/24)
+    const swell=mesh?.swell,phase=2*Math.PI*time/((swell?.period??(bay?90:64))/24)
     // Oblique, broad wave packet. Ease off in the narrow western pocket
     // so the run-up travels along the wall instead of focusing in it.
     const forcing=bay?6.6:7.65*Math.max(.78,Math.min(1,Math.sqrt(20/res)))
     for(let i=0;i<n;i++){
       const lateral=(i-.5)*h-1
+      // Concentrate the packet through the arch. The two shoulders
+      // arrive at different times, sweeping the exposed steps in turn.
+      if(swell){
+        const off=lateral-swell.axis
+        const packet=Math.max(0,Math.sin(phase+.17-.55*off))
+        drive[i]=swell.force*(.54+.62*Math.exp(-6*off*off))*packet**4
+        continue
+      }
       drive[i]=forcing*(.92+.08*Math.tanh(5*lateral))*Math.max(0,Math.sin(phase+.15-.32*lateral))**3
     }
     for(let axis=0;axis<3;axis++){

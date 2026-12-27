@@ -1,81 +1,44 @@
-# Mesh cove
+# Amber Narrows
 
-For the four-metre bay and its high camera, see [Bay](bay.md).
+A swell enters through a sandstone arch and breaks on staggered shelves.
+The Channel camera faces the sea. Steps faces the wash on the lower shelf.
+Both [WebGL](foam-web.md) and [Cycles](foam-film.md) use the camera poses,
+sky, low side light, sea and mineral palette from `public/channel.json`.
+The mesh embeds that lighting and camera snapshot for offline rendering.
+Regenerate the mesh after editing the scene, before baking.
 
-The cove is a two-metre wave tank with a constriction between basalt blocks,
-a scoured bed and a sheltered return pool. Six boulders and a stratified
-ledge sit over a closed sand bed. The `gap` camera looks through the throat
-with a 35 mm lens. The 40 mm `lee` camera moves diagonally towards the wet
-rock. The camera positions advance 13 and 7.2 cm respectively in six seconds.
-In Cycles `cove` is an alias for `gap`.
+## Four seconds at 24 fps
 
-## Run the scene
-
-Use Node 24 and Blender 5.2 from the project root. The committed mesh is
-ready to bake. No generator checkout is required to run it.
+Run with Node 24, no packages required. After interruption, repeat the first command
+with `--resume` appended if `checkpoint.bin` exists. Each directory belongs to a single scene and resolution.
 
 ```sh
-node tools/foam/bake.mjs --mesh public/cove.wgm --res 40 --seed 6138 --frames 144 --out test-results/cove/r40
-node tools/foam/film/export.mjs test-results/cove/r40 test-results/cove/export40 0 143
-blender -b --factory-startup --python tools/foam/film/render.py -- test-results/cove/export40 gap 0 143 test-results/cove/gap40 128
-blender -b --factory-startup --python tools/foam/film/render.py -- test-results/cove/export40 lee 0 143 test-results/cove/lee40 128
+node tools/foam/bake.mjs --mesh public/channel.wgm --res 40 --seed 6138 --frames 96 --out test-results/channel40
+node tools/foam/film/export.mjs test-results/channel40 test-results/channel-film40 0 95
+node tools/foam/web.mjs test-results/channel-film40 test-results/channel40.wfw
+blender -b --factory-startup --python-exit-code 1 --python tools/foam/film/render.py -- test-results/channel-film40 channel 0 95 test-results/channel-images 128
 ```
 
-Assemble each sequence of five-digit PNGs at 24 fps. For a first check,
-replace `0 143` on the **render** lines with `24 25` for the crest and
-`44 45` for the return. The exporter replays area history from zero.
-Use a fresh output directory for a different scene. To continue a bake
-repeat the same bake command with `--resume`. It checks the mesh bytes,
-version, seed and resolution against the saved state. Do not mix sidecars.
+For the second camera replace `channel` with `steps` and choose a separate
+output folder. The browser blends across the cut. The offline frames
+contain the simulated motion without that transition.
 
-For interactive playback see the [web loop](foam-web.md). Its cameras are composed for the four-metre bay.
+On a shared CPU, 192 warm-up and 96 output frames took 239 seconds at
+12 cells/m. One 40 cells/m solver frame took 103 seconds, giving roughly
+8 hours for 288 such frames. Allow 8–12 hours including changes in load
+and checkpointing, excluding export and rendering. This is an estimate.
 
-The older [inlet commands](foam-film.md) still work without `--mesh`.
-
-## Sizing
-
-```sh
-node tools/foam/bake.mjs --mesh public/cove.wgm --res 16 --seed 6138 --frames 144 --out test-results/cove/r16
-node tools/foam/bake.mjs --mesh public/cove.wgm --res 80 --seed 6138 --frames 144 --out test-results/cove/r80
-```
-
-Each includes 128 warm-up steps at the output frame rate, followed by
-144 stored frames. Planning estimates for this geometry and one worker
-include the extra grid and the three winding scans. Solver work scales
-roughly with cell count times substeps times pressure iterations.
-Machine load, geometry and the number of active cells matter.
-
-| Cells/m | Bake RAM allowance | Bake wall time | Export RAM allowance | Export wall time |
-| --- | ---: | ---: | ---: | ---: |
-| 16 | 256 MiB | 55 s measured | 512 MiB | 1–3 min |
-| 40 | 640 MiB | 35–80 min | 1 GiB | 5–20 min |
-| 80 | 2 GiB | 10–22 h | 3 GiB | 30–120 min |
-
-The coarse bake on Linux AMD EPYC 9V74, Node 24.22.3, reached about
-121 MiB sampled RSS. The larger sizes and export times are estimates.
-For a 40 cells/m Cycles render at 1280 × 720, reserve 12–20 GiB host RAM
-and approximately 5–9 GiB on **each** RTX 3080. Allow 1–3 min per image
-on the pair, or 2.4–7.2 hours per camera. These are estimates based on
-earlier scenes, not a measured upper bound. Both devices hold a copy of
-the BVH. Check the first crest frame for memory before a long run.
-CPU checks used Blender 4.3.2 at reduced resolution without denoising.
-
-## Generate a different level of detail
-
-The optional development tool consumes the public GeoloJS checkout directly.
-It uses its seeded piece generator, then shapes tide wear, cuts and bedding
-and builds a closed sand volume. The runtime has no generator dependency.
-The default 24-segment output has 52,064 triangles and occupies 411,794
-bytes. The 48-segment variant has 197,216 triangles. Regenerate the bake
-whenever the geometry changes.
+## Rebuild the solids (development only)
 
 ```sh
 git clone https://github.com/maxliebscher/GeoloJS.git ../GeoloJS
-git -C ../GeoloJS checkout 7585ddca35af72a12f05eb236d3ed7c9f71afccf
-mkdir -p test-results/cove
-node tools/foam/cove.mjs ../GeoloJS test-results/cove/fine.wgm 48
-node tools/foam/cove.mjs ../GeoloJS test-results/cove/compact.wgm 24
+git -C ../GeoloJS checkout 3ceb658a958eac903859b1f579dba0100ad35134
+node tools/foam/channel.mjs ../GeoloJS
 ```
+
+The generator uses the GeoloJS sandstone sea arch and individual blocks.
+The optional `swell` object controls the incoming wave packet and impact
+response. The `art` object travels with the mesh into the film export.
 
 ## WGM version 1
 
@@ -93,7 +56,7 @@ terrain below the tank and include its sides. A minimal tetrahedron is
 "indices":[0,2,1, 0,1,3, 0,3,2, 1,2,3]}]}
 ```
 
-Use metres with Y up, still water at Y = 0. The domain is
+Use scene units (two metres here, set by metresPerUnit) with Y up, still water at Y = 0. The domain is
 X in [−1, 1], Y in [−0.4, 0.6], Z in [−0.5, 1.5]. Waves enter from
 positive Z. Keep gaps and thin ledges at least three solver cells across.
 Samples are taken along each coordinate axis. Nonzero winding intervals
@@ -117,21 +80,3 @@ then Y and Z, dimensions (2r+1, r+1, 2r+1), starting at the domain minimum.
 This replaces the planar profile for mesh scenes. The [WFP1](foam-film.md)
 coordinates map (x,y,z) to (x,−z,y). Contact uses the same signed grid.
 The renderer ignores legacy kind 1 caps. It renders only clear kind 2 spray as separate particles.
-
-## Checks and boundaries
-
-At 16 cells/m with seed 6138 the 144 measured particle volumes stayed
-within 0.000001 m³ of 0.632965 m³. Maximum absolute reconstructed volume
-error was 0.01491%. Energy ranged from 1819 to 1954 J under forcing.
-Mean final-substep RMS divergence fell from 0.937 to 0.168 per second.
-A supported peak took 0.438 s to descend 10 cm against 0.143 s for a
-ballistic particle. Mean longitudinal surface velocity near the throat
-(|X| < 0.093 m, |Z − 0.45| < 0.048 m, Y > −0.11 m) varied from −0.56
-to +0.71 m/s. This measurement is a velocity, not a discharge.
-
-`node --test test/foam-mesh.test.mjs` checks analytic distances,
-a missing facet, overlapping interiors, independent wetness, marker
-conservation and transport through the gap. The scene is a finite tank.
-Diagnostic `eye` and `far` views expose its edges. The film uses static
-pinned drops and shells. The mesh cameras are composed for the supplied
-geometry. Other layouts may need their own camera poses.

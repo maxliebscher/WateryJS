@@ -1,6 +1,6 @@
 # Cycles film workflow
 
-See [the mesh cove](cove.md) for arbitrary solids, the gap and lee cameras and the six-second bake.
+See [Amber Narrows](cove.md) for the sandstone scene, both cameras and the four-second bake.
 
 Use the repository checkout, Node 24 and a Blender 5.2 installation with
 Cycles. The tools run separately from the browser and the npm package.

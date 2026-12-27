@@ -53,7 +53,7 @@ export function impact(scene,mesh,res,seed,bursts=false){
       if(density(u,v,w)>30){
         velocity(u,v,w,speed,0)
         const rise=speed[2],slam=Math.max(0,(-speed[0]*a-rise*b+speed[1]*c)*inv)
-        const impulse=scale*Math.max(0,rise+.9*slam)
+        const impulse=scale*Math.max(0,rise+(scene.swell?1.28:.9)*slam)
         mass=Math.min(1,mass+.43*impulse)
         if(impulse>.35&&density(u,v+1.4*h,w)<62&&random()<Math.min(.6,(impulse-.35)*.45)){
           if(bursts){

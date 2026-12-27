@@ -33,7 +33,10 @@ if(isMainThread){
   const scale=scene?.metresPerUnit??1,res=resolution*scale
   if(![1,2].includes(scale)||res>128)throw Error('Use 1 or 2 metres per unit and at most 128 cells per unit')
   const mesh=scene?distanceGrid(scene.bodies,Math.max(48,res)):null
-  if(mesh)mesh.scale=scale
+  if(mesh){
+    mesh.scale=scale
+    mesh.swell=scene.swell
+  }
   const wet=scene?surfaceFilm(scene.bodies,res):null
   const sim=liquid(res,seed,mesh),steps=Math.ceil(res/5),dt=1/(24*steps)
   const air=entrain(sim,res,seed)
@@ -44,7 +47,7 @@ if(isMainThread){
   const arrays=[film.height,high,...air.arrays,...sim.positions,...sim.speeds,sim.crest]
   if(wet)arrays.push(wet.height)
   const version=mesh?10:9,markers=markerWriter(sim,res)
-  const warmup=scale===2?180:128
+  const warmup=mesh?.swell?2*mesh.swell.period:scale===2?180:128
   let start=-warmup
   if(resume){
     const state=deserialize(readFileSync(checkpoint))

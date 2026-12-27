@@ -20,7 +20,7 @@ export function entrain(sim,res,seed){
     for(let s=0;s<trials;s++){
       const p=Math.floor(rand()*sim.count)
       const a=positions[0][p],b=positions[1][p],c=positions[2][p]
-      if(b<-.12||c>.79||Math.abs(a)>.94)continue
+      if(b<-.12||c>(mesh?.swell?1.18:.79)||Math.abs(a)>.94)continue
       const id=1+Math.floor((a+1)*res)+n*(1+Math.floor((b+.4)*res))+slab*(1+Math.floor((c+.5)*res))
       const slam=(mesh?mesh.at(a,b,c):c-face(a,b))<.11&&speeds[1][p]>.22
       const plunge=speeds[1][p]<-.4&&density[id]<.89&&density[id-n]>.48
@@ -43,10 +43,10 @@ export function entrain(sim,res,seed){
         state[1]=(i+1)%capacity
         const offset=(rand()-.5)*length
         x[i]=a+offset
-        y[i]=b-rand()*.042
+        y[i]=b-rand()*(mesh?.swell&&plunge ? .076 : .042)
         z[i]=c+offset*slope+(rand()-.5)*(fold?.062:.026)
         u[i]=speeds[0][p];v[i]=speeds[1][p];w[i]=speeds[2][p]
-        age[i]=0;life[i]=1.7+rand()*4.6
+        age[i]=0;life[i]=mesh?.swell?1.15+rand()*2.9:1.7+rand()*4.6
         radius[i]=small?.00025+.0007*rand()**3:.0005+.0095*rand()**7
       }
     }

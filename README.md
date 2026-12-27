@@ -70,7 +70,7 @@ In [Beach](https://maxliebscher.github.io/WateryJS/?study=swash&view=reef), watc
   <a href="https://maxliebscher.github.io/WateryJS/?study=freeze&amp;view=step"><img src="docs/media/ice.webp" width="49%" alt="The rim of a frozen lake breaks into floating plates beneath a boot"></a>
 </p>
 
-**[Watch foam wash around the rocks](https://maxliebscher.github.io/WateryJS/examples/cove.html)**. Orbit the bay, follow the rafts in Lee or play at quarter speed. [Pack a web loop](docs/foam-web.md) · [Render in Cycles](docs/foam-film.md)
+**[Explore Amber Narrows](https://maxliebscher.github.io/WateryJS/examples/cove.html)**. Follow the swell through a sandstone arch or watch it drain off the steps at quarter speed. [Pack a web loop](docs/foam-web.md) · [Render in Cycles](docs/foam-film.md)
 
 **[Explore the breaking wave](https://maxliebscher.github.io/WateryJS/examples/barrel.html)** in WebGL 2. Drag to orbit, switch between Outside and Tube, or slow the break to quarter speed. [Lite mode](https://maxliebscher.github.io/WateryJS/examples/barrel.html?quality=lite) reduces the load on integrated graphics. [Local setup](docs/barrel.md)
 

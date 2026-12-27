@@ -14,6 +14,11 @@ from mathutils import Vector
 directory, view, first, last, output, samples = sys.argv[sys.argv.index("--") + 1:]
 directory, output = Path(directory), Path(output)
 meta = json.loads((directory / "scene.json").read_text())
+art = meta.get("art")
+def blender_xyz(position):
+    x,y,z = position
+    return (x,-z,y)
+
 mesh_res = meta.get("mesh")
 scale = meta.get("metresPerUnit",1)
 bay = scale==2
@@ -89,8 +94,12 @@ camera.data.lens = 39
 camera.data.clip_start = .008
 camera.location = (-.168, -1.33, .408)
 aim(camera, (-.279, -.265, .082))
+shot = None
+if art:
+    cameras = art["cameras"]
+    shot = cameras["channel" if view in ("clay","foam-only") else view]
 bay_pass = bay and view in ("clay","foam-only")
-if bay_pass or view in ("gap","lee","cove","bay"):
+if shot or bay_pass or view in ("gap","lee","cove","bay"):
     if not mesh_res:
         raise ValueError("These cameras need a mesh bake")
     camera.data.lens = 50 if bay else 35 if view!="lee" else 40
@@ -110,10 +119,16 @@ if view in ("rock","raft-close"):
     camera.data.dof.aperture_fstop = 6.3 if view=="rock" else 11
 sun = obj("Low sun", bpy.data.lights.new("Low sun", "SUN"))
 sun.location = (-3.7,-2.4,2.1) if bay else (-4, -1.32, 1.82) if mesh_res else (-3.5, -1.6, 1.65)
+if art:
+    sun.location = blender_xyz(art["sun"])
 aim(sun, (0, 0, 0))
 sun.data.energy = 3.6
 sun.data.color = (1,.74,.47) if mesh_res else (1, .84, .66)
 sun.data.angle = .055
+if art:
+    sun.data.energy = art["energy"]
+    sun.data.color = art["sunColor"]
+    scene.view_settings.exposure = .56
 
 def shader(name, kind, color, rough):
     mat = bpy.data.materials.new(name)
@@ -165,7 +180,23 @@ trains = []
 if mesh_res:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
     from waves import sea,sky
-    sky(scene.world,background)
+    if art:
+        tree = scene.world.node_tree
+        split = tree.nodes.new("ShaderNodeSeparateXYZ")
+        tree.links.new(tree.nodes.new("ShaderNodeTexCoord").outputs["Normal"],split.inputs[0])
+        horizon = tree.nodes.new("ShaderNodeMixRGB")
+        horizon.inputs[1].default_value = (*art["horizon"],1)
+        horizon.inputs[2].default_value = (*art["sky"],1)
+        gradient = tree.nodes.new("ShaderNodeMath")
+        gradient.operation = "MULTIPLY"
+        gradient.use_clamp = True
+        gradient.inputs[1].default_value = -2.6
+        tree.links.new(split.outputs["Z"],gradient.inputs[0])
+        tree.links.new(gradient.outputs[0],horizon.inputs[0])
+        tree.links.new(horizon.outputs[0],background.inputs[0])
+        background.inputs[1].default_value = .64
+    else:
+        sky(scene.world,background)
     wind = sea(water,scale,interface,meta["seed"])
     link(interface.outputs[0],mix.inputs[1])
 else:
@@ -232,7 +263,7 @@ def ramp(attr, low, high, socket):
     node.color_ramp.elements[1].color = (*high, 1)
     tree.links.new(attr.outputs["Fac"], node.inputs[0])
     tree.links.new(node.outputs[0], rock_bsdf.inputs[socket])
-ramp(wet, (.38,.343,.285) if bay else (.122,.122,.129) if mesh_res else (.315, .248, .187), (.026,.023,.021) if mesh_res else (.018, .021, .025), "Base Color")
+ramp(wet, art["stone"] if art else (.38,.343,.285) if bay else (.122,.122,.129) if mesh_res else (.315, .248, .187), tuple(.24*v for v in art["stone"]) if art else (.026,.023,.021) if mesh_res else (.018, .021, .025), "Base Color")
 # Coarse mineral flecks vary diffuse reflectance even on dry faces.
 mineral = tree.nodes.new("ShaderNodeValToRGB")
 mineral.color_ramp.elements[0].position = .396
@@ -544,7 +575,7 @@ def mineral_noise(points, frequency):
 
 def fracture_detail(xyz,faces,hero):
     # Reuse the same welded midpoint hierarchy for wetness every frame.
-    level = (4 if hero else 2) if preview>=720 else (2 if hero else 1)
+    level = ((3 if art else 4) if hero else 2) if preview>=720 else (2 if hero else 1)
     parents = []
     # Relax isolated saw teeth on the collision cage before subdivision.
     # Limit the shift so the waterline still tracks the same rock.
@@ -571,7 +602,10 @@ def fracture_detail(xyz,faces,hero):
     cut += .54*np.exp(-abs(bed+.35*joint-.317)*230)*np.clip(2-6*abs(x-.37),0,1)
     grit = .00135*mineral_noise(data,92)+.00054*mineral_noise(data,247)
     relief = (grit-.012*cut)*np.clip((z+.035)*5,.18,1)
-    if hero:
+    if art:
+        layer = z-.057*x+.013*np.sin(-6*y+2*x)+warp
+        relief = grit-.006*np.exp(-7*abs(np.sin(39*layer)))-.004*cut
+    elif hero:
         # A detached flake and its dipping seam break up the broad face.
         # Keep the undercut above the tide and fade it at both ends.
         seam = bed-.17+.16*np.maximum(0,.29-joint)+.5*warp
@@ -683,7 +717,13 @@ def weathering(points):
     tint = np.ones_like(points,dtype=np.float32)
     for amount,colour in ((algae,(.26,.54,.32)),(salt,(1.48,1.43,1.37)),(colony,(.48,.57,.23))):
         tint *= 1+amount[:,None]*(np.array(colour,np.float32)-1)
-    return tint*(1-.64*split[:,None])
+    if art:
+        layer = z-.057*x+.013*np.sin(-6*y+2*x)+.005*slow
+        seam = np.exp(-6*abs(np.sin(39*layer)))
+        ratio = np.array(art["seam"])/np.array(art["stone"])
+        tint = (1+.12*flecks+.16*np.sin(87*layer))[:,None]*(1+seam[:,None]*(ratio-1))
+        tint *= 1-algae[:,None]*np.array([.56,.31,.36])
+    return tint.astype(np.float32)*(1-.64*split[:,None])
 
 
 mesh_objects = []
@@ -734,7 +774,13 @@ if mesh_res:
     shadow.node_tree.nodes[tint.name].inputs[0].default_value = .95
     from caustics import Caustics
     caustics = Caustics(bpy,sun.location,384 if preview>=720 else 160)
-    sand_colour = (.21,.173,.125)
+    sand_colour = art["sand"] if art else (.21,.173,.125)
+    if art:
+        distant, sea_node, _ = shader("Open sea","Principled",art["sea"],.23)
+        grain(distant,sea_node,8,.014,(.4,2,1))
+        geometry("Horizon",[(-120,-1.47,-.008),(-120,-200,-.008),(120,-200,-.008),(120,-1.47,-.008)],
+                 [(0,1,2),(0,2,3)],distant)
+        water_clay = shader("Water clay","Diffuse",(.21,.245,.255),.52)[0]
     sand_mat,sand_node,_ = shader("Sand","Diffuse",sand_colour,.7)
     grain(sand_mat,sand_node,325,.001)
     caustics.attach(sand_mat,sand_node,sand_colour)
@@ -746,7 +792,7 @@ if mesh_res:
         faces = np.asarray(body["indices"],np.int32).reshape(-1,3)
         bed_body = body["kind"]=="bed"
         hero = not mesh_objects
-        material = sand_mat if bed_body else shadow if bay and not hero else stone
+        material = sand_mat if bed_body else shadow if bay and not hero and not art else stone
         points,indices,parents = xyz,faces,[]
         if bay and not bed_body and view!="foam-only":
             points,indices,parents = fracture_detail(xyz,faces,hero)
@@ -775,7 +821,8 @@ if mesh_res:
         for corner in faces.T:
             np.add.at(normals,corner,np.cross(b-a,c-a))
         normals /= np.maximum(1e-8,np.linalg.norm(normals,axis=1,keepdims=True))
-        tide_clusters(xyz,normals)
+        if not art:
+            tide_clusters(xyz,normals)
         ids = np.flatnonzero((xyz[:,2]>.065)&(xyz[:,2]<.19)&(rng.random(len(xyz))<.27))
         if len(ids):
             base,tris = templates[2]
@@ -1021,6 +1068,12 @@ def sheet(index, vertices, triangles):
         # independent of subsurface haze and leave real gaps at the rim.
         thickness *= .46
         opacity = np.clip(5*signed,0,1)**.42*coverage*np.clip(.61+.23*body+.15*fold+.16*relief,0,1)
+    if art:
+        # Lift the closed lens in dense patches. Both faces cast shadows.
+        grain_field = blend*mineral_noise(data[:,9:12],int(47*scale))
+        grain_field += (1-blend)*mineral_noise(data[:,12:15],int(47*scale))
+        thickness *= np.clip(1.35+1.6*body+.48*grain_field,1,3.8)
+        opacity *= np.clip(.89+.23*grain_field+.07*relief,.58,1)
     data = data[:,:18]
     data,faces = contour(np.column_stack((data,thickness,opacity)),faces,signed)
     if not len(faces):
@@ -1081,9 +1134,13 @@ for index in range(int(first),int(last)+1):
             rock.data.attributes["runoff"].data.foreach_set("value",rivulets)
             rock.data.attributes["film"].data.foreach_set("value",moisture)
             rock.data.update()
-        if bay_pass or view in ("cove","gap","lee","bay"):
+        if shot or bay_pass or view in ("cove","gap","lee","bay"):
             push = min(1,index/143)
-            if bay and view!="lee":
+            if shot:
+                camera.data.lens = shot["lens"]
+                camera.location = blender_xyz(shot["eye"])
+                target = blender_xyz(shot["at"])
+            elif bay and view!="lee":
                 camera.location = (-.43,-1.79+.14*push,1.5)
                 target = (.038,-.385,.14)
             elif bay:
@@ -1114,7 +1171,7 @@ for index in range(int(first),int(last)+1):
                              np.where(z>.6,0,1-np.exp(-moisture.ravel()[uv]/13)))
         rock.data.attributes["film"].data.foreach_set("value",np.tile(wetness.astype(np.float32),2))
         rock.data.update()
-    liquid = geometry("Liquid",vertices[:,:3],triangles,black if view=="foam-only" else clay if view=="clay" else water)
+    liquid = geometry("Liquid",vertices[:,:3],triangles,black if view=="foam-only" else (water_clay if art else clay) if view=="clay" else water)
     blur(liquid,vertices[:,:3],vertices[:,3:])
     objects = [liquid]
     if view != "clay":

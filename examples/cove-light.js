@@ -2,7 +2,18 @@ const common=`
 uniform sampler2D grain;
 uniform vec2 wind;
 varying vec3 p,N;
-const vec3 sun=vec3(-.78,.53,.33);
+uniform vec3 sunTint,sunColorTint,skyTint,horizonTint,stoneTint,seamTint,seaTint,sandTint;
+uniform float power;
+uniform sampler2D shade;
+uniform mat4 lightMatrix;
+#define sun sunTint
+float visibility(vec3 point){
+  vec3 q=(lightMatrix*vec4(point,1.)).xyz*.5+.5;
+  float total=0.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
+    total+=smoothstep(-.002,.001,texture2D(shade,q.xy+vec2(float(i),float(j))*.0016).r-q.z+.001);
+  return total/9.;
+}
 float noise2(vec2 uv){return texture2D(grain,uv/256.).x;}
 float fb(vec2 uv){
   mat2 r=mat2(1.59,1.31,-1.31,1.59);
@@ -14,10 +25,34 @@ float fb(vec2 uv){
   #endif
 }
 vec3 sky(vec3 r){
-  float gap=smoothstep(-.2,.46,r.y+.21*r.x+.16*fb(r.xz*4.));
-  return mix(vec3(.012,.026,.034),vec3(.69,.85,.96)*(.6+.96*fb(r.xy*5.)),gap);
+  float air=smoothstep(.0,.39,r.y);
+  float veil=smoothstep(.53,.79,fb(r.xz*6.+r.y*vec2(4.,12.)));
+  return mix(horizonTint,skyTint,air)+.17*veil+sunColorTint*pow(max(0.,dot(r,sun)),24.);
+}
+vec3 offshore(vec3 ray){
+  float distanceFactor=1./max(.025,-ray.y+.024);
+  vec2 q=vec2(ray.x*1.6,distanceFactor)*vec2(16.,1.4);
+  float wave=fb(q+wind*3.)+.32*fb(q*vec2(3.,4.)-wind*7.);
+  float rim=smoothstep(-.097,0.,ray.y);
+  return mix(seaTint,horizonTint,.017+.17*rim+.28*pow(wave,4.));
 }
 `
+export const distanceSky={
+  vertex:`
+  varying vec3 direction;
+  void main(){
+    direction=vec3(position.x/projectionMatrix[0][0],position.y/projectionMatrix[1][1],-1.)*mat3(viewMatrix);
+    gl_Position=vec4(position.xy,.99999,1.);
+  }`,
+  fragment:common+`
+  varying vec3 direction;
+  void main(){
+    vec3 ray=normalize(direction);
+    vec3 farSea=offshore(ray);
+    gl_FragColor=vec4(mix(farSea,sky(ray),smoothstep(-.001,.001,ray.y)),1.);
+    #include <colorspace_fragment>
+  }`
+}
 export const stoneVertex=`
 attribute float occlusion,moisture;
 varying float ao,wet;
@@ -36,7 +71,9 @@ void main(){
   vec3 axes=N*N/max(.01,dot(N,N));
   vec3 fleck=texture2D(grain,p.xy*1.41).rgb*axes.z+texture2D(grain,p.xz*1.63).rgb*axes.y+texture2D(grain,p.yz*1.77).rgb*axes.x-.5;
   float pits=fb(q*157.)*.55+.45*(.5+fleck.g);
-  float fracture=abs(.23-p.y+.29*p.x-.15*p.z+.032*m+.007*veins);
+  float layer=p.y-.057*p.x+.013*sin(6.*p.z+2.*p.x)+.008*(m-.5)+.003*veins;
+  float bedding=fb(vec2(4.*q.x,layer*39.)+veins*.21);
+  float fracture=abs(sin(layer*39.+1.48*bedding+.5*m))*.024;
   float crack=smoothstep(.001,.007,fracture);
   vec2 line=texture2D(level,((p.xz+vec2(1.,.5))*44.+.5)/89.).rg;
   float above=p.y+.4-line.x;
@@ -57,17 +94,17 @@ void main(){
             +texture2D(grain,p.zy*.89+shift).rg*axes.x-.5;
   float moving=clamp(.24+runoff+.49*line.y,0.,1.);
   vec3 skin=normalize(n+film*vec3(sheet.x,.85*sheet.y,.31*sheet.x)*(.57+.36*moving));
-  float pale=smoothstep(-.21,.05,p.x)*smoothstep(.044,.27,p.y+.064*m);
-  vec3 mineral=mix(vec3(.092,.10,.118),vec3(.46,.415,.356),pale);
+  vec3 mineral=mix(seamTint,stoneTint,.28+.35*crack+.53*(bedding-.34)+.11*sin(127.*layer+.9*m));
   mineral*=.32+.48*m+.51*veins+.42*fleck.z+.46*pits;
-  mineral=mix(mineral,vec3(.17,.158,.09),.27*smoothstep(.69,.87,pits+.21*m+fleck.y*.32)*pale);
-  vec3 c=mineral*(vec3(.12,.165,.205)+light*vec3(1.32,1.21,1.12))*mix(.18,1.,ao)*(.38+.62*crack);
-  c*=mix(1.,.22,film);
+  float lit=visibility(p+.003*n);
+  vec3 c=mineral*(vec3(.18,.212,.27)+lit*light*sunColorTint*power*.32)*mix(.28,1.,ao);
+  c*=mix(1.,.26,film);
+  c*=1.-.39*runoff;
   float rough=mix(.68,.15,film)-.025*runoff;
   float gloss=pow(max(0.,dot(skin,normalize(sun+eye))),2./(rough*rough));
   float grazing=pow(1.-clamp(dot(eye,n),0.,1.),5.);
   vec3 r=reflect(-eye,skin);
-  c+=ao*film*(vec3(1.,.96,.89)*gloss*(.086+.23*runoff+.07*line.y)*(.37+1.5*pits*pits)+
+  c+=ao*film*(sunColorTint*lit*gloss*(.086+.23*runoff+.07*line.y)*(.37+1.5*pits*pits)+
     sky(r)*(.013+.22*grazing+.016*moving));
   c*=mix(.53,1.,smoothstep(-.04,.008,above));
   gl_FragColor=vec4(c,1.);
@@ -156,18 +193,22 @@ void main(){
   float line=abs(fb(hit*18.+.55*wind)-.49);
   float caustic=.71+.92*exp(-19.*line);
   vec3 bed=mix(vec3(.067,.18,.17),vec3(.29,.48,.43),stone.b)*(.21+stone.g*.91);
+  float lit=visibility(p);
+  bed*=mix(vec3(.64,.77,.89),sandTint*4.,stone.b)*(.21+.79*lit);
   bed*=caustic*(.35+1.14*pool)*(.48+.86*max(0.,dot(normal,sun)));
   bed*=1.-.49*smoothstep(.15,.83,cover);
   vec3 trans=exp(-vec3(4.5,1.61,1.24)*path*metres);
-  vec3 c=mix(vec3(.001,.012,.017)+pool*vec3(.002,.032,.036),bed,trans);
+  vec3 c=mix(vec3(.001,.012,.017)+pool*seaTint*.36,bed,trans);
   float fresnel=.0204+.9796*pow(1.-clamp(dot(eye,n),0.,1.),5.);
-  float shore=(1.-smoothstep(.03,.36,p.z))*(1.-smoothstep(-.57,.06,ray.z));
+  // Mirror the arch and walls using the static occlusion along the water.
+  float shore=(1.-lit)*.58+.33*smoothstep(.35,.8,abs(ray.x));
   c=mix(c,mix(sky(ray),vec3(.046,.044,.036),shore),fresnel);
-  c+=pow(max(0.,dot(ray,sun)),260.)*vec3(1.8,1.6,1.36);
+  c+=lit*pow(max(0.,dot(ray,sun)),260.)*vec3(1.8,1.6,1.36);
   c=mix(c,vec3(.16,.44,.44),film.w*.44);
   vec3 air=vec3(.69,.8,.82)*(.55+.35*max(0.,dot(n,sun))+.18*film.w);
   float dense=smoothstep(.15,.92,cover);
   air*=.87+.19*dense;
+  air*=mix(vec3(.58,.68,.78),vec3(1.,.98,.91),lit);
   c=mix(c,air,foam*(.77+.22*film.w));
   vec3 toe=texture2D(rockLight,screen).rgb;
   float lip=exp(-abs(gap-.007)/(.003+aa));
@@ -176,6 +217,7 @@ void main(){
   c=mix(submerged,c,mix(smoothstep(.03,.24,gap),1.,foam));
   c=mix(toe,c,thickness);
   c+=lip*(.024+.095*fresnel)*smoothstep(-aa,aa,gap);
+  c=mix(c,offshore(-eye),smoothstep(1.09,1.48,p.z));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`

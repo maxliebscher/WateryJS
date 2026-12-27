@@ -32,7 +32,7 @@ if(mesh){
   for(let j=0;j<161;j++)for(let i=0;i<421;i++)profile[j*421+i]=face(i/140-1.5,j/100-.6)
   writeFileSync(join(out,'profile.f32'),profile)
 }
-writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2',life:true,impact:!!mesh,fans:!!mesh}))
+writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,art:scene?.art,chartFrames,first,last,format:'WFP1',fields:'WFS2',life:true,impact:!!mesh,fans:!!mesh}))
 
 // Transfer marker velocities to a cell-centred grid, then interpolate
 // at the reconstructed vertices. The old density-only format has no motion.
