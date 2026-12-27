@@ -18,6 +18,9 @@ if meta["format"] != "WWF1" or view not in ("outside", "tube", "collapse", "shee
     raise ValueError("Expected WWF1 and a barrel camera")
 output.mkdir(exist_ok=True, parents=True)
 
+mode = os.getenv("WATERY_PASS", "film")
+if mode not in ("clay", "coverage", "body", "film"):
+    raise ValueError("Expected clay, coverage, body or film")
 width = int(os.getenv("WATERY_WIDTH", "1280"))
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -451,10 +454,10 @@ def droplets(dense=False, only_points=False, fine=False):
     group.links.new(coat.outputs[0], join.inputs[0])
     if fine:
         raster.inputs["Voxel Size"].default_value = .055
-        raster.inputs["Density"].default_value = .115
+        raster.inputs["Density"].default_value = .0575
     elif dense:
         raster.inputs["Voxel Size"].default_value = .038
-        raster.inputs["Density"].default_value = 2.8
+        raster.inputs["Density"].default_value = 4.1
     else:
         group.links.new(assign.outputs[0], join.inputs[0])
     group.links.new(join.outputs[0], target.inputs[0])
@@ -480,7 +483,15 @@ def curtain(vertices):
     return result
 
 
-def whitewater(index, vertices, origin, lateral, stretch):
+def broken(x, y, z, contact):
+    # The moving line of contact separates the spent end from the pocket.
+    # Broaden the footprint near impact, taper the airborne fringe above it.
+    spent = np.clip((-y-contact+.5)/1.15, 0, 1)
+    landing = np.clip(1-np.abs(x-3.85)/1.7, 0, 1)*np.clip((3.13-z)/.72, 0, 1)
+    return np.maximum(spent, landing*np.clip(-y-contact+1.25, 0, 1))
+
+
+def whitewater(index, vertices, origin, lateral, stretch, contact):
     path = Path(os.getenv("WATERY_IMPACT", directory))/f"{index:05}.wwa"
     if not path.exists():
         if "WATERY_IMPACT" in os.environ:
@@ -520,6 +531,13 @@ def whitewater(index, vertices, origin, lateral, stretch):
         mass *= 1-.95*thin
         airborne *= 1-.88*thin
         field.fill(0)
+    x = (cells%320+.5)/16-10
+    y = -(cells//51200+.5)/16
+    z = (cells//320%160+.5)/16
+    source = broken(x, y, z, contact)
+    mass *= source*np.clip((5.65-z)/1.7, 0, 1)
+    airborne *= source*np.clip((6.2-z)/2, 0, 1)
+    spray[:,3] *= broken(*spray[:,:3].T, contact)
     field[cells] = np.log1p(mass)
     for axis in range(3):
         rows = np.moveaxis(field.reshape(192,160,320), axis, 0)
@@ -543,6 +561,11 @@ def whitewater(index, vertices, origin, lateral, stretch):
     xyz[:,0] = (cells%320+.5)/16-10
     xyz[:,1] = -(cells//51200+.5)/16
     xyz[:,2] = (cells//320%160+.5)/16
+    # Roll neighbouring parcels together in the impact frame at three
+    # scales. Displacements are coherent across voxel boundaries.
+    for scale, amplitude in ((3.3,.19), (7.5,.075), (19,.026)):
+        phase = xyz*scale
+        xyz += amplitude*np.sin(phase[:,[1,2,0]] + np.cos(phase[:,[2,0,1]]))
     # One overlapping kernel per occupied voxel. Radius encodes optical
     # mass by volume. Sub-cell offsets break up the outer isosurface.
     # Anchor jitter to world cells even when neighboring bins appear.
@@ -593,14 +616,28 @@ def sheet_target(vertices, shift, side):
     return anchor + np.sum((band[:, :3]-anchor)*weights[:, None], axis=0)/(12+weights.sum())
 
 
+def landing(vertices):
+    # Detect contact from the lower envelope of the falling front in
+    # quarter-metre crest strips. Reject isolated falling fragments.
+    x, z, y, _, _, vy = vertices[:,:6].T
+    falling = (vy < -1.65)&(y>2.2)&(x>2.9)&(x<5.3)&(z<0)&(z>-12)
+    low = np.full(48, 4.5)
+    np.minimum.at(low, (-4*z[falling]).astype(int), y[falling])
+    contact = np.clip((3.08-low)/.45, 0, 1)
+    # Integrate from the spent end so a single crossing cannot move
+    # the whole front by several metres.
+    occupied = np.convolve(np.pad(contact, 2, mode="edge"), [.12,.2,.36,.2,.12], mode="valid")
+    return 12-.25*float(np.clip((occupied-.13)/.72, 0, 1).sum())
+
+
 def place(index, eye, origin, lateral, vertices):
     shift = .355*index-3-origin
     side = 0 if lateral < 0 else min(4,max(0,2+(52-index)*.12))-lateral
     if view == "headland":
         t = min(1, max(0, (index-47)/29))
         arc = t*t*(3-2*t)
-        camera.location = (7.18+shift-2.25*arc, -11.2-side+3.45*arc, 3.36-.61*arc)
-        aim(camera, (2.54+shift, -4.4-side+1.9*arc, 3.13+.16*math.sin(math.pi*t)))
+        camera.location = (6.49+shift-.94*arc, -8.68-side+4.35*arc, 2.67-.32*arc)
+        aim(camera, (2.54+shift, -5.39-side+2.6*arc, 3.39+.12*math.sin(math.pi*t)))
     elif view == "tube":
         camera.location = eye[:3]
         closing = min(1, max(0, (index-58)/10))
@@ -610,11 +647,11 @@ def place(index, eye, origin, lateral, vertices):
         camera.location = target + (1.81, -1.6, -.68)
         aim(camera, target + (0, 0, .14))
     elif view == "collapse":
-        camera.location = (8.35+shift,-5.7-side,2.85)
-        aim(camera, (2.9+shift,-7.5-side,3.35))
+        camera.location = (6.05+shift,-5.27-side,2.61)
+        aim(camera, (2.9+shift,-6.35-side,3.41))
     else:
-        camera.location = (10.05+shift,-4.6-side,2.49)
-        aim(camera, (2.65+shift,-7.45-side,3.28))
+        camera.location = (6.18+shift,-5.68-side,2.55)
+        aim(camera, (2.65+shift,-7.06-side,3.38))
 
 
 camera = obj("Rider", bpy.data.cameras.new("Rider"))
@@ -623,9 +660,26 @@ camera.data.sensor_fit = "VERTICAL"
 camera.data.angle = math.radians(48)
 camera.data.clip_start = .025
 camera.data.clip_end = 2000
-lighting()
-scenery()
-water = ocean()
+if mode in ("clay", "coverage"):
+    scene.world = bpy.data.worlds.new("Profile background")
+    scene.world.color = (.18,.34,.49)
+    scene.cycles.max_bounces = 0
+    scene.render.use_motion_blur = False
+    water, tree, out = material("Profile")
+    normal = node(tree, "NewGeometry").outputs["Normal"]
+    dot = node(tree, "VectorMath", operation="DOT_PRODUCT")
+    plug(tree, normal, dot.inputs[0])
+    dot.inputs[1].default_value = (.31, -.38, .86)
+    shade = node(tree, "Emission")
+    plug(tree, ramp(tree, dot.outputs["Value"], -.45, 1, (.018,)*3, (.54,)*3), shade.inputs[0])
+    if mode == "coverage":
+        scene.world.color = (0,0,0)
+        plug(tree, node(tree, "Attribute", attribute_name="wall").outputs["Fac"], shade.inputs[0])
+    plug(tree, shade.outputs[0], out.inputs["Surface"])
+else:
+    lighting()
+    scenery()
+    water = ocean()
 mist, points = droplets()
 cloud_mat, density_nodes = droplets(dense=True)
 _, vapor_nodes = droplets(fine=True)
@@ -634,16 +688,33 @@ for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
     place(index, eye, origin, lateral, vertices)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
-    stretch = curtain(vertices)
-    attribute(liquid.data, "stretch", stretch)
-    attribute(liquid.data, "foam", vertices[:,6])
-    attribute(liquid.data, "drift", vertices[:,7]-origin)
-    blur(liquid, vertices[:,:3], vertices[:,3:6])
     objects = [liquid]
-    impact = whitewater(index, vertices, origin, lateral, stretch)
+    contact = landing(vertices)
+    print("Landing", contact)
+    if mode == "body":
+        camera.location = (6.14, -contact+1.8, 3.05)
+        aim(camera, (3.63, -contact-1, 3.21))
+        liquid.hide_render = True
+    if mode == "coverage":
+        # Conservative projected wall proxy, before spray occlusion.
+        attribute(liquid.data, "wall", ((vertices[:,2]>2.36)&(vertices[:,1]>-contact+.45)
+                                        &(vertices[:,0]<4.9)).astype(np.float32))
+    if mode in ("clay", "coverage"):
+        impact = None
+        spray = spray[:0]
+    else:
+        stretch = curtain(vertices)
+        attribute(liquid.data, "stretch", stretch)
+        attribute(liquid.data, "foam", vertices[:,6])
+        attribute(liquid.data, "drift", vertices[:,7]-origin)
+        blur(liquid, vertices[:,:3], vertices[:,3:6])
+        impact = whitewater(index, vertices, origin, lateral, stretch, contact)
     if impact is not None:
         air, layers, spray = impact
         attribute(liquid.data, "air", air)
+        if mode == "body":
+            spray = spray[:0]
+            layers = layers[:1]
         for xyz, radius, group in layers:
             if not len(xyz):
                 continue
