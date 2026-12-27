@@ -6,7 +6,7 @@ export function filmHistory(res){
   const key=(x,y,z)=>Math.floor(x/reach)+1024*(Math.floor(y/reach)+1024*Math.floor(z/reach))
   let previous=null
   const v=new Float32Array(3)
-  return function advance(position,field,source,velocity){
+  return function advance(position,field,source,velocity,mist){
     const count=field.length/9
     const next=new Map(),coverage=new Float32Array(count)
     for(let i=0;i<count;i++){
@@ -38,8 +38,14 @@ export function filmHistory(res){
         field[q+1]=Math.min(1,Math.max(old.age-1/96,Math.min(old.age+1/144,age)))
       }else if(previous)field[q]=Math.min(.36,field[q])
       velocity(x,y,z,v,0)
+      // Entrained microbubbles trail a compressed front briefly. Reuse
+      // the same forward correspondence as the coverage envelope.
+      const plume=Math.min(1,Math.max(0,(mass-1.8)/6))*Math.max(0,1-age)*
+        Math.min(1,.48+Math.abs(v[2])*2)
+      const haze=Math.min(1,(old?.haze??plume)*.87+.22*plume)
+      if(mist)mist[i]=haze
       const a=x+v[0]/24,b=y+v[2]/24,c=z-v[1]/24,id=key(a,b,c)
-      next.set(id,{x:a,y:b,z:c,opacity:coverage[i],mass:field[q],age:field[q+1],link:next.get(id)})
+      next.set(id,{x:a,y:b,z:c,haze,opacity:coverage[i],mass:field[q],age:field[q+1],link:next.get(id)})
     }
     previous=next
     return coverage

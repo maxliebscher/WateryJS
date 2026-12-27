@@ -7,13 +7,14 @@ import {distanceGrid,readMesh} from '../foam/mesh.mjs'
 import {face} from '../../examples/inlet.js'
 import {areaHistory} from './area.mjs'
 import {filmHistory} from './life.mjs'
-import {charts} from './raft.mjs'
+import {impact} from './impact.mjs'
+import {charts,limitStrain} from './raft.mjs'
 import {filmRadius} from './particles.mjs'
 
 const [input,out,from='0',to]=process.argv.slice(2)
 if(!input||!out)throw Error('Usage: node tools/film/export.mjs CACHE OUTPUT [FIRST LAST]')
 const meta=JSON.parse(readFileSync(join(input,'index.json')))
-const chartFrames=meta.mesh?12:24,transport=charts(chartFrames)
+const chartFrames=meta.mesh?8:24,transport=charts(chartFrames)
 const scale=meta.metresPerUnit??1
 const first=Number(from),last=Number(to??meta.frames-1)
 if(!Number.isInteger(first)||!Number.isInteger(last)||first<0||last>=meta.frames||first>last)
@@ -22,6 +23,7 @@ mkdirSync(out,{recursive:true})
 const net=reconstruct(meta.res,true,!!meta.mesh)
 const scene=meta.mesh?readMesh(join(input,'scene.wgm')):null
 const mesh=scene?distanceGrid(scene.bodies,meta.mesh):null
+const run=mesh?impact(scene,mesh,meta.res,meta.seed):null
 if(mesh){
   writeFileSync(join(out,'scene.wgm'),scene.bytes)
   writeFileSync(join(out,'distance.f32'),mesh.distance)
@@ -30,7 +32,7 @@ if(mesh){
   for(let j=0;j<161;j++)for(let i=0;i<421;i++)profile[j*421+i]=face(i/140-1.5,j/100-.6)
   writeFileSync(join(out,'profile.f32'),profile)
 }
-writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2',life:true}))
+writeFileSync(join(out,'scene.json'),JSON.stringify({...meta,chartFrames,first,last,format:'WFP1',fields:'WFS2',life:true,impact:!!mesh}))
 
 // Transfer marker velocities to a cell-centred grid, then interpolate
 // at the reconstructed vertices. The old density-only format has no motion.
@@ -127,9 +129,24 @@ for(let i=0;i<=last;i++){
   const air=pack(frame)
   const source=new Uint8Array(vertices)
   const field=transport.fields(frame,net,points,air,source)
-  const coverage=advance(net.position,field,source,velocity)
+  const mist=new Float32Array(vertices)
+  const coverage=advance(net.position,field,source,velocity,mist)
+  const spray=run?.(frame,velocity)
   constrain(net.position,net.indices.subarray(0,indices),field,velocity,source)
   if(i<first)continue
+  if(spray){
+    limitStrain(net.position,net.indices.subarray(0,indices),field)
+    writeFileSync(join(out,name+'.wfr'),spray.film)
+    writeFileSync(join(out,name+'.wfa'),mist)
+    if(points.length<9*(count+spray.drops.length)){
+      const buffer=new Float32Array((count+spray.drops.length)*9)
+      buffer.set(points)
+      points=buffer
+    }
+    for(const [x,y,z,u,v,w,radius,age] of spray.drops){
+      points.set([x,-z,y,radius,u,-w,v,age,2],9*count++)
+    }
+  }
   if(mesh)writeFileSync(join(out,name+'.wet'),readFileSync(join(input,name+'.wet')))
   writeFileSync(join(out,name+".wfs"),field)
   writeFileSync(join(out,name+".wfl"),coverage)

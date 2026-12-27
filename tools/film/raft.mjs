@@ -82,3 +82,45 @@ export function charts(period=24){
   }
   return {record,fields}
 }
+
+// Limit the *difference* in backtrace displacement across shared edges.
+// Uniform translations pass through unchanged. Relaxing opposite endpoints
+// together avoids a separate seam where a long, thin triangle meets a raft.
+export function limitStrain(position,indices,field){
+  const n=field.length/9
+  const rest=new Float32Array(indices.length)
+  for(let i=0;i<indices.length;i++){
+    const a=indices[i]*3,b=indices[i%3===2?i-2:i+1]*3
+    rest[i]=.57*Math.sqrt((position[a]-position[b])**2+
+      (position[a+1]-position[b+1])**2+(position[a+2]-position[b+2])**2)
+  }
+  for(const start of [3,6]){
+    const d=new Float32Array(n*3)
+    for(let i=0;i<n;i++){
+      const p=3*i,k=i*9+start
+      if(position[p+1]<-.2)continue
+      d[p]=field[k]-position[p]
+      d[p+1]=field[k+1]+position[p+2]
+      d[p+2]=field[k+2]-position[p+1]
+    }
+    for(let pass=0;pass<8;pass++){
+      for(let j=0;j<indices.length;j++){
+        const i=pass%2?indices.length-j-1:j
+        const a=indices[i]*3,b=indices[i%3===2?i-2:i+1]*3
+        const x=d[a]-d[b],y=d[a+1]-d[b+1],z=d[a+2]-d[b+2]
+        const length=x*x+y*y+z*z
+        if(length<=rest[i]*rest[i])continue
+        const t=.5*(1-rest[i]/Math.sqrt(length))
+        d[a]-=x*t;d[b]+=x*t
+        d[a+1]-=y*t;d[b+1]+=y*t
+        d[a+2]-=z*t;d[b+2]+=z*t
+      }
+    }
+    for(let i=0;i<n;i++){
+      const p=i*3,k=i*9+start
+      field[k]=position[p]+d[p]
+      field[k+1]=-position[p+2]+d[p+1]
+      field[k+2]=position[p+1]+d[p+2]
+    }
+  }
+}
