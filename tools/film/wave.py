@@ -32,16 +32,16 @@ scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
-scene.render.motion_blur_shutter = .065
+scene.render.motion_blur_shutter = .105
 bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 scene.cycles.samples = int(samples)
 scene.cycles.seed = meta["seed"] & 0x7fffffff
 scene.cycles.use_light_tree = False
-scene.cycles.max_bounces = 14
+scene.cycles.max_bounces = 9
 scene.cycles.transparent_max_bounces = 32
-scene.cycles.volume_step_rate = 1.5
-scene.cycles.transmission_bounces = 12
-scene.cycles.volume_bounces = 5
+scene.cycles.volume_step_rate = 2
+scene.cycles.transmission_bounces = 7
+scene.cycles.volume_bounces = 3
 scene.cycles.sample_clamp_indirect = 3
 scene.cycles.sample_clamp_direct = 4
 scene.cycles.device = "CPU"
@@ -268,8 +268,8 @@ def ocean():
     plug(tree, current, warp.inputs[0])
     plug(tree, offset.outputs[0], warp.inputs[1])
     stream = warp.outputs[0]
-    ribs = noise(tree, stream, 8, (.18, 8.5, .085), 2)
-    hair = noise(tree, stream, 14, (.08, 9.2, .06), 2)
+    ribs = noise(tree, stream, 8, (.085, 7.5, .048), 2)
+    hair = noise(tree, stream, 14, (.04, 8.2, .032), 2)
     ribs = calc(tree, "ADD", ribs, calc(tree, "MULTIPLY", hair, .48))
     chop = noise(tree, current, 4, (3, .7, 1.2), 4)
     normal = node(tree, "SeparateXYZ")
@@ -282,7 +282,9 @@ def ocean():
     bump.inputs["Strength"].default_value = .24
     bump.inputs["Distance"].default_value = .004
     swell = noise(tree, current, 1.65, (2.6, .84, .71), 3)
-    wind = calc(tree, "MULTIPLY", calc(tree, "ADD", chop, swell), floor)
+    capillary = noise(tree, current, 13, (2.7, 1.25, .6), 2)
+    small = calc(tree, "ADD", chop, calc(tree, "MULTIPLY", capillary, .33))
+    wind = calc(tree, "MULTIPLY", calc(tree, "ADD", small, swell), floor)
     plug(tree, calc(tree, "ADD", ribs, wind), bump.inputs["Height"])
     glass = node(tree, "BsdfGlass")
     glass.inputs["IOR"].default_value = 1.333
@@ -298,12 +300,12 @@ def ocean():
     fine = noise(tree, stream, 9, (1.2, 3.7, .85), 3)
     ridge = node(tree, "Math", operation="ABSOLUTE")
     plug(tree, calc(tree, "SUBTRACT", lace, .51), ridge.inputs[0])
-    width = calc(tree, "MULTIPLY", fine, .102)
+    width = calc(tree, "MULTIPLY", fine, .071)
     edge = ramp(tree, calc(tree, "SUBTRACT", ridge.outputs[0], width), -.031, .002, (1,)*3, (0,)*3)
     tear = ramp(tree, bend, .36, .57, (0,)*3, (1,)*3)
-    wake = ramp(tree, foam, .012, .16, (0,)*3, (1,)*3)
+    wake = ramp(tree, foam, .022, .22, (0,)*3, (1,)*3)
     streak = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", floor, tear))
-    patches = ramp(tree, bend, .54, .665, (0,)*3, (.47,)*3)
+    patches = ramp(tree, bend, .60, .71, (0,)*3, (.19,)*3)
     streak = calc(tree, "MULTIPLY", streak, calc(tree, "MAXIMUM", patches, wake))
     froth = calc(tree, "MULTIPLY", foam, calc(tree, "ADD", .32, lace))
     core = ramp(tree, froth, .275, .71, (0,)*3, (1,)*3)
@@ -312,58 +314,48 @@ def ocean():
     fringe = calc(tree, "MULTIPLY", film, ramp(tree, strands, .42, .65, (0,)*3, (1,)*3))
     core = calc(tree, "MULTIPLY", core, calc(tree, "SUBTRACT", 1, film))
     core = calc(tree, "MAXIMUM", core, calc(tree, "MULTIPLY", fringe, .32))
-    mix = node(tree, "MixShader")
     air = node(tree, "Attribute", attribute_name="air").outputs["Fac"]
     frothy = ramp(tree, air, .18, .98, (0,)*3, (1,)*3)
-    plug(tree, calc(tree, "MAXIMUM", frothy, calc(tree, "MAXIMUM", core, streak)), mix.inputs[0])
+    white = calc(tree, "MAXIMUM", frothy, calc(tree, "MAXIMUM", core, streak))
     # Wide-angle return of backlight in the aerated overhang. Suppress
     # ballistic sky transmission along the inside of the falling lip.
     underside = calc(tree, "MAXIMUM", ceiling, ramp(tree, normal.outputs[0], -.83, -.18, (1,)*3, (0,)*3))
     roof = calc(tree, "MULTIPLY", underside, ramp(tree, height.outputs[2], 2.29, 3.18, (0,)*3, (1,)*3))
     roof = calc(tree, "MULTIPLY", roof, calc(tree, "SUBTRACT", 1, calc(tree, "MULTIPLY", film, .86)))
-    body = node(tree, "MixShader")
-    plug(tree, calc(tree, "ADD", .065, calc(tree, "MULTIPLY", roof, .9)), body.inputs[0])
-    plug(tree, glass.outputs[0], body.inputs[1])
-    plug(tree, diffuse(tree, (.006,.29,.28,1)), body.inputs[2])
-    tone = ramp(tree, height.outputs[2], 2.35, 4.25, (.001,.053,.066), (.014,.26,.23))
-    light = node(tree, "MixRGB")
-    plug(tree, roof, light.inputs[0])
-    plug(tree, tone, light.inputs[1])
-    plug(tree, ramp(tree, normal.outputs[0], -.9, .18, (.009,.155,.16), (.065,.49,.42)), light.inputs[2])
-    ambient = node(tree, "Emission")
-    facing = ramp(tree, normal.outputs[2], -.42, .16, (1,)*3, (.31,)*3)
-    brightness = calc(tree, "MAXIMUM", facing, ramp(tree, height.outputs[2], 3.65, 4.55, (.28,)*3, (1,)*3))
-    strength = calc(tree, "MAXIMUM", brightness, roof)
-    grain = calc(tree, "ADD", .84, calc(tree, "MULTIPLY", ribs, .32))
-    plug(tree, calc(tree, "MULTIPLY", strength, grain), ambient.inputs["Strength"])
-    plug(tree, light.outputs[0], ambient.inputs[0])
-    fill = node(tree, "AddShader")
-    plug(tree, body.outputs[0], fill.inputs[0])
-    plug(tree, ambient.outputs[0], fill.inputs[1])
-    plug(tree, fill.outputs[0], mix.inputs[1])
-    plug(tree, diffuse(tree, (.89,.96,1,1)), mix.inputs[2])
-    shadow = node(tree, "MixShader")
-    plug(tree, node(tree, "LightPath").outputs["Is Shadow Ray"], shadow.inputs[0])
+    # A single diffuse closure serves both the turbid roof and foam.
+    # Combine the cutout and shadow paths before constructing the BSDF.
+    pigment = node(tree, "MixRGB")
+    plug(tree, white, pigment.inputs[0])
+    plug(tree, ramp(tree, height.outputs[2], 2.45, 4.27,
+                    (.002,.032,.043), (.025,.47,.41)), pigment.inputs[1])
+    pigment.inputs[2].default_value = (.91,.95,.98,1)
+    mix = node(tree, "MixShader")
+    tint = calc(tree, "MULTIPLY", roof, .58)
+    plug(tree, calc(tree, "MAXIMUM", white, tint), mix.inputs[0])
+    plug(tree, glass.outputs[0], mix.inputs[1])
+    plug(tree, diffuse(tree, pigment.outputs[0]), mix.inputs[2])
     fade = node(tree, "MixShader")
-    holes = ramp(tree, fringe, .73, .96, (0,)*3, (1,)*3)
-    dissolved = ramp(tree, air, .95, 2.1, (0,)*3, (1,)*3)
-    plug(tree, calc(tree, "MAXIMUM", holes, dissolved), fade.inputs[0])
-    plug(tree, mix.outputs[0], fade.inputs[1])
+    holes = ramp(tree, fringe, .83, .985, (0,)*3, (1,)*3)
+    dissolved = ramp(tree, air, .58, 1.45, (0,)*3, (1,)*3)
+    transparent = calc(tree, "MAXIMUM", holes, dissolved)
+    shadow = node(tree, "LightPath").outputs["Is Shadow Ray"]
+    plug(tree, calc(tree, "MAXIMUM", shadow, transparent), fade.inputs[0])
+    # Approximate single-scattered skylight without sampling another
+    # volume closure along every refracted path. Keep the pocket dark.
+    glow = node(tree, "Emission")
+    plug(tree, ramp(tree, height.outputs[2], 2.85, 4.12,
+                    (.001,.018,.024), (.006,.235,.204)), glow.inputs[0])
+    plug(tree, calc(tree, "SUBTRACT", 1, white), glow.inputs["Strength"])
+    lit = node(tree, "AddShader")
+    plug(tree, mix.outputs[0], lit.inputs[0])
+    plug(tree, glow.outputs[0], lit.inputs[1])
+    plug(tree, lit.outputs[0], fade.inputs[1])
     plug(tree, node(tree, "BsdfTransparent").outputs[0], fade.inputs[2])
-    plug(tree, fade.outputs[0], shadow.inputs[1])
-    plug(tree, node(tree, "BsdfTransparent").outputs[0], shadow.inputs[2])
-    plug(tree, shadow.outputs[0], out.inputs["Surface"])
+    plug(tree, fade.outputs[0], out.inputs["Surface"])
     absorption = node(tree, "VolumeAbsorption")
-    absorption.inputs["Color"].default_value = (.04,.83,.80,1)
+    absorption.inputs["Color"].default_value = (.022,.81,.82,1)
     absorption.inputs["Density"].default_value = .74
-    scatter = node(tree, "VolumeScatter")
-    scatter.inputs["Color"].default_value = (.085, .68, .64, 1)
-    scatter.inputs["Density"].default_value = .021 if view == "tube" else .012
-    scatter.inputs["Anisotropy"].default_value = .45
-    bulk = node(tree, "AddShader")
-    plug(tree, absorption.outputs[0], bulk.inputs[0])
-    plug(tree, scatter.outputs[0], bulk.inputs[1])
-    plug(tree, bulk.outputs[0], out.inputs["Volume"])
+    plug(tree, absorption.outputs[0], out.inputs["Volume"])
     return mat
 
 
@@ -457,7 +449,7 @@ def droplets(dense=False, only_points=False, fine=False):
         raster.inputs["Density"].default_value = .0575
     elif dense:
         raster.inputs["Voxel Size"].default_value = .038
-        raster.inputs["Density"].default_value = 4.1
+        raster.inputs["Density"].default_value = 2.45
     else:
         group.links.new(assign.outputs[0], join.inputs[0])
     group.links.new(join.outputs[0], target.inputs[0])
@@ -486,9 +478,35 @@ def curtain(vertices):
 def broken(x, y, z, contact):
     # The moving line of contact separates the spent end from the pocket.
     # Broaden the footprint near impact, taper the airborne fringe above it.
-    spent = np.clip((-y-contact+.5)/1.15, 0, 1)
+    offset = .28*np.sin(4.2*z+1.6*x)+.13*np.sin(8.7*x-6.1*z)
+    spent = np.clip((-y-contact+offset+.35)/1.26, 0, 1)
     landing = np.clip(1-np.abs(x-3.85)/1.7, 0, 1)*np.clip((3.13-z)/.72, 0, 1)
     return np.maximum(spent, landing*np.clip(-y-contact+1.25, 0, 1))
+
+
+def foam_skin(xyz, mass, clearance):
+    # Gather dense parcels into moving 40 cm neighbourhoods. The centre
+    # follows the mass rather than the voxel centre. Nest progressively
+    # smaller lobes around each core, leaving the fringe to the volume.
+    good = (mass>1)&(xyz[:,2]>2.0)&(clearance>.75)
+    p = xyz[good]
+    weights = mass[good]
+    if not len(p):
+        return p, weights
+    a,b,c = np.floor(p*2.5).astype(np.int32).T
+    keys, group = np.unique(a+128*(b+64*c), return_inverse=True)
+    total = np.bincount(group, weights)
+    centers = np.stack([np.bincount(group, weights*q)/total for q in p.T], axis=1)
+    sizes = .45*np.clip((total-58)/1670, 0, 1)**.42
+    active = sizes>.045
+    centers, sizes, keys = centers[active], sizes[active], keys[active]
+    points, radii = [centers], [sizes]
+    for i in range(24):
+        axis = np.sin(keys[:,None]*[13.43, 21.27, 8.19]+i*np.array([1.71, 3.64, 5.41]))
+        axis /= np.maximum(.01, np.linalg.norm(axis,axis=1))[:,None]
+        points.append(centers + axis*sizes[:,None]*(.83 if i<6 else 1.14))
+        radii.append(sizes*(.59 if i<6 else .26))
+    return np.concatenate(points), np.concatenate(radii)
 
 
 def whitewater(index, vertices, origin, lateral, stretch, contact):
@@ -578,14 +596,35 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     if view == "tube":
         clearance *= .48+.52*np.clip((distance-1.6)/2.8, 0, 1)
     layers = []
-    for amount, scale, cap, group in ((mass, .041, .139, density_nodes),
+    for amount, scale, cap, group in ((mass, .031, .105, density_nodes),
                                        (airborne, .033, .115, vapor_nodes)):
         size = np.minimum(cap, scale*np.cbrt(amount))*clearance
         if group == vapor_nodes:
             size *= np.clip(.25+amount*.09, .25, 1)
         keep = (size>.024)&(xyz[:,2]>1.87)
         layers.append((xyz[keep], size[keep], group))
-    return mask, layers, spray
+    return mask, layers, spray, foam_skin(xyz, mass, clearance)
+
+
+def spray_families(samples):
+    # Reconstruct a short string of drops from each sampled ballistic
+    # trajectory. Use the immutable radius to keep the breakup coherent.
+    p = samples[samples[:,3]>0]
+    distance = np.hypot(p[:,0]-3.72, p[:,2]-2.65)
+    spread = np.exp(-.69*distance)
+    radius = np.minimum(.025, .005+1.6*p[:,3])*spread
+    seeds = p[:,3]*19373
+    families = []
+    for i in range(5):
+        q = p.copy()
+        dt = (.0035*i)*(1+.3*np.sin(seeds))
+        q[:,:3] -= p[:,4:7]*dt[:,None]
+        q[:,2] -= 4.905*dt*dt
+        q[:,5] += 9.81*dt
+        q[:,1] += .005*i*np.sin(seeds*2+i)
+        q[:,3] = radius*(1-.15*i)
+        families.append(q[q[:,3]>.0008])
+    return np.concatenate(families)
 
 
 def read_frame(index):
@@ -684,6 +723,11 @@ mist, points = droplets()
 cloud_mat, density_nodes = droplets(dense=True)
 _, vapor_nodes = droplets(fine=True)
 drop_mat, drop_nodes = droplets(only_points=True)
+skin_mat, skin_nodes = droplets(only_points=True)
+tree = skin_mat.node_tree
+tree.nodes.clear()
+surface = node(tree, "OutputMaterial")
+plug(tree, diffuse(tree, (.83,.88,.94,1)), surface.inputs["Surface"])
 for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
     place(index, eye, origin, lateral, vertices)
@@ -710,7 +754,12 @@ for index in range(int(first), int(last)+1):
         blur(liquid, vertices[:,:3], vertices[:,3:6])
         impact = whitewater(index, vertices, origin, lateral, stretch, contact)
     if impact is not None:
-        air, layers, spray = impact
+        air, layers, spray, (skin, sizes) = impact
+        if len(skin):
+            lumps = geometry("Entrained foam", skin, None, skin_mat)
+            attribute(lumps.data, "radius_m", sizes)
+            lumps.modifiers.new("Billows", "NODES").node_group = skin_nodes
+            objects.append(lumps)
         attribute(liquid.data, "air", air)
         if mode == "body":
             spray = spray[:0]
@@ -724,11 +773,13 @@ for index in range(int(first), int(last)+1):
             objects.append(fog)
     if len(spray):
         spray = spray[np.isfinite(spray).all(axis=1) & (spray[:,3] > 0)]
-        np.clip(spray[:,3], 0, .015, out=spray[:,3])
+        if impact is not None:
+            spray = spray_families(spray)
+        np.clip(spray[:,3], 0, .025, out=spray[:,3])
         distance = np.linalg.norm(spray[:,:3]-np.array(camera.location), axis=1)
         near = 1.05 if view == "tube" else .42
         # Limit the solid angle of drops grazing the lens.
-        spray[:,3] = np.minimum(spray[:,3]*.43, distance*.00135)
+        spray[:,3] = np.minimum(spray[:,3]*.87, distance*.0024)
         spray[:,3] *= np.clip((distance-near)*.92, 0, 1)
         spray = spray[distance > near]
     if len(spray):
