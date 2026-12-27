@@ -41,7 +41,7 @@ function draw(t){
   const garden=Math.exp(-((x-5)**2)/2)
   const z=1.45+lift*.91+garden*.54
   const eyeX=x+.38*lift
-  const wave=.026*Math.sin(eyeX*7+t+z*5)+.012*Math.sin(z*17-t*2+eyeX*3)
+  const wave=.022*Math.sin(eyeX*2.7+t*.93+z*1.9)+.004*Math.sin(z*8.6-t*1.47-eyeX*4.2)
   camera.position.set(eyeX,1.05+garden*.23+lift*(1.027+wave),z)
   target.set(x-.03*lift,.35+garden*.18+.69*lift-.34*Math.exp(-((x-15)**2)/2),-.5)
   camera.lookAt(target)

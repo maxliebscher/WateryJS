@@ -159,3 +159,7 @@ tips alias and some distant foliage repeats. All 443 tests passed. Garden
 medians with software WebGL readback were 6660.6 ms on High and 969.7 ms
 on Light. The reduced submission counts did not establish a timing gain
 over pass 58. Hardware performance remains unknown.
+
+## Surface, habitat and startup review
+
+70. Roots and enlarged surface. Coiled bands, bright pinholes, no coherent reflected trunk. Matched displacement and slopes, filtered two scales by footprint and sampled mipmapped reflection with water to air Fresnel. The root arch is visible in dark reflection. Escaping rays still use a canopy proxy.
