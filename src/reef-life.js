@@ -244,11 +244,20 @@ function tissue(time,lightLevel){
       normal=normalWorld.sub(gradient.clamp(-.56,.56)).normalize()
     }
     const light=normal.dot(vec3(.32,.89,.31)).max(0).mul(.86).add(.24)
-    const floorUV=w.xz.sub(w.y.mul(.31))
-    const refracted=floorUV.x.mul(7).add(floorUV.y.mul(5)).add(time).cos()
-      .add(floorUV.y.mul(17).add(floorUV.x.mul(3)).sub(time.mul(2)).cos())
-    const caustic=texture(map,floorUV.mul(.29).add(refracted.mul(.017)).add(time.mul(.012))).b
-    const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(1.4).add(1))
+    // Trace the two ray families back to the surface. Divergence
+    // broadens the focus with depth and removes it on shaded faces.
+    const depth=w.y.negate().add(2.14).max(0)
+    const floorUV=w.xz.add(vec2(.36,.35).mul(depth))
+    const drift=time.mul(.23)
+    const a=floorUV.x.mul(9).add(floorUV.y.mul(3)).add(drift.mul(4))
+    const b=floorUV.y.mul(13).sub(floorUV.x.mul(4)).sub(drift.mul(3))
+    const warp=vec2(a.sin().add(b.cos()),b.sin().sub(a.cos())).mul(.028)
+    const focus=texture(map,floorUV.mul(.39).add(warp).add(vec2(.04,-.033).mul(time))).b
+    const cross=texture(map,floorUV.yx.mul(.28).sub(warp).add(vec2(-.026,.018).mul(time))).b
+    const beam=normal.dot(vec3(.32,.89,.31)).max(0)
+    const caustic=focus.mul(.78).add(cross.mul(.65)).pow(1.38)
+      .mul(depth.mul(-.53).exp()).mul(beam)
+    const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(4.2).add(.94))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
     const channel=w.x.sub(9.7).abs().smoothstep(.75,2.4).oneMinus()
       const bounce=normal.dot(vec3(.26,.12,.95)).max(0).mul(channel)
@@ -263,7 +272,7 @@ function tissue(time,lightLevel){
     const path=d.mul(mix(1,submerged,air.mul(aperture)))
     const transmission=path.mul(path).mul(-.019).sub(path.mul(.043)).exp()
       .mul(path.smoothstep(5,9).oneMinus()).mul(air.mul(aperture.oneMinus()).oneMinus())
-    const absorption=vec3(.18,.034,.012).mul(path.add(w.y.oneMinus().max(0))).negate().exp()
+    const absorption=vec3(.18,.034,.012).add(vec3(.31,.038,.006).mul(path.smoothstep(2.2,6))).mul(path.add(w.y.oneMinus().max(0))).negate().exp()
     const canopy=texture(map,shaftUV.mul(.042).add(time.mul(.003))).r
     const sun=canopy.smoothstep(.35,.76).mul(.86).add(.64)
     const dapple=mix(vec3(1),vec3(1.24,1.21,.92).mul(sun),w.x.sub(10).abs().smoothstep(1,3).oneMinus())
