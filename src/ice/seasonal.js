@@ -30,7 +30,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   let fracture
   if(puddle){
     fracture=new DataTexture(new Uint8Array(impactField(seed).buffer),512,512)
-    fracture.minFilter=fracture.magFilter=LinearFilter
+    fracture.generateMipmaps=true
+    fracture.minFilter=LinearMipmapLinearFilter
+    fracture.magFilter=LinearFilter
     fracture.needsUpdate=true
     owned.push(fracture)
   }
@@ -44,7 +46,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const vertical=puddle?.042:mix(.059,.003,section.b)
     const height=section.a.sub(64/255).mul(size).mul(vertical)
     const local=uv.sub(.5).mul(size).sub(hit).div(.72).add(.5)
-    const drop=puddle?texture(fracture,local).level(0).b.smoothstep(.002,.06).mul(damage).mul(.023)
+    // Match the footprint of a displaced vertex to the fracture atlas.
+    // Preserve the full resolution seam only in the fragment stage.
+    const drop=puddle?texture(fracture,local).level(light?3:2).b.smoothstep(.001,.08).mul(damage).mul(.023)
       .mul(texture(cover,uv).level(0).r):0
     const ground=puddle?mix(height.sub(drop),meshUV().y,meshUV().x.smoothstep(1.2,1.5)):height
     material.positionNode=vec3(positionLocal.xy,ground.add(positionLocal.z))
@@ -191,13 +195,15 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const delta=positionWorld.xz.sub(hit)
     const cell=texture(fracture,delta.div(.72).add(.5))
     const fall=cell.r.mul(damage)
-    const opening=plates?cell.b.smoothstep(.002,.06).mul(damage.smoothstep(0,.27)):fall.smoothstep(.19,.235)
+    const waterline=positionWorld.y.negate().smoothstep(.0005,.007)
+    const opening=plates?cell.b.smoothstep(.002,.06).max(waterline).mul(damage.smoothstep(0,.27))
+      :fall.smoothstep(.19,.235)
     const front=advance.mul(.42).sub(delta.length()).smoothstep(.005,.068)
     const seam=cell.g.mul(front).mul(micro.b.add(.25))
     const shard=texture(bed,p.add(shift).add(delta.mul(fall).mul(.73))).rgb
       .mul(cell.b.mul(.8).add(.43)).add(sky.mul(.29))
     const water=vec3(.006,.013,.011).add(micro.b.mul(.013)).add(sky.mul(fresnel))
-    const edge=opening.mul(opening.oneMinus())
+    const edge=opening.mul(opening.oneMinus()).mul(.46)
     col=mix(col,shard,cell.a.oneMinus().mul(damage))
     col=mix(col.add(frost.mul(seam)),water,opening).add(frost.mul(edge))
   }
