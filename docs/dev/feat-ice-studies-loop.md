@@ -101,6 +101,8 @@ Fresh 384 px low and enlarged views of every field, including both basins. Cut t
 8. The vessel wall is an unbroken grey ribbon at low angles.
 9. Cloud banks give way to isolated white specks without a fine transitional layer.
 10. The healed planes are broad grey stripes when enlarged.
+### Render passes
+
 40. Brash 512 px overhead and enlarged, then two 480 px checks. Replaced smooth arcs, uniform deposition and a rigid fork with current-driven particle trails. The first seven sources made parallel stripes. Grouped the sources and increased shear until the secondary train separated from the main drift.
 41. Low and close brash at 512, overhead at 480. Flat black faces, identical silhouettes and no grazing reflection prompted triangulated caps, sunward edges and sky reflection. The visible faces now separate at low angles, although some remain grey.
 42. Puddle at 0.44, 0.59 and 1 second. A dark painted opening, shared vertices and invisible edges led to clipping ten separate solids against the fracture sites. Outer pieces remain visible over the depressed water. Their tops still read too uniformly.
@@ -113,3 +115,9 @@ Fresh 384 px low and enlarged views of every field, including both basins. Cut t
 49. Six 720p views, stepped puddle and four WebGPU low angles. An empty draw warning, missing integration instructions and absent drift regression coverage prompted hiding the inactive plate mesh, documenting ownership and testing the particle paths. WebGPU rerender showed the broken shelf without an empty draw warning.
 50. Light low at 0.75 seconds and enlarged at 1 second. Fine vertical teeth, a bright waterline and undersampled drops prompted filtered vertex displacement and immersion by world height. The background spikes receded. Coarse steps remain around the opening on light.
 51. Impact macro at 0.62 and 1 second, low at 0.75. Adjacent plates merged visually, rims vanished and the sides overwhelmed the tops. Split each top around its seed and shaded a narrow crushed perimeter. Separate chips remain visible even as they overlap.
+
+### Fourth review checks
+
+The full run passed 448 tests. Seven focused tests passed again after the last plate edits. Chromium rendered all four fields in software WebGL 2 and software WebGPU. The final broken shelf was checked again in WebGPU.
+
+Timed the overhead lake at 1280 × 720 with a small camera translation and a synchronous one-pixel readback per frame. A first light run overlapped WebGPU checks, so both modes were measured again after other work stopped. Discarded the first sample in each mode (6934 and 3804 ms). High took 1579, 1381, 1393, 1146, 1569 and 1491 ms, median 1442 ms. Light took 1440, 829, 969, 595, 646 and 736 ms, median 782.5 ms. Software results include synchronization and cannot validate the hardware budget.
