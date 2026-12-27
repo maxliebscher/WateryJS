@@ -86,12 +86,20 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       owned.push(t)
       const depth=(i+.5)/count,q=p.add(shift.mul(depth))
       if(lake){
-        const w=q.add(vec2(i*.47,i*.137))
-        const sheet=noise(q.mul(vec2(.115,.065)).add(vec2(.12,.22)))
-        const warp=texture(grain,w.mul(.83)).rg.sub(.5)
-        const cloud=noise(w.mul(vec2(.24,.105)).add(warp.mul(.018))).add(noise(w.mul(4)).mul(.22))
-          .add(noise(w.mul(19)).mul(.23)).add(sheet.mul(.53)).smoothstep(.206,.52)
-        col=mix(col,frost.mul(trans.pow(depth)),cloud.mul(age).mul(light?.76:.61)).toVar()
+        // A common folded front persists through successive freeze
+        // depths. Fine seams follow that front, deep gas diffuses out.
+        const warp=texture(grain,q.mul(.41).add(depth*.039)).rg.sub(.5)
+        const drift=q.add(warp.mul(.024)).add(vec2(.019,-.041).mul(depth))
+        const sheet=noise(drift.mul(vec2(.115,.065)).add(vec2(.12,.22)))
+        const w=vec2(drift.x.add(drift.y.mul(.54)),drift.y.sub(drift.x.mul(.28)))
+          .add(vec2(i*.47,i*.137))
+        const fold=noise(w.mul(vec2(.27-.13*depth,.068+.12*depth)))
+        const silk=noise(w.mul(vec2(7.5-6*depth,1.31)))
+        const pores=light?micro.b.sub(.5):noise(w.mul(21-13*depth))
+        const cloud=fold.mul(.84).add(silk.mul(.27)).add(pores.mul(.26))
+          .add(sheet.mul(.74)).smoothstep(.19-.057*depth,.49+.085*depth)
+        const scatter=cloud.mul(age).mul((light?1.19:1)*(.87-.46*depth))
+        col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
       }
       const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
       col=col.mul(lens.x.mul(vessel?.4:.97).oneMinus()).toVar()
