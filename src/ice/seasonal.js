@@ -21,7 +21,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     cover=generated.cover
     owned.push(bed,cover)
   }
-  const margin=relief&&!puddle?iceMargin(cover,size,seed,light):null
+  const margin=relief?iceMargin(cover,size,seed,light,puddle):null
   if(margin)owned.push(margin)
   const damage=uniform(0),advance=uniform(0),hit=uniform(new T.Vector2())
   let fracture
@@ -39,7 +39,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const local=uv.sub(.5).mul(size).sub(hit).div(.72).add(.5)
     const drop=puddle?texture(fracture,local).level(0).r.mul(damage).mul(.042)
       .mul(texture(cover,uv).level(0).r):0
-    material.positionNode=vec3(positionLocal.xy,height.sub(drop).add(positionLocal.z))
+    const ground=puddle?mix(height.sub(drop),meshUV().y,meshUV().x.smoothstep(1.2,1.5)):height
+    material.positionNode=vec3(positionLocal.xy,ground.add(positionLocal.z))
   }
   if(vessel){
     // A wetted meniscus and rolled vessel lip rise above the frozen film.
@@ -192,8 +193,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(relief)material.colorNode=material.colorNode.mul(solar)
   if(margin){
     const u=meshUV().x
-    const facet=frost.mul(u.sub(2).max(0)).mul(micro.b.mul(.24).add(.78))
-    material.colorNode=mix(material.colorNode,facet,u.smoothstep(1.2,1.5).mul(age.smoothstep(.03,.42)))
+    const facet=(puddle?vec3(.62,.39,.19):frost).mul(u.sub(2).max(0)).mul(micro.b.mul(.24).add(.78))
+    material.colorNode=mix(material.colorNode,facet,u.smoothstep(1.2,1.5).mul(puddle?1:age.smoothstep(.03,.42)))
   }
   let split=Infinity,release=Infinity
   function reset(){damage.value=0;advance.value=0;split=release=Infinity}

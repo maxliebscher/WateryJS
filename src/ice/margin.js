@@ -4,15 +4,49 @@ import {randomStream} from './fracture.js'
 // One indexed patch in the same local XY frame as the bed. The shader
 // samples its height at every vertex, then adds local Z for rafting.
 // U above 1 marks a relief feature and encodes its baked light level.
-export function iceMargin(cover,size,seed,light){
+export function iceMargin(cover,size,seed,light,puddle=false){
   const {data,width:n}=cover.image,r=randomStream(seed+8921)
   const xyz=[],uv=[],ids=[]
+  let anchor=0
   function vertex(x,y,h,light){
     xyz.push(x*size,-y*size,h*size)
-    uv.push(2+light,0)
+    uv.push(2+light,anchor)
     return uv.length/2-1
   }
-  for(let i=0;i<(light?24000:62000);i++){
+  if(puddle){
+    // Bent ribbons of winter grass and angular gravel on exposed mud.
+    for(let i=0;i<(light?4400:12600);i++){
+      const x=r()-.5,y=.59*(r()-.5)
+      const k=4*(Math.floor((x+.5)*n)+n*Math.floor((y+.5)*n))
+      if(data[k]>24||Math.hypot(x,y-.2)<.063)continue
+      anchor=(data[k+3]-64)/255*.042*size
+      const t=r()*6.28
+      const length=.0008+.005*r()**4,h=length*(.38+r()*.45)
+      const shade=.12+.36*r()**3
+      if(r()<.09){
+        const blades=3+Math.floor(6*r())
+        for(let j=0;j<blades;j++){
+          const a=t+2.6*(r()-.5),u=Math.cos(a),v=Math.sin(a)
+          const w=.00023+r()*.00054,l=.004+.021*r()**2
+          const root=vertex(x-v*w,y+u*w,-.003,.018)
+          vertex(x+v*w,y-u*w,-.003,.026)
+          vertex(x+.37*l*u-v*w,y+.37*l*v+u*w,l*.48,shade+.12)
+          vertex(x+.37*l*u+v*w,y+.37*l*v-u*w,l*.48,shade+.17)
+          vertex(x+l*u,y+l*v,l*(.14+.59*r()),shade+.25)
+          for(const [a,b,c] of [[0,1,2],[2,1,3],[2,3,4]])
+            ids.push(root+a,root+b,root+c,root+c,root+b,root+a)
+        }
+      }else{
+        const base=vertex(x,y,h,shade)
+        for(let j=0;j<6;j++){
+          const a=t-j*Math.PI/3
+          const l=length*(.5+.66*r())
+          vertex(x+Math.cos(a)*l,y+Math.sin(a)*l,-.0018,.042)
+          ids.push(base,base+j+1,base+(j+1)%6+1)
+        }
+      }
+    }
+  }else for(let i=0;i<(light?24000:62000);i++){
     const x=r()-.5,y=(r()-.5)*.57
     const k=4*(Math.floor((x+.5)*n)+n*Math.floor((y+.5)*n))
     if(!data[k+2]||data[k]<18||data[k]>239&&data[k+1]<9)continue
