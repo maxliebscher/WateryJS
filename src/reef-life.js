@@ -86,13 +86,15 @@ function tissue(time){
     const w=positionWorld, ray=w.sub(cameraPosition), d=ray.length()
     const light=normalWorld.dot(vec3(.32,.89,.31)).max(0).mul(.86).add(.24)
     const uv=w.xz.add(w.y.mul(vec3(.35,0,.81).xz))
-    const grain=texture(map,uv.mul(1.7))
-    const fleck=texture(map,uv.mul(.23)).r
+    const grain=texture(map,uv.mul(1.7)).add(texture(map,w.xy.sub(w.z.mul(.56)).mul(1.15))).mul(.5)
+    const fleck=texture(map,w.zy.add(w.x.mul(.34)).mul(.23)).r
     const ribs=texture(map,uv.mul(3)).g
     const caustic=texture(map,w.xz.add(w.y.mul(.3)).mul(.27).add(time.mul(.035))).b
     const m=grain.r.mul(.65).add(fleck.mul(.65)).add(ribs.mul(.85)).add(.08).mul(caustic.mul(1.4).add(1))
     const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
-    return mix(rgb,vec3(.002,.134,.21),d.mul(-.086).exp().oneMinus())
+    const edge=normalWorld.dot(ray.normalize()).abs().oneMinus().pow(3)
+    const transmission=d.mul(d).mul(-.022).sub(d.mul(.052)).exp()
+    return mix(vec3(.002,.125,.211),rgb.mul(edge.mul(.55).add(1)),transmission)
   })()
   return mat
 }
@@ -133,6 +135,31 @@ export function createReefLife({seed=423,light=false}={}){
       })
     }
   }
+  function table(p,r,c){
+    const hub=p.clone().addScaledVector(up,r*.48)
+    rod(p,hub,.075,.05,c)
+    for(let i=0;i<19;i++){
+      const a=i*2.4
+      const end=hub.clone().add(radial(a,r*.79,r*.18))
+      rod(hub,end,.038,.019,c)
+      for(let j=0;j<(light?6:14);j++){
+        const d=sqrt(rand()),b=a+rand()*.32
+        const base=hub.clone().add(radial(b,r*d*.93,r*.17*d))
+        const tip=base.clone().add(radial(b,.032,r*(.22+.16*rand()-.06*d)))
+        rod(base,tip,.022,.014,c,6,1.3)
+        mound(tip,.016,.023,c.clone().lerp(new Color(0xfffac1),.6),6)
+      }
+    }
+  }
+  function brain(p,r,c){
+    grid(64,32,c,(u,t)=>{
+      const a=tau*u,b=t*2.14-.57,x=cos(a)*cos(b),z=sin(a)*cos(b)
+      const maze=sin(21*x+sin(z*11)*2+sin(7*x))+sin(19*z+2*cos(8*x))
+      const ridge=1-exp(-maze*maze*4)
+      const f=r*(.93+.062*ridge+.044*sin(6*a)*cos(b))
+      return [p.clone().add(radial(a,f*cos(b),.85*f*sin(b))),(.27+.77*ridge)*(.35+t)]
+    })
+  }
   function antler(p,r,c){
     function grow(o,l,a,depth){
       const q=o.clone().add(radial(a,l*(.4+rand()),l*(.55+rand()*.6)))
@@ -152,11 +179,77 @@ export function createReefLife({seed=423,light=false}={}){
   }
   for(let i=0;i<435;i++){
     const x=rand()*17-4,z=rand()*6-5,p=V(x,bed(x,z)+.06,z)
-    if(Math.hypot(x,z-.32)<.7)continue
+    if(Math.hypot(x,z-.32)<.7||Math.hypot(x-5,z-.74)<.54)continue
     const r=.1+rand()*.38,c=pick(rose)
     if(i%4===0)plates(p,r,c)
     else if(i%5===0&&z>-2)antler(p,r,c)
-    else mound(p,r,r*.75,c,28)
+    else if(i%7===0&&z>-2)brain(p,r,c)
+    else mound(p,r,r*.75,pick(earth),16)
+  }
+  table(V(-.44,.15,-.65),.62,new Color(0xbacd69))
+  table(V(5.42,.73,-.24),.46,new Color(0xffc28d))
+  brain(V(4.78,.57,.45),.37,new Color(0xc9a373))
+  for(let i=0;i<200;i++){
+    const x=rand()*27-6,z=-5-rand()*5
+    mound(V(x,-.45,z),1.3,.35+rand()*(.65+sin(x*1.6)*.38),new Color(0x13444a),24)
+  }
+  function sponge(p,r,c){
+    for(let i=0;i<8;i++){
+      const b=i*2.4,h=r*(.45+rand())
+      const o=p.clone().add(radial(b,r*.52*rand()))
+      grid(14,10,c,(u,t)=>{
+        const a=u*tau
+        const w=r*(.16+.038*sin(8*t+i))*(t>.8?.65:1)
+        return [o.clone().add(radial(a,w,h*(t>.8?1-3*(t-.8):t*1.25)+.009*sin(a*3))).add(radial(b,.24*h*Math.min(.8,t))),t>.8?.025:.25+t]
+      })
+    }
+  }
+  function flower(p,r,c,worm){
+    const o=p.clone().addScaledVector(up,r*.88)
+    rod(p,o,r*.18,r*.16,c)
+    for(let i=0;i<48;i++){
+      const a=i*2.4,d=worm?1:sqrt(rand()),l=r*(.52+.5*rand())
+      grid(5,6,c,(u,t)=>{
+        const w=r*(worm?.014:.065)*(1-.55*t)
+        const q=o.clone().add(radial(a+.25*sin(5*t+i),d*l*t,l*t*(1.15-.52*d))).add(radial(tau*u,w))
+        return [q,.22+1.6*t*t,t*t*r*.34]
+      })
+    }
+  }
+  for(let i=0;i<80;i++){
+    const x=rand()*13-1,z=rand()*3-2
+    if(Math.hypot(x,z-.2)<1)continue
+    const p=V(x,bed(x,z)+.12,z)
+    if(i%3)sponge(p,.1+rand()*.21,pick([0xe24532,0xfa9234,0x966cbc]))
+    else flower(p,.16,pick(rose),i%2)
+  }
+  sponge(V(5.24,.45,.69),.23,new Color(0xf34623))
+  flower(V(4.62,.45,.64),.19,new Color(0xff9f50),false)
+  flower(V(5.1,.69,.32),.18,new Color(0xffdc98),true)
+  // Descending prop roots flare at the substrate and host filter feeders.
+  function root(o,a,l){
+    const c=pick([0x533e32,0x44332f,0x694e37])
+    const toe=o.clone().add(radial(a,l))
+    const y=bed(toe.x,toe.z)
+    const at=t=>o.clone().add(radial(a+.12*sin(5*t+a),l*sin(t*1.52),-(o.y-y+.13)*t*t))
+    grid(20,40,c,(u,t)=>{
+      const b=u*tau,p=at(t)
+      const axis=at(t+.001).sub(p).normalize(),side=radial(a+1.57,1)
+      const w=(.055+.064*(1-t)**3+.06*t**9)*(1+.12*sin(9*b+4*t+a)+.08*cos(4*b-t))
+      p.addScaledVector(side,w*cos(b)).addScaledVector(axis.cross(side),w*sin(b))
+      return [p,.68+.23*sin(9*b+4*t+a)+.14*sin(16*b+7*t)]
+    })
+    for(let i=0;i<13;i++){
+      const p=at(.73+.24*rand()).add(radial(i*2.4,.065))
+      if(i%6===0)plates(p,.11,pick(rose))
+      else if(i%5===0)sponge(p,.07,pick(earth))
+      else mound(p,.092,.103,pick(earth),10)
+    }
+  }
+  for(let i=0;i<4;i++){
+    const o=V(10+2.4*sin(i*1.63),2.65,-.87-i*.72)
+    rod(o,o.clone().add(V(.3,2,0)),.22,.14,new Color(0x413425))
+    for(let j=0;j<13;j++)root(o,j*2.4,.46+rand()*1.17)
   }
   function crown(o,r){
     const skin=new Color(0x475465),spine=new Color(0x254751)
