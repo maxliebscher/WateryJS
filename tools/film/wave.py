@@ -322,6 +322,16 @@ def scenery():
         for name,x,y,z,w,h,d in dawn["coast"]:
             mesh = rocks[name]
             xyz = np.asarray(mesh["positions"]).reshape(-1,3)*[w,h,d]+[x,y,z]
+            if name == "cape":
+                # Fracture the repeated colonnades at headland scale.
+                # World coordinates keep shared seams coincident.
+                east,up,north = xyz.T
+                strata = np.sin(.24*east+.13*north+.18*up)
+                fault = np.tanh(3*np.sin(.39*east-.21*north+.6*strata))
+                strength = smooth(up/6)
+                north += strength*(1.9*strata+.84*fault)
+                east += strength*(1.1*fault+.38*np.sin(.72*up+strata))
+                up += strength*(1.8*strata+.76*fault)
             faces = np.asarray(mesh["indices"]).reshape(-1,3)
             geometry(name, xyz[:,[0,2,1]]*[1,-1,1], faces, mat)
     for key in ("coast", "background"):
@@ -501,7 +511,14 @@ def ocean():
         hollow(tree, out, height, stream, bend, edge, streak, film, bump, glass)
         return mat
     strands = noise(tree, stream, 12, (.11, 3.9, .06), 3)
+    if view=="outside":
+        # Fine splits only where the wider sheet has stretched thin.
+        tufts = noise(tree,stream,4,(.62,2.8,.36),3)
+        cuts = noise(tree,stream,26,(.31,4.1,.18),3)
+        strands = calc(tree,"ADD",calc(tree,"MULTIPLY",cuts,.78),calc(tree,"MULTIPLY",tufts,.22))
     fringe = calc(tree, "MULTIPLY", film, ramp(tree, strands, .42, .65, (0,)*3, (1,)*3))
+    if view=="outside":
+        fringe = calc(tree,"MULTIPLY",fringe,ramp(tree,tufts,.34,.61,(.24,)*3,(1,)*3))
     core = calc(tree, "MULTIPLY", core, calc(tree, "SUBTRACT", 1, film))
     core = calc(tree, "MAXIMUM", core, calc(tree, "MULTIPLY", fringe, .32))
     air = node(tree, "Attribute", attribute_name="air").outputs["Fac"]
@@ -518,6 +535,17 @@ def ocean():
         white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",closing,.76)))
         white = calc(tree,"MAXIMUM",white,calc(tree,"MULTIPLY",node(tree,"Attribute",attribute_name="veins").outputs["Fac"],net))
         white = calc(tree,"MAXIMUM",white,calc(tree,"MULTIPLY",impact,fibres))
+        # Entrained bubbles on the spent side of the break.
+        churn = node(tree,"Attribute",attribute_name="churn").outputs["Fac"]
+        bubbles = noise(tree,stream,16,(1.8,2.2,1.4),3)
+        flecks = ramp(tree,bubbles,.34,.63,(.24,)*3,(1,)*3)
+        cap = calc(tree,"MULTIPLY",churn,calc(tree,"MAXIMUM",edge,flecks))
+        white = calc(tree,"MAXIMUM",white,cap)
+        relief_foam = node(tree,"Bump")
+        relief_foam.inputs["Distance"].default_value = .003
+        plug(tree,cap,relief_foam.inputs["Height"])
+        plug(tree,glass.inputs["Normal"].links[0].from_socket,relief_foam.inputs["Normal"])
+        plug(tree,relief_foam.outputs[0],glass.inputs["Normal"])
     # Wide-angle return of backlight in the aerated overhang. Suppress
     # ballistic sky transmission along the inside of the falling lip.
     underside = calc(tree, "MAXIMUM", ceiling, ramp(tree, normal.outputs[0], -.83, -.18, (1,)*3, (0,)*3))
@@ -545,7 +573,15 @@ def ocean():
         tint = calc(tree,"MAXIMUM",diffuse_band,calc(tree,"MULTIPLY",tint,calc(tree,"SUBTRACT",1,boundary)))
     plug(tree, calc(tree, "MAXIMUM", white, tint), mix.inputs[0])
     plug(tree, glass.outputs[0], mix.inputs[1])
-    plug(tree, diffuse(tree, pigment.outputs[0]), mix.inputs[2])
+    froth_shader = diffuse(tree,pigment.outputs[0])
+    if view=="headland":
+        # Shade bubbles even where whitewater fully replaces the glass.
+        foam_normal = node(tree,"Bump")
+        foam_normal.inputs["Distance"].default_value = .005
+        plug(tree,churn,foam_normal.inputs["Strength"])
+        plug(tree,bubbles,foam_normal.inputs["Height"])
+        plug(tree,foam_normal.outputs[0],froth_shader.node.inputs["Normal"])
+    plug(tree,froth_shader,mix.inputs[2])
     fade = node(tree, "MixShader")
     holes = ramp(tree, fringe, .59, .93, (0,)*3, (1,)*3)
     if view == "headland":
@@ -608,7 +644,25 @@ def ocean():
     incoming = node(tree,"NewGeometry").outputs["Incoming"]
     reflected_sun = node(tree,"VectorMath",operation="REFLECT")
     reflected_sun.inputs[0].default_value = -z_up(dawn["sun"]).normalized()
-    plug(tree,bump.outputs["Normal"],reflected_sun.inputs[1])
+    glint_normal = bump.outputs["Normal"]
+    if view=="headland":
+        # The parcel chart stretches abruptly at contact. Resolve the
+        # narrow sun reflection on continuous wind waves across that shear.
+        shear = node(tree,"Attribute",attribute_name="contact_shear").outputs["Fac"]
+        ripple = node(tree,"Bump")
+        ripple.inputs["Distance"].default_value = .003
+        tank = node(tree,"VectorMath",operation="ADD",name="Wind coordinates")
+        plug(tree,position,tank.inputs[0])
+        plug(tree,noise(tree,tank.outputs[0],21,(.87,1.8,.5),3),ripple.inputs["Height"])
+        plug(tree,base_normal.outputs[0],ripple.inputs["Normal"])
+        transition = node(tree,"MixRGB")
+        plug(tree,calc(tree,"MULTIPLY",shear,upward),transition.inputs[0])
+        plug(tree,glint_normal,transition.inputs[1])
+        plug(tree,ripple.outputs[0],transition.inputs[2])
+        unit = node(tree,"VectorMath",operation="NORMALIZE")
+        plug(tree,transition.outputs[0],unit.inputs[0])
+        glint_normal = unit.outputs[0]
+    plug(tree,glint_normal,reflected_sun.inputs[1])
     alignment = node(tree,"VectorMath",operation="DOT_PRODUCT")
     plug(tree,incoming,alignment.inputs[0])
     plug(tree,reflected_sun.outputs[0],alignment.inputs[1])
@@ -620,13 +674,20 @@ def ocean():
         rim = calc(tree,"MULTIPLY",rim,.42)
         flutes = noise(tree,stream,22,(.28,4.7,.11),3)
         hairline = ramp(tree,flutes,.43,.69,(0,)*3,(1,)*3)
-        rim = calc(tree,"ADD",rim,calc(tree,"MULTIPLY",fringe,hairline))
+        rim = calc(tree,"ADD",rim,calc(tree,"MULTIPLY",fringe,calc(tree,"MULTIPLY",hairline,.22)))
         depth = ramp(tree,height.outputs[2],3.05,4.35,(.0006,.009,.012),(.007,.16,.118))
-        plug(tree,depth,return_color.inputs[1])
-        edge = ramp(tree,fringe,.42,.58,(0,)*3,(1,)*3)
-        rim = calc(tree,"ADD",rim,calc(tree,"MULTIPLY",edge,.76))
+        # Tint the sheet with transmitted sea colour. Reserve gold for
+        # highlights aligned with the actual light direction.
+        veins = noise(tree,stream,8,(.38,4.5,.19),4)
+        channels = calc(tree,"ADD",calc(tree,"MULTIPLY",veins,.72),calc(tree,"MULTIPLY",flutes,.28))
+        tint_flow = ramp(tree,channels,.32,.71,(.43,.58,.68),(1,1.18,1.12))
+        variation = node(tree,"MixRGB",blend_type="MULTIPLY")
+        plug(tree,band,variation.inputs[0])
+        plug(tree,depth,variation.inputs[1])
+        plug(tree,tint_flow,variation.inputs[2])
+        plug(tree,variation.outputs[0],return_color.inputs[1])
         grain_detail = calc(tree,"MULTIPLY",band,calc(tree,"SUBTRACT",hairline,.5))
-        plug(tree,calc(tree,"ADD",surface_height,grain_detail),bump.inputs["Height"])
+        plug(tree,calc(tree,"ADD",surface_height,calc(tree,"MULTIPLY",grain_detail,.34)),bump.inputs["Height"])
     plug(tree,calc(tree,"ADD",calc(tree,"MULTIPLY",rim,.54),glitter),amber.inputs["Scale"])
     backlit = node(tree,"VectorMath",operation="ADD")
     plug(tree,reflected.outputs[0],backlit.inputs[0])
@@ -1309,6 +1370,14 @@ for number,time in ticks(int(first),int(last),factor):
             attribute(liquid.data,"veins",retain*curtain_mask)
             curtain_mask *= 1-retain*(1-smooth((z-2.36)*3))
             sheet = np.maximum(sheet*(1-.89*curtain_mask),front)
+            # Restrict aeration to low, already broken water.
+            spent = broken(x,y,z,contact)*smooth((3.14-z)/.64)*smooth((x-1.6)/1.4)
+            arrival = smooth((index-69)/1.4)*smooth((75-index)/3)
+            water.node_tree.nodes["Wind coordinates"].inputs[1].default_value = (origin,-lateral,0)
+            shear = arrival*smooth((3-abs(y+contact))/1.6)*smooth((2.72-z)/.35)
+            attribute(liquid.data,"contact_shear",shear*smooth((2.8-abs(x-4))/1.4))
+            churn = arrival*spent
+            attribute(liquid.data,"churn",churn)
             attribute(liquid.data,"impact_front",front)
             attribute(liquid.data,"closing",curtain_mask)
             hanging = curtain_mask*smooth((index-76)/1.5)*smooth((-vertices[:,5]-.45)/1.4)

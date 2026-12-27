@@ -105,17 +105,20 @@ def crown(events, frame, origin, lateral, seed, count=24000):
 
 def footprint(vertices,events,frame,origin,lateral):
     x,y,z = vertices[:,:3].T
-    lane = np.floor((lateral-y)*4).astype(int)
+    lane = (lateral-y)*4-.5
     front = np.zeros(len(x),'f')
     for k,(start,px,_,speed) in events.items():
         age = frame-start
         if not 0<age<28:
             continue
-        ids = np.flatnonzero((lane==k)&(z<2.96))
+        # Blend deposited foam across neighbouring tracks. A step at
+        # every lane edge also becomes a ridge in the wash bump map.
+        ids = np.flatnonzero((abs(lane-k)<.85)&(z<2.96))
+        weight = smooth((.85-abs(lane[ids]-k))/.70)
         t = age/24
         dx = x[ids]+origin-px-speed*t
         spread = .23+2.7*t
         ripple = np.sin(17*y[ids]+3*np.sin(9*dx))+np.sin(29*dx+5*y[ids])
-        front[ids] = smooth(age/8)*smooth((28-age)/10)*smooth((2.96-z[ids])/.57)*np.exp(
+        front[ids] += weight*smooth(age/8)*smooth((28-age)/10)*smooth((2.96-z[ids])/.57)*np.exp(
             -((dx-.45*spread)/spread)**2)*(.72+.14*ripple)
     return front

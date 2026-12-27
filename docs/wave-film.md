@@ -9,7 +9,7 @@ WebGL and Cycles read the sky, wind, sun, coast instances and camera rigs from
 view in degrees. Cycles maps XYZ to X, −Z, Y and tracks the breaking line.
 The tube lens is constrained to the open water corridor. The shared mesh
 `examples/basalt.json` contains GeoloJS 3ceb658 far-detail seaStack and organ
-formations at seed 42, rounded to millimetres. No runtime generator is needed.
+formations at seed 42, rounded to millimetres. Cycles offsets the cape vertices in world space to vary the cliff breaks. No runtime generator is needed.
 
 ## One command
 
@@ -27,16 +27,17 @@ The arguments are view, first frame, last frame (inclusive), Cycles samples and 
 | export | Existing g14 frames 24–80 | peel15, film15 and impact16-stable for frames 32–79, then PNGs |
 | render (default) | Existing film15 and impact16-stable, plus peel15 for tube | png20/VIEW/NNNNN.png |
 
-The current revisions need only rendering. For phased tube shots keep peel15/config.json and the raw files for the shot plus 50.raw. Set WATERY_PEEL to override the default sibling path. If these were discarded, regenerate only the phased markers from the matching g14 solve with `node tools/film/peel.mjs .barrel-cache/g14 .barrel-cache/peel15`. The two exterior shots use only the film and impact caches. To update the affected ranges run
+The current revisions need only rendering. For phased tube shots keep peel15/config.json and the raw files for the shot plus 50.raw. Set WATERY_PEEL to override the default sibling path. If these were discarded, regenerate only the phased markers from the matching g14 solve with `node tools/film/peel.mjs .barrel-cache/g14 .barrel-cache/peel15`. The two exterior shots use only the film and impact caches. To check the opening, landing and outer lip with existing caches run
 
 ```sh
 node tools/film/render.mjs headland 32 41 96
 node tools/film/render.mjs headland 70 79 96
+node tools/film/render.mjs outside 50 50 96
 ```
 
 The inner wall uses the marker positions at frame 50 as a three-dimensional chart. The renderer streams corresponding rows from the current frame and anchor, filters displacement and interpolates it to the surface. This avoids changing the chart origin when rendering a subset. Expect increasing stretch far from the anchor. Rim jets use the strip in tank coordinates and a staggered clock. The opening shot filters connected surface neighbours and fades optical coverage at the boundary. Headland reuses the full film15 mesh sequence. Even a single closing frame reads history starting at frame 64. Keep these WWF files in place. The renderer does not rewrite either export.
 
-The closing shot searches 25 cm lanes in tank coordinates. In each lane a downward-moving surface sample must connect along short mesh edges to low water. An air gap fails this check even when both sheets enter the same height band. Each lane retains its first bridge, launch point and velocity. Drop IDs are the lane and birth slot. The crown develops over about eight frames and falls back under gravity. The opening and closing corrections blend to zero at frames 42 and 69 respectively. The bridge criterion is a surface proxy. A low-resolution mesh can join early or miss a narrow connection. The secondary spray is a rendering approximation.
+The closing shot searches 25 cm lanes in tank coordinates. In each lane a downward-moving surface sample must connect along short mesh edges to low water. An air gap fails this check even when both sheets enter the same height band. Each lane retains its first bridge, launch point and velocity. Drop IDs are the lane and birth slot. Deposited foam blends across adjacent lanes before bump shading. The crown develops over about eight frames and falls back under gravity. The opening and closing corrections blend to zero at frames 42 and 69 respectively. The bridge criterion is a surface proxy. A low-resolution mesh can join early or miss a narrow connection. The secondary spray is a rendering approximation.
 
 To render the entire exterior track and an outside still run
 
@@ -94,7 +95,7 @@ At 14 cells/m allow about 52 GB for the original solve and another 52 GB for the
 
 ## Headland and input geometry
 
-WATERY_SCENE optionally points to a JSON file. Omit coast for the procedural cliffs and low scrub, or pass an empty array for open water. Each mesh contains metre coordinates in the local WWF1 frame and zero-based, consistently wound triangles. The meshes share the slope and haze material. They are scenery only. XYZ denotes propagation, negative crest and up. Still water is at Z = 2. Example scene.json input (store separately from the export manifest) follows.
+WATERY_SCENE optionally points to a JSON file. Omit coast for the shared basalt stacks and capes, or pass an empty array for open water. Each mesh contains metre coordinates in the local WWF1 frame and zero-based, consistently wound triangles. The meshes share the wet basalt and distance haze material. They are scenery only. XYZ denotes propagation, negative crest and up. Still water is at Z = 2. Example scene.json input (store separately from the export manifest) follows.
 
 ```json
 {

@@ -50,6 +50,13 @@ class Transport(unittest.TestCase):
         self.assertGreater(front[0],0)
         self.assertEqual(front[1],0)
 
+    def test_wash_crosses_lane_edge_continuously(self):
+        v = np.zeros((3,8),'f')
+        v[:,0],v[:,1],v[:,2] = 4,[-3.24999,-3.25,-3.25001],2.42
+        wash = footprint(v,{12:(68,27,2.4,7),13:(71,27,2.4,7)},75,24,0)
+        self.assertGreater(wash.min(),.01)
+        self.assertLess(np.ptp(wash),.001)
+
     def test_ballistics_survive_window_shift(self):
         events = {16:(71,26,2.42,7)}
         a,ka = crown(events,75,23,1,10)
