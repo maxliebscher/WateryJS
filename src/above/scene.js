@@ -84,35 +84,12 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return max(seaEdge,max(level,creek-4.*margin));
   }
   if(place<2.5){
-    // A widening gravel fan. Offset the individual threads independently
-    // so they rejoin downstream, leaving tapered mid-channel islands.
-    float fan=smoothstep(-520.,615.,-y);
-    float axis=x+.35*y+106.*n.y+68.*sin(y*.006);
-    float upstream=smoothstep(85.,475.,y);
-    float width=118.+fan*512.+upstream*(216.+65.*n.w);
-    float u=axis/width;
-    float trunk=abs(axis-68.*sin(.012*y+2.*n.y));
-    float a=abs(u+.59*sin(.008*y+3.*n.x)+.29*n.w);
-    float b=abs(u-.73*sin(.005*y-1.6)+.41*n.z);
-    float c=abs(u+.91*sin(.004*y+.26)+.33*n.x);
-    float threads=max(2.6-a*12.,max(2.1-b*11.,1.43-c*9.));
-    float bars=abs(sin(axis*.027+2.7*n.z+1.3*f.w+.003*y));
-    float flood=1.48-abs(u)*1.6-1.63*bars;
-    float shelf=-.012*min(y+288.+250.*n.z+36.*f.w,0.);
-    // A former braid belt runs past the active fan. Its isolated pools
-    // are deepest where a falling side thread crosses the old bed.
-    float belt=abs(x+.67*y+288.+162.*n.y+57.*sin(.011*y+2.*n.x));
-    float floodway=abs(x-.52*y-306.+251.*n.z+61.*sin(.008*y));
-    float bypass=max(1.12-.046*belt+1.09*n.w,1.52-.031*floodway+1.4*n.y);
-    float mainBed=max(max(2.56-.033*trunk,threads),flood);
-    float depth=max(-1.1,max(mainBed,bypass))+shelf-.53+.78*n.w;
-    // Unroof smaller parallel rills on the flanks of the braid bars.
-    vec2 gravel=vec2(axis/(1.+fan),y);
-    vec4 scar=noiseAt((gravel+8.*f.xz)/vec2(102.,537.));
-    float chute=1.-smoothstep(.012,.097,abs(scar.x+.23*scar.z));
-    float shoal=(1.-smoothstep(.31,1.52,abs(depth)))*smoothstep(32.,121.,floodway);
-    return depth+shoal*(.48*chute-.84*scar.y);
-
+    vec2 fanUV=p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x)+7.*f.xy;
+    float braid=(255.*basin(fanUV).g-64.)/32.;
+    float flood=smoothstep(113.,548.,-p.y+139.*n.z);
+    float edge=-.012*(p.y+331.+163.*n.z+41.*sin(.012*p.x));
+    float terrace=-.66-.000011*fanUV.x*fanUV.x+.43*n.w+.13*f.x;
+    return max(edge,max(terrace,braid+.12*f.y+.39*flood));
   }
   if(place<3.5){
     q=bendFrame(q);
@@ -638,7 +615,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(place>1.5 && place<2.5){
     float oldBed=abs(p.x+.67*p.y+288.+162.*n.y+57.*sin(.011*p.y+2.*n.x));
-    float gravel=1.-smoothstep(.15,1.32,-d+1.5*n.z+.37*f.w);
+    float gravel=1.-smoothstep(.09,.96,-d+.56*n.z+.17*f.w);
     gravel=max(gravel,.69*(1.-smoothstep(54.,141.,oldBed+62.*f.x)));
     vec2 wash=vec2(p.x+.34*p.y+108.*n.y+31.*n.x,p.y);
     vec4 driftLines=noiseAt((wash+6.*f.zw)/vec2(37.,312.));

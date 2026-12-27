@@ -94,5 +94,50 @@ export function catchment(){
   const data=new Uint8Array(4*N*N)
   const noise=relief(1874)
   tidal(data,noise)
+  fan(data,noise)
   return data
+}
+
+// Route a sheet of inflow down a sloping alluvial fan. Each row receives
+// both discharge and lateral momentum from the row above. Scour the fast
+// threads and deposit sediment where a thread loses carrying capacity.
+function fan(map,noise){
+  const h=new Float32Array(N*N), flux=h.slice(), momentum=h.slice()
+  for(let y=0;y<N;y++){
+    const width=105+.23*(N-y)
+    for(let x=0;x<N;x++){
+      const i=y*N+x
+      const u=(x-256)/width
+      h[i]=.007*y+.52*u*u+.0037*noise[i*4+1]+.002*noise[i*4+3]
+    }
+  }
+  for(let epoch=0;epoch<7;epoch++){
+    flux.fill(0)
+    momentum.fill(0)
+    for(let x=0;x<N;x++)flux[N*(N-1)+x]=Math.exp(-((x-256)**2)/6820)
+    for(let y=N-1;y>0;y--){
+      for(let x=5;x<N-5;x++){
+        const i=y*N+x,j=i-N,q=flux[i]
+        if(q<.00001)continue
+        const gradient=h[j-4]-h[j+4]
+        const speed=.81*momentum[i]/q+.27*Math.tanh(gradient*5)+.095*(x-256)/175
+        const left=.16+Math.min(.86,Math.max(0,-speed))*.65
+        const right=.16+Math.min(.86,Math.max(0,speed))*.65
+        const centre=1-left-right
+        flux[j-1]+=q*left
+        flux[j]+=q*centre
+        flux[j+1]+=q*right
+        momentum[j-1]+=speed*q*left
+        momentum[j]+=speed*q*centre
+        momentum[j+1]+=speed*q*right
+      }
+    }
+    for(let i=4;i<h.length-4;i++){
+      const q=flux[i],local=(flux[i-4]+flux[i+4])*.5
+      h[i]+=.046*Math.tanh(.6*local-q)
+      const depth=Math.log1p(q*2.7)*1.44-.97-Math.max(0,.15-q)*6
+      const k=i*4+1
+      map[k]=Math.max(encode(depth),map[k]*.91)
+    }
+  }
 }
