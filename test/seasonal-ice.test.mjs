@@ -89,3 +89,13 @@ test('fractured prisms are replayable, reuse buffers and stay hidden for dry loa
   ice.reset()
   assert.equal(plates.drawRange.count,0)
 })
+
+test('brash follows repeatable current paths with clear gaps',async()=>{
+  const {driftField}=await import('../src/ice/drift.js')
+  const field=driftField(128,6138)
+  assert.deepEqual(field,driftField(128,6138))
+  assert.notDeepEqual(field,driftField(128,99))
+  assert.ok(field.every(x=>Number.isFinite(x)&&x>=0))
+  assert.ok(field.some(x=>x===0))
+  assert.ok(field.some(x=>x>.1))
+})

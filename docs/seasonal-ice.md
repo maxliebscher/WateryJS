@@ -2,7 +2,7 @@
 
 Open [Seasonal ice](../examples/ice-studies.html) with the development server running. Select Lake or Grazing for a close view of the same slab, Puddle for a point load, Vessel for backlit ice, and Aerial or Brash for a frozen basin. Drag the age slider to change the thickness and surface weathering together. Click the puddle to apply a load. Moving the slider resets the break.
 
-Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Append `&angle=low` for a low sight line across a field or `&angle=close` for a fixed close crop. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
+Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Append `&angle=low` for a low sight line across a field or `&angle=close` for a fixed close crop. For either basin, append `&angle=shore` to place the camera 1.65 m above the water. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
 
 ## A horizontal patch
 
@@ -11,11 +11,17 @@ import * as T from 'three/webgpu'
 import {createSeasonalIce} from 'wateryjs/ice'
 
 const ice = await createSeasonalIce({kind: 'lake', seed: 6138, quality: 'high'})
-const geometry = new T.PlaneGeometry(ice.size, ice.size, ice.segments, ice.segments)
+const extent = 1.12 * ice.size
+const geometry = new T.PlaneGeometry(extent, extent, ice.segments, ice.segments)
 const mesh = new T.Mesh(geometry, ice.material)
 mesh.rotation.x = -Math.PI / 2
 scene.add(mesh)
 if (ice.margin) mesh.add(new T.Mesh(ice.margin, ice.material))
+if (ice.plates) {
+  const shards = new T.Mesh(ice.plates, ice.material)
+  shards.frustumCulled = false
+  mesh.add(shards)
+}
 scene.backgroundNode = ice.backgroundNode
 
 ice.controls.thickness.value = .12
@@ -37,10 +43,12 @@ Thickness is positive and in metres. Age, bubble density, crack visibility and s
 
 ## Optical model and cost
 
-A refracted ray at index 1.31 samples parallel gas layers, with density fields in the lake and spectral absorption along the path. Healed planes use signed distance along the segment. Surface reflection uses a low sun and an approximate sky. The bed is a generated colour field. The generated banks and terrace steps displace a subdivided grid. At impact, the centre crushes first. Cracks branch between small inner plates and larger supported pieces on that same grid. The opening is shaded water and individual floes have no collision geometry. Use the returned segment count for relief. For the vessel, use a RingGeometry with inner radius 0, outer radius 0.56 times the field width, ice.segments angular divisions and half as many radial divisions. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
+A refracted ray at index 1.31 samples parallel gas layers, with density fields in the lake and spectral absorption along the path. Healed planes use signed distance along the segment. Surface reflection uses a low sun and an approximate sky. The bed is a generated colour field. The generated banks and terrace steps displace a subdivided grid. At impact, the centre crushes first. The optional `ice.plates` geometry holds ten closed pieces cut from the same bisectors that guide the shader cracks. Parent it to the surface as shown above. Disable frustum culling on this moving mesh because an impact can relocate the pieces anywhere on the patch. The plates tip and sink on a prescribed timeline while the underlying grid drops to expose shaded water. There is no rigid body contact solver.
 
-The optional `ice.margin` geometry contains overlapping small floes on an aerial patch or grass and gravel around a puddle. Parent it to the surface without changing its local transform. Both meshes share the material. The patch UVs must stay in [0, 1] because the margin uses higher U coordinates for facet lighting. The optional `ice.backgroundNode` supplies the same sky the surface reflects. Clear the scene background node before disposal. The field owns the margin geometry and generated textures.
+The basin windrows accumulate particles along a seeded current field at setup. Their positions remain fixed while the age control changes coverage. Use the returned segment count for relief. For the vessel, use a RingGeometry with inner radius 0, outer radius 0.56 times the field width, ice.segments angular divisions and half as many radial divisions. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
 
-Optional host-owned `bed` and `cover` textures replace the generated pair. Map world XZ divided by the field width plus 0.5 to UV. Use an sRGB bed and linear cover with red for ice, green for rim and blue for trapped air or basin extent. Puddle debris uses OffscreenCanvas where available.
+The optional `ice.margin` geometry contains overlapping small floes on an aerial patch or grass and gravel around a puddle. Parent it to the surface without changing its local transform. Both meshes share the material. The patch UVs must stay in [0, 1] because the margin uses higher U coordinates for facet lighting. The optional `ice.backgroundNode` supplies the same sky the surface reflects. Clear the scene background node before disposal. The field owns the plate and margin geometries and generated textures.
+
+Optional host-owned `bed` and `cover` textures replace the generated pair. Map world XZ divided by the field width plus 0.5 to UV. Use an sRGB bed and linear cover with red for ice, green for rim and blue for trapped air or basin extent. The generated margin and impact meshes depend on the built-in height field and are omitted with custom textures. Puddle debris uses OffscreenCanvas where available.
 
 High quality samples five 2048-square RG8 gas planes, light uses three at 1024. The other fields use 1536 or 768 square textures. Generation happens at setup. Reuse the material, change uniform values in place and dispose it when finished. The example redraws on demand. Hardware frame time still needs measurement at 2560 × 1440.

@@ -29,8 +29,8 @@ const sheet=new T.Mesh(geometry,ice.material)
 sheet.rotation.x=-Math.PI/2
 scene.add(sheet)
 if(ice.margin)sheet.add(new T.Mesh(ice.margin,ice.material))
-if(ice.plates){
-  const debris=new T.Mesh(ice.plates,ice.material)
+const debris=ice.plates?new T.Mesh(ice.plates,ice.material):null
+if(debris){
   debris.frustumCulled=false
   sheet.add(debris)
 }
@@ -50,7 +50,10 @@ if(kind==='aerial'&&angle==='shore'){
   camera.lookAt(x*s-14,0,.035*s-45)
   scene.backgroundNode=ice.backgroundNode
 }
-function draw(){renderer.render(scene,camera)}
+function draw(){
+  if(debris)debris.visible=ice.plates.drawRange.count>0
+  renderer.render(scene,camera)
+}
 function sizeCanvas(){
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()
   renderer.setSize(innerWidth,innerHeight)
