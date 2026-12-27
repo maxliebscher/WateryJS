@@ -64,7 +64,7 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
   })
   const layer=surfaceLayer(ctx.canvas,size,low?80:192)
   const uv=layer.mesh.geometry.attributes.uv, base=uv.array.slice()
-  const raft=bubbles(low?260:560,size,seed,warm,advectFilm)
+  const raft=bubbles(low?360:800,size,seed,warm,advectFilm)
   layer.mesh.add(raft.mesh)
   let time=5
   function update(dt){

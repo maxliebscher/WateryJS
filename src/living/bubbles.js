@@ -2,19 +2,40 @@ import { BufferGeometry, BufferAttribute, Mesh, MeshBasicMaterial, CanvasTexture
 import { paint, randomStream } from './field.js'
 
 function bubbleMap(){
-  const c=paint(128)
-  const g=c.createRadialGradient(64,64,0,64,64,63)
-  g.addColorStop(0,'#2a170861')
-  g.addColorStop(.79,'#110e0d70')
-  g.addColorStop(.88,'#fffada40')
-  g.addColorStop(.94,'#fffbd9df')
-  g.addColorStop(1,'#eee9cc00')
-  c.fillStyle=g
-  c.fillRect(0,0,128,128)
-  c.translate(42,34)
-  c.rotate(-.43)
-  c.fillStyle='#fffeeded'
-  for(let i=0;i<4;i++) c.fillRect(i%2*13-10,(i>>1)*8-7,11,6)
+  const c=paint(512)
+  for(let k=0;k<16;k++){
+    c.save()
+    c.translate(128*(k%4),128*(k>>2))
+    const g=c.createRadialGradient(64,64,0,64,64,63)
+    g.addColorStop(0,'#2a17084d')
+    g.addColorStop(.71,'#110e0d70')
+    g.addColorStop(.88,'#fffada40')
+    g.addColorStop(.94,'#fffbd9df')
+    g.addColorStop(1,'#eee9cc00')
+    c.fillStyle=g
+    c.fillRect(0,0,128,128)
+    c.translate(64,64)
+    c.rotate(-.27+.24*Math.cos(k))
+    const windowScale=.55+.38*Math.sin(k*2.7)
+    c.fillStyle='#fffeeded'
+    for(let i=0;i<6;i++){
+      const a=i%3
+      const x=(a-1.6)*15*windowScale-12
+      const y=-36+Math.floor(i/3)*9*windowScale+6*Math.cos(k)
+      c.beginPath()
+      c.moveTo(x,y)
+      c.quadraticCurveTo(x+6*windowScale,y-1,x+13*windowScale,y)
+      c.lineTo(x+14*windowScale,y+7*windowScale)
+      c.lineTo(x,y+7*windowScale)
+      c.fill()
+    }
+    c.beginPath()
+    c.arc(0,0,53,.28,.97+k*.035)
+    c.strokeStyle='#ffedbb88'
+    c.lineWidth=2
+    c.stroke()
+    c.restore()
+  }
   const map=new CanvasTexture(c.canvas)
   map.colorSpace=SRGBColorSpace
   return map
@@ -25,7 +46,7 @@ export function bubbles(count,size,seed,warm,advect){
   const geometry=new BufferGeometry(), map=bubbleMap()
   // Three concentric rings describe a shallow spherical cap. The static
   // profile is shared by all bubbles, including their curved UV footprint.
-  const sides=count>300?24:16, stride=1+3*sides
+  const sides=count>400?24:16, stride=1+3*sides
   const p=new BufferAttribute(new Float32Array(count*stride*3),3)
   const uv=new BufferAttribute(new Float32Array(count*stride*2),2)
   const indices=new Uint16Array(count*sides*15)
@@ -43,12 +64,14 @@ export function bubbles(count,size,seed,warm,advect){
   }
   const x=new Float32Array(count), y=x.slice(), radius=x.slice(), life=x.slice()
   const origin=new Float32Array(count*2), centres=origin.slice()
+  // Patches of nucleation along the meniscus feed groups of small caps.
+  const patches=Float32Array.from({length:13},()=>rand()*Math.PI*2)
   function spawn(i){
-    const t=rand()*Math.PI*2
-    const d=rand()<(warm?.36:.75)?.11+.21*rand():.39-.051*rand()**2
+    const t=warm && i%4!==0?patches[i%patches.length]+.22*(rand()-.5):rand()*Math.PI*2
+    const d=rand()<(warm?.24:.75)?.11+.21*rand():.393-.067*rand()**2
     origin[i*2]=.5+d*Math.cos(t)
     origin[i*2+1]=.5+d*Math.sin(t)
-    radius[i]=.0013+(warm?.021:.008)*rand()**6
+    radius[i]=.0018+(warm?.016:.007)*rand()**7
     life[i]=1+rand()*22
   }
   for(let i=0;i<count;i++){
@@ -56,7 +79,9 @@ export function bubbles(count,size,seed,warm,advect){
     const base=i*stride, angle=(rand()-.5)*.8
     for(let j=0;j<stride;j++){
       const u=cap[j*3],v=cap[j*3+2]
-      uv.setXY(base+j,.5+.5*(u*Math.cos(angle)-v*Math.sin(angle)),.5+.5*(u*Math.sin(angle)+v*Math.cos(angle)))
+      const column=i%4, row=(i>>2)%4
+      uv.setXY(base+j,(column+.5+.5*(u*Math.cos(angle)-v*Math.sin(angle)))/4,
+        (row+.5+.5*(u*Math.sin(angle)+v*Math.cos(angle)))/4)
     }
     for(let j=0;j<sides;j++){
       const a=base+1+j, b=base+1+(j+1)%sides
@@ -85,7 +110,7 @@ export function bubbles(count,size,seed,warm,advect){
       y[i]=centres[2*i+1]
       for(let j=0;j<i;j++){
         const dx=x[i]-x[j], dy=y[i]-y[j]
-        if(life[j]>0 && life[i]>0 && dx*dx+dy*dy<.83*(radius[i]+radius[j])**2){
+        if(life[j]>0 && life[i]>0 && dx*dx+dy*dy<.71*(radius[i]+radius[j])**2){
           radius[j]=Math.sqrt(radius[i]**2+radius[j]**2)
           life[i]=-.01
           break
