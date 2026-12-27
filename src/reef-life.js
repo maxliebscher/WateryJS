@@ -1258,30 +1258,35 @@ export function createReefLife({seed=423,light=false}={}){
   const schools=[]
   const scales=new MeshBasicNodeMaterial({side:DoubleSide})
   const tail=attribute('lateral','vec3')
-  const wave=positionGeometry.x.mul(5).add(time.mul(16)).add(attribute('phase','float')).sin()
+  const wave=positionGeometry.x.mul(6).add(time.mul(attribute('cadence','float'))).add(attribute('phase','float')).sin()
   scales.positionNode=positionLocal.add(tail.mul(wave).mul(attribute('bend','float')))
   const sheen=normalWorld.dot(vec3(.39,.8,.44)).max(0).pow(6)
   const silver=attribute('pigment','vec3').mul(attribute('tint','vec3')).mul(normalWorld.y.mul(.36).add(.71))
     .add(vec3(.54,.77,.91).mul(sheen))
   scales.colorNode=mix(silver,vec3(.004,.16,.25),
     positionWorld.sub(cameraPosition).length().mul(.105).clamp())
-  function fishShape(i){
+  function fishShape(species){
       const fish=patch(),origin=V(0,0,0),l=1,c=new Color()
-      fish.grid(10,14,c,(u,t)=>{
-        const w=l*(.146+.029*sin(i))*sin(PI*t)**.75*(.6+t)
+      const banner=species===0,anthias=species===1
+      const depth=banner?.236:anthias?.145:.108
+      const flankColor=new Color(0xffe691),mask=new Color(0x12223c)
+      fish.grid(14,32,c,(u,t)=>{
+        const w=depth*sin(PI*t)**(banner?.91:.71)*(.57+t)
         const q=origin.clone().add(V(l*(t-.5),w*cos(tau*u),w*.44*sin(tau*u)))
-        const bar=i%3===0&&t>.32&&t<.69?.45+.55*sin(31*t):1
+        const stripe=t+.077*cos(tau*u)
+        const bar=banner&&(Math.abs(stripe-.42)<.066||Math.abs(stripe-.76)<.057)
+        const pigment=bar?mask:banner&&t<.3?flankColor:c
         const flank=.79-.46*cos(tau*u)+.21*sin(t*PI)
           +.37*exp(-((cos(tau*u)-.12)**2)*44)
-        return [q,t>.74&&t<.84?.28:flank*bar,l*.15*(1-t)**2]
+        return [q,flank,l*.19*(1-t)**2,0,pigment]
       })
       fish.grid(6,4,c,(u,t)=>{
         const fork=Math.abs(2*u-1)
-        const q=origin.clone().add(V(-l*(.42+(.16+.16*fork)*t),l*(u-.5)*(.055+.32*t),0))
-        return [q,.56+.58*fork,l*(.14+.09*t)]
+        const q=origin.clone().add(V(-l*(.43+(.135+(anthias?.25:banner?.052:.152)*fork)*t),l*(u-.5)*(.055+.32*t),0))
+        return [q,.56+.58*fork,l*(.167+.093*t)]
       },false)
       fish.grid(6,1,c,(u,t)=>{
-        const q=origin.clone().add(V(l*(.17-.48*u-.08*t),l*(.125+.095*t)*sin(u*PI),0))
+        const q=origin.clone().add(V(l*(.17-.48*u-.08*t),l*(depth*.73+(banner?.205:.071)*t)*sin(u*PI),0))
         return [q,.6,l*.05*u]
       },false)
       for(const side of [-1,1]){
@@ -1302,22 +1307,26 @@ export function createReefLife({seed=423,light=false}={}){
   ]
   const pose=new Object3D()
   for(let k=0;k<lanes.length;k++){
-    const count=light?10:21,geo=fishShape(k)
+    const species=k%2?1:k===0?0:2
+    const count=light?13:27,geo=fishShape(species)
     const mesh=new InstancedMesh(geo,scales,count)
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     mesh.frustumCulled=false
     const lateral=new InstancedBufferAttribute(new Float32Array(count*3),3).setUsage(DynamicDrawUsage)
     const tint=new InstancedBufferAttribute(new Float32Array(count*3),3)
+    const cadence=new InstancedBufferAttribute(new Float32Array(count),1)
+    geo.setAttribute('cadence',cadence)
     const phase=new InstancedBufferAttribute(new Float32Array(count),1)
     geo.setAttribute('lateral',lateral)
     geo.setAttribute('tint',tint)
     geo.setAttribute('phase',phase)
     const members=[]
     for(let i=0;i<count;i++){
-      const c=pick(k%2?[0xffbf21,0xff9832]:[0x72d9ed,0x68adcc])
+      const c=pick(species===0?[0xffedac,0xe6ecdb]:species===1?[0xffbf21,0xff9832]:[0x72d9ed,0x68adcc])
       tint.setXYZ(i,c.r,c.g,c.b)
       phase.setX(i,tau*rand())
-      members.push({length:.062+.078*rand(),delay:(i/count-.5)*1.32+.14*sin(i*1.73+k),
+      cadence.setX(i,(species===0?12:species===1?21:17)+2*sin(i*7))
+      members.push({length:.082+.086*rand(),delay:(i/count-.5)*1.32+.14*sin(i*1.73+k),
         offset:rand()*.33-.165,radius:.73+.42*rand(),beat:rand()*tau})
     }
     group.add(mesh)
@@ -1327,7 +1336,7 @@ export function createReefLife({seed=423,light=false}={}){
   return {group,update(seconds){time.value=seconds
     for(let i=0;i<schools.length;i++){
       const school=schools[i],lane=lanes[i],speed=.31+.032*i
-      const center=seconds*speed+i*2.7
+      const center=seconds*speed+i*2.7+.17*sin(seconds*1.28+i)
       school.mesh.position.set(lane[0],lane[1]+.076*sin(3*center+i),lane[2])
       for(let j=0;j<school.members.length;j++){
         const f=school.members[j],beat=seconds*1.63+f.beat
