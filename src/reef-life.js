@@ -264,11 +264,27 @@ function scatter(ray,time){
   const along=vec3(.87,-.418,.3),across=vec3(-.3,-.2,.88)
   const primary=curtain(along,4.3,.49).add(curtain(along,8.7,-.37).mul(.51))
   const broken=curtain(along,23.5,.87).mul(.35).add(curtain(across,6.8,-.52).mul(.47))
-  const beam=primary.mul(.76).add(broken).add(.19).max(0).pow(2)
+  // A wider opening in the canopy gates a family of narrow parallel
+  // shafts. Both phase gradients are perpendicular to the sun direction.
+  const gate=curtain(along,2.1,.22).mul(.32).add(.68)
+  const streaks=curtain(along,13.2,.71).mul(.31).add(curtain(along,29.3,-.56).mul(.19))
+  const beam=primary.mul(.76).add(broken).add(streaks).add(.17).max(0).pow(2).mul(gate)
   const sun=ray.normalize().dot(vec3(.33,.79,-.51)).max(0).pow(4)
+  // Integrate a finite sunlit slit over the ray with a smooth CDF.
+  // Limit to the middle water column so it never whitens the near reef.
+  const slit=vec3(1,-.36,0)
+  const start=cameraPosition.dot(slit).sub(time.mul(.31).sin().mul(.07))
+  const span=segment.dot(slit)
+  const lo=start.add(span.mul(.22)),hi=start.add(span.mul(.92))
+  function bundle(offset,width){
+    return hi.smoothstep(offset-width,offset+width).sub(lo.smoothstep(offset-width,offset+width))
+      .abs().div(span.abs().max(.02)).mul(width)
+  }
+  const rays=bundle(.69,.17).add(bundle(3.88,.18)).add(bundle(4.21,.059))
+    .add(bundle(10.27,.18)).add(bundle(10.56,.075)).add(bundle(14.2,.15))
   const extinction=distance.mul(-.36).exp().oneMinus()
     .mul(distance.smoothstep(.35,3.8))
-  return vec3(.34,.91,1).mul(beam.mul(.048).add(sun.mul(.14))).mul(extinction)
+  return vec3(.34,.91,1).mul(beam.mul(.092).add(sun.mul(.14)).add(rays.mul(.38))).mul(extinction)
 }
 
 function tissue(time,lightLevel,origin,reveal){
@@ -370,9 +386,9 @@ function tissue(time,lightLevel,origin,reveal){
     const aperture=ray.normalize().y.smoothstep(.22,.68)
     const submerged=vec3(2.14).x.sub(cameraPosition.y).div(ray.y.max(.001)).clamp()
     const path=d.mul(mix(1,submerged,air.mul(aperture)))
-    const transmission=path.mul(path).mul(-.019).sub(path.mul(.043)).exp()
+    const transmission=path.mul(path).mul(-.022).sub(path.mul(.043)).exp()
       .mul(path.smoothstep(5,9).oneMinus()).mul(air.mul(aperture.oneMinus()).oneMinus())
-    const absorption=vec3(.18,.034,.012).add(vec3(.31,.038,.006).mul(path.smoothstep(2.2,6))).mul(path.add(w.y.oneMinus().max(0))).negate().exp()
+    const absorption=vec3(.18,.034,.012).add(vec3(.47,.062,.009).mul(path.smoothstep(2.2,6))).mul(path.add(w.y.oneMinus().max(0))).negate().exp()
     const canopy=texture(map,shaftUV.mul(.042).add(time.mul(.003))).r
     const sun=canopy.smoothstep(.35,.76).mul(.86).add(.64)
     const dapple=mix(vec3(1),vec3(1.24,1.21,.92).mul(sun),w.x.sub(10).abs().smoothstep(1,3).oneMinus())
