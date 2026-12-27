@@ -1,3 +1,4 @@
+import { rock } from './stone-pool.js'
 import { createSurfaceFilm } from '../src/living/film.js'
 import { glasshouse, litter } from './glasshouse.js'
 import * as T from 'three'
@@ -10,6 +11,11 @@ const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
 camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
 let layer
+if(view==='rock'||view==='salt'){
+  camera.position.set(0,3.24,.65)
+  camera.lookAt(0,0,0)
+  layer=rock(scene,quality,view==='salt')
+}else
 if(view==='film'||view==='pollen'){
   camera.position.set(0,3.55,.001)
   camera.lookAt(0,0,0)

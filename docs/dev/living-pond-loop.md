@@ -7,3 +7,6 @@
 5. Film. Equally weighted contours, no rafts, narrow tonal range. Transported a folded pigment field through two eddies. Lines survive interpolation but dominate the image.
 6. Pollen. Isolated bubbles, exposed corners, coarse grain. Reduced contour amplitude and batched reflective bubbles. Rims are visible, but most bubbles sit outside the camera.
 7. Film and pollen. Matching patterns across views, elliptical orbit, few tiny flecks. Compressed raft distribution and varied grain. Clusters now reach the frame, palettes need independent seeds.
+8. Rock and salt. Black corners, flat brown ground, salt blankets entire wash. Added height-driven four-way drainage and drying. Hollows persist but deposition is too broad.
+9. Salt and rock. Diffuse deposit, absent spray, little wet sheen. Weighted residue by peak depth and corrected framing. Narrow pale seams now trace hollows.
+10. Salt. Low spray density, muted colour, uniform grain size. Added clustered mineral flecks in several sizes and pre-drained the wet view. Deposits concentrate in streaks, fine drops still vanish at distance.

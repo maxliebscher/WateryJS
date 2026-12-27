@@ -1,0 +1,67 @@
+import { BufferAttribute } from 'three'
+import { surfaceLayer } from './layers.js'
+import { paint, noiseField, randomStream, pixels } from './field.js'
+
+// Heights in metres, indexed from the negative Z edge.
+export function runoff(height,n){
+  const water=new Float32Array(n*n), peak=water.slice(), flux=water.slice(), salt=water.slice(), wet=water.slice()
+  function wash(level){
+    for(let i=0;i<water.length;i++) peak[i]=water[i]=Math.max(water[i],level-height[i])
+  }
+  function step(dt){
+    flux.fill(0)
+    for(let i=0;i<water.length;i++){
+      const depth=water[i]
+      if(depth<=0) continue
+      const head=height[i]+depth
+      for(let k=0;k<4;k++){
+        const j=i+(k===0?-1:k===1?1:k===2?-n:n)
+        const outside=j<0||j>=water.length||(!k&&i%n===0)||(k===1&&j%n===0)
+        const flow=Math.min(.245,dt*7)*Math.min(depth,outside?depth:Math.max(0,head-height[j]-water[j]))
+        flux[i]-=flow
+        if(!outside) flux[j]+=flow
+      }
+    }
+    for(let i=0;i<water.length;i++){
+      const d=water[i]=Math.max(0,water[i]+flux[i]-dt*.008)
+      if(d>.001){
+        wet[i]=1
+        salt[i]=d>.018?0:Math.min(1,salt[i]+dt*.94*Math.exp(-peak[i]*47))
+      }else wet[i]=Math.max(0,wet[i]-dt*.14)
+    }
+  }
+  return {water,wet,salt,wash,step}
+}
+
+export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={}){
+  const low=quality==='low',n=low?161:321
+  const ctx=paint(low?768:1536), noise=noiseField(seed), rand=randomStream(seed)
+  pixels(ctx,(x,y,d,i)=>{
+    const g=235+20*rand()
+    d[i]=g; d[i+1]=g; d[i+2]=g-5
+    d[i+3]=255*Math.min(1,Math.max(0,6*(noise(x*72,y*72)+.32*rand()-.435)))
+  })
+  const layer=surfaceLayer(ctx.canvas,size,n-1), geo=layer.mesh.geometry
+  const p=geo.attributes.position, h=new Float32Array(n*n), pore=h.slice()
+  const color=new BufferAttribute(new Float32Array(n*n*4),4)
+  geo.setAttribute('color',color)
+  layer.mesh.material.vertexColors=true
+  for(let i=0;i<h.length;i++){
+    const x=p.getX(i),z=p.getZ(i)
+    h[i]=height(x,z)
+    p.setY(i,h[i]+.004)
+    pore[i]=noise(x*6,z*6)*.024+rand()*.009
+  }
+  const state=runoff(h,n)
+  function update(dt){
+    state.step(dt)
+    for(let i=0;i<h.length;i++){
+      const d=state.water[i], w=state.wet[i], s=state.salt[i]*(1-w)
+      const f=Math.min(1,Math.max(0,(d-pore[i])*110))
+      const g=f*.92+s*.87+.009+.13*w*pore[i]*30
+      color.setXYZW(i,g,g,g,Math.min(.96,.66*w+.63*f+s))
+    }
+    color.needsUpdate=true
+  }
+  return {...layer,update,wash:state.wash}
+}
