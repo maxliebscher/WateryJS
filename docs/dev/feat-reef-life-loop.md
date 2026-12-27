@@ -40,3 +40,4 @@ the composition even at thumbnail size. None of the four is ready to sign off.
 9. Illumination lacks directional cast shadows and depth-dependent colour separation.
 10. Coral, sponge and rock share a blurry stamped fabric with too little fine relief.
 22. Roots. Radial symmetry, even girth, no forks. Staggered takeoff heights, curved each descending path and split long roots into daughter supports. Irregular openings now reveal the slope. The stripe remains.
+23. Garden. Loose groups, hidden summit, oversized tubes. Built a lobed knoll with overlapping shelves and smaller chimneys and eased the dive back around it. The mound now has one silhouette. Small gaps still show through its base.

@@ -280,7 +280,7 @@ export function createReefLife({seed=423,light=false}={}){
     if(i%3)sponge(p,.1+rand()*.21,pick([0xe24532,0xfa9234,0x966cbc]))
     else flower(p,.16,pick(rose),i%2)
   }
-  sponge(V(5.24,.45,.69),.23,new Color(0xf34623))
+  sponge(V(5.29,.43,.69),.17,new Color(0xf34623))
   flower(V(4.62,.45,.64),.19,new Color(0xff9f50),false)
   flower(V(5.1,.69,.32),.18,new Color(0xffdc98),true)
   // Descending prop roots flare at the substrate and host filter feeders.
@@ -429,7 +429,7 @@ export function createReefLife({seed=423,light=false}={}){
   }
   fan(V(5.43,.44,.47),.55,new Color(0xf54471))
   fan(V(4.41,.4,.37),.42,new Color(0xf0783c))
-  flower(V(4.88,.5,.75),.18,new Color(0x9fe0a2),false)
+  flower(V(4.93,.44,.81),.115,new Color(0x9fe0a2),false)
   for(let i=0;i<1800;i++){
     const x=rand()*18-2,z=rand()*3-2
     const o=V(x,bed(x,z)+rand()*.18,z)
@@ -475,6 +475,27 @@ export function createReefLife({seed=423,light=false}={}){
       mound(tip,w*.75,w*.9,c.clone().lerp(new Color(0xffedb5),.31*rand()),6)
     }
   }
+  // A buttressed limestone knoll ties the foreground colonies together.
+  // Place overlapping shelves around its flanks, leaving the summit exposed.
+  const resume=seed
+  const shoulder=(a,t)=>{
+    const bulge=1+.088*sin(5*a+3*t)+.06*cos(8*a-6*t)+.03*sin(14*a+t)
+    const r=(1.03-.35*t-.47*t**4)*bulge
+    return V(5+r*cos(a)-.17*t,.12+.85*t+.048*sin(6*a+t),.04+.9*r*sin(a))
+  }
+  grid(96,36,new Color(0x93585b),(u,t)=>[shoulder(tau*u,t),.25+.43*t])
+  for(let i=0;i<64;i++){
+    const a=rand()*PI,t=.07+rand()*.84
+    const q=shoulder(a,t)
+    if(t>.55&&a>1.17&&a<2.1)continue
+    if(i%4===0)plates(q,.085+rand()*.17,pick(rose))
+    else if(i%5===0)antler(q,.08+rand()*.11,pick(rose))
+    else mound(q,.06+rand()*.12,.07+rand()*.08,pick(earth),14)
+  }
+  plates(V(4.61,.91,.06),.35,new Color(0xe4a476))
+  antler(V(4.85,.88,-.03),.29,new Color(0xbfae88))
+  fan(V(5.11,.82,-.12),.51,new Color(0xce6258))
+  seed=resume
   finish(mat,true,group)
   const plankton=patch()
   for(let i=0;i<(light?850:2400);i++){
