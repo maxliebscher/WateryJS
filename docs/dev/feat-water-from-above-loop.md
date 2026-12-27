@@ -220,3 +220,19 @@ All five surveys, eyes and details rendered again at 576 × 324, second 16, with
 93. Three consecutive rocky shore frames from 16 s at 30 Hz and spit survey at 384, plus five software WebGPU views. Stacked foam clipped to white, covered rocks and drained uniformly. Composited overlapping foam by coverage and reduced retention behind ledges. Rock faces remain visible under passing wash.
 
 Final high SwiftShader WebGL 2 medians from six synchronous draws after two warm-ups, one pixel readback, 60 Hz simulation steps. At 640 × 360 the spit survey, tidal eye, delta survey, bend survey and salt survey took 576, 406, 489, 582 and 618 ms. At 1280 × 720 from second 65 with bank updates, tidal and bend flights took 3330 and 2429 ms. These measurements vary between sessions and do not establish hardware performance. The bend remains short of portfolio quality, particularly its cutoff geometry and scroll spacing.
+
+## Review of water depth, deposition and scale
+
+Fresh eye, survey and shore frames for all sites at 640 × 360, 7 s, plus 180% crops. Cut the bend from the portfolio. The abandoned course ends like a cropped channel, and the repeated narrow scrolls dominate the central island. Priorities in order of visual impact follow.
+
+1. Flat ends on the old bed expose the boundaries of the migration bake.
+2. Successive flood deposits form tightly nested parallel marks.
+3. Delta discharge looks like stripes painted across land and water.
+4. Delta foreground loses its structure in a uniform milky sheet.
+5. The tidal shelf has three similarly sized, equally directed fans.
+6. Wetland edges break up at the transition to distant grass.
+7. Eye-level tree reflections disintegrate into hard rectangular flecks.
+8. The salt pool has a smooth dark centre with little evidence of depth.
+9. Coastal breakers leave an abrupt boundary between green water and whitewater.
+10. The coastal forest silhouette has rounded clumps but few gaps close to the ground.
+94. Bend survey and enlarged inner loop at second 39, 448. Clipped pool, narrow silt plugs and inconsistent bank width. Read the previous flood surface from a fixed scratch map so overlapping segments cannot repeatedly apply deposition. Blended the old core into a wider bench. The southern pool closes at a shallower angle and the north arm extends farther inland.

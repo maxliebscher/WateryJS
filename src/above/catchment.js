@@ -187,6 +187,7 @@ const stations=[
 ]
 function migration(map){
   const best=new Float32Array(N*N)
+  const previous=new Uint8Array(map.length)
   const knots=stations.map(()=>[0,0])
   for(let epoch=0;epoch<=18;epoch++){
     // Avulsion leaves the first loop outside the next active belt.
@@ -198,6 +199,9 @@ function migration(map){
       knots[i][0]=x+dx*surge
       knots[i][1]=y+dy*surge
     }
+    // Resolve the closest station before combining epochs. Otherwise
+    // overlapping segments deposit repeatedly in the same flood.
+    previous.set(map)
     best.fill(Infinity)
     for(let k=1;k<knots.length-2;k++){
       function position(axis,u){
@@ -224,11 +228,20 @@ function migration(map){
               : epoch===18
               ? Math.min((half-bank)*.16,(half+bank+14)*.044,5)
               : -.68+.61*Math.cos(.083*bank+epoch*.7)+.19*age+.28*Math.sin(.017*x+.009*y+epoch)
-            // Taper the silt plug as the first overbank flood enters a cutoff.
-            if(epoch>0 && epoch<18 && map[4*i+3]===255){
-              const cover=Math.min(1,(76-Math.abs(bank))/38)
-              const old=(map[4*i+2]-64)/32
+            const former=previous[4*i+3]
+            if(epoch>0 && former===255){
+              // A cutoff fills from its sides first. Overwash thins
+              // across a broad bench, leaving the deep core open.
+              const old=(previous[4*i+2]-64)/32
+              const limit=epoch===18?112:76
+              const u=Math.min(1,(limit-Math.abs(bank))/56)
+              const cover=u*u*(3-2*u)
               depth=old+(depth-old)*cover
+              if(cover<.5){
+                map[4*i+2]=encode(depth)
+                map[4*i+3]=255
+                continue
+              }
             }
             map[4*i+2]=encode(depth)
             map[4*i+3]=epoch===18?Math.round(32+bank*.26):Math.round(64+191*age)
