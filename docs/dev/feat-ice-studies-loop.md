@@ -335,3 +335,11 @@ Synchronized 720p lake draws on SwiftShader with a small lateral camera step and
 122. Grazing 488 px lateral pair and flower macro 456 px. Black lee edges, disappearing crests and clipped highlights. Separated packed snow coverage from thin blades, introduced sky fill and bounded cloud opacity. The leeward line stays bright against the grey ice. A few edges remain faceted in the macro.
 123. Lake 488 px and enlarged opposing orbits. Constant seam brightness, weak tilt response and disconnected fibres. Evaluated the critical angle on tilted facets and weighted the return by direction and fibre density. The crossing brightens on one orbit and opens to dark water on the other. The brightest thin lips still alias.
 124. High 720p lake and grazing, then overhead 600 px, flower macro and low 560 px. Long white strips, opaque edges and abrupt snow contacts. Weighted grain survival by wind scour and physical height above the ice. The skirts transmit the underlying ice while the crest survives. Some close folds still have angular ends.
+
+### Tenth review checks
+
+All four active views rendered at 1280 × 720 on software WebGL 2 high and 480 × 270 on software WebGPU light. Checked the lake and grazing again at 720p after the final snow adjustment. Crest edges blend into the ice, but some folds remain angular in close views. The intact puddle has thinner steps and no unsupported chip. The impact still forms a conspicuously regular ring and is the weakest shot. Vessel framing and ground are unchanged.
+
+All 453 tests passed. Replaced the retired preset tests with coverage of persistent gas columns and crest shadow projection. The vent check samples a neighbourhood at 1024 px because a drifting disc can miss the nominal centre texel.
+
+Final lake timing on SwiftShader WebGL 2 at 1280 × 720, with a small camera step and synchronous single pixel readback. Discarded the first draw in each sequence. High took 4045, 3263, 3892, 3824, 3575 and 4769 ms (median 3858 ms). Light took 1511, 1262, 1504, 1400, 1514 and 1653 ms (median 1507.5 ms). High includes multisampling. Hardware throughput and startup remain unverified.
