@@ -1,5 +1,3 @@
-import {positionWorldDirection,vec2,vec3,mix,texture} from 'three/tsl'
-import {createWaterGrain} from '../src/microstructure.js'
 import * as T from 'three/webgpu'
 import {createSeasonalIce} from '../src/ice/index.js'
 
@@ -34,17 +32,7 @@ if(ice.margin)sheet.add(new T.Mesh(ice.margin,ice.material))
 scene.background=new T.Color(.48,.62,.7)
 const angle=params.get('angle')
 const grazing=view==='grazing'||angle==='low',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.515:.68
-if(grazing){
-  const dir=positionWorldDirection.normalize(),x=dir.x
-  const sun=dir.dot(vec3(-.25,.153,-.956).normalize()).clamp()
-  const ridgeNoise=createWaterGrain(781)
-  const relief=k=>texture(ridgeNoise,vec2(x.mul(k),.5)).b.sub(.5)
-  const ridge=relief(.18).mul(.052).add(relief(.9).mul(.017)).add(.018)
-  const trees=relief(6).mul(.044).add(relief(2.4).mul(.018))
-  const sky=mix(vec3(.64,.62,.56),vec3(.17,.33,.51),dir.y.mul(2.7).clamp())
-  scene.backgroundNode=mix(vec3(.075,.111,.13),sky,dir.y.sub(ridge).sub(trees).smoothstep(-.002,.002))
-    .add(vec3(1,.71,.39).mul(sun.pow(85).mul(.64).add(sun.pow(2900).mul(4))))
-}
+if(grazing)scene.backgroundNode=ice.backgroundNode
 camera.position.set(0,height*s,(grazing?.53:kind==='lake'?.13:.001)*s)
 if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='aerial'?.13:kind==='vessel'?.30:.20)*s)
 if(angle==='close')camera.position.set(0,.188*s,.065*s)

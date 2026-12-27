@@ -10,7 +10,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(!Number.isFinite(size)||!Number.isFinite(seed)||!['high','light'].includes(quality))throw RangeError('Invalid ice field')
   if(!!bed!==!!cover||bed&&!(bed.isTexture&&cover.isTexture))throw TypeError('Expected bed and cover textures together')
   const T=await import('three/webgpu')
-  const {vec2,vec3,uniform,texture,positionWorld,positionLocal,cameraPosition,mix,uv:meshUV}=await import('three/tsl')
+  const {vec2,vec3,uniform,texture,positionWorld,positionLocal,cameraPosition,mix,uv:meshUV,positionWorldDirection}=await import('three/tsl')
   const material=new T.MeshBasicNodeMaterial(),grain=createWaterGrain(seed),owned=[grain]
   const light=quality==='light',count=light?3:5,n=light?1024:2048
   const lake=kind==='lake',vessel=kind==='vessel',puddle=kind==='puddle'
@@ -144,10 +144,23 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       col=col.add(line.add(burr).mul(pressure).mul(cracks)).toVar()
     }
   }
-  const reflected=v.negate().reflect(normal)
-  const glint=reflected.dot(vec3(-.25,.153,-.956).normalize()).clamp()
-  const sky=mix(vec3(.075,.111,.13),vec3(.14,.235,.29),reflected.y.smoothstep(.021,.055))
-    .add(vec3(1,.74,.46).mul(glint.pow(95).mul(.7).add(glint.pow(1800).mul(3))))
+  // Use one environment on either side of the horizon. The reflected
+  // solar disc and ridge are widened by the optical surface roughness.
+  function radiance(dir,polished){
+    const relief=k=>noise(dir.xz.mul(k))
+    const ridge=relief(.16).mul(.074).add(relief(.92).mul(.024)).add(.021)
+    const needles=light?relief(3).mul(.034):relief(4.7).mul(.042).add(relief(2.4).mul(.016))
+    const air=mix(vec3(.52,.53,.49),vec3(.118,.218,.314),dir.y.mul(2.94).clamp())
+    const back=dir.y.sub(ridge.mul(.73)).smoothstep(.007,.034)
+    const haze=mix(vec3(.22,.269,.282),air,back)
+    const line=dir.y.sub(ridge).sub(needles)
+    const width=polished?.009:.0016
+    const sky=mix(vec3(.047,.079,.089),haze,line.smoothstep(-width,width))
+    const sun=dir.dot(vec3(-.25,.153,-.956).normalize()).clamp()
+    return sky.add(vec3(1,.72,.41).mul(sun.pow(85).mul(.63).add(sun.pow(polished?1760:3200).mul(3.2))))
+  }
+  const backgroundNode=radiance(positionWorldDirection.normalize(),false)
+  const sky=radiance(v.negate().reflect(normal),true)
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()
@@ -228,5 +241,5 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     damage.value=ramp(0,.29,seconds-release)
     return damage.value
   }
-  return {material,margin,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
+  return {material,margin,backgroundNode,size,segments:vessel?(light?160:320):relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
 }
