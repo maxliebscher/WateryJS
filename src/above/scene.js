@@ -340,6 +340,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec4 f=noiseAt(p/174.);
   vec4 g=noiseAt(vec2(.82*p.x+.57*p.y,.82*p.y-.57*p.x)/27.3);
   float d=bed(p,place,n,f)+.038*g.r;
+  // Tilted strata break into ledges and isolated stacks at the waterline.
+  float cliff=marine*(1.-smoothstep(-592.,-487.,p.x));
+  vec2 strataUV=vec2(.81*p.x+.58*p.y,.81*p.y-.58*p.x);
+  vec4 reef=crownAt((strataUV+8.*f.xy+1.6*g.xy)/vec2(264.,157.));
+  float ledgeHeight=cliff*smoothstep(-.08,.22,f.z+.48*n.w)*smoothstep(.21,.82,reef.x);
+  float ledge=ledgeHeight*(1.-smoothstep(2.1,5.9,d));
+  d-=2.35*ledge;
   float wind=sat(.54+n.x+f.z*.4);
   vec2 windSpace=vec2(dot(p,axis),dot(p,crosswind));
   float shelter=mix(.36,1.,smoothstep(.06,2.1,d));
@@ -366,6 +373,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 sand=vec3(.87,.815,.69);
   vec3 bottom=mix(sand,vec3(.135,.23,.145),grass);
   float stone=(1.-smoothstep(2.,6.,d))*(1.-smoothstep(-540.,-465.,p.x))*smoothstep(-.13,.14,f.y+.47*g.z);
+  stone=max(stone,ledge);
   bottom=mix(bottom,vec3(.132,.178,.14),stone);
   if(place<.5){
     if(d>0. && d<15.){
@@ -548,7 +556,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float age=fract((-phase+f.y)*.159155);
     float residue=noiseAt((p-vec2(.31,1.22)*t+f.xy*4.)/53.).w;
     float pores=noiseAt((p-vec2(.55,.41)*t)/6.7).w;
-    foam+=stone*(wash*(.29+.37*crest+lace)+trail*.65+pores*.28);
+    float curl=sin(phase+.83*f.w+1.48*ledge);
+    float impact=smoothstep(.04,.94,curl);
+    float froth=mix(.19,.92,impact)*smoothstep(-.37,.18,pores+.65*lace);
+    foam+=stone*(wash*(.13+froth)+trail*.41);
+    foam+=cliff*smoothstep(1.05,2.38,d)*(1.-smoothstep(2.38,4.,d))*froth;
     foam+=stone*smoothstep(0.,.11,age)*(1.-smoothstep(.76,1.,age))*exp(-age*3.1)*smoothstep(-.24,.15,residue)*(1.-smoothstep(1.,6.,d));
     foam+=(1.-.84*shadow)*smoothstep(.55,.93,breaker)*smoothstep(.7,1.5,d)*(1.-smoothstep(1.5,4.,d))*(.16+lace*.23)*smoothstep(-.19,.25,n.w+.64*f.z+.16);
     foam+=wake(p-vec2(mod(t*5.2+296.,2600.)-480.,-274.),g.w);
@@ -645,6 +657,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(land,vec3(.71,.185,.092),1.-smoothstep(.62,1.32,beacon));
     trees*=smoothstep(9.,14.,wall);
   }
+  float bare=cliff*smoothstep(.16,.53,ledgeHeight)*(1.-smoothstep(1.86,3.8,-d));
+  float faceLight=sat(dot(reef.yz*2.-vec2(1.),vec2(.78,.62)));
+  land=mix(land,vec3(.261,.249,.219)*(.57+.82*faceLight+.53*g.w),bare);
+  trees*=1.-bare;
   vec4 climate=noiseAt(p/9820.+vec2(.132*place,.46));
   float climateWeight=smoothstep(530.,1750.,length(p));
   land*=1.+climateWeight*(.46*climate.y+.24*climate.z);
@@ -657,7 +673,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   if(place<.5){land*=mix(1.,canopy,max(trees,stone));}
   if(d<-.25 && place<3.5){
     vec4 tree=stand(p,n);
-    float cover=woodland(place,-d,n,f);
+    float cover=woodland(place,-d,n,f)*(1.-bare);
     float mask=cover*smoothstep(.06,.32,tree.x);
     vec3 crownNormal=normalize(vec3(2.*tree.yz-vec2(1.),.67));
     float diffuse=sat(dot(crownNormal,sun));

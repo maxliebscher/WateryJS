@@ -479,7 +479,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let n: vec4f = noiseAt( ( p / 2540. ) + ( noiseAt( p / 9256. ).xy * .39 ) );
 	let f: vec4f = noiseAt( p / 174. );
 	let g: vec4f = noiseAt( vec2f( ( .82 * p.x ) + ( .57 * p.y ), ( .82 * p.y ) - ( .57 * p.x ) ) / 27.3 );
-	let d: f32 = bed( p, place, n, f ) + ( .038 * g.r );
+	var d: f32 = bed( p, place, n, f ) + ( .038 * g.r );
+
+	// Tilted strata break into ledges and isolated stacks at the waterline.
+
+	let cliff: f32 = marine * ( 1. - smoothstep( -592., -487., p.x ) );
+	let strataUV: vec2f = vec2f( ( .81 * p.x ) + ( .58 * p.y ), ( .81 * p.y ) - ( .58 * p.x ) );
+	let reef: vec4f = crownAt( ( ( strataUV + ( 8. * f.xy ) ) + ( 1.6 * g.xy ) ) / vec2f( 264., 157. ) );
+	let ledgeHeight: f32 = ( cliff * smoothstep( -.08, .22, f.z + ( .48 * n.w ) ) ) * smoothstep( .21, .82, reef.x );
+	let ledge: f32 = ledgeHeight * ( 1. - smoothstep( 2.1, 5.9, d ) );
+	d -= 2.35 * ledge;
 	let wind: f32 = sat( ( .54 + n.x ) + ( f.z * .4 ) );
 	let windSpace: vec2f = vec2f( dot( p, axis ), dot( p, crosswind ) );
 	let shelter: f32 = mix( .36, 1., smoothstep( .06, 2.1, d ) );
@@ -507,7 +516,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let grass: f32 = smoothstep( .06, .32, ( n.z + ( .25 * f.w ) ) + ( ( .18 * g.x ) * ( 1. - smoothstep( .23, 2., footprint ) ) ) ) * smoothstep( 1., 4., d );
 	let sand: vec3f = vec3f( .87, .815, .69 );
 	var bottom: vec3f = mix( sand, vec3f( .135, .23, .145 ), grass );
-	let stone: f32 = ( ( 1. - smoothstep( 2., 6., d ) ) * ( 1. - smoothstep( -540., -465., p.x ) ) ) * smoothstep( -.13, .14, f.y + ( .47 * g.z ) );
+	var stone: f32 = ( ( 1. - smoothstep( 2., 6., d ) ) * ( 1. - smoothstep( -540., -465., p.x ) ) ) * smoothstep( -.13, .14, f.y + ( .47 * g.z ) );
+	stone = max( stone, ledge );
 	bottom = mix( bottom, vec3f( .132, .178, .14 ), stone );
 
 	if ( place < .5 ) {
@@ -745,7 +755,11 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let age: f32 = fract( ( -phase + f.y ) * .159155 );
 		let residue: f32 = noiseAt( ( ( p - ( vec2f( .31, 1.22 ) * t ) ) + ( f.xy * 4. ) ) / 53. ).w;
 		let pores: f32 = noiseAt( ( p - ( vec2f( .55, .41 ) * t ) ) / 6.7 ).w;
-		foam += stone * ( ( ( wash * ( ( .29 + ( .37 * crest ) ) + lace ) ) + ( trail * .65 ) ) + ( pores * .28 ) );
+		let curl: f32 = sin( ( phase + ( .83 * f.w ) ) + ( 1.48 * ledge ) );
+		let impact: f32 = smoothstep( .04, .94, curl );
+		let froth: f32 = mix( .19, .92, impact ) * smoothstep( -.37, .18, pores + ( .65 * lace ) );
+		foam += stone * ( ( wash * ( .13 + froth ) ) + ( trail * .41 ) );
+		foam += ( ( cliff * smoothstep( 1.05, 2.38, d ) ) * ( 1. - smoothstep( 2.38, 4., d ) ) ) * froth;
 		foam += ( ( ( ( stone * smoothstep( 0., .11, age ) ) * ( 1. - smoothstep( .76, 1., age ) ) ) * exp( -age * 3.1 ) ) * smoothstep( -.24, .15, residue ) ) * ( 1. - smoothstep( 1., 6., d ) );
 		foam += ( ( ( ( ( 1. - ( .84 * shadow ) ) * smoothstep( .55, .93, breaker ) ) * smoothstep( .7, 1.5, d ) ) * ( 1. - smoothstep( 1.5, 4., d ) ) ) * ( .16 + ( lace * .23 ) ) ) * smoothstep( -.19, .25, ( n.w + ( .64 * f.z ) ) + .16 );
 		foam += wake( p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. ), g.w );
@@ -867,6 +881,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
+	let bare: f32 = ( cliff * smoothstep( .16, .53, ledgeHeight ) ) * ( 1. - smoothstep( 1.86, 3.8, -d ) );
+	let faceLight: f32 = sat( dot( ( reef.yz * 2. ) - vec2f( 1. ), vec2f( .78, .62 ) ) );
+	land = mix( land, vec3f( .261, .249, .219 ) * ( ( .57 + ( .82 * faceLight ) ) + ( .53 * g.w ) ), bare );
+	trees *= 1. - bare;
 	let climate: vec4f = noiseAt( ( p / 9820. ) + vec2f( .132 * place, .46 ) );
 	let climateWeight: f32 = smoothstep( 530., 1750., length( p ) );
 	land *= 1. + ( climateWeight * ( ( .46 * climate.y ) + ( .24 * climate.z ) ) );
@@ -886,7 +904,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( ( d < -.25 ) && ( place < 3.5 ) ) {
 
 		let tree: vec4f = stand( p, n );
-		let cover: f32 = woodland( place, -d, n, f );
+		let cover: f32 = woodland( place, -d, n, f ) * ( 1. - bare );
 		let mask: f32 = cover * smoothstep( .06, .32, tree.x );
 		let crownNormal: vec3f = normalize( vec3f( ( 2. * tree.yz ) - vec2f( 1. ), .67 ) );
 		let diffuse: f32 = sat( dot( crownNormal, sun ) );
