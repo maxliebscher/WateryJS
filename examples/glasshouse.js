@@ -24,6 +24,32 @@ export function glasshouse(scene,quality) {
   }
   c.fillStyle='#a5e2dc33'
   c.fillRect(0,260,1024,270)
+  // Overhanging branches with alternating, folded blades.
+  for(let i=0;i<42;i++){
+    const root=r()*1024, span=45+210*r(), bend=(r()-.5)*210
+    c.strokeStyle='#202409'
+    c.lineWidth=1+3*r()
+    c.beginPath()
+    c.moveTo(root,0)
+    c.quadraticCurveTo(root,span*.5,root+bend,span)
+    c.stroke()
+    for(let j=0;j<14;j++){
+      const t=j/14, length=20+42*r(), l=7+r()**3*38
+      c.save()
+      c.translate(root+bend*t*t,t*span)
+      c.rotate((j%2?1:-1)*(.35+r()))
+      c.scale(length*.42,length)
+      for(let side=-1;side<=1;side+=2){
+        c.beginPath()
+        c.moveTo(0,0)
+        c.bezierCurveTo(side*.88,-.04,side*.73,.54,0,1)
+        c.quadraticCurveTo(-.08,.56,0,0)
+        c.fillStyle=`hsl(${81+r()*28} 78% ${l*(side===1?.63:1)}%)`
+        c.fill()
+      }
+      c.restore()
+    }
+  }
   scene.background=new CanvasTexture(c.canvas)
   scene.background.colorSpace=SRGBColorSpace
   const water=paint(1024)

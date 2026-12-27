@@ -16,3 +16,5 @@
 14. Pond and eye after touch. Bare stems, bright mirrored blobs, even shoreline. Added moss, stems and wave-driven mirror distortion. Touch is visible but contrast against water is low.
 15. Four-frame motion crops of pond, film, rock and spring plus 720p pond. Faint ripple under cover, exposed side cuts, rigid stems. Darkened reflections and shortened stems. The opening now reads clearly, propagation is subtle.
 16. Eye, pond wave strip and enlarged film and rock details. Blobby canopy, overlapping rims, foamy rock fills frame. Added side banks, dents and flank shading. The bank joins better, the wave is still muted at low resolution.
+17. Rock, pollen and eye. Elliptical island, soft offshore glints, bright canopy gaps. Added overhanging folded leaves, sea and earlier merges. Eye has foreground depth and fewer rims intersect, but the coastline needs erosion.
+18. Rock reframe and software WebGPU renderer checks of pond, film and rock. Geometric rim, isolated offshore flecks, water too still. Eroded the ledge, increased spray detail and reset the wash periodically. The rock now extends out of frame, offshore water still looks static.

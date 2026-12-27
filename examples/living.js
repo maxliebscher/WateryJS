@@ -41,9 +41,15 @@ function resize(){
 }
 resize()
 addEventListener('resize',resize)
-let last=0
+let last=0, surge=0
 function frame(t){
-  layer.update(Math.min(.05,(t-last)/1000))
+  const dt=Math.min(.05,(t-last)/1000)
+  surge+=dt
+  if(view==="rock" && surge>14){
+    layer.wash(.175+.04*Math.sin(t*.001))
+    surge=0
+  }
+  layer.update(dt)
   if(mirror){
     const uv=mirror.mesh.geometry.attributes.uv, p=layer.mesh.geometry.attributes.position
     for(let i=0;i<p.count;i++) uv.setY(i,rest[2*i+1]+p.getY(i)*1.45)

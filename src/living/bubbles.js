@@ -31,7 +31,7 @@ export function bubbles(count,size,seed,rising=false){
     const t=rand()*6.283, d=.39-.2*rand()**3
     x[i]=rising?rand():.5+d*Math.cos(t)
     y[i]=rising?rand():.5+.62*d*Math.sin(t)
-    radius[i]=.0016+(rising?.008:.021)*rand()**5
+    radius[i]=.0016+(rising?.008:.017)*rand()**5
     life[i]=1+rand()*22
   }
   for(let i=0;i<count;i++){
@@ -60,7 +60,7 @@ export function bubbles(count,size,seed,rising=false){
         x[i]=.5+a*Math.cos(t)+b*Math.sin(t)/.62
         for(let j=0;j<i;j++){
           const dx=x[i]-x[j], dy=y[i]-y[j]
-          if(life[j]>0 && life[i]>0 && dx*dx+dy*dy<.55*(radius[i]+radius[j])**2){
+          if(life[j]>0 && life[i]>0 && dx*dx+dy*dy<.83*(radius[i]+radius[j])**2){
             radius[j]=Math.sqrt(radius[i]**2+radius[j]**2)
             life[i]=-.01
             break
