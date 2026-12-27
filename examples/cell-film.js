@@ -83,7 +83,8 @@ export function cellFilm(size){
         const ax=Math.sin(angle),ay=Math.cos(angle)
         const cx=u+reachFilm*ax/camera.aspect
         const cy=v+reachFilm*ay
-        const projected=t<0?(.007+.011*fresh)*focal/d:t?(.001+.004*((state>>16)&255)/255)*focal/d:reach+.005*focal/d
+        const projected=t<0?(.007+.011*fresh)*focal/d:
+          t?(.001+.0035*((state>>16)&255)/255)*focal/d:reach+.004*focal/d
         const width=Math.max(.62,projected*1.1/camera.aspect),height=Math.max(.62,projected*1.1)
         const density=rise*fresh*(t>0?Math.min(1,projected*projected):1)
         if(density<.03)continue
@@ -119,7 +120,10 @@ export function cellFilm(size){
       // Smooth union of overlapping parcels. Only a group can sustain
       // the thin film between individual bubble walls.
       const body=Math.min(1,Math.max(0,(wash[i]-.58)*.6))
-      layers[i]+=body*(d>1?.34:.17)
+      // A distinct unshared centre stays translucent. The difference
+      // between the closest two cells leaves their common wall intact.
+      const centre=Math.max(0,1-4*d)*Math.min(1,3*(second[i]-d))
+      layers[i]=(layers[i]+body*(d>1?.31:.14))*(1-.83*centre)
       const coverage=Math.min(1,Math.max(0,(layers[i]-.16)*2.8))
       pixels[i*4]=Math.round(coverage*255)
       pixels[i*4+1]=d>1?0:140*Math.max(0,1-3*Math.min(1-d,second[i]-d))
