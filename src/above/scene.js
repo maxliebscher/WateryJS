@@ -357,14 +357,17 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float upland=smoothstep(251.,855.,reach)*(.34+.66*(1.-marsh));
   float distant=9.+32.*ridge.z+14.*coarse.w+6.*scrub.y;
   float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+upland*max(0.,distant));
-  height+=rushes*.83*smoothstep(-.14,.11,ground);
+  float marshEdge=marsh*smoothstep(-.14,.11,ground);
+  float bladeTips=smoothstep(-.17,.23,top.z+.46*top.w);
+  height+=rushes*(.43+.64*bladeTips)*marshEdge;
   float gravel=1.-smoothstep(.0,.5,abs(place-2.));
   float lowBar=gravel*(1.-smoothstep(.85,1.67,ground));
   height=mix(height,max(0.,ground+.067*top.y),lowBar);
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
-  bank=mix(bank,rush,forest*marsh);
+  bank=mix(bank,rush,marshEdge*max(forest,rushes));
+  bank*=1.-.24*rushes*marshEdge*(1.-bladeTips);
   vec2 lightAxis=normalize(vec2(.58+.18*cos(place*2.1),.43*cos(place*2.8)));
   float leafLight=dot(tree.yz*2.-vec2(1.),lightAxis);
   float cover=grove*gap;
@@ -532,6 +535,20 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
         surfaceColor=mix(surfaceColor,tone*(.93+.26*fleck.y),lowBar*.76);
         if(lowBar>.0){
           surfaceColor=gravelFace(surfaceColor,point,height,distanceHit/env.w);
+        }
+        if(place>.5 && place<1.5 && distanceHit<180.){
+          // Project stems at a fixed range within each profile layer.
+          // Open the gaps above the dense basal leaves to reveal water.
+          float station=dot(bearing,vec2(.72,.694))*reach;
+          float lean=height*(.13+.14*fleck.z);
+          vec4 stalk=noiseAt(vec2(station-lean,height)/vec2(2.6,41.));
+          float tips=smoothstep(.22,.91,height+.21*fleck.x);
+          float bundle=smoothstep(-.24,.16,stalk.x+.66*stalk.w+.29*fleck.y-.19*tips);
+          float resolved=1.-smoothstep(.049,.34,distanceHit/env.w);
+          vec3 rush=mix(vec3(.104,.152,.073),vec3(.554,.484,.211),sat(.42+stalk.z+fleck.w));
+          float emergence=smoothstep(.09,.47,height+.19*stalk.y);
+          surfaceColor=mix(surfaceColor,rush*(.67+.55*tips),resolved*emergence);
+          opacity*=1.-resolved*tips*(1.-bundle);
         }
         float coverage=(1.-occlusionWeight)*(1.-smoothstep(-pixelWidth,pixelWidth,clearance))*opacity*visible*(1.-smoothstep(42.,80.,cam.z));
         groundHit+=point*coverage;

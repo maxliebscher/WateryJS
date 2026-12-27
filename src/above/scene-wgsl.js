@@ -509,14 +509,17 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let upland: f32 = smoothstep( 251., 855., reach ) * ( .34 + ( .66 * ( 1. - marsh ) ) );
 	let distant: f32 = ( ( 9. + ( 32. * ridge.z ) ) + ( 14. * coarse.w ) ) + ( 6. * scrub.y );
 	var height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( upland * max( 0., distant ) ) );
-	height += ( rushes * .83 ) * smoothstep( -.14, .11, ground );
+	let marshEdge: f32 = marsh * smoothstep( -.14, .11, ground );
+	let bladeTips: f32 = smoothstep( -.17, .23, top.z + ( .46 * top.w ) );
+	height += ( rushes * ( .43 + ( .64 * bladeTips ) ) ) * marshEdge;
 	let gravel: f32 = 1. - smoothstep( .0, .5, abs( place - 2. ) );
 	let lowBar: f32 = gravel * ( 1. - smoothstep( .85, 1.67, ground ) );
 	height = mix( height, max( 0., ground + ( .067 * top.y ) ), lowBar );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
 	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
-	bank = mix( bank, rush, forest * marsh );
+	bank = mix( bank, rush, marshEdge * max( forest, rushes ) );
+	bank *= 1. - ( ( ( .24 * rushes ) * marshEdge ) * ( 1. - bladeTips ) );
 	let lightAxis: vec2f = normalize( vec2f( .58 + ( .18 * cos( place * 2.1 ) ), .43 * cos( place * 2.8 ) ) );
 	let leafLight: f32 = dot( ( tree.yz * 2. ) - vec2f( 1. ), lightAxis );
 	let cover: f32 = grove * gap;
@@ -739,12 +742,30 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 				// translucent tip of a gravel bar along the same sight line.
 
 				let lowBar: f32 = ( 1. - smoothstep( .0, .5, abs( place - 2. ) ) ) * ( 1. - smoothstep( 68., 114., distanceHit ) );
-				let opacity: f32 = mix( smoothstep( .04, .38, height ), smoothstep( .003, .084, height ), lowBar );
+				var opacity: f32 = mix( smoothstep( .04, .38, height ), smoothstep( .003, .084, height ), lowBar );
 				surfaceColor = mix( surfaceColor, tone * ( .93 + ( .26 * fleck.y ) ), lowBar * .76 );
 
 				if ( lowBar > .0 ) {
 
 					surfaceColor = gravelFace( surfaceColor, point, height, distanceHit / env.w );
+
+				}
+
+				if ( ( ( place > .5 ) && ( place < 1.5 ) ) && ( distanceHit < 180. ) ) {
+
+					// Project stems at a fixed range within each profile layer.
+					// Open the gaps above the dense basal leaves to reveal water.
+
+					let station: f32 = dot( bearing, vec2f( .72, .694 ) ) * reach;
+					let lean: f32 = height * ( .13 + ( .14 * fleck.z ) );
+					let stalk: vec4f = noiseAt( vec2f( station - lean, height ) / vec2f( 2.6, 41. ) );
+					let tips: f32 = smoothstep( .22, .91, height + ( .21 * fleck.x ) );
+					let bundle: f32 = smoothstep( -.24, .16, ( ( stalk.x + ( .66 * stalk.w ) ) + ( .29 * fleck.y ) ) - ( .19 * tips ) );
+					let resolved: f32 = 1. - smoothstep( .049, .34, distanceHit / env.w );
+					let rush: vec3f = mix( vec3f( .104, .152, .073 ), vec3f( .554, .484, .211 ), sat( ( .42 + stalk.z ) + fleck.w ) );
+					let emergence: f32 = smoothstep( .09, .47, height + ( .19 * stalk.y ) );
+					surfaceColor = mix( surfaceColor, rush * ( .67 + ( .55 * tips ) ), resolved * emergence );
+					opacity *= 1. - ( ( resolved * tips ) * ( 1. - bundle ) );
 
 				}
 
