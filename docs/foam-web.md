@@ -29,12 +29,12 @@ uses 32-bit indices. Only the static rock cage has a 65,535 vertex limit.
 Both packed and decoded files must be below 12,000,000 bytes. Oversize
 inputs fail before replacing the output.
 
-To reproduce the included sample:
+The bundled bay uses 96 frames at 40 cells per metre. For a smaller local check run
 
 ```sh
 node tools/foam/bake.mjs --mesh public/bay.wgm --res 14 --seed 6138 --frames 60 --out test-results/web15
 node tools/foam/film/export.mjs test-results/web15 test-results/f15 0 59
-node tools/foam/web.mjs test-results/f15 public/cove.wfw
+node tools/foam/web.mjs test-results/f15 test-results/coarse.wfw
 node --test test/foam-web.test.mjs
 ```
 
@@ -53,6 +53,14 @@ Each key has 89 × 89 water records, four bits of wetness per rock vertex
 aeration and two pairs of signed flow offsets biased by 128. Spray stores
 three 16-bit coordinates, vertical speed and weight. See
 [the decoder](../examples/foam-web.js) for scaling.
+
+The rock pass supplies colour and depth to the water shader. The depth
+difference controls the meniscus and the shallow transition over the rock.
+The player estimates contact speed from consecutive elevations. It uses
+six keys of rising contacts to supplement the stored spray. Runoff uses
+the combined wetness field and local retreat speed. The cache stores no
+separate runoff velocity. The shader estimates bed normals from the
+height atlas and attenuates transmitted light under dense foam.
 
 The browser starts after five complete keys or the entire clip if shorter.
 It retains the stream for seeks and interpolates in reusable buffers.

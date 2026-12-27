@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {side,points,triangles,waterBytes,spray,inspect,layout,interpolate,stream} from '../examples/foam-web.js'
+import {side,points,triangles,waterBytes,spray,contactSpray,fanPoints,inspect,layout,interpolate,stream} from '../examples/foam-web.js'
 import {frameData,project} from '../tools/foam/web.mjs'
 
 const file=readFileSync('public/cove.wfw'),bytes=gunzipSync(file),info=inspect(bytes)
@@ -15,7 +15,8 @@ function seek(t){
 
 test('streamed sample fits budget, publishes complete keys and rejects truncation',async()=>{
   assert.equal(bytes.length,info.length)
-  assert.ok(info.count>=48&&file.length<6000000)
+  assert.equal(info.count,96)
+  assert.ok(file.length<9000000&&bytes.length<12000000)
   assert.ok(layout(96,info.rocks,info.indices).length<12000000)
   assert.throws(()=>layout(97,3,3),/capacity/)
   assert.throws(()=>layout(96,65536,3),/capacity/)
@@ -110,4 +111,49 @@ test('thickness stops at the underside of a lip above a second pool',()=>{
   const data=project({position,indices,fields:new Float32Array(144),air:new Float32Array(16),
     life:new Float32Array(16)},{at:()=>1})
   assert.ok(Math.abs(data[4]-.05)<1e-5)
+})
+
+test('contact velocity is in metres per second and excludes the loop cut',()=>{
+  seek(46)
+  const past=out.slice()
+  seek(47)
+  let impacts=0
+  for(let i=0;i<waterBytes;i+=12){
+    const speed=(out[i]-past[i])*info.scale*24
+    assert.ok(Math.abs(out[i+1]-speed)<1e-5)
+    if(out[i+5]>28&&Math.abs(speed)>.3)impacts++
+  }
+  assert.ok(impacts>10)
+  assert.ok(drops.some((v,i)=>i%4===3&&v>.5))
+  assert.ok(wet.some(v=>v>.5))
+  seek(0)
+  for(let i=1;i<waterBytes;i+=12)assert.equal(out[i],0)
+  seek(info.count-.00001)
+  for(let i=1;i<waterBytes;i+=12)assert.ok(Math.abs(out[i])<.001)
+})
+
+test('contact spray is seekable and requires both rising water and a nearby rock',()=>{
+  const fan=new Float32Array(8*spray+4*fanPoints)
+  const base=8*spray
+  contactSpray(bytes,info,47.5,fan)
+  const impact=fan.slice()
+  assert.ok(fan.filter((v,i)=>i%4===3&&v>0).length>20)
+  assert.ok(fan.every(Number.isFinite))
+  contactSpray(bytes,info,0,fan)
+  assert.ok(fan.every(v=>v===0))
+  contactSpray(bytes,info,47.5,fan)
+  assert.deepEqual(fan,impact)
+  const testBytes=Uint8Array.from(bytes)
+  for(let f=42;f<=47;f++){
+    const start=info.start+f*info.stride
+    for(let i=0;i<waterBytes;i+=12)testBytes[start+i+5]=0
+  }
+  contactSpray(testBytes,info,47.5,fan)
+  assert.ok(fan.subarray(base).every(v=>v===0))
+  for(let f=41;f<47;f++){
+    const src=info.start+47*info.stride
+    testBytes.copyWithin(info.start+f*info.stride,src,src+waterBytes)
+  }
+  contactSpray(testBytes,info,47.5,fan)
+  assert.ok(fan.subarray(base).every(v=>v===0))
 })

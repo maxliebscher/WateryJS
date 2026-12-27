@@ -62,9 +62,14 @@ export function interpolate(bytes,info,frame,surface,wet,drops){
   const a=start+i*stride,b=start+j*stride
   const reset=(first+j)%period
   const u=j&&reset===0?0:t,v=j&&reset===period/2?0:t
+  // Backward differences only use complete keys. Exclude the loop cut.
+  const prev=i?a-stride:a
   for(let k=0;k<waterBytes;k+=12){
     const p=a+k,q=b+k
     surface[k]=((bytes[p]+256*bytes[p+1])*s+(bytes[q]+256*bytes[q+1])*t)/65535-.4
+    const older=bytes[prev+k]+256*bytes[prev+k+1]
+    const current=bytes[p]+256*bytes[p+1],next=bytes[q]+256*bytes[q+1]
+    surface[k+1]=((current-older)*s+(j?next-current:0)*t)*24*info.scale/65535
     for(let d=2;d<8;d++)surface[k+d]=bytes[p+d]*s+bytes[q+d]*t
     for(let d=8;d<12;d++)surface[k+d]=(bytes[p+d]-128+(bytes[q+d]-bytes[p+d])*(d<10?u:v))/512
   }
@@ -81,5 +86,40 @@ export function interpolate(bytes,info,frame,surface,wet,drops){
       drops[o+2]=(bytes[p+4]+256*bytes[p+5])/32767.5-.5
       drops[o+3]=bytes[p+7]*(h?t:s)/255
     }
+  }
+}
+
+// A bounded, seekable spray fan from each recent rising contact. Evaluate
+// the short trajectories directly so pausing or scrubbing needs no state.
+const ticks=6,slots=80
+export const fanPoints=ticks*slots
+export function contactSpray(bytes,info,frame,drops){
+  const {start,stride,scale,count}=info
+  const head=Math.floor(frame)
+  const fade=Math.min(1,count-frame)
+  let o=8*spray
+  drops.fill(0,o)
+  for(let key=head;key>0&&key>head-ticks;key--){
+    const t=(frame-key)/24
+    const base=start+key*stride
+    const stop=o+slots*4
+    // Walk the lattice in a scattered order, avoiding a first-row bias.
+    for(let k=0,id=key*791%points;k<points&&o<stop;k++,id=(id+1531)%points){
+      const p=base+12*id
+      const contact=bytes[p+5]
+      if(contact<44||contact>122)continue
+      const y=bytes[p]+256*bytes[p+1]
+      const rise=(y-bytes[p-stride]-256*bytes[p-stride+1])*24*scale/65535
+      if(rise<.62)continue
+      const hash=Math.imul(id+points*key,0x9e3779b1)>>>0
+      const lift=.74+.47*Math.min(2,rise)+.62*(hash&255)/255
+      const angle=(hash>>>8&255)*.02454
+      const radius=.007+t*(.16+.63*(hash>>>16&255)/255)
+      drops[o++]=2*(id%side)/(side-1)-1+radius*Math.cos(angle)/scale
+      drops[o++]=y/65535-.4+t*(lift-4.905*t)/scale
+      drops[o++]=2*Math.floor(id/side)/(side-1)-.5+radius*Math.sin(angle)/scale
+      drops[o++]=fade*Math.min(1,48*t)*(1-4*t)*(.62+.37*(hash>>>24)/255)
+    }
+    o=stop
   }
 }

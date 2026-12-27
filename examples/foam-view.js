@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {side,points,bedSide,header,spray,interpolate} from './foam-web.js'
+import {side,points,bedSide,header,spray,fanPoints,contactSpray,interpolate} from './foam-web.js'
 import {water,surfaceVertex,stone,stoneVertex} from './cove-light.js'
 
 export function createView(bytes,info,lite){
@@ -38,14 +38,22 @@ export function createView(bytes,info,lite){
   for(let i=0;i<terrain.length;i+=4){
     terrain[i]=bytes[k++];terrain[i+1]=bytes[k++];terrain[i+2]=bytes[k++];terrain[i+3]=255
   }
-  const levels=new Uint8Array(points),level=map(levels,side,T.RedFormat)
-  const uniforms={wind:{value:new T.Vector2()},phase:{value:0},metres:{value:info.scale},
+  // Draw the rock cage once for the background and submerged toe.
+  const cliffs=new T.Scene()
+  cliffs.background=scene.background
+  const shore=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),
+    colorSpace:T.SRGBColorSpace})
+  scene.background=shore.texture
+  const levels=new Uint8Array(2*points),level=map(levels,side,T.RGFormat)
+  const uniforms={rockDepth:{value:shore.depthTexture},rockLight:{value:shore.texture},
+    pixel:{value:new T.Vector2()},clipRange:{value:new T.Vector2(camera.near,camera.far)},
+    wind:{value:new T.Vector2()},phase:{value:0},metres:{value:info.scale},
     bottom:{value:map(terrain,bedSide)},level:{value:level},grain:{value:grain}}
-  function add(geometry,vertexShader,fragmentShader){
+  function add(geometry,vertexShader,fragmentShader,pass=scene){
     const mesh=new T.Mesh(geometry,new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,
       side:T.DoubleSide,defines:lite?{LITE:1}:{}}))
     mesh.frustumCulled=false
-    scene.add(mesh)
+    pass.add(mesh)
   }
   const rock=new T.BufferGeometry(),view=new DataView(bytes.buffer)
   const xyz=new Float32Array(info.rocks*3),normal=new Float32Array(xyz.length)
@@ -65,7 +73,7 @@ export function createView(bytes,info,lite){
   rock.setAttribute('normal',new T.BufferAttribute(normal,3))
   rock.setAttribute('occlusion',new T.BufferAttribute(ao,1))
   rock.setAttribute('moisture',wet)
-  add(rock,stoneVertex,stone)
+  add(rock,stoneVertex,stone,cliffs)
   const sea=new T.PlaneGeometry(2,2,side-1,side-1)
   sea.rotateX(-Math.PI/2)
   sea.translate(0,0,.5)
@@ -73,23 +81,28 @@ export function createView(bytes,info,lite){
   for(const [name,offset] of [['wave',0],['layer',4],['chart',8]])
     sea.setAttribute(name,new T.InterleavedBufferAttribute(surface,4,offset))
   add(sea,surfaceVertex,water)
-  const drops=new T.InterleavedBuffer(new Float32Array(8*spray),4)
+  const drops=new T.InterleavedBuffer(new Float32Array(8*spray+4*fanPoints),4)
   const geo=new T.BufferGeometry()
   geo.setAttribute('position',new T.InterleavedBufferAttribute(drops,3,0))
   geo.setAttribute('weight',new T.InterleavedBufferAttribute(drops,1,3))
   const dust=new T.Points(geo,new T.ShaderMaterial({
+    uniforms:{rockDepth:uniforms.rockDepth,pixel:uniforms.pixel},
     transparent:true,depthWrite:false,vertexShader:`
+    uniform vec2 pixel;
     attribute float weight;
     varying float alpha;
     void main(){
       alpha=weight;
       gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
-      gl_PointSize=clamp(4.*weight/gl_Position.w,1.,9.);
+      gl_PointSize=clamp((.003+.005*weight)/(pixel.y*gl_Position.w),2.25,7.);
     }`,fragmentShader:`
+    uniform sampler2D rockDepth;
+    uniform vec2 pixel;
     varying float alpha;
     void main(){
+      if(gl_FragCoord.z>texture2D(rockDepth,gl_FragCoord.xy*pixel).r)discard;
       vec2 q=gl_PointCoord*2.-1.;
-      gl_FragColor=vec4(.85,.96,1.,alpha*.72*max(0.,1.-dot(q,q)));
+      gl_FragColor=vec4(.85,.96,1.,alpha*.9*max(0.,1.-dot(q,q)));
     }`
   }))
   dust.frustumCulled=false
@@ -113,6 +126,8 @@ export function createView(bytes,info,lite){
     camera.aspect=innerWidth/innerHeight
     const ratio=lite?Math.min(1,960/innerWidth,640/innerHeight):1
     renderer.setSize(Math.round(innerWidth*ratio),Math.round(innerHeight*ratio),false)
+    shore.setSize(canvas.width,canvas.height)
+    uniforms.pixel.value.set(1/canvas.width,1/canvas.height)
     canvas.style.cssText='width:100%;height:100vh;touch-action:none;cursor:grab'
     pose(lee)
   }
@@ -120,7 +135,11 @@ export function createView(bytes,info,lite){
   const {count,first,period}=info
   function draw(frame){
     interpolate(bytes,info,frame,surface.array,wet.array,drops.array)
-    for(let i=0;i<points;i++)levels[i]=Math.round(255*(surface.array[i*12]+.4))
+    contactSpray(bytes,info,frame,drops.array)
+    for(let i=0;i<points;i++){
+      levels[2*i]=Math.round(255*(surface.array[i*12]+.4))
+      levels[2*i+1]=Math.min(255,Math.max(0,-surface.array[i*12+1]*240))
+    }
     wet.needsUpdate=surface.needsUpdate=drops.needsUpdate=level.needsUpdate=true
     const end=count-1
     // Close the wind path over the same eight source ticks as the wave.
@@ -130,6 +149,9 @@ export function createView(bytes,info,lite){
     uniforms.wind.value.set(Math.sin(angle)*radius,(1-Math.cos(angle))*radius)
     const weight=Math.sin(Math.PI*(first+Math.min(frame,end))/period)**2
     uniforms.phase.value=weight*(1-bridge)+bridge*Math.sin(Math.PI*first/period)**2
+    renderer.setRenderTarget(shore)
+    renderer.render(cliffs,camera)
+    renderer.setRenderTarget(null)
     renderer.render(scene,camera)
   }
   return {draw,pose,resize,canvas}
