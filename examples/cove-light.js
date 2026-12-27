@@ -11,7 +11,7 @@ float visibility(vec3 point){
   vec3 q=(lightMatrix*vec4(point,1.)).xyz*.5+.5;
   float total=0.;
   for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++)
-    total+=smoothstep(-.002,.001,texture2D(shade,q.xy+vec2(float(i),float(j))*.0016).r-q.z+.001);
+    total+=smoothstep(-.0006,.00025,texture2D(shade,q.xy+vec2(float(i),float(j))*.00084).r-q.z+.00064);
   return total/9.;
 }
 float noise2(vec2 uv){return texture2D(grain,uv/256.).x;}
@@ -30,11 +30,14 @@ vec3 sky(vec3 r){
   return mix(horizonTint,skyTint,air)+.17*veil+sunColorTint*pow(max(0.,dot(r,sun)),24.);
 }
 vec3 offshore(vec3 ray){
-  float distanceFactor=1./max(.025,-ray.y+.024);
-  vec2 q=vec2(ray.x*1.6,distanceFactor)*vec2(16.,1.4);
-  float wave=fb(q+wind*3.)+.32*fb(q*vec2(3.,4.)-wind*7.);
-  float rim=smoothstep(-.097,0.,ray.y);
-  return mix(seaTint,horizonTint,.017+.17*rim+.28*pow(wave,4.));
+  // Project the ray onto the distant ocean. Filter capillaries near
+  // the horizon where many wavelets fall within a single pixel.
+  vec2 x=cameraPosition.xz+ray.xz*cameraPosition.y/max(.002,-ray.y);
+  float nearSea=smoothstep(.002,.047,-ray.y);
+  vec2 u=x*vec2(4.,15.);
+  float chop=noise2(u+wind*3.)+.46*noise2(u*2.7-wind*4.)-.73;
+  float sheen=clamp(.19+.26*chop*nearSea+.095*sin(x.y*6.+x.x+wind.x)*nearSea,.035,.68);
+  return mix(seaTint,sky(vec3(ray.x,.19,ray.z)),sheen);
 }
 `
 export const distanceSky={
@@ -75,12 +78,14 @@ void main(){
   float bedding=fb(vec2(4.*q.x,layer*39.)+veins*.21);
   float fracture=abs(sin(layer*39.+1.48*bedding+.5*m))*.024;
   float crack=smoothstep(.001,.007,fracture);
-  vec2 line=texture2D(level,((p.xz+vec2(1.,.5))*44.+.5)/89.).rg;
+  vec4 line=texture2D(level,((p.xz+vec2(1.,.5))*44.+.5)/89.);
   float above=p.y+.4-line.x;
   vec2 wall=vec2(p.x+.43*p.z+.003*veins,p.y);
   float channels=fb(wall*vec2(106.,10.));
-  float retention=smoothstep(.22,.91,wet+.31*(channels-.5)+.19*(veins-.5));
-  float runoff=retention*smoothstep(.49,.77,channels)*(.21+.79*line.y);
+  float splash=line.w*(1.-smoothstep(-.022,.022,p.y+.4-line.z));
+  float retention=smoothstep(.10,.74,wet+.86*splash+.31*(channels-.5)+.19*(veins-.5));
+  float stream=fb(wall*vec2(235.,15.)+vec2(.1*veins,wind.x*3.));
+  float runoff=retention*smoothstep(.47,.68,channels+.35*(stream-.5))*(.09+.65*line.y+.26*splash);
   float film=max(retention,1.-smoothstep(.0,.018+.022*channels,above));
   // Microfacets in flowing water have a second, mobile normal.
   float pulse=sin(wall.y*159.+wind.x*7.+wind.y*6.+8.*channels);
@@ -96,22 +101,36 @@ void main(){
   vec3 skin=normalize(n+film*vec3(sheet.x,.85*sheet.y,.31*sheet.x)*(.57+.36*moving));
   vec3 mineral=mix(seamTint,stoneTint,.28+.35*crack+.53*(bedding-.34)+.11*sin(127.*layer+.9*m));
   mineral*=.32+.48*m+.51*veins+.42*fleck.z+.46*pits;
+  float lamina=fb(vec2(q.x*24.,layer*385.+veins*1.6));
+  mineral*=.61+.82*lamina+.21*fleck.g;
   float lit=visibility(p+.003*n);
   vec3 c=mineral*(vec3(.18,.212,.27)+lit*light*sunColorTint*power*.32)*mix(.28,1.,ao);
-  c*=mix(1.,.26,film);
+  c*=mix(1.,.17,film);
   c*=1.-.39*runoff;
-  float rough=mix(.68,.15,film)-.025*runoff;
+  float rough=mix(.68,.108,film)-.025*runoff;
   float gloss=pow(max(0.,dot(skin,normalize(sun+eye))),2./(rough*rough));
   float grazing=pow(1.-clamp(dot(eye,n),0.,1.),5.);
   vec3 r=reflect(-eye,skin);
-  c+=ao*film*(sunColorTint*lit*gloss*(.086+.23*runoff+.07*line.y)*(.37+1.5*pits*pits)+
+  c+=ao*film*(sunColorTint*lit*gloss*(.16+.48*runoff+.07*line.y)*(.37+1.5*pits*pits)+
     sky(r)*(.013+.22*grazing+.016*moving));
+  c+=runoff*mix(horizonTint,sky(r),.36)*smoothstep(.56,.8,stream)*.14;
   c*=mix(.53,1.,smoothstep(-.04,.008,above));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`
 export const surfaceVertex=`
 attribute vec4 wave,layer,chart;
+uniform float tide;
+vec3 train(vec2 x){
+  float a=3.7*x.y-.92*x.x+tide+.72;
+  float b=7.1*x.y+2.7*x.x+2.*tide;
+  float c=13.*x.y-5.3*x.x+3.*tide;
+  float d=21.*x.y+13.*x.x+5.*tide;
+  float e=33.*x.y-12.*x.x+6.*tide;
+  return vec3(.064*sin(a)+.019*sin(b)+.007*sin(c)+.003*sin(d)+.002*sin(e),
+    -.059*cos(a)+.051*cos(b)-.037*cos(c)+.039*cos(d)-.024*cos(e),
+    .237*cos(a)+.135*cos(b)+.091*cos(c)+.063*cos(d)+.066*cos(e));
+}
 varying vec4 film,flow;
 varying float speed;
 varying vec3 p,N;
@@ -119,7 +138,13 @@ void main(){
   p=vec3(position.x,wave.x,position.z);
   vec2 slope=wave.zw/127.5-1.;
   N=normalize(vec3(slope.x,sqrt(max(.035,1.-dot(slope,slope))),slope.y));
-  film=layer/255.;
+  vec3 swell=train(p.xz);
+  float join=smoothstep(1.13,2.14,p.z);
+  float dz=max(0.,p.z-1.5);
+  float extension=dz/(1.+dz*12.);
+  p.y=mix(p.y-extension*N.z/max(.62,N.y),swell.x,join);
+  N=normalize(mix(N,vec3(-swell.y,1.,-swell.z),join));
+  film=mix(layer/255.,vec4(.83,0.,0.,0.),join);
   speed=wave.y;
   flow=chart*.69+p.xzxz;
   gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -134,13 +159,16 @@ uniform float phase,metres;
 varying vec4 film,flow;
 varying float speed;
 float lace(vec2 x,float cover,float fold){
-  float broad=fb(x*12.);
+  float region=fb(x*4.);
+  x+=vec2(.031,.012)*(region-.5);
+  float broad=mix(fb(x*7.),fb(x*17.),smoothstep(.26,.64,region));
   float fine=fb(x*32.+broad*2.);
   float cell=abs(fine-.49);
   float edge=cover+1.32*(broad-.5)+.54*(fine-.5)-.21;
   float rim=1.-smoothstep(.009,.041,cell);
   float body=smoothstep(.48,.78,edge);
-  float pores=texture2D(grain,x*.94+broad*.009).a;
+  float pores=mix(texture2D(grain,x*.54+broad*.016).a,
+    texture2D(grain,x*1.54+fine*.012).a,smoothstep(.31,.67,region));
   float holes=max(smoothstep(.50,.62,fine-.06*fold),1.-smoothstep(.27,.59,pores+.11*fold));
   return max(rim*smoothstep(.35,.69,edge),body*(1.-holes))*smoothstep(.018,.23,cover);
 }
@@ -155,22 +183,36 @@ void main(){
   float bank=1.-smoothstep(.0,.11,gap);
   float surge=max(smoothstep(.14,.85,abs(speed)),smoothstep(.011,.10,film.w));
   float shoreAir=surge*smoothstep(.0,.38,film.y);
-  float cover=clamp(film.z*1.28+shoreAir*.72,0.,1.15);
+  // Sample the charts separately. Mixing coordinates sweeps across
+  // unrelated pores whenever one chart resets.
+  float thinning=mix(fb(b*3.1),fb(a*3.1),phase);
+  float cover=clamp(film.z*(.56+.81*thinning+.14*surge)+shoreAir*.68,0.,1.1);
   cover*=mix(1.,.36+.64*surge,bank);
-  // Shorter chart displacements on steep walls limit stretching.
-  float steep=smoothstep(.22,.74,length(N.xz));
-  vec2 tilt=vec2(.54,.84)*p.y*metres*steep*.13;
-  a=mix(a,uv,.68*steep)+tilt;
-  b=mix(b,uv,.68*steep)+tilt;
+  // Blend independent side projections instead of stretching top UVs
+  // down a lip. Use the actual triangle normal when filtering hid a fold.
+  vec3 face=normalize(cross(dFdx(p),dFdy(p)));
+  if(face.y<0.)face=-face;
+  vec3 wall=abs(face.y)<abs(N.y)?face:N;
+  float steep=1.-smoothstep(.52,.92,wall.y);
   float foam=mix(lace(b,cover,film.w),lace(a,cover,film.w),phase);
   vec2 drift=mix(b,a,phase);
-  // A second section through the pores breaks combing at vertical folds.
-  vec2 crossUV=vec2(dot(drift,vec2(.71,-.71)),p.y*metres+.21*drift.y);
-  float breakup=texture2D(grain,crossUV*.68).a;
-  foam*=mix(1.,smoothstep(.06,.48,breakup),.84*steep);
+  float sideWeight=smoothstep(.4,.83,abs(wall.x));
+  float drop=p.y*metres+.19*dot(drift-uv,vec2(.7,.7));
+  vec2 sideX=vec2(uv.x,drop),sideZ=vec2(uv.y,drop);
+  vec2 pattern=vec2(54.,17.);
+  float chute=mix(fb(sideX*pattern+wind*5.),fb(sideZ*pattern+wind*5.),sideWeight);
+  if(steep>0.){
+    float wash=max(cover,.49*surge)+.31*chute;
+    float sideLace=mix(lace(sideX,wash,film.w),lace(sideZ,wash,film.w),sideWeight);
+    foam=mix(foam,sideLace,steep);
+  }
   vec2 ripple=texture2D(grain,(drift*vec2(8.,23.)+mat2(1.7,-3.3,3.3,1.7)*wind)/256.).rg-.5;
   ripple+=.52*(texture2D(grain,(uv*vec2(32.,63.)+mat2(-3.,4.,-4.,-3.)*wind)/256.).rg-.5);
-  vec3 n=normalize(mix(N,vec3(0.,1.,0.),.58*smoothstep(.16,.51,film.y))+vec3(ripple.x,0.,ripple.y)*(.39-.27*foam));
+  vec2 run=mix(texture2D(grain,(sideX*pattern+wind*6.)/256.).rg,
+    texture2D(grain,(sideZ*pattern+wind*6.)/256.).rg,sideWeight)-.5;
+  vec3 n=normalize(N+vec3(ripple.x,0.,ripple.y)*(.39-.27*foam)
+    +steep*vec3(run.x,.74*run.y,-run.x)*.46);
+  if(dot(n,eye)<0.)n=-n;
   vec3 ray=reflect(-eye,n);
   vec3 refr=refract(-eye,n,.7502);
   float down=max(.38,-refr.y);
@@ -199,12 +241,15 @@ void main(){
   bed*=1.-.49*smoothstep(.15,.83,cover);
   vec3 trans=exp(-vec3(4.5,1.61,1.24)*path*metres);
   vec3 c=mix(vec3(.001,.012,.017)+pool*seaTint*.36,bed,trans);
+  c=mix(c,seaTint,smoothstep(1.1,2.18,p.z));
   float fresnel=.0204+.9796*pow(1.-clamp(dot(eye,n),0.,1.),5.);
+  fresnel*=1.-.73*steep;
   // Mirror the arch and walls using the static occlusion along the water.
   float shore=(1.-lit)*.58+.33*smoothstep(.35,.8,abs(ray.x));
   c=mix(c,mix(sky(ray),vec3(.046,.044,.036),shore),fresnel);
   c+=lit*pow(max(0.,dot(ray,sun)),260.)*vec3(1.8,1.6,1.36);
   c=mix(c,vec3(.16,.44,.44),film.w*.44);
+  c=mix(c,vec3(.03,.113,.126)*(.28+1.6*chute),.62*steep);
   vec3 air=vec3(.69,.8,.82)*(.55+.35*max(0.,dot(n,sun))+.18*film.w);
   float dense=smoothstep(.15,.92,cover);
   air*=.87+.19*dense;
@@ -217,7 +262,7 @@ void main(){
   c=mix(submerged,c,mix(smoothstep(.03,.24,gap),1.,foam));
   c=mix(toe,c,thickness);
   c+=lip*(.024+.095*fresnel)*smoothstep(-aa,aa,gap);
-  c=mix(c,offshore(-eye),smoothstep(1.09,1.48,p.z));
+  c=mix(c,offshore(-eye),smoothstep(2.6,6.6,p.z));
   gl_FragColor=vec4(c,1.);
   #include <colorspace_fragment>
 }`

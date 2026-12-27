@@ -1,4 +1,5 @@
 """Render WFP1 from Blender's command line. Mesh coordinates use the scene scale."""
+from functools import lru_cache
 import json
 import math
 import os
@@ -263,7 +264,7 @@ def ramp(attr, low, high, socket):
     node.color_ramp.elements[1].color = (*high, 1)
     tree.links.new(attr.outputs["Fac"], node.inputs[0])
     tree.links.new(node.outputs[0], rock_bsdf.inputs[socket])
-ramp(wet, art["stone"] if art else (.38,.343,.285) if bay else (.122,.122,.129) if mesh_res else (.315, .248, .187), tuple(.24*v for v in art["stone"]) if art else (.026,.023,.021) if mesh_res else (.018, .021, .025), "Base Color")
+ramp(wet, art["stone"] if art else (.38,.343,.285) if bay else (.122,.122,.129) if mesh_res else (.315, .248, .187), tuple(.16*v for v in art["stone"]) if art else (.026,.023,.021) if mesh_res else (.018, .021, .025), "Base Color")
 # Coarse mineral flecks vary diffuse reflectance even on dry faces.
 mineral = tree.nodes.new("ShaderNodeValToRGB")
 mineral.color_ramp.elements[0].position = .396
@@ -336,6 +337,12 @@ def microfilm():
 chart_weight = microfilm()
 drop = shader("Spray", "Glass", (1, 1, 1), .028)
 drop[1].inputs["IOR"].default_value = 1.333
+if art:
+    # Thin, unresolved clusters scatter sky light into the camera.
+    # Preserve the clear glass material on individual larger drops.
+    mist, scatter, _ = shader("Spindrift", "Principled", (.63,.78,.82), .24)
+    scatter.inputs["Transmission Weight"].default_value = .38
+    scatter.inputs["IOR"].default_value = 1.333
 
 def geometry(name, xyz, triangles, material, smooth=True):
     mesh = bpy.data.meshes.new(name)
@@ -738,6 +745,9 @@ if mesh_res:
     shore = Shore(solid)
     # Add a second grain scale to catch the grazing side light.
     grain(stone,rock_bsdf,19,.009)
+    if art:
+        grain(stone,rock_bsdf,72,.0016,(.65,.78,3.8))
+        grain(stone,rock_bsdf,410,.00043)
     # Mineral and organic bands share the same strata as the relief.
     staining = tree.nodes.new("ShaderNodeAttribute")
     staining.attribute_name = "staining"
@@ -767,7 +777,7 @@ if mesh_res:
     tree.links.new(matrix.outputs["Fac"],coat_grain.inputs["Height"])
     tree.links.new(skin.outputs["Normal"],coat_grain.inputs["Normal"])
     tree.links.new(coat_grain.outputs["Normal"],rock_bsdf.inputs["Coat Normal"])
-    ramp(drain,(.105,)*3,(.036,)*3,"Coat Roughness")
+    ramp(drain,((.078 if art else .105),)*3,(.036,)*3,"Coat Roughness")
     shadow = stone.copy()
     shadow.name = "Basalt"
     shadow.node_tree.nodes[mineral.name].color_ramp.elements[1].color = (.13,.16,.2,1)
@@ -776,10 +786,19 @@ if mesh_res:
     caustics = Caustics(bpy,sun.location,384 if preview>=720 else 160)
     sand_colour = art["sand"] if art else (.21,.173,.125)
     if art:
-        distant, sea_node, _ = shader("Open sea","Principled",art["sea"],.23)
-        grain(distant,sea_node,8,.014,(.4,2,1))
-        geometry("Horizon",[(-120,-1.47,-.008),(-120,-200,-.008),(120,-200,-.008),(120,-1.47,-.008)],
-                 [(0,1,2),(0,2,3)],distant)
+        # Resolve the incoming packet at the mouth, then widen rings
+        # towards the horizon. Distances are in the same units as WFP1.
+        distance = np.r_[np.linspace(1.39,5,160),np.geomspace(5.04,160,100)]
+        along,depth = np.meshgrid(np.linspace(-1,1,193),distance)
+        reach = along*(1.12+.92*(depth-1.39))
+        ocean_xy = np.column_stack((reach.ravel(),-depth.ravel()))
+        corner = np.arange(depth.size).reshape(depth.shape)[:-1,:-1].ravel()
+        ocean_faces = np.vstack((np.stack((corner,corner+193,corner+1),1),
+                                 np.stack((corner+1,corner+193,corner+194),1)))
+        distant, sea_node, _ = shader("Open sea","Principled",art["sea"],.11)
+        sea_node.inputs["IOR"].default_value = 1.333
+        grain(distant,sea_node,13,.006,(.73,2,1))
+        grain(distant,sea_node,38,.0017,(1,1.8,1))
         water_clay = shader("Water clay","Diffuse",(.21,.245,.255),.52)[0]
     sand_mat,sand_node,_ = shader("Sand","Diffuse",sand_colour,.7)
     grain(sand_mat,sand_node,325,.001)
@@ -1004,7 +1023,8 @@ def sheet(index, vertices, triangles):
                 h,pore = cells(a[select],b[select])
                 # Mix scales within each material chart. Keep small
                 # perforations open at seams between projections.
-                _,large = cells(.97*a[select]+.27,.97*b[select]-.31)
+                magnification = .56 if art else .97
+                _,large = cells(magnification*a[select]+.27,magnification*b[select]-.31)
                 cap[select] += h*weight_axis
                 hole[select] = np.maximum(hole[select],np.maximum(pore,.86*large)*weight_axis**.22)
         else:
@@ -1020,6 +1040,11 @@ def sheet(index, vertices, triangles):
     edge = data[:,8]
     if meta.get("life"):
         edge = edge-(.45+.53*age)*(1-fold)
+    if art:
+        # Erode thin bridges along the transported material coordinates.
+        wear = blend*mineral_noise(data[:,9:12],int(8*scale))
+        wear += (1-blend)*mineral_noise(data[:,12:15],int(8*scale))
+        edge -= (.22+.8*age+.64*wear)*(1-fold)
     relief = dome/(.65+dome)
     exposed = np.clip(1-.24*edge,0,1)
     erosion = (.056+.36*exposed+.21*age)*(1-.8*fold)
@@ -1097,6 +1122,54 @@ def sheet(index, vertices, triangles):
     print("Raft triangles",len(shell))
     return ob
 
+@lru_cache(maxsize=7)
+def contact_height(frame):
+    # Highest vertex in each ~5 cm column. Read positions only, even
+    # when rendering a single frame from the middle of a sequence.
+    with open(directory/f"{frame:05}.wfp","rb") as fp:
+        n = struct.unpack("<4s7I",fp.read(32))[2]
+        x,y,z = np.fromfile(fp,"<f4",6*n).reshape(n,6)[:,:3].T
+    i = np.rint((x+1)*40).astype(int).clip(0,80)
+    j = np.rint((.5-y)*40).astype(int).clip(0,80)
+    top = np.full((81,81),-.4)
+    np.maximum.at(top,(j,i),z)
+    return top
+
+
+def ledge_fans(frame):
+    # Catch advancing sheets between rock vertices. Sparse or newly
+    # visible columns cannot supply a reliable contact speed.
+    batches = [np.empty((0,9))]
+    for key in range(max(meta["first"]+1,frame-5),frame+1):
+        prev,now = contact_height(key-1),contact_height(key)
+        rise = (now-prev)*24*scale
+        # Exclude the offshore blending zone beyond the arch.
+        j,i = np.where(((rise>.48)&(prev>-.15)&(now>-.06))[:65])
+        pos = np.column_stack((i/40-1,.5-j/40,now[j,i]))
+        gap = solid.distance(pos)
+        select = (gap>-.006)&(gap<.052)
+        if not select.any():
+            continue
+        rng = np.random.default_rng(meta["seed"]+key)
+        ids = rng.permutation(np.flatnonzero(select))[:48]
+        pos = pos[ids]
+        d = np.eye(3)[:2]*.019
+        normal = np.stack([solid.distance(pos+h)-solid.distance(pos-h) for h in d],1)
+        normal /= np.maximum(.009,np.linalg.norm(normal,axis=1,keepdims=True))
+        lift = (.98+.49*rise[j[ids],i[ids]].clip(0,2)+rng.random(len(ids))*.46)/scale
+        vel = normal*lift[:,None]*.39
+        batches.append(np.column_stack((pos,vel,lift,(.014+.022*rng.random(len(ids)))/scale,
+                                        np.full(len(ids),(frame-key+.5)/24),rng.random(len(ids))*6.28)))
+    return np.vstack(batches)
+
+
+def offshore(xy, index):
+    x,d = xy[:,0],-xy[:,1]
+    phase = 2*math.pi*index/96
+    return (.064*np.sin(3.7*d-.92*x+phase+.72)+.019*np.sin(7.1*d+2.7*x+2*phase)
+            +.007*np.sin(13*d-5.3*x+3*phase)
+            +.003*np.sin(21*d+13*x+5*phase)+.002*np.sin(33*d-12*x+6*phase))*np.clip((12-d)/7,0,1)
+
 for index in range(int(first),int(last)+1):
     vertices, triangles, points, film = read_frame(index)
     if mesh_res:
@@ -1104,6 +1177,25 @@ for index in range(int(first),int(last)+1):
         # undistorted texel can be pulled across the entire buried wedge.
         original = vertices[:,:3].copy()
         solid.embed(vertices)
+        if art:
+            # Relax the last 1.1 metres into the same wave train.
+            # Keep the cap below the overlap and carry both foam charts.
+            mouth = vertices[:,1]<-.87
+            v = vertices[mouth]
+            t = np.clip((-v[:,1]-.87)/.55,0,1)
+            w = t*t*(3-2*t)
+            crest = offshore(v,index)
+            # Keep a positive vertical Jacobian even on the end wall.
+            # The film mesh is closed here, including its submerged side.
+            cell = np.rint((v[:,:2]+[1.2,1.7])*meta["res"]).astype(np.int32)
+            _,column = np.unique(cell,axis=0,return_inverse=True)
+            column = column.ravel()
+            upper = np.full(column.max()+1,-1.)
+            np.maximum.at(upper,column,v[:,2])
+            taper = np.clip((-v[:,1]-1.39)*16,0,1)
+            v[:,2] += w*(crest-.82*v[:,2]-.18*upper[column]-.016*taper)
+            v[:,3:] *= 1-w[:,None]
+            vertices[mouth] = v
         extension = vertices[:,:3]-original
         if view not in ("clay","foam-only"):
             caustics.update(vertices[:,:3],triangles)
@@ -1130,6 +1222,9 @@ for index in range(int(first),int(last)+1):
                 rivulets = np.concatenate((rivulets,.5*(rivulets[a]+rivulets[b])))
             rivulets = np.clip((rivulets-.18)*2.1,0,1)
             moisture = np.maximum(np.clip((moisture-.34)*4.5,0,1),rivulets)
+            if art:
+                moisture = np.maximum(moisture,tracks)
+                rivulets = np.maximum(rivulets,tracks)
             rivulets = np.maximum(rivulets*.26,tracks)
             rock.data.attributes["runoff"].data.foreach_set("value",rivulets)
             rock.data.attributes["film"].data.foreach_set("value",moisture)
@@ -1174,6 +1269,9 @@ for index in range(int(first),int(last)+1):
     liquid = geometry("Liquid",vertices[:,:3],triangles,black if view=="foam-only" else (water_clay if art else clay) if view=="clay" else water)
     blur(liquid,vertices[:,:3],vertices[:,3:])
     objects = [liquid]
+    if art:
+        xyz = np.column_stack((ocean_xy,offshore(ocean_xy,index)))
+        objects.append(geometry("Horizon",xyz,ocean_faces,water_clay if view=="clay" else black if view=="foam-only" else distant))
     if view != "clay":
         rafts = sheet(index,vertices,triangles)
         if rafts:
@@ -1183,6 +1281,27 @@ for index in range(int(first),int(last)+1):
         if meta.get("fans") and view!="foam-only":
             from splash import curtains,topology
             fans = np.fromfile(directory/f"{index:05}.wfj","<f4").reshape(-1,9)
+            if art:
+                fans = np.vstack((fans,ledge_fans(index)))
+                fans[:,6] *= 1.34
+                if len(fans):
+                    # Fine spindrift separates on either side of each fan.
+                    plume = np.repeat(fans,9,axis=0)
+                    azimuth = plume[:,8]+np.arange(len(plume))%9*17.53
+                    age = plume[:,7]
+                    v = plume[:,3:6].copy()
+                    v[:,0] += .22*np.sin(azimuth)
+                    v[:,1] += .21*np.cos(azimuth*2.)
+                    v[:,2] *= 1.08+.31*np.sin(azimuth*3.)
+                    dust = np.zeros_like(plume)
+                    dust[:,:3] = plume[:,:3]+v*age[:,None]
+                    dust[:,2] -= 4.905*age**2/scale
+                    dust[:,3] = (.0014+.00082*np.cos(5*azimuth))/scale
+                    dust[:,4:7] = v
+                    dust[:,6] -= 9.81*age/scale
+                    dust = dust[dust[:,6]>-plume[:,5]]
+                    if len(dust):
+                        objects.append(spheres("Spindrift",dust,mist,1))
             fans = fans[fans[:,7]<np.minimum(.112,.85*fans[:,5]*scale/9.81)]
             if len(fans):
                 xyz,speed = curtains(fans,scale)

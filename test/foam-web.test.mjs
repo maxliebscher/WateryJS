@@ -4,7 +4,7 @@ import {gunzipSync} from 'node:zlib'
 import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {join} from 'node:path'
-import {side,points,triangles,waterBytes,spray,contactSpray,fanPoints,inspect,layout,interpolate,stream} from '../examples/foam-web.js'
+import {side,points,triangles,waterBytes,spray,contactSpray,splashMarks,fanPoints,inspect,layout,interpolate,stream} from '../examples/foam-web.js'
 import {frameData,project} from '../tools/foam/web.mjs'
 
 const file=readFileSync('public/cove.wfw'),bytes=gunzipSync(file),info=inspect(bytes)
@@ -156,4 +156,28 @@ test('contact spray is seekable and requires both rising water and a nearby rock
   }
   contactSpray(testBytes,info,47.5,fan)
   assert.ok(fan.subarray(base).every(v=>v===0))
+})
+
+test('rising contacts launch directional fans and their wet marks decay on seeks',()=>{
+  const keys=new Uint8Array(info.length)
+  const id=side*20+33,base=info.start+info.stride
+  const p=base+12*id
+  keys[p+5]=86
+  keys[p+12+5]=160
+  keys[p+1]=8
+  const drops=new Float32Array(8*spray+4*fanPoints)
+  const fans=new Float32Array(8*fanPoints)
+  contactSpray(keys,info,2,drops,fans)
+  const i=fans.findIndex((v,j)=>j%8===5&&v>0)
+  assert.ok(i>=5&&fans[i-1]<0)
+  const marks=new Uint8Array(4*points)
+  splashMarks(keys,info,7,marks)
+  assert.ok(marks[id*4+3]>0&&marks[id*4+2]>8)
+  for(const frame of [18,0]){
+    marks.fill(0)
+    splashMarks(keys,info,frame,marks)
+    assert.ok(marks.every(x=>x===0))
+    contactSpray(keys,info,frame,drops,fans)
+    assert.ok(fans.every(x=>x===0))
+  }
 })

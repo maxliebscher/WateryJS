@@ -1,5 +1,6 @@
+import {makeFans} from './cove-spray.js'
 import * as T from 'three'
-import {side,points,bedSide,header,spray,fanPoints,contactSpray,interpolate} from './foam-web.js'
+import {side,points,bedSide,header,spray,fanPoints,splashMarks,contactSpray,interpolate} from './foam-web.js'
 import {distanceSky,water,surfaceVertex,stone,stoneVertex} from './cove-light.js'
 
 export function createView(bytes,info,lite,art){
@@ -44,7 +45,7 @@ export function createView(bytes,info,lite,art){
   const shore=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1),
     colorSpace:T.SRGBColorSpace})
   scene.background=shore.texture
-  const levels=new Uint8Array(2*points),level=map(levels,side,T.RGFormat)
+  const levels=new Uint8Array(4*points),level=map(levels,side)
   const uniforms={rockDepth:{value:shore.depthTexture},rockLight:{value:shore.texture},
     pixel:{value:new T.Vector2()},clipRange:{value:new T.Vector2(camera.near,camera.far)},
     wind:{value:new T.Vector2()},phase:{value:0},metres:{value:info.scale},
@@ -94,10 +95,20 @@ export function createView(bytes,info,lite,art){
   uniforms.shade={value:shade.depthTexture}
   uniforms.lightMatrix={value:new T.Matrix4().multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse)}
   add(new T.PlaneGeometry(2,2),distanceSky.vertex,distanceSky.fragment,cliffs)
-  const sea=new T.PlaneGeometry(2,2,side-1,side-1)
+  // Continue the mouth with a widening skirt. Share the boundary row
+  // so the last solver triangles and the incoming train cannot split.
+  const rows=56
+  const sea=new T.PlaneGeometry(2,2,side-1,side-1+rows)
   sea.rotateX(-Math.PI/2)
-  sea.translate(0,0,.5)
-  const surface=new T.InterleavedBuffer(new Float32Array(12*points),12)
+  const grid=sea.attributes.position
+  for(let j=0;j<side+rows;j++){
+    const d=Math.max(0,j-side+1)/rows
+    for(let i=0;i<side;i++)grid.setXYZ(j*side+i,
+      (2*i/(side-1)-1)*(1+3*d*d),0,j<side?2*j/(side-1)-.5:1.5+1.6*d+4*d*d)
+  }
+  uniforms.tide={value:0}
+  uniforms.fade={value:1}
+  const surface=new T.InterleavedBuffer(new Float32Array(12*(points+side*rows)),12)
   for(const [name,offset] of [['wave',0],['layer',4],['chart',8]])
     sea.setAttribute(name,new T.InterleavedBufferAttribute(surface,4,offset))
   add(sea,surfaceVertex,water)
@@ -122,11 +133,12 @@ export function createView(bytes,info,lite,art){
     void main(){
       if(gl_FragCoord.z>texture2D(rockDepth,gl_FragCoord.xy*pixel).r)discard;
       vec2 q=gl_PointCoord*2.-1.;
-      gl_FragColor=vec4(.85,.96,1.,alpha*.9*max(0.,1.-dot(q,q)));
+      gl_FragColor=vec4(.85,.96,1.,alpha*.57*max(0.,1.-dot(q,q)));
     }`
   }))
   dust.frustumCulled=false
   scene.add(dust)
+  const fans=makeFans(scene,uniforms,lite)
   let yaw=0,pitch=0,zoom=1,steps=false
   function pose(close,dx=0,dy=0,dz=0){
     if(close!==steps){yaw=pitch=0;zoom=1;steps=close}
@@ -156,16 +168,22 @@ export function createView(bytes,info,lite,art){
   const {count,first,period}=info
   function draw(frame){
     interpolate(bytes,info,frame,surface.array,wet.array,drops.array)
-    contactSpray(bytes,info,frame,drops.array)
+    for(let j=0;j<rows;j++)surface.array.copyWithin(12*(points+j*side),12*(points-side),12*points)
+    contactSpray(bytes,info,frame,drops.array,fans.array)
+    fans.needsUpdate=true
+    levels.fill(0)
     for(let i=0;i<points;i++){
-      levels[2*i]=Math.round(255*(surface.array[i*12]+.4))
-      levels[2*i+1]=Math.min(255,Math.max(0,-surface.array[i*12+1]*240))
+      levels[4*i]=Math.round(255*(surface.array[i*12]+.4))
+      levels[4*i+1]=Math.min(255,Math.max(0,-surface.array[i*12+1]*240))
     }
+    splashMarks(bytes,info,frame,levels)
     wet.needsUpdate=surface.needsUpdate=drops.needsUpdate=level.needsUpdate=true
     const end=count-1
     // Close the wind path over the same eight source ticks as the wave.
     const bridge=Math.max(0,frame-end)
     const angle=2*Math.PI*(frame+7*bridge)/(end+8)
+    uniforms.fade.value=1-bridge
+    uniforms.tide.value=angle
     const radius=(end+8)/(48*Math.PI)
     uniforms.wind.value.set(Math.sin(angle)*radius,(1-Math.cos(angle))*radius)
     const weight=Math.sin(Math.PI*(first+Math.min(frame,end))/period)**2

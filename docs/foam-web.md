@@ -57,7 +57,9 @@ three 16-bit coordinates, vertical speed and weight. See
 The rock pass supplies colour and depth to the water shader. The depth
 difference controls the meniscus and the shallow transition over the rock.
 The player estimates contact speed from consecutive elevations. It uses
-six keys of rising contacts to supplement the stored spray. Runoff uses
+six keys of rising contacts to launch instanced fans along the local
+contact gradient. The falling plumes leave a damp trace for up to 15
+keys. Both effects replay on seeks from existing records. Runoff uses
 the combined wetness field and local retreat speed. The cache stores no
 separate runoff velocity. The shader estimates bed normals from the
 height atlas and attenuates transmitted light under dense foam.
@@ -66,7 +68,9 @@ The browser starts after five complete keys or the entire clip if shorter.
 It retains the stream for seeks and interpolates in reusable buffers.
 The last key blends into the first over eight extra ticks. This is a
 visual transition between potentially different water states. A constant
-15,488 triangles represent the highest surface. Overhangs affect thickness
+15,488 triangles represent the highest simulated surface. An additional
+9,856 triangles continue the mouth into a moving ocean. The surfaces
+share a row and blend over 2.02 metres. Overhangs affect thickness
 but cannot show a separate lower pool through a fold. The bed and distant
 reflections are shader approximations. Use [Cycles](foam-film.md) for
 full geometry and ray tracing.

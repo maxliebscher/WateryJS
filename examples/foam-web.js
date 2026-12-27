@@ -93,12 +93,13 @@ export function interpolate(bytes,info,frame,surface,wet,drops){
 // the short trajectories directly so pausing or scrubbing needs no state.
 const ticks=6,slots=80
 export const fanPoints=ticks*slots
-export function contactSpray(bytes,info,frame,drops){
+export function contactSpray(bytes,info,frame,drops,fans){
   const {start,stride,scale,count}=info
   const head=Math.floor(frame)
   const fade=Math.min(1,count-frame)
   let o=8*spray
   drops.fill(0,o)
+  if(fans)fans.fill(0)
   for(let key=head;key>0&&key>head-ticks;key--){
     const t=(frame-key)/24
     const base=start+key*stride
@@ -110,16 +111,54 @@ export function contactSpray(bytes,info,frame,drops){
       if(contact<44||contact>122)continue
       const y=bytes[p]+256*bytes[p+1]
       const rise=(y-bytes[p-stride]-256*bytes[p-stride+1])*24*scale/65535
-      if(rise<.62)continue
+      if(rise<.44)continue
       const hash=Math.imul(id+points*key,0x9e3779b1)>>>0
       const lift=.74+.47*Math.min(2,rise)+.62*(hash&255)/255
-      const angle=(hash>>>8&255)*.02454
-      const radius=.007+t*(.16+.63*(hash>>>16&255)/255)
-      drops[o++]=2*(id%side)/(side-1)-1+radius*Math.cos(angle)/scale
+      // Contact increases towards rock. Launch back out along its
+      // negative gradient, with a deterministic spread about that normal.
+      const col=id%side,row=Math.floor(id/side)
+      const dx=bytes[p+5-(col?12:0)]-bytes[p+5+(col<side-1?12:0)]
+      const dz=bytes[p+5-(row?12*side:0)]-bytes[p+5+(row<side-1?12*side:0)]
+      const seed=(hash>>>8&255)/255
+      const angle=dx||dz?Math.atan2(dz,dx)+1.4*(seed-.5):seed*6.28
+      const speed=.26+.19*Math.min(2,rise)+.38*(hash>>>16&255)/255
+      const vx=speed*Math.cos(angle),vz=speed*Math.sin(angle)
+      const x=2*col/(side-1)-1,z=2*row/(side-1)-.5
+      if(fans){
+        const i=(o-8*spray)*2
+        fans[i]=x;fans[i+1]=y/65535-.4;fans[i+2]=z;fans[i+3]=t
+        fans[i+4]=vx;fans[i+5]=lift;fans[i+6]=vz;fans[i+7]=seed
+      }
+      drops[o++]=x+vx*t/scale
       drops[o++]=y/65535-.4+t*(lift-4.905*t)/scale
-      drops[o++]=2*Math.floor(id/side)/(side-1)-.5+radius*Math.sin(angle)/scale
+      drops[o++]=z+vz*t/scale
       drops[o++]=fade*Math.min(1,48*t)*(1-4*t)*(.62+.37*(hash>>>24)/255)
     }
     o=stop
+  }
+}
+
+// Replay the falling part of each contact plume into the local wet film.
+// A short history keeps a damp mark above the receding tide even on seeks.
+export function splashMarks(bytes,info,frame,levels){
+  const {start,stride,count,scale}=info
+  const head=Math.floor(frame)
+  for(let key=head-2;key>0&&key>=head-15;key--){
+    const t=(frame-key)/24
+    const base=start+key*stride
+    for(let id=0;id<points;id++){
+      const p=base+12*id
+      if(bytes[p+5]<44||bytes[p+5]>122)continue
+      const h=bytes[p]+256*bytes[p+1]
+      const rise=(h-bytes[p-stride]-256*bytes[p-stride+1])*24*scale/65535
+      if(rise<.44)continue
+      const lift=.74+.47*Math.min(2,rise)
+      const fall=t-lift/9.81
+      if(fall<=0)continue
+      const weight=Math.min(1,fall*12)*Math.max(0,1-t*1.6)*Math.min(1,count-frame)
+      const reach=h/65535+lift*lift/(19.62*scale)
+      levels[4*id+2]=Math.max(levels[4*id+2],Math.round(255*Math.min(1,reach)))
+      levels[4*id+3]=Math.max(levels[4*id+3],Math.round(255*weight))
+    }
   }
 }
