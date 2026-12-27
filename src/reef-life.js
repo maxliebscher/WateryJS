@@ -978,13 +978,21 @@ export function createReefLife({seed=423,light=false}={}){
       const axis=shoulder(u,v+.001).sub(center).cross(tangent).normalize()
       const bitangent=tangent.clone().cross(axis)
       const r=(.006+rand()*.008)*(light?1.43:1)
-      grid(light?7:12,5,c,(s,t)=>{
-        const b=tau*s,disc=t>.6
-        const reach=r*(disc?1.1-.46*(t-.6):3*t-.69)
-        const w=r*(t===1?.06:.81+.28*sin(PI*t)+.13*cos(6*b))
+      const lobes=5+(i+j)%4
+      const contracted=.65+.35*sin(i*8.13+j)
+      const phase=tau*sin(i*3.411+j)
+      const tone=c.clone().lerp(new Color(0xe59a57),.22*contracted)
+      // Vary the aperture and rim depth separately. Neighbouring oral
+      // discs can close while their basal tissue stays fused to the rock.
+      grid(light?10:lobes*3,6,tone,(s,t)=>{
+        const b=tau*s,disc=t>.55
+        const petal=(.5+.5*cos(lobes*b+phase))**2
+        const fringe=disc?petal*contracted:0
+        const reach=r*((disc?1.12-.94*(t-.55):3.2*t-.62)*contracted+.31*fringe)
+        const w=r*(t===1?.06:(1+.11*sin(3*b+phase))*(disc?.45+.22*contracted+.61*fringe:1.04))
         const q=center.clone().addScaledVector(axis,reach)
         q.addScaledVector(tangent,cos(b)*w).addScaledVector(bitangent,sin(b)*w)
-        return [q,t===1?.09:disc?1.28+.58*cos(3*b):.45+t,0,.4]
+        return [q,t===1?.06:disc?.85+1.6*fringe:.45+t,0,.4]
       })
     }
   }
