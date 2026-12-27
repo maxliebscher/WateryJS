@@ -319,3 +319,7 @@ Re-rendered rock, spring, salt and pond in WebGL 2 high at 1280 × 720 with fixe
 Chromium SwiftShader on localhost. A single high 720p pond navigation with centre readback showed a preview at 4.28 s and became interactive at 18.98 s. Low WebGL 2 at 512 × 288 with readback, four warmup frames and ten samples, median ms per frame. Shore 577.2 before the last pass and 452.4 after, spring 238.5, salt 177.2 and pond 445.2. The pond run may overlap a separate local navigation. These software measurements do not establish device throughput.
 
 Shader check and 452 tests passed in isolation, including the new point wash boundary test.
+
+### Shore acceptance review
+
+133. Shore 1, overhead, breaking edge and grazing. Solid paint, sharp borders and uniformly filled cells. Rebuilt the mask around individual bubble rims, connected walls and ruptured patches. Gaps reveal stone, although the lace still sits flat.

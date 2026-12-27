@@ -72,8 +72,8 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     // Round pores expand into their neighbours as the lamella thins.
     // The bisector limits expansion only at actual points of contact.
     const warp=noise(x*54,y*68)
-    const u=x*204+2.6*noise(x*32,y*32)+.82*warp
-    const v=y*204+2*noise(x*29+17,y*26)-.69*warp
+    const u=x*159+1.35*noise(x*32,y*32)+.35*warp
+    const v=y*181+1.44*noise(x*29+17,y*26)-.4*warp
     const ix=Math.floor(u), iy=Math.floor(v)
     let nearest=4, second=4, radius=0
     for(let j=iy-1;j<=iy+1;j++) for(let k=ix-1;k<=ix+1;k++){
@@ -88,12 +88,15 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     const thickness=noise(u*.11,v*.11)+.24*noise(u*1.3,v*1.3)
     // Rupture removes whole neighbouring walls in drained patches.
     const rupture=Math.max(0,.53-thickness)
-    const aperture=radius+.49-thickness+2.7*rupture
-    const edge=Math.max(Math.sqrt(nearest)-aperture,.046-1.6*rupture-(second-nearest))
-    const rim=Math.exp(-370*edge*edge)
-    const g=213+27*rim+26*rand()+18*thickness
+    const wall=second-nearest
+    const bubble=Math.sqrt(nearest)-radius-.12
+    const rim=Math.exp(-318*bubble*bubble)
+    const web=Math.max(0,1-wall*(7+11*rupture))
+    const clusters=Math.min(1,Math.max(0,(thickness-.6)*2.6))
+    const wet=Math.max(0,1-rupture*4)
+    const froth=Math.max(web,rim*.92,clusters*(.54+.46*rand()))
     // Keep the mask monochrome across WebGL and WebGPU channel selection.
-    d[i]=d[i+1]=d[i+2]=g*Math.min(1,Math.max(0,.5+13*edge,5*(thickness-.84)))
+    d[i]=d[i+1]=d[i+2]=255*wet*Math.min(1,froth+.08)
     d[i+3]=255
   })
   const layer=surfaceLayer(ctx.canvas,size,n-1), geo=layer.mesh.geometry
@@ -107,7 +110,7 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     // Vary the collapse threshold along the front. The second axis
     // follows the substrate, keeping small lobes fixed as the water drains.
     const pin=.33*(noise(6*x,18*y)-.5)+.18*(noise(17*x,47*y)-.5)
-    const cap=Math.max(0,Math.min(1,(x-.285+pin)*4.6))
+    const cap=Math.max(0,Math.min(1,(x-.08+pin)*1.47))
     d[i]=d[i+1]=d[i+2]=29+218*cap
     d[i+3]=94+161*cap
   })
