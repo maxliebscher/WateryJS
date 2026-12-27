@@ -566,15 +566,46 @@ export function createReefLife({seed=423,light=false}={}){
     for(let j=0;j<7;j++){
       const a=rand()*tau,l=length*(.55+.45*rand()),w=.013+rand()*.027
       const c=pick([0x78972b,0x557c1f,0x96a83b,0x33572a])
-      grid(2,8,c,(u,t)=>{
-        const q=o.clone().add(radial(a,l*t*t*(.35+.46*sin(j)),l*sin(t*(1.2+w*19))))
-        q.x+=l*t*t*(.28+.18*sin(5*z))
-        q.y+=u===.5?w*.09:0
-        q.add(radial(a+1.57+t,w*(u-.5)*(1-t**6)))
-        return [q,.22+1.4*t+(u===.5?.22:0),l*t*t*.26]
+      // Integrate the midrib by arc length. Older outer blades turn
+      // down under their own weight while young inner ones stay upright.
+      const segments=light?6:11,mid=[o]
+      const age=j/6,twist=sin(a*14+z*2)
+      for(let k=1;k<=segments;k++){
+        const t=(k-.5)/segments,tilt=.12+age*.47+t*t*(.81+1.55*age)+.17*twist
+        const heading=a+.43*sin(t*4+z)+.41*t*twist
+        const q=mid[k-1].clone().add(radial(heading,l/segments*sin(tilt),l/segments*cos(tilt)))
+        q.x+=l/segments*t*(.31+.14*cos(z*6))
+        mid.push(q)
+      }
+      grid(2,segments,c,(u,t)=>{
+        const q=mid[Math.round(t*segments)].clone()
+        const width=w*(.71+.38*sin(PI*t))*(1-.83*t**14)
+        const axis=a+PI/2+twist*t*1.6
+        q.add(radial(axis,width*(u-.5),width*((u-.5)*twist*t+(u===.5?.14:0))))
+        const flecks=1+.1*sin(t*48+a)+.09*cos(t*26+z)
+        return [q,(.19+1.42*t+(u===.5?.25:0))*flecks,l*t*t*.26]
       },false)
     }
   }
+  const afterGrass=seed
+  for(let i=0;i<125;i++){
+    const x=13+rand()*4,z=rand()*3-2
+    let a=rand()*tau,p=V(x,pavement(x,z),z)
+    for(let j=0;j<6;j++){
+      a+=rand()-.5
+      const q=p.clone().add(radial(a,.064))
+      q.y=pavement(q.x,q.z)+.007
+      rod(p,q,.005,.004,new Color(0x9a8b43),5)
+      const l=.03+.066*rand()
+      for(const s of [-1,1]){
+        grid(1,4,new Color(0x739336),(u,t)=>[
+          q.clone().add(radial(a+s,l*t*t*.71,l*t)).add(radial(a+s+1.57,.013*u*(1-t*t))),
+          .47+t,l*t*t*.19],false)
+      }
+      p=q
+    }
+  }
+  seed=afterGrass
   function star(x,z,r){
     const c=new Color(0xe77138)
     const bumps=[]
