@@ -26,29 +26,43 @@ export function gasLayers(seed,n,count,vessel){
         const d=Math.sqrt(u*u+v*v)+.06*Math.sin(phase+u*5+v*2)
         if(d>1.3)continue
         const id=(j*n+i)*2,f=Math.min(1,b)
+        if(vessel&&a>b*3){
+          const wall=ramp(1.18,.76,d)
+          p[id]=Math.max(p[id],wall*130)
+          p[id+1]=Math.max(p[id+1],wall*ramp(-.36,.62,v)*184)
+          continue
+        }
         p[id]=Math.max(p[id],255*f*ramp(1,.54,d))
         p[id+1]=Math.max(p[id+1],255*f*ramp(.54,.91,d)*ramp(1.3,.96,d)*(.52+.45*v))
       }
   }
-  for(let i=0;i<(vessel?12500:3800);i++){
-    const x=r()*n,y=r()*n,a=n*(.00048+(vessel?.002:.0048)*r()**12)*(vessel?.61:1)
+  for(let i=0;i<(vessel?18800:3800);i++){
+    const x=r()*n,y=r()*n,a=n*(.00048+(vessel?.0028:.0048)*r()**12)*(vessel?.61:1)
     const stack=r()<.17,start=Math.floor(count*r())
     for(let k=0;k<count;k++)if(k===start||stack&&r()<.74){
       const size=a*(.6+.6*r())
       lens(k,x+k*.3,y+k*.14,size,size*.89,r()*6)
     }
   }
-  // Offset nucleation sites form neighbouring fans. Stop at grain boundaries.
-  if(vessel)for(let i=0;i<1300;i++){
-    const t=i*.00484,x=Math.cos(t),y=Math.sin(t)
-    const start=.038+.055*Math.sin(t*7)+.033*Math.sin(t*14)+.04*r()
-    const phase=r()*5
-    for(let j=0;j<25;j++){
-      const d=start+j*.021+r()*.006,turn=.25*Math.sin(t*4+d*9)
-      const u=.225+x*d+turn*.026,v=.24+y*d
-      if(u<0||u>1||v<0||v>1||r()<.47+.34*Math.sin(13*t))continue
-      const length=.001+.011*r()**2*(1+.6*Math.sin(phase+d*23))
-      lens(Math.floor(count*r()),u*n,v*n,length*n,n*(n<1500?.0007:.00048),t+turn+(v>.45+u*.36?.72:0))
+  // Needles advance in rows from competing fronts. A grain boundary
+  // terminates one family and admits the next at a different angle.
+  if(vessel){
+    const families=[[.07,.21,-.05,1.33],[.57,-.24,1.25,1.93],[1.13,.37,2.1,3.55]]
+    for(let i=0;i<families.length;i++){
+      const [x,y,start,end]=families[i]
+      for(let t=start;t<end;t+=.0018+r()*.004){
+        const phase=r()*6.28,layer=Math.floor(r()*count)
+        const density=.47+.31*Math.sin(t*21)+.16*Math.sin(66*t)
+        for(let d=.16+r()*.03;d<1;d+=.008+.021*r()){
+          const bend=.018*Math.sin(d*12+4*t)
+          const u=x+d*Math.cos(t+bend),v=y+d*Math.sin(t+bend)
+          const front=u+.012*Math.sin(115*v+u*44)-.06*Math.sin(v*13)-v*.29
+          const zone=front<.26?0:front<.51?1:2
+          if(i!==zone||r()>density||Math.hypot(u-.5,v-.5)>.36)continue
+          const length=.0017+r()**1.5*.011*(1+.6*Math.sin(phase+d*27))
+          lens(layer,u*n,v*n,length*n,n*(n<1500?.001:.00079),t+bend+.12*Math.cos(d*12+4*t))
+        }
+      }
     }
   }
   return layers
