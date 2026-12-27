@@ -88,6 +88,21 @@ class Transport(unittest.TestCase):
             a = chart(50,[0,0,0],0,0)
             b = chart(51,[.3,.14,.08],.333,.333)
             np.testing.assert_allclose(a,b,atol=1e-5)
+            for u in (.25,.5,.75):
+                point = p+u*np.array([.3,.14,.08])
+                local = (point-[10,3,0])[:,[0,2,1]]*[1,-1,1]
+                np.testing.assert_allclose(a,material(local,root,50+u,meta,0,0),atol=1e-5)
+
+    def test_fractional_tracks(self):
+        from retime import match,ticks
+        a = np.zeros((2,8),'f')
+        a[:,0] = [1,9]
+        b = a[::-1].copy()
+        b[:,0] += [-4,4]
+        for tick,time in ticks(56,57,4):
+            self.assertEqual(time,tick/4)
+            points,ids = match(a,np.array([1,2]),b,np.array([2,1]),time-56)
+            np.testing.assert_array_equal(points[ids.argsort(),0],[1+tick-224,9-tick+224])
 
     def test_rim_breakup(self):
         v = np.zeros((96,8),'f')

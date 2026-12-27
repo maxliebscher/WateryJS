@@ -16,7 +16,7 @@ The arguments are view, first frame, last frame (inclusive), Cycles samples and 
 | --- | --- | --- |
 | build | GPU solve through frame 80 in g14 | Raw checkpoints and all steps below |
 | export | Existing g14 frames 24–80 | peel15, film15 and impact16-stable for frames 32–79, then PNGs |
-| render (default) | Existing film15 and impact16-stable, plus peel15 for tube | png19/VIEW/NNNNN.png |
+| render (default) | Existing film15 and impact16-stable, plus peel15 for tube | png20/VIEW/NNNNN.png |
 
 The current revisions need only rendering. For phased tube shots keep peel15/config.json and the raw files for the shot plus 50.raw. Set WATERY_PEEL to override the default sibling path. If these were discarded, regenerate only the phased markers from the matching g14 solve with `node tools/film/peel.mjs .barrel-cache/g14 .barrel-cache/peel15`. The two exterior shots use only the film and impact caches. To update the affected ranges run
 
@@ -38,7 +38,16 @@ node tools/film/render.mjs outside 50 50 96
 
 The other views are collapse and sheet. The tube follows the fitted landing line on phased data. Unphased exports use the stored eye. Short mesh edges are smoothed locally before shading. The tube approximates underwater scattering with a depth gradient and a moving caustic field. Only a small fraction of rays sample glass near the foot. This is a lighting approximation.
 
-Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube uses 0.018.
+Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube exposes half an output frame. Start at 42 or later to avoid lens intersections.
+
+### Fractional tube playback
+
+```sh
+node tools/film/render.mjs tube 56 58 96 --slow=4
+ffmpeg -framerate 24 -start_number 224 -i .barrel-cache/png20/tube-x4/%05d.png -frames:v 8 -c:v libx264 -pix_fmt yuv420p tube-x4.mp4
+```
+
+The inclusive range produces nine files numbered 224 through 232. Factors 2, 4 and 8 sample cache time at output number divided by factor. Integers use the existing surface. Between them Node rebuilds a temporary mesh from corresponding rows of adjacent peel15 files. Keep those files and frame 50 for material labels. Fractional shoulders use a single reconstruction pilot. Labelled WWA4 spray follows birth IDs with tapered unmatched tracks. Unlabelled mist uses approximate local velocity transport. Allow extra temporary disk and reconstruction time per intermediate frame.
 
 ## Stable spray on an existing phased track
 
@@ -63,7 +72,7 @@ node tools/film/wave-export.mjs .barrel-cache/peel15 .barrel-cache/film15 32 79
 node tools/film/impact.mjs .barrel-cache/peel15 .barrel-cache/impact16-stable 32 79 8000000
 export WATERY_IMPACT=.barrel-cache/impact16-stable
 python3 tools/film/track_check.py .barrel-cache/film15 "$WATERY_IMPACT" 32 79
-blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film15 headland 32 79 .barrel-cache/png19/headland 96
+blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film15 headland 32 79 .barrel-cache/png20/headland 96
 ```
 
 The phase export reuses material order and fixed transverse labels from frame 24. A delay of 2.12 frames per metre changes the progression of contact while the source clock runs at unit speed away from the cache ends. Cubic Hermite interpolation uses bracketing velocities. A translating frame compensates for forward propagation, and the velocity includes its derivative. Soft limits compress time near frames 24 and 80. This is a cinematic reconstruction. It does not solve pressure again or enforce the original bed after the shift. Do not resume a solver from these frames. The exporter atomically replaces each frame and skips complete files on restart.

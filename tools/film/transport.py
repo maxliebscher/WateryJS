@@ -11,7 +11,11 @@ def material(points, root, frame, meta, origin, lateral):
         raise ValueError('Mismatched parcel cache')
     def markers(i):
         return np.memmap(root/f'{i}.raw', mode='r', dtype='<f4').reshape(-1,6)
-    now, ref = markers(frame), markers(50)
+    n = int(frame)
+    now, ref = markers(n), markers(50)
+    after = markers(n+1) if frame!=n else now
+    if after.shape!=now.shape:
+        raise ValueError('Marker count changed')
     if now.shape!=ref.shape:
         raise ValueError('Incomplete parcel history')
     r = meta['r']
@@ -20,15 +24,23 @@ def material(points, root, frame, meta, origin, lateral):
     size = int(shape.prod())
     # Local grid in tank order x, height, crest.
     start = np.array([origin+8,4,lateral-1],dtype='f')
+    start = np.floor(start*scale)/scale
     grid = np.zeros((size,4),'f')
     for i in range(0,len(now),250000):
         pos = now[i:i+250000,:3]
-        q = (pos/r-start)*scale
-        keep = ((q>=0)&(q<shape)).all(1)
-        key = np.ravel_multi_index(q[keep].astype(int).T,shape)
+        if frame!=n:
+            pos = pos+(frame-n)*(after[i:i+len(pos),:3]-pos)
+        q = (pos/r-start)*scale-.5
+        keep = ((q>=0)&(q<shape-1)).all(1)
+        base = q[keep].astype(np.int32)
+        frac = q[keep]-base
         delta = (ref[i:i+len(pos),:3][keep]-pos[keep])/r
-        np.add.at(grid[:,0],key,1)
-        np.add.at(grid[:,1:],key,delta)
+        # Continuous trilinear deposition prevents cell boundary switches.
+        for corner in np.ndindex(2,2,2):
+            weight = np.where(corner,frac,1-frac).prod(1)
+            key = np.ravel_multi_index((base+corner).T,shape)
+            np.add.at(grid[:,0],key,weight)
+            np.add.at(grid[:,1:],key,delta*weight[:,None])
     grid = grid.reshape(*shape,4)
     for _ in range(3):
         for axis in range(3):

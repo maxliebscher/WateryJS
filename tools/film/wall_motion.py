@@ -1,13 +1,13 @@
-"""Consecutive wall-only block flow residual on six 8-bit PGM crops."""
+"""Consecutive wall-only block flow residual on consecutive 8-bit PGM crops."""
 from pathlib import Path
-import sys
+import argparse
 import numpy as np
 from flicker import read
 
 
 def measure(frames):
-    if frames.shape != (6,96,90):
-        raise ValueError("Expected six wall crops, 90 by 96 pixels")
+    if len(frames)<2 or frames.shape[1:] != (96,90):
+        raise ValueError("Expected at least two wall crops, 90 by 96 pixels")
     # Suppress single-pixel path noise before fitting translations.
     kernel = np.exp(-.5*(np.arange(-6,7)/1.5)**2)
     kernel /= kernel.sum()
@@ -28,7 +28,12 @@ def measure(frames):
 
 
 if __name__ == '__main__':
-    for directory in sys.argv[1:]:
-        crops = np.stack([read(Path(directory)/f'{n:05}.pgm')[:96,:90] for n in range(48,54)])
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--first",type=int,default=48)
+    parser.add_argument("--count",type=int,default=6)
+    parser.add_argument("directories",nargs="+")
+    args = parser.parse_args()
+    for directory in args.directories:
+        crops = np.stack([read(Path(directory)/f'{n:05}.pgm')[:96,:90] for n in range(args.first,args.first+args.count)])
         rms,contrast = measure(crops)
         print(f'{directory} RMS {100*rms:.3f}% luma SD {100*contrast:.3f}%')

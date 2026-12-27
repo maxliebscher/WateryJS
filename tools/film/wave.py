@@ -16,6 +16,11 @@ layout = json.loads(Path(os.environ["WATERY_SCENE"]).read_text()) if os.getenv("
 meta = json.loads((directory / "scene.json").read_text())
 if meta["format"] != "WWF1" or view not in ("outside", "tube", "collapse", "sheet", "headland"):
     raise ValueError("Expected WWF1 and a barrel camera")
+factor = int(os.getenv("WATERY_SLOW","1"))
+if view=="tube" and int(first)<42:
+    raise ValueError("Tube lens intersects the early lip. Start at frame 42 or later.")
+if factor not in (1,2,4,8) or factor>1 and (view!="tube" or not meta.get("peel")):
+    raise ValueError("Slow motion requires phased tube frames and factor 2, 4 or 8")
 output.mkdir(exist_ok=True, parents=True)
 
 mode = os.getenv("WATERY_PASS", "film")
@@ -43,10 +48,10 @@ scene.render.fps = 24
 scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
-shutter = .018 if view == "tube" else float(os.getenv("WATERY_SHUTTER", ".1"))
+shutter = .5 if view == "tube" else float(os.getenv("WATERY_SHUTTER", ".1"))
 if not 0 < shutter <= 1:
     raise ValueError("WATERY_SHUTTER must be in (0, 1]")
-scene.render.motion_blur_shutter = shutter
+scene.render.motion_blur_shutter = shutter/factor
 bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 scene.cycles.samples = int(samples)
 scene.cycles.seed = int(os.getenv("WATERY_RENDER_SEED",meta["seed"])) & 0x7fffffff
@@ -459,6 +464,7 @@ def ocean():
         broken_sheet = calc(tree,"MULTIPLY",boundary,calc(tree,"SUBTRACT",1,fibres))
         white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,broken_sheet))
         white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",closing,.76)))
+        white = calc(tree,"MAXIMUM",white,calc(tree,"MULTIPLY",node(tree,"Attribute",attribute_name="veins").outputs["Fac"],net))
         white = calc(tree,"MAXIMUM",white,calc(tree,"MULTIPLY",impact,fibres))
     # Wide-angle return of backlight in the aerated overhang. Suppress
     # ballistic sky transmission along the inside of the falling lip.
@@ -477,7 +483,7 @@ def ocean():
     if view == "headland":
         # The coarse shoulder normals cross the underside threshold.
         # Blend toward a height-based scattered return at that seam.
-        diffuse_band = calc(tree,"MULTIPLY",opening_mask,.53)
+        diffuse_band = calc(tree,"MULTIPLY",opening_mask,calc(tree,"ADD",.53,node(tree,"Attribute",attribute_name="soft_face").outputs["Fac"]))
         tint = calc(tree,"MAXIMUM",diffuse_band,calc(tree,"MULTIPLY",tint,calc(tree,"SUBTRACT",1,boundary)))
     plug(tree, calc(tree, "MAXIMUM", white, tint), mix.inputs[0])
     plug(tree, glass.outputs[0], mix.inputs[1])
@@ -495,6 +501,9 @@ def ocean():
         tears = ramp(tree, strands, .49, .65, (0,)*3, (1,)*3)
         transparent = calc(tree, "MAXIMUM", transparent, calc(tree, "MULTIPLY", tip, tears))
         transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,boundary))
+        hanging = node(tree,"Attribute",attribute_name="hanging").outputs["Fac"]
+        gaps = ramp(tree,strands,.51,.69,(0,)*3,(.91,)*3)
+        transparent = calc(tree,"MAXIMUM",transparent,calc(tree,"MULTIPLY",hanging,gaps))
         foam_tint = node(tree,"MixRGB")
         plug(tree,boundary,foam_tint.inputs[0])
         foam_tint.inputs[1].default_value = (.91,.95,.98,1)
@@ -732,7 +741,7 @@ def wash(vertices, mass, cells, scale):
     return result*np.clip((2.9-vertices[:,2])*2,0,1)
 
 
-def whitewater(index, vertices, origin, lateral, stretch, contact):
+def load_impact(index):
     path = Path(os.getenv("WATERY_IMPACT", directory))/f"{index:05}.wwa"
     if not path.exists():
         if "WATERY_IMPACT" in os.environ:
@@ -741,7 +750,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     with path.open("rb") as stream:
         magic, number, bins, drops, ns, nf, nb, r, limit, seed, ox, oz = struct.unpack("<4s9I2i", stream.read(48))
         if (magic not in (b"WWA1", b"WWA2", b"WWA3", b"WWA4") or number != index or r != meta["r"] or seed != meta["seed"] & 0xffffffff
-                or ox != round(origin*r) or oz != round(lateral*r)):
+                or r<=0):
             raise ValueError("Whitewater and liquid frames differ")
         identified = stream.read(4) == b"ID32"
         stream.seek(64)
@@ -767,7 +776,29 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
                 raise ValueError("Incomplete particle labels")
         else:
             spray = np.fromfile(stream, "<f4", 8*drops).reshape(drops, 8)
-    print("Spray, foam, bubbles", ns, nf, nb)
+    return packed,spray,ids if swept else None,ox/r,oz/r,shell,swept,stride,seed,limit
+
+
+def whitewater(index, vertices, origin, lateral, stretch, contact):
+    n = int(index)
+    data = load_impact(n)
+    if data is None:
+        return None
+    packed,spray,ids,x0,y0,shell,swept,stride,seed,limit = data
+    if n==index:
+        if (x0,y0)!=(origin,lateral):
+            raise ValueError("Whitewater and liquid origins differ")
+    else:
+        following = load_impact(n+1)
+        if following is None or ids is None or following[2] is None or not shell or not following[5] or following[9]!=limit:
+            raise ValueError("Fractional spray needs matching labelled WWA4 exports")
+        _,other,labels,x1,y1 = following[:5]
+        offset = np.array([x0-origin,lateral-y0,0])
+        packed = advect_bins(packed,spray,index-n,offset)
+        spray[:,:3] += offset
+        other[:,:3] += [x1-origin,lateral-y1,0]
+        spray,ids = match(spray,ids,other,labels,index-n)
+        del following,other,data
     scale = 20 if swept else 16
     nx, ny, nz = 20*scale, 10*scale, 12*scale
     cells = packed[:,0].view("<i4") if swept else packed[:,0].astype(np.int32)
@@ -847,7 +878,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
             fringe *= np.clip(.62+spray[:,7]*2.8, 0, 1)
             fringe *= np.clip(spray[:,3]*2600, 0, 1)
             skin = (fringe>.26)&(spray[:,2]>1.8)
-    xyz = np.empty((bins,3), dtype=np.float32)
+    xyz = np.empty((len(cells),3), dtype=np.float32)
     xyz[:,0] = (cells%nx+.5)/scale-10
     xyz[:,1] = -(cells//(nx*ny)+.5)/scale
     xyz[:,2] = (cells//nx%ny+.5)/scale
@@ -968,6 +999,7 @@ def place(index, eye, origin, lateral, vertices, triangles):
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from transport import material as parcel_chart, jets, opening
+from retime import surface, ticks, match, advect_bins
 from landing import contacts, crown, footprint, smooth, shot_weights
 from hollow import corridor, fair_fringe
 if meta.get("track"):
@@ -1008,10 +1040,22 @@ events = {}
 if view == "headland" and shot_weights(int(last))[1]>0:
     events = contacts(directory,max(meta["first"],64),int(last))
 
-for index in range(int(first), int(last)+1):
-    vertices, triangles, spray, eye, origin, lateral = read_frame(index)
+root = Path(os.getenv("WATERY_PEEL", directory.parent/"peel15"))
+for number,time in ticks(int(first),int(last),factor):
+    index = int(time) if time.is_integer() else time
+    frame = read_frame(index) if time.is_integer() else surface(root,time,meta)
+    vertices, triangles, spray, eye, origin, lateral = frame
+    del frame
     fair_fringe(vertices, triangles, view, meta["r"])
     place(index, eye, origin, lateral, vertices, triangles)
+    if view=="tube" and meta.get("track") and mode=="film":
+        # Follow the translating lens during exposure in the current window.
+        centre = camera.location.copy()
+        step = Vector((.355,-1/meta["track"]["slope"],0))
+        for key in (0,1,2):
+            camera.location = centre+step*(key-1)
+            camera.keyframe_insert(data_path="location",frame=key)
+        camera.location = centre
     # Smooth overlap at the boundaries of the preserved middle shot.
     early,late = shot_weights(index) if view == "headland" else (0,0)
     if early:
@@ -1028,7 +1072,6 @@ for index in range(int(first), int(last)+1):
         spray = spray[:0]
     else:
         if view == "tube" and meta.get("peel"):
-            root = Path(os.getenv("WATERY_PEEL", directory.parent/"peel15"))
             labels = parcel_chart(vertices[:,:3],root,index,meta,origin,lateral)
             attr = liquid.data.attributes.new("parcel","FLOAT_VECTOR","POINT")
             attr.data.foreach_set("vector",labels.ravel())
@@ -1039,7 +1082,7 @@ for index in range(int(first), int(last)+1):
         attribute(liquid.data, "lift", vertices[:,5])
         attribute(liquid.data, "drift", vertices[:,7]-origin)
         attribute(liquid.data, "lateral", np.full(len(vertices),lateral,dtype="f"))
-        blur(liquid, vertices[:,:3], vertices[:,3:6]*(.018/scene.render.motion_blur_shutter))
+        blur(liquid, vertices[:,:3], vertices[:,3:6]*(1 if view=="tube" else .018/shutter))
         impact = whitewater(index, vertices, origin, lateral, stretch, contact)
     if impact is not None:
         air, layers, spray, sheet, body = impact
@@ -1055,6 +1098,8 @@ for index in range(int(first), int(last)+1):
             # fade alone still saturates the white and transparency ramps.
             air += gate*(.42*edge*np.tanh(air)-air)
             sheet *= 1-gate*(1-.55*edge)
+            soften = smooth((index-33)/1.5)*smooth((38-index)/1.5)
+            attribute(liquid.data,"soft_face",.19*soften*smooth((vertices[:,2]-2.65)*3))
             attribute(liquid.data,"shoulder_blend",gate)
         if late:
             front = late*footprint(vertices,events,index,origin,lateral)
@@ -1062,9 +1107,16 @@ for index in range(int(first), int(last)+1):
             curtain_mask = late*smooth((3.45-z)*2)*smooth((z-2.03)*4)*smooth((x-1.6)*2)
             curtain_mask *= smooth((5.5-x)*2)*smooth(4-abs(y+contact))
             air *= 1-curtain_mask
+            # Keep the upwash below the descending sheet.
+            retain = smooth((index-70)/1.5)*smooth((75-index)/1.5)
+            attribute(liquid.data,"veins",retain*curtain_mask)
+            curtain_mask *= 1-retain*(1-smooth((z-2.36)*3))
             sheet = np.maximum(sheet*(1-.89*curtain_mask),front)
             attribute(liquid.data,"impact_front",front)
             attribute(liquid.data,"closing",curtain_mask)
+            hanging = curtain_mask*smooth((index-76)/1.5)*smooth((-vertices[:,5]-.45)/1.4)
+            hanging *= smooth((z-2.27)*3)*(1-front)*smooth(y+contact+1)
+            attribute(liquid.data,"hanging",hanging)
             drops, labels = crown(events,index,origin,lateral,meta["seed"])
             if len(drops):
                 drops[:,3] *= late
@@ -1103,7 +1155,7 @@ for index in range(int(first), int(last)+1):
         # foam particles contribute less airborne mist than ejecta.
         radius = np.minimum(.112, .091*(spray[:,3]/.0016)**(2/3))
         attribute(cloud.data, "mist_radius", radius*np.where(spray[:,7] == 1, .41, 1))
-        blur(cloud, spray[:,:3], spray[:,4:7]*(2.7 if view == "tube" else 1))
+        blur(cloud, spray[:,:3], spray[:,4:7])
         cloud.modifiers.new("Suspension", "NODES").node_group = drop_nodes if impact is not None else points
         objects.append(cloud)
     if impact is not None and body is not None and len(body):
@@ -1115,7 +1167,7 @@ for index in range(int(first), int(last)+1):
         objects.append(foam_cloud)
         del body
     scene.frame_set(1)
-    scene.render.filepath = str((output/f"{index:05}.png").resolve())
+    scene.render.filepath = str((output/f"{number:05}.png").resolve())
     bpy.ops.render.render(write_still=True)
     for ob in objects:
         mesh = ob.data
