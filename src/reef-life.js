@@ -300,13 +300,14 @@ export function createReefLife({seed=423,light=false}={}){
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
   const {grid,finish}=patch(light)
-  const colonies=[],boulders=[],reefFaces=[]
+  const colonies=[],boulders=[],reefFaces=[],outcrops=[]
   function rockPoint(p,r,h,s,a,b){
     const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
     return p.clone().add(radial(a,r*f*cos(b),h*f*sin(b)))
   }
   function mound(p,r,h,c,n=10){
     const s=rand()*6
+    if(r>.155&&p.z>-1.9&&p.z<1.6&&p.x>-2&&p.x<13)outcrops.push({p,r,h,s})
     if(p.z>-.25&&p.z<1.6&&Math.abs(p.x-5)<1.6&&r>.079&&n<=16)boulders.push({p,r,h,s})
     if(r>.115&&p.z>-.47&&p.z<1.58&&Math.abs(p.x-10)<1.9)reefFaces.push({p,r,h,s})
     const sides=r<.035?Math.min(n,6):p.z < -2?Math.min(10,n):n
@@ -1206,6 +1207,39 @@ export function createReefLife({seed=423,light=false}={}){
       else mound(q,w,w*.87,c,6)
     }
   }
+  // Conform the entire patch to the host. Sand collects on the flatter
+  // upper slopes, while the sides carry lobed coralline crusts.
+  function veneer(surface,a,b,width,height,sand){
+    const c=pick(sand?[0xd6bf93,0xc0ad80]:[0xad635d,0xaf7963,0x93904a,0x8d5060])
+    const phase=tau*rand()
+    function patchPoint(u,t){
+      const d=t*(1+.19*sin(4*u+phase)+.12*sin(7*u-phase))
+      return surface(a+cos(u)*width*d,b+sin(u)*height*d)
+    }
+    grid(18,4,c,(u,t)=>{
+      const q=patchPoint(u*tau,t)
+      q.y+=.004+.015*(1-t*t)+.004*sin(5*tau*u+phase)*t
+      return [q,.76+.42*t+.16*cos(17*t+phase),0,sand?0:.89]
+    })
+    for(let i=0;i<(light?4:11);i++){
+      const u=i*2.4,q=patchPoint(u,.5+.51*rand())
+      if(sand&&i%3===0){
+        const end=patchPoint(u+.59,.76)
+        q.y+=.014
+        end.y+=.013
+        rod(q,end,.008,.006,new Color(0xe0cda0),5)
+      }else{
+        const w=.007+.018*rand()
+        mound(q,w,w*(sand?.57:1.13),c,6)
+      }
+    }
+  }
+  for(const {p,r,h,s} of outcrops){
+    const surface=(a,b)=>rockPoint(p,r,h,s,a,b)
+    for(let i=0;i<5;i++)veneer(surface,.23+i*.61,.41+.65*rand(),.48,.29,i===2)
+    veneer(surface,rand()*PI,1.18,.81,.24,true)
+  }
+  for(let i=0;i<24;i++)veneer(shoulder,1.77+.9*rand(),.39+.54*rand(),.21,.074,i%5===0)
   seed=resume
   const clearance=finish(mat,true,group)
   const plankton=patch()
