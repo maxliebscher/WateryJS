@@ -991,8 +991,23 @@ export function createReefLife({seed=423,light=false}={}){
   }
   function crown(o,r){
     const skin=new Color(0x466775),spine=new Color(0x517582)
-    mound(o,r*.54,r*.28,skin,32)
     const previous=seed
+    // A low aboral shield bridges the rays. The central field bears
+    // short papillae and scattered spines rather than full arm rows.
+    const shield=(a,d)=>o.clone().add(radial(a,r*d,
+      r*(.422-.68*d*d+.012*sin(17*a)*d+.009*cos(54*d+3*sin(a*7)))))
+    grid(68,18,new Color(0x995134),(u,t)=>[
+      shield(tau*u,t*.53),.73+.24*sin(17*tau*u+4*t)+.21*cos(58*t),0,-.8])
+    for(let i=0;i<(light?94:275);i++){
+      const a=i*2.39996,d=.43*sqrt(rand()),q=shield(a,d)
+      const w=r*(.011+.018*rand())
+      mound(q,w,w*.88,pick([0xa35530,0xd78a56,0x67998f]),6)
+      if(i%4===0){
+        const end=q.clone().add(radial(a,d*.22*r,r*(.063+.12*rand())))
+        rod(q,end,w*.69,.0005,spine,6,1.46)
+      }
+    }
+    seed=previous
     for(let i=0;i<17;i++){
       const a=i*tau/17+.048*sin(i*11),l=r*(.72+.35*rand())
       function ray(t,b,scale=1){
@@ -1006,13 +1021,13 @@ export function createReefLife({seed=423,light=false}={}){
         return [ray(t,b),.76+.15*cos(b*5)+.22*sin(48*t+i)]
       })
       for(let j=1;j<=12;j++){
-        const t=j/12
+        const t=.35+.65*j/12
         const count=light?3:5
         for(let k=0;k<count;k++){
           const side=(k+.68*rand())/count*2-1
           const base=ray(t-.055*rand(),side*1.4,.86)
           const dir=radial(a+side*1.8+rand()-.5,.29+t*.55,.95-.39*Math.abs(side)).normalize()
-          const len=r*(.114+.19*rand())*(1-.39*t*t)
+          const len=r*(.118+.242*rand())*(1-.39*t*t)*(.86+.19*cos(2*i))
           const axis=dir.clone().cross(up).normalize(),cross=axis.clone().cross(dir)
           const c=rand()<.26?new Color(0xb8653c):spine
           grid(5,4,c,(u,v)=>{
