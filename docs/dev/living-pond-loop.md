@@ -46,3 +46,10 @@ Fresh wide, 13 degree detail and grazing renders of all eight views. Cut the spr
 29. Eye and pond wide and close. Flat curtain, uniform carpet, rigid stalks. Added a batched bank of arching 3D rosettes with folded leaflets and varied canopy illumination. Parallax is clearer but sunny tips clip and the foreground remains soft.
 30. Eye at 1280 × 720, enlarged and grazing. Soft carpet, clipped rosettes, flat backdrop. Added raised individual fronds tied to both triangles of each deforming cell and reduced tip exposure. Foreground blades resolve, distant canopy is still graphic.
 31. Eye, salt and film at 720p, including detail and grazing views. Rounded canopy dots, hard overhead blades, scalloped bubble bases. Added frosted panes, dew and gradients on overhanging leaves. Background now recedes, cap tessellation is still apparent at low angles.
+32. Film wide, close and grazing at 1280 × 720. Scalloped cap edges, disappearing area during merges, repeated highlights. Increased angular resolution and applied all collisions before emitting vertices. Rim scallops are smaller, grazing reflections still look uniform.
+
+## Timing after pass 32
+
+Chromium WebGL 2 with SwiftShader, median wall time over ten frames after four warmups, including update, draw and synchronous one-pixel readback. A centre touch was sent before timing. The 512 × 288 low runs took 273.9 ms for pond, 58.8 ms for film, 211.8 ms for rock, 283.3 ms for spring and 202.0 ms for deep. Film at 1280 × 720 high took 651.8 ms. These are software costs with synchronization overhead. No hardware extrapolation.
+
+Portfolio decision remains open. The mineral wall stretches near steep edges, the canopy reflection is baked, and the chamber bloom still uses layered sprites. No further studies added.

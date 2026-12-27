@@ -1,11 +1,11 @@
 import { BufferGeometry, BufferAttribute, Mesh, MeshBasicMaterial, CanvasTexture, SRGBColorSpace } from 'three'
 import { paint, randomStream } from './field.js'
 
-function bubbleMap(rising){
+function bubbleMap(){
   const c=paint(128)
   const g=c.createRadialGradient(64,64,0,64,64,63)
-  g.addColorStop(0,rising?'#b8ffff12':'#2a170861')
-  g.addColorStop(.79,rising?'#36737950':'#110e0d70')
+  g.addColorStop(0,'#2a170861')
+  g.addColorStop(.79,'#110e0d70')
   g.addColorStop(.88,'#fffada40')
   g.addColorStop(.94,'#fffbd9df')
   g.addColorStop(1,'#eee9cc00')
@@ -20,12 +20,12 @@ function bubbleMap(rising){
   return map
 }
 
-export function bubbles(count,size,seed,rising=false){
+export function bubbles(count,size,seed){
   const rand=randomStream(seed)
-  const geometry=new BufferGeometry(), map=bubbleMap(rising)
+  const geometry=new BufferGeometry(), map=bubbleMap()
   // Three concentric rings describe a shallow spherical cap. The static
   // profile is shared by all bubbles, including their curved UV footprint.
-  const sides=12, stride=1+3*sides
+  const sides=count>300?24:16, stride=1+3*sides
   const p=new BufferAttribute(new Float32Array(count*stride*3),3)
   const uv=new BufferAttribute(new Float32Array(count*stride*2),2)
   const indices=new Uint16Array(count*sides*15)
@@ -44,9 +44,9 @@ export function bubbles(count,size,seed,rising=false){
   const x=new Float32Array(count), y=x.slice(), radius=x.slice(), life=x.slice()
   function spawn(i){
     const t=rand()*6.283, d=.393-.255*rand()**6
-    x[i]=rising?rand():.5+d*Math.cos(t)
-    y[i]=rising?rand():.5+d*Math.sin(t)
-    radius[i]=.0016+(rising?.008:.017)*rand()**5
+    x[i]=.5+d*Math.cos(t)
+    y[i]=.5+d*Math.sin(t)
+    radius[i]=.0016+.017*rand()**5
     life[i]=1+rand()*22
   }
   for(let i=0;i<count;i++){
@@ -78,21 +78,22 @@ export function bubbles(count,size,seed,rising=false){
     for(let i=0;i<count;i++){
       life[i]-=dt
       if(life[i]<-.35) spawn(i)
-      if(rising) y[i]=(y[i]+dt*(.02+radius[i]*4))%1
-      else {
-        const a=x[i]-.5,b=y[i]-.5
-        const t=dt*(.013+radius[i])
-        y[i]=.5+b*Math.cos(t)-a*Math.sin(t)
-        x[i]=.5+a*Math.cos(t)+b*Math.sin(t)
-        for(let j=0;j<i;j++){
-          const dx=x[i]-x[j], dy=y[i]-y[j]
-          if(life[j]>0 && life[i]>0 && dx*dx+dy*dy<.83*(radius[i]+radius[j])**2){
-            radius[j]=Math.sqrt(radius[i]**2+radius[j]**2)
-            life[i]=-.01
-            break
-          }
+      const a=x[i]-.5,b=y[i]-.5
+      const t=dt*(.013+radius[i])
+      y[i]=.5+b*Math.cos(t)-a*Math.sin(t)
+      x[i]=.5+a*Math.cos(t)+b*Math.sin(t)
+      for(let j=0;j<i;j++){
+        const dx=x[i]-x[j], dy=y[i]-y[j]
+        if(life[j]>0 && life[i]>0 && dx*dx+dy*dy<.83*(radius[i]+radius[j])**2){
+          radius[j]=Math.sqrt(radius[i]**2+radius[j]**2)
+          life[i]=-.01
+          break
         }
       }
+    }
+    // Complete collisions before writing any vertices, so both sides of
+    // a merge change area on the same frame.
+    for(let i=0;i<count;i++){
       const s=size*radius[i]*Math.min(1,Math.max(0,life[i]*8))
       const u=size*(x[i]-.5)+.01*Math.sin(time+i),v=size*(.5-y[i])
       for(let j=0;j<stride;j++){
