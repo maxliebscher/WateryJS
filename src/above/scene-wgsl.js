@@ -90,11 +90,20 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	}
 
-	let basin: f32 = length( ( q + vec2f( 145. * n.y, 80. * n.z ) ) * vec2f( 1.32, .81 ) ) - 392.;
-	var pool: f32 = min( basin, length( q - vec2f( 514., 245. ) ) - 137. );
+	// Linked fault depressions and an interrupted ridge across the playa.
+
+	let fault: vec2f = q + vec2f( ( 128. * n.y ) + ( 36. * n.w ), 86. * n.z );
+	let core: f32 = ( line( fault, vec2f( -188., -231. ), vec2f( 24., 38. ) ) - 175. ) + ( 88. * n.x );
+	let throat: f32 = ( ( line( fault, vec2f( 6., 0. ), vec2f( 79., 346. ) ) - 46. ) - ( 105. * n.y ) ) + ( 36. * n.x );
+	let lagoon: f32 = ( line( fault, vec2f( -264., -218. ), vec2f( -378., -119. ) ) - 25. ) + ( 47. * n.z );
+	let ridge: f32 = line( fault, vec2f( -97., -32. ), vec2f( -96., 127. ) ) - 42.;
+	let islet: f32 = ( length( fault - vec2f( -203., -173. ) ) - 24. ) - ( 29. * n.w );
+	let basin: f32 = max( min( core, min( throat, lagoon ) ), -min( ridge, islet ) );
+	let pan: f32 = ( line( fault, vec2f( 439., 96. ), vec2f( 561., 239. ) ) - 107. ) - ( 83. * n.w );
+	var pool: f32 = min( basin, pan );
 	pool = min( pool, 530. - ( farField * ( ( ( 1450. * region.z ) + ( 420. * n.w ) ) + ( 660. * region.x ) ) ) );
 
-	return ( ( -.021 * pool ) + ( 3.4 * n.z ) ) + ( .48 * f.z );
+	return ( ( -.035 * pool ) + ( 2.6 * n.z ) ) + ( .42 * f.z );
 
 }
 
@@ -295,10 +304,14 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( place > 3.5 ) {
 
 		let rim: f32 = ( ( -d + ( .38 * f.y ) ) + ( .14 * g.z ) ) + ( 1.45 * n.w );
-		let crust: f32 = smoothstep( .15, .43, rim ) * ( 1. - smoothstep( 1.4, 6., rim + ( 1.4 * n.x ) ) );
+		let terrace: f32 = ( rim + ( 3. * n.x ) ) + ( 1.3 * f.w );
+		let crust: f32 = smoothstep( .15, .43, rim ) * ( 1. - smoothstep( 2., 11., terrace ) );
+		let seam: f32 = abs( fract( ( .44 * rim ) + ( .31 * n.z ) ) - .5 );
+		let apron: f32 = 1. - smoothstep( 5., 16., terrace );
 		land = mix( vec3f( .396, .341, .235 ), vec3f( .664, .565, .455 ), smoothstep( .4, 2., rim ) );
 		land = mix( land, vec3f( .924, .92, .865 ), crust * ( .88 + ( .12 * sin( 12. * rim ) ) ) );
-		land *= ( .95 + ( ( .05 * sin( ( rim * 3. ) + ( 4. * n.z ) ) ) * crust ) ) + ( .18 * n.w );
+		land = mix( land, vec3f( .39, .436, .447 ), ( apron * smoothstep( 1., 6., rim ) ) * ( .43 + ( .56 * n.z ) ) );
+		land *= ( .98 - ( ( .17 * ( 1. - smoothstep( .01, .08, seam ) ) ) * apron ) ) + ( .18 * n.w );
 
 	}
 

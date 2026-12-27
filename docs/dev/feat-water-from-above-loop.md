@@ -24,3 +24,22 @@ Local SwiftShader, fixed seconds unless specified. Each pass lists views, three 
 20. Inland surveys, rock shore and bend eye at 416. Angular river joins, featureless white foam, thin tidal branches. Blended the river distance, added foam pores and subdivided tributaries. Smoother river, still missing inner-bank sand.
 21. Bend survey and detail, eye strip at 7 s and the next three 60 Hz samples at 384. Flat scrolls, monochrome banks, faint treeline. Added asymmetric point deposits, reduced distant grain and lifted the canopy. Sand traces the bend, glitter moves between frames.
 22. Mole detail, 1280 × 720 crop strip from 12 seconds at 60 Hz. Pale halo, canopy on concrete, almost invisible wave turning. Changed to a submerged rubble apron, kept vegetation off the cap and added outgoing cylindrical interference. WebGL at 640 and WebGPU at 512, 12 and 13 seconds, show curved bands around a darker base. The cap still has a regular outline.
+
+## Portfolio review
+
+Fresh 1280 × 720 survey, detail and eye renders for every place, plus enlarged detail crops. Cut Salt first. Two cutout ovals and an empty centre fail both composition and scale. The eye shot could be the ocean. Hold the other four for revision.
+
+Ranked defects
+
+1. Salt has no connected basins, eroded divide or readable terrace system.
+2. Delta branches run alongside one another, with few bars splitting the trunk.
+3. Marsh tributaries echo the parent and the shore is nearly straight.
+4. Bend resembles nested lettering rather than successive abandoned banks.
+5. The spit has one smooth arc without a strong return hook or tidal throat.
+6. One flat silhouette stands in for depth along all inland horizons.
+7. Ocean swell and identical specular paths reach every enclosed water.
+8. Vegetation and mineral shores lack directional relief and cast shade.
+9. Vertical sediment streaks ignore the direction of discharge.
+10. The mole has a perfectly smooth cap and the wake reads as dotted lines.
+
+23. Salt survey, detail and eye at 448, follow-up at 384. Oval pools, empty close view and uniform halos. Joined fault depressions, exposed a ridge and islet, offset the detail view and layered terraces. Narrow passages now read at both scales. The throat still ends abruptly.

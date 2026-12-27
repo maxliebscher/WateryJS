@@ -56,10 +56,18 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float bar=inner*(.55+1.6*n.y+.6*f.z+.69*sin(.038*r+.009*y));
     return max(max(6.-.086*river+bar,1.65-lake*.074),-.78+.66*scroll+.89*n.z);
   }
-  float basin=length((q+vec2(145.*n.y,80.*n.z))*vec2(1.32,.81))-392.;
-  float pool=min(basin,length(q-vec2(514.,245.))-137.);
+  // Linked fault depressions and an interrupted ridge across the playa.
+  vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
+  float core=line(fault,vec2(-188.,-231.),vec2(24.,38.))-175.+88.*n.x;
+  float throat=line(fault,vec2(6.,0.),vec2(79.,346.))-46.-105.*n.y+36.*n.x;
+  float lagoon=line(fault,vec2(-264.,-218.),vec2(-378.,-119.))-25.+47.*n.z;
+  float ridge=line(fault,vec2(-97.,-32.),vec2(-96.,127.))-42.;
+  float islet=length(fault-vec2(-203.,-173.))-24.-29.*n.w;
+  float basin=max(min(core,min(throat,lagoon)),-min(ridge,islet));
+  float pan=line(fault,vec2(439.,96.),vec2(561.,239.))-107.-83.*n.w;
+  float pool=min(basin,pan);
   pool=min(pool,530.-farField*(1450.*region.z+420.*n.w+660.*region.x));
-  return -.021*pool+3.4*n.z+.48*f.z;
+  return -.035*pool+2.6*n.z+.42*f.z;
 }
 // A translating planing hull, divergent wave trains and fading prop wash.
 float wake(vec2 q,float detail){
@@ -207,10 +215,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   if(place>3.5){
     float rim=-d+.38*f.y+.14*g.z+1.45*n.w;
-    float crust=smoothstep(.15,.43,rim)*(1.-smoothstep(1.4,6.,rim+1.4*n.x));
+    float terrace=rim+3.*n.x+1.3*f.w;
+    float crust=smoothstep(.15,.43,rim)*(1.-smoothstep(2.,11.,terrace));
+    float seam=abs(fract(.44*rim+.31*n.z)-.5);
+    float apron=1.-smoothstep(5.,16.,terrace);
     land=mix(vec3(.396,.341,.235),vec3(.664,.565,.455),smoothstep(.4,2.,rim));
     land=mix(land,vec3(.924,.92,.865),crust*(.88+.12*sin(12.*rim)));
-    land*=.95+.05*sin(rim*3.+4.*n.z)*crust+.18*n.w;
+    land=mix(land,vec3(.39,.436,.447),apron*smoothstep(1.,6.,rim)*(.43+.56*n.z));
+    land*=.98-.17*(1.-smoothstep(.01,.08,seam))*apron+.18*n.w;
   }
   if(place<.5){
     float wall=mole(p);
