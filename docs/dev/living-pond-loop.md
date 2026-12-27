@@ -167,3 +167,7 @@ Reviewed all eight views in WebGPU low with four consecutive centre crops at 50 
 Chromium SwiftShader WebGL 2 low at 512 × 288, after the other workloads stopped. Four warmup frames, then median of ten with synchronous pixel readback, in milliseconds. Rock 212.2, spring 209.0, deep 294.9, pond 300.1, eye 295.6, film 82.3, pollen 66.3, salt 184.2. These exclude startup and do not verify hardware throughput.
 
 The first suite run alongside rendering exceeded the swash warm-start threshold (10 s against 9 s). Repeated npm test alone without changing the threshold. All 449 tests passed.
+
+## Startup and shore review
+
+74. Pond at 1280 × 720, high. Blank startup, delayed carpet upload, missing banks in the first quick build. Direct pixel stamping did not improve full startup and was discarded. Presented the actual ferns, canopy, litter and a coarse carpet first. Replayed dents on the detailed layer. Navigation to first synchronous WebGL 2 pixel readback on SwiftShader dropped from 20.31 s to 5.49 s including ferns. The coarse carpet lacks the live reflection until detail arrives.

@@ -3,7 +3,7 @@ import { tarn, vessel } from './vessel.js'
 import { depth } from './depth.js'
 import { rock } from './stone-pool.js'
 import { createSurfaceFilm } from '../src/living/film.js'
-import { glasshouse, litter, pondCover } from './glasshouse.js'
+import { firstGrowth, glasshouse, litter, pondCover } from './glasshouse.js'
 import * as T from 'three'
 import { createDuckweed } from '../src/living/layers.js'
 const params=new URLSearchParams(location.search), view=params.get('view')||'pond'
@@ -37,10 +37,19 @@ if(view==='film'||view==='pollen'){
   scene.background=new T.Color(view==='film'?0x021317:0x502704)
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
 }else{
-  const mirror=glasshouse(scene,quality)
   const cover=pondCover(quality)
+  const first=firstGrowth(scene,cover)
+  const dents=[]
+  litter(scene,{dent(...args){dents.push(args)}},cover.sunlight)
+  renderer.setSize(innerWidth,innerHeight)
+  renderer.render(scene,camera)
+  renderer.domElement.dataset.stage='canopy'
+  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+  scene.remove(first.mesh)
+  first.dispose()
+  const mirror=glasshouse(scene,quality)
   layer=createDuckweed(cover)
-  litter(scene,layer,cover.sunlight)
+  for(const dent of dents) layer.dent(...dent)
   reflect=pondReflection(renderer,scene,camera,mirror,layer.mesh,quality==='low')
 }
 scene.add(layer.mesh)
@@ -66,6 +75,7 @@ function frame(t){
   requestAnimationFrame(frame)
 }
 frame(0)
+renderer.domElement.dataset.stage='ready'
 const ray=new T.Raycaster(), pointer=new T.Vector2(), hit=new T.Vector3()
 const plane=new T.Plane(new T.Vector3(0,1,0),0)
 function disturb(e){

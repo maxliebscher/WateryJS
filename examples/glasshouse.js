@@ -1,9 +1,8 @@
-import { paint, randomStream, noiseField } from '../src/living/field.js'
+import { paint, pixels, randomStream, noiseField } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
 export function glasshouse(scene,quality) {
-  ferns(scene,quality==='low')
   const c=paint(1536), r=randomStream(73)
   c.scale(1.5,1.5)
   const sky=c.createLinearGradient(0,0,0,560)
@@ -119,7 +118,6 @@ export function glasshouse(scene,quality) {
   roof.mesh.material.side=T.BackSide
   roof.mesh.position.y=3
   scene.add(roof.mesh)
-  climbers(scene)
   const bank=paint(2048)
   bank.scale(2,2)
   for(let i=0;i<460;i++){
@@ -339,4 +337,26 @@ function climbers(scene) {
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   geo.setIndex(faces)
   scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
+}
+
+// Reuse the actual canopy, litter and camera in the first paint. The
+// permanent carpet and its reflection replace only the temporary plane.
+export function firstGrowth(scene,cover){
+  ferns(scene,cover.quality==='low')
+  climbers(scene)
+  const c=paint(384), rand=randomStream(48), n=noiseField(17)
+  pixels(c,(u,v,d,i)=>{
+    const x=6*u-3, z=6*v-3
+    const light=cover.sunlight(x,z)*(.35+rand()*.78)*(.52+n(5*u,5*v))
+    const open=cover.coverage(x,z)<rand()
+    const g=open?9+38*n(23*u,21*v):Math.min(222,129*light)
+    d[i]=g*.56
+    d[i+1]=g
+    d[i+2]=g*(open?.46:.09)
+    d[i+3]=255
+  })
+  const carpet=surfaceLayer(c.canvas,6,1,false)
+  scene.background=new T.Color(0x54773b)
+  scene.add(carpet.mesh)
+  return carpet
 }
