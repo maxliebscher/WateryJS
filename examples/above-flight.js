@@ -2,7 +2,9 @@
 // mineral divide. The close frames need not share the water-level origin.
 const shoreEast=[-778,-114,132,43,113]
 const shoreNorth=[-34,-81,116,358,201]
-const bearings=[.93,-.62,-.54,1.81,.69]
+// End bearings and the temporary turn toward each approach landmark.
+const bearings=[.84,-.54,-.74,1.7,.76]
+const turns=[-.63,.44,.33,-.57,-.46]
 const eastTravel=[73,-34,-32,122,46]
 const northTravel=[43,-14,19,-9,73]
 
@@ -25,6 +27,11 @@ export function drawFlight(landscape,time,place,view){
   const dy=northTravel[place]
   const x=east*(1-k)+507*pass+dx*approach
   const y=north*(1-k)-131*pass+dy*approach
-  const heading=bearings[place]*(1-k)
-  return landscape.render(time,place,x,y-height/Math.tan(pitch),height,pitch,heading)
+  const turn=view===1?Math.exp(-.59*Math.log(height/67)**2)*Math.sin(Math.PI*descent)**2:0
+  const heading=bearings[place]*(1-k)+turns[place]*turn
+  // Orbit the approach target, then settle at the original eye anchor.
+  const range=height/Math.tan(pitch)
+  const pivot=range*turn
+  return landscape.render(time,place,x-pivot*Math.sin(heading),
+    y-range+pivot*(1-Math.cos(heading)),height,pitch,heading)
 }

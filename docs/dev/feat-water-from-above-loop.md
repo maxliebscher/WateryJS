@@ -263,3 +263,4 @@ Fresh eye and survey renders at 23 s, low approaches at 56 s, 576 × 324 plus 18
 9. Coastal troughs have little visible bottom relief close to the surface.
 10. Distance haze washes the shallow wetland horizon into the sky.
 104. All eyes and bend flight at 56 s, 384. Repeated north-facing skyline, blocked downstream view and empty approach. Added optional clockwise heading to both backends and rotated the cached bank profile with it. Tested profile invalidation and continuous rotation. The bend now opens downriver with a lit inner bar, although the turn starts early.
+105. All approaches at 55–60 s and bend at 44, 68 and 80 s, 352. Sideways crossing, early rotation and lost shore target. Introduced a temporary turn and pivoted the camera around its projected aim point. The bend crosses the old channel before looking downstream, and the coast tracks the beach. The delta still has a broad pale foreground.
