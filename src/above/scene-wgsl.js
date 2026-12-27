@@ -86,7 +86,14 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let edge: f32 = ( ( tidal - .64 ) + ( .54 * n.w ) ) - ( .014 * min( tidalEdge, 0. ) );
 		let bench: f32 = 1. - smoothstep( .0, .48, abs( edge + .17 ) );
 
-		return edge + ( bench * ( ( .19 * f.w ) + ( .104 * sin( ( edge * 19. ) + ( n.y * 6. ) ) ) ) );
+		// Shallow salt pannes occupy the low parts of the interfluves.
+
+		let hollow: vec4f = noiseAt( ( ( q + ( 57. * n.zw ) ) + ( 8. * f.xy ) ) / vec2f( 389., 261. ) );
+		let pond: f32 = smoothstep( .21, .46, ( hollow.x + ( .41 * hollow.w ) ) + ( .62 * n.z ) );
+		let levee: f32 = exp( -abs( edge + .47 ) * 6. ) * .29;
+		let interior: f32 = smoothstep( .38, .93, -edge );
+
+		return ( ( edge + ( bench * ( ( .19 * f.w ) + ( .104 * sin( ( edge * 19. ) + ( n.y * 6. ) ) ) ) ) ) - levee ) + ( interior * ( ( 1.42 * pond ) + ( .47 * hollow.y ) ) );
 
 	}
 
@@ -202,12 +209,13 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let marsh: f32 = 1. - smoothstep( .15, .83, abs( place - 1. ) );
 	let grove: f32 = smoothstep( -.19, .14, ( scrub.y + coarse.w ) + ( .44 * top.z ) );
 	let crowns: f32 = ( ( 1. - marsh ) * grove ) * ( ( ( 5.8 + ( 3. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 3.4 * top.w ) );
-	let trees: f32 = forest * ( ( .84 + ( .7 * top.y ) ) + crowns );
+	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
 	let bluff: f32 = min( ground * ( 1. + salt ), 9. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
 	let height: f32 = exposed * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
-	bank = mix( bank, vec3f( .31, .342, .167 ), forest * marsh );
+	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
+	bank = mix( bank, rush, forest * marsh );
 	bank *= ( .94 + ( .37 * scrub.x ) ) + ( .37 * top.w );
 
 	return vec4f( mix( bank, vec3f( .71, .79, .832 ), 1. - exp( -reach * .00145 ) ), height );
@@ -589,6 +597,11 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		var tuft: vec4f = noiseAt( ( p + ( f.xy * 1.6 ) ) / vec2f( 12., 17. ) );
 		tuft *= 1. - smoothstep( .15, 2.4, footprint );
+		let patchwork: vec4f = noiseAt( ( ( p + ( 113. * n.xy ) ) + ( 13. * f.zw ) ) / vec2f( 549., 383. ) );
+		let lush: f32 = smoothstep( .12, 1.12, ( -d + patchwork.z ) + ( .14 * f.y ) );
+		let dormant: f32 = smoothstep( -.17, .29, ( patchwork.x + ( .49 * n.z ) ) + ( .17 * g.z ) );
+		let canopyTone: vec3f = mix( vec3f( .148, .251, .139 ), vec3f( .361, .352, .22 ), dormant );
+		land = mix( land, canopyTone * ( ( .92 + ( .48 * patchwork.w ) ) + ( .32 * tuft.w ) ), .63 * lush );
 		let highWater: f32 = ( -d + ( .12 * f.y ) ) + ( .09 * tuft.w );
 		let wrack: f32 = 1. - smoothstep( .018, .056, abs( highWater - .13 ) );
 		let marshEdge: f32 = smoothstep( .04, .31, highWater );

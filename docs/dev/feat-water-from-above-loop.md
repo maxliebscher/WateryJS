@@ -107,3 +107,4 @@ Ranked defects
 10. The coastal flight finishes facing empty sea, losing the connection to land.
 
 43. Approaches to all four inland sites at 62 s plus three eye views at 368 and 416. Flattened banks, discrete rows and grain. Intersected the viewing ray with consecutive profile segments and filtered surface texture by projected distance. Shorelines now rise above the water during approach. The salt bank is too steep.
+44. Marsh survey, detail, eye and approach at 416–448. Uniform mats, flat interiors and heavy trees. Raised levees beside the channels, cut shallow pannes and separated higher rushes from the low margin. Broadened the vegetation patches after the first survey was too speckled. The creek water still reads smooth.

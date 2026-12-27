@@ -58,7 +58,12 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float tidal=max(-.44,max(bank,max(3.1-creek*.071,1.94-inlet*.047)));
     float edge=tidal-.64+.54*n.w-.014*min(tidalEdge,0.);
     float bench=1.-smoothstep(.0,.48,abs(edge+.17));
-    return edge+bench*(.19*f.w+.104*sin(edge*19.+n.y*6.));
+    // Shallow salt pannes occupy the low parts of the interfluves.
+    vec4 hollow=noiseAt((q+57.*n.zw+8.*f.xy)/vec2(389.,261.));
+    float pond=smoothstep(.21,.46,hollow.x+.41*hollow.w+.62*n.z);
+    float levee=exp(-abs(edge+.47)*6.)*.29;
+    float interior=smoothstep(.38,.93,-edge);
+    return edge+bench*(.19*f.w+.104*sin(edge*19.+n.y*6.))-levee+interior*(1.42*pond+.47*hollow.y);
   }
   if(place<2.5){
     // A widening gravel fan. Offset the individual threads independently
@@ -150,12 +155,13 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float marsh=1.-smoothstep(.15,.83,abs(place-1.));
   float grove=smoothstep(-.19,.14,scrub.y+coarse.w+.44*top.z);
   float crowns=(1.-marsh)*grove*(5.8+3.*coarse.x+3.1*scrub.w+3.4*top.w);
-  float trees=forest*(.84+.7*top.y+crowns);
+  float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
   float bluff=min(ground*(1.+salt),9.+coarse.y*6.)*(1.-.61*marsh);
   float height=exposed*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
-  bank=mix(bank,vec3(.31,.342,.167),forest*marsh);
+  vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
+  bank=mix(bank,rush,forest*marsh);
   bank*=.94+.37*scrub.x+.37*top.w;
   return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00145)),height);
 }
@@ -443,6 +449,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   if(place>.5 && place<1.5){
     vec4 tuft=noiseAt((p+f.xy*1.6)/vec2(12.,17.));
     tuft*=1.-smoothstep(.15,2.4,footprint);
+    vec4 patchwork=noiseAt((p+113.*n.xy+13.*f.zw)/vec2(549.,383.));
+    float lush=smoothstep(.12,1.12,-d+patchwork.z+.14*f.y);
+    float dormant=smoothstep(-.17,.29,patchwork.x+.49*n.z+.17*g.z);
+    vec3 canopyTone=mix(vec3(.148,.251,.139),vec3(.361,.352,.22),dormant);
+    land=mix(land,canopyTone*(.92+.48*patchwork.w+.32*tuft.w),.63*lush);
     float highWater=-d+.12*f.y+.09*tuft.w;
     float wrack=1.-smoothstep(.018,.056,abs(highWater-.13));
     float marshEdge=smoothstep(.04,.31,highWater);
