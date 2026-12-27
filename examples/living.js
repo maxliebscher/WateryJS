@@ -29,7 +29,7 @@ if(view==='rock'||view==='salt'){
   layer=view==='salt'?saltPan(scene,quality==='low',camera):rock(scene,quality)
 }else
 if(view==='film'||view==='pollen'){
-  if(view==='pollen') vessel(scene,camera,true)
+  if(view==='pollen') reflect=vessel(scene,camera,true)
   else {
     camera.position.set(.13,2.68,.37)
     tarn(scene)

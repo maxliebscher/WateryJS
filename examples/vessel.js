@@ -29,6 +29,7 @@ export function vessel(scene,camera,warm){
   scene.add(rim,counter)
   camera.position.set(0,3.51,1.06)
   camera.lookAt(0,0,0)
+  return skylight(scene,camera)
 }
 
 // A shaded tarn continues underneath the transparent free slick.
@@ -89,4 +90,42 @@ export function tarn(scene) {
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   geo.setIndex(faces)
   scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
+}
+
+// Reflect a split skylight in the liquid. Project onto a horizontal
+// window plane, perturbing the outgoing ray with capillary slopes.
+function skylight(scene,camera){
+  const c=paint(512)
+  c.filter='blur(3px)'
+  c.fillStyle='#daeaff'
+  for(let i=0;i<3;i++) for(let j=0;j<2;j++){
+    c.fillRect(85+i*114,104+j*148,106,139)
+  }
+  const layer=surfaceLayer(c.canvas,4.78,96)
+  const {geometry:grid,material}=layer.mesh
+  material.opacity=.22
+  material.blending=T.AdditiveBlending
+  layer.mesh.renderOrder=2
+  scene.add(layer.mesh)
+  // Use only triangles inside the rolled lip.
+  const {position:p,uv}=grid.attributes
+  const indices=[]
+  for(let i=0;i<grid.index.count;i+=3){
+    const j=grid.index.getX(i)
+    if(Math.hypot(p.getX(j),p.getZ(j))<2.35) indices.push(j,grid.index.getX(i+1),grid.index.getX(i+2))
+  }
+  grid.setIndex(indices)
+  let time=0
+  return dt=>{
+    time+=dt
+    const scale=3.1/Math.max(.05,camera.position.y)
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),z=p.getZ(i)
+      const u=x+(x-camera.position.x)*scale+2.7
+      const v=z+(z-camera.position.z)*scale+3.1
+      const wave=Math.sin(x*11+z*14-time)+.45*Math.sin(x*31-z*9+2*time)
+      uv.setXY(i,.5+(u+.28*v+.035*wave)/2.3,.5+(v-.28*u+.055*wave)/2.3)
+    }
+    uv.needsUpdate=true
+  }
 }
