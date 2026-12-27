@@ -2,7 +2,7 @@ import {createReefLife} from '../src/reef-life.js'
 
 // Cache just the last regional build. Change the key when the planting
 // rules or the transferable layout changes. Storage is optional.
-const revision='reef-7'
+const revision='reef-8'
 function openCache(){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('wateryjs-reef',1)
@@ -13,9 +13,20 @@ function openCache(){
 }
 function read(db,key){
   return new Promise((resolve,reject)=>{
-    const request=db.transaction('opening').objectStore('opening').get(key)
-    request.onsuccess=()=>resolve(request.result)
-    request.onerror=()=>reject(request.error)
+    const tx=db.transaction('opening')
+    const table=tx.objectStore('opening')
+    const request=table.get(key)
+    let data
+    request.onsuccess=()=>{
+      data=request.result
+      if(!data)return
+      for(const name of data.channels){
+        const channel=table.get(name)
+        channel.onsuccess=()=>{data.attributes[name]=channel.result}
+      }
+    }
+    tx.oncomplete=()=>resolve(data)
+    tx.onabort=()=>reject(tx.error)
   })
 }
 function store(db,key,data){
@@ -25,7 +36,11 @@ function store(db,key,data){
     tx.onabort=()=>reject(tx.error)
     const table=tx.objectStore('opening')
     table.clear()
-    table.put(data,key)
+    // Large combined records can exceed the browser's per-value limit.
+    // Store the channels separately but commit the entire opening atomically.
+    const channels=Object.keys(data.attributes)
+    table.put({...data,attributes:{},channels},key)
+    for(const name of channels)table.put(data.attributes[name],name)
   })
 }
 
