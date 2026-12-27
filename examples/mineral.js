@@ -17,9 +17,13 @@ export function mineral(scene, camera, low) {
   pixels(strata,(u,v,d,i)=>{
     const x=10*u-5,z=10*v-5,h=elevation(x,z)
     const slope=h-elevation(x-.009,z-.009)
-    const crust=Math.exp(-Math.abs(h-.055)*4)
+    const level=h-.066+.065*(n(x*6,z*6)-.5)
+    const crust=Math.exp(-Math.abs(level)*6.8)
+    const seam=.5+.5*Math.cos(level*131+3*n(x*12,z*11))
+    const grainShadow=n(x*76,z*76)-n(x*76+.3,z*76+.4)
     const grain=.58*n(x*45,z*45)+.42*random()
-    const l=(27+61*crust+51*grain+1210*slope)*(1-.49*z)
+    const albedo=22+38*grain+crust*(124+seam*35+85*grainShadow)
+    const l=albedo*(.86-.48*z)+Math.min(43,Math.max(-51,1370*slope))
     const trans=Math.exp(2.5*Math.min(0,h))
     d[i]=l*trans+12
     d[i+1]=l*trans+62*(1-trans)+14
@@ -85,7 +89,7 @@ function vents(scene, camera, elevation, random, low) {
     const sync=suspension(scene,camera,p,map,[.006,.014,.028,.052][k],k?.83:.44)
     const origin=new Float32Array(count*3)
     for(let i=0;i<count;i++){
-      const vent=i%4, width=.06+.44*random()**2
+      const vent=i%4, width=.21+.63*random()**2
       const x=k?[-.82,.33,.06,1][vent]+(random()-.5)*width:random()*4-2
       const z=k?[.46,-.65,.23,.5][vent]+(random()-.5)*width:random()*3-1.5
       origin.set([x,Math.min(-.05,elevation(x,z)),z],3*i)
@@ -100,7 +104,7 @@ function vents(scene, camera, elevation, random, low) {
         const y=p.getY(i)+dt*(.014+.082*k)*(1+(i%13)*.053)
         const phase=time*(.34+k)+i
         const reach=1-y/origin[i*3+1]
-        const drift=.19*reach*Math.sin(2*origin[i*3+2]+time*.48)
+        const drift=.31*reach*Math.sin(2*origin[i*3+2]+time*.48)
         p.setXYZ(i,origin[i*3]+drift+.067*Math.sin(phase)*reach,y>0?origin[i*3+1]:y,origin[i*3+2]+.12*reach*Math.cos(phase*.75))
       }
       sync()
@@ -118,7 +122,7 @@ function accretions(scene, terrain, low) {
     const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
     p.setY(i,y+.2*Math.sin(6*x+z)*Math.cos(7*z))
   }
-  geo.computeVertexNormals()
+  // Preserve the smooth radial normals across the displaced facets.
   const crust=new T.InstancedMesh(geo,new T.MeshLambertMaterial(),low?3600:9000)
   const transform=new T.Object3D()
   const position=terrain.attributes.position, indices=terrain.index
@@ -135,14 +139,14 @@ function accretions(scene, terrain, low) {
     const h=a.y
     if(h<-.25 || h>.32 || rand()<2.4*Math.abs(h)) continue
     normal.crossVectors(b,c).normalize()
-    const span=.012+.086*rand()**2
-    transform.position.copy(a).addScaledVector(normal,-span*.16)
+    const span=.005+.035*rand()**2
+    transform.position.copy(a).addScaledVector(normal,-span*.31)
     transform.quaternion.setFromUnitVectors(up,normal)
     transform.rotateY(rand()*Math.PI)
     transform.scale.set(span,span*(.45+.42*rand()),span*(.42+.5*rand()))
     transform.updateMatrix()
     crust.setMatrixAt(count,transform.matrix)
-    const value=(.37+.72*rand())*Math.exp(-3*Math.abs(h))
+    const value=(.36+.48*rand())*Math.exp(-6*Math.abs(h-.07))*Math.max(.15,1-.6*a.z)
     crust.setColorAt(count++,tint.setRGB(value,value*1.04,value*.95))
   }
   crust.count=count
