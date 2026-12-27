@@ -1,3 +1,4 @@
+import {reefClearance,planShoal,shoalLift} from '../src/reef-swim.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createReefLife} from 'wateryjs/reef-life'
@@ -45,4 +46,23 @@ test('reef sections share finite buffers and shoals rewind without rebuilding ge
   for(const mesh of meshes)mesh.geometry.addEventListener('dispose',()=>disposed++)
   reef.dispose()
   assert.equal(disposed,meshes.length)
+})
+
+test('schools anticipate moving cover and pass a tall obstacle without a seam',()=>{
+  const cover=reefClearance([0,.9,.55,.09,.9,.55,0,.9,.59],[0,1,2],[.24,.24,.24])
+  assert.ok(cover(.45,.55)>.89)
+  assert.ok(cover(1,.55)<0)
+  const fish={radius:1,offset:0}
+  const lane=[0,.7,0,1,.55]
+  planShoal(lane,[fish],cover)
+  assert.ok(shoalLift(fish,0)>.38)
+  assert.ok(shoalLift(fish,Math.PI)<.01)
+  assert.equal(shoalLift(fish,0),shoalLift(fish,2*Math.PI))
+  const tree=(x,z)=>Math.abs(x)<.14&&Math.abs(z-.55)<.25?2.1:0
+  planShoal(lane,[fish],tree)
+  assert.ok(Math.abs(lane[2])>=.25)
+  for(let i=0;i<512;i++){
+    const a=2*Math.PI*i/512
+    assert.ok(lane[1]+shoalLift(fish,a)>tree(Math.sin(a),lane[2]+.55*Math.cos(a)))
+  }
 })

@@ -1,3 +1,4 @@
+import {reefClearance,planShoal,shoalLift} from './reef-swim.js'
 import {InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Float32BufferAttribute,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
 import {dFdx,dFdy,positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportSharedTexture,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
 
@@ -145,7 +146,7 @@ function patch(coarse=false){
         part.boundingSphere=new Sphere(center,sqrt(radius)+.25)
         tiles.add(new Mesh(part,material))
       }
-      return
+      return reefClearance(positions,index,flow)
     }
     const mesh=new Mesh(geo,material)
     mesh.frustumCulled=false
@@ -1038,7 +1039,7 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   seed=resume
-  finish(mat,true,group)
+  const clearance=finish(mat,true,group)
   const plankton=patch()
   for(let i=0;i<(light?850:2400);i++){
     const o=V(rand()*21-3,rand()*2.2,rand()*6-4)
@@ -1112,6 +1113,7 @@ export function createReefLife({seed=423,light=false}={}){
         offset:rand()*.33-.165,radius:.73+.42*rand(),beat:rand()*tau})
     }
     group.add(mesh)
+    planShoal(lanes[k],members,clearance)
     schools.push({mesh,lateral,members})
   }
   return {group,update(seconds){time.value=seconds
@@ -1124,8 +1126,9 @@ export function createReefLife({seed=423,light=false}={}){
         const a=center+f.delay+.072*sin(beat)
         const x=lane[3]*f.radius,z=lane[4]*f.radius
         const yaw=Math.atan2(z*sin(a),x*cos(a))
-        const pitch=.115*cos(beat)+.14*cos(3*center+i)
-        pose.position.set(x*sin(a),f.offset+.039*sin(beat),z*cos(a))
+        const rise=shoalLift(f,a+.07)-shoalLift(f,a-.07)
+        const pitch=.115*cos(beat)+.14*cos(3*center+i)+Math.atan2(rise,.14*x)
+        pose.position.set(x*sin(a),f.offset+.039*sin(beat)+shoalLift(f,a),z*cos(a))
         pose.scale.setScalar(f.length)
         pose.rotation.set(0,yaw,pitch,'YZX')
         pose.updateMatrix()
