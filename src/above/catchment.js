@@ -118,6 +118,7 @@ export function catchment(){
   const noise=relief(1874)
   tidal(data,noise)
   fan(data,noise)
+  spillways(data,noise)
   migration(data)
   floodplain(data,noise)
   return data
@@ -264,6 +265,41 @@ function floodplain(map,noise){
       if(k<0 || k>=map.length || map[k+3])continue
       const incision=Math.min(1.05,.006*scale)-.49-.55*(u*u+v*v)/(radius*radius)
       map[k+2]=Math.max(map[k+2],encode(incision))
+    }
+  }
+}
+
+// During high flow, cut cross-bar spillways between nearby deep threads.
+// Sample only the pre-flood bed, to avoid a scan-direction cascade.
+function spillways(map,noise){
+  const before=map.slice()
+  for(let y=N-30;y>90;y-=11){
+    for(let x=45;x<N-45;x++){
+      const i=4*(y*N+x)+1
+      if(before[i]<120 || before[i-4]>=before[i] || before[i+4]>before[i])continue
+      const dir=noise[i]>128?1:-1
+      const drop=13+Math.floor(noise[i+1]/10)
+      let best=0,offset=0
+      for(let span=10;span<40;span++){
+        const j=i+4*(span*dir-drop*N)
+        const score=before[j]-.9*span
+        if(score>best){
+          best=score
+          offset=span*dir
+        }
+      }
+      if(best<97 || before[i+4*(Math.round(offset/2)-Math.round(drop/2)*N)]>59)continue
+      for(let row=1;row<drop;row++){
+        const u=row/drop
+        const across=offset*(.54*u+.46*u*u*(3-2*u))
+        const centre=x+across
+        for(let col=Math.floor(centre)-6;col<=centre+6;col++){
+          const k=4*((y-row)*N+col)+1
+          const depth=1.27+.54*Math.cos(6.28*u)-.114*(col-centre)**2
+          map[k]=Math.max(map[k],encode(depth))
+        }
+      }
+      x+=24
     }
   }
 }
