@@ -238,7 +238,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float wind=sat(.54+n.x+f.z*.4);
   vec2 windSpace=vec2(dot(p,axis),dot(p,crosswind));
   float shelter=mix(.36,1.,smoothstep(.06,2.1,d));
-  vec4 w=fetch*wave(windSpace/26.4,t/6.4,0.)+(.32+.33*fetch)*wave(windSpace/5.82,t/5.6,1.);
+  vec4 swell=wave(windSpace/26.4,t/6.4,0.);
+  vec4 w=fetch*swell+(.32+.33*fetch)*wave(windSpace/5.82,t/5.6,1.);
   vec2 chop=axis*w.x+crosswind*w.y;
   float footprint=dist*1.12/env.w;
   float resolved=1.-smoothstep(.06,3.8,footprint);
@@ -252,12 +253,31 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float path=mix(tip.y+.12*tip.x,length(tip),diffract);
   float phase=.175*(path+14.*n.x+shoal*10.)-t*1.05;
   slope+=marine*.032*cos(phase)*mix(vec2(.12,1.),normalize(tip+vec2(.01)),diffract)*(1.-.7*shadow);
-  float grass=smoothstep(.06,.32,n.z+.25*f.w+.18*g.x)*smoothstep(1.,4.,d);
+  float grass=smoothstep(.06,.32,n.z+.25*f.w+.18*g.x*(1.-smoothstep(.23,2.,footprint)))*smoothstep(1.,4.,d);
   vec3 sand=vec3(.87,.815,.69);
   vec3 bottom=mix(sand,vec3(.135,.23,.145),grass);
   float stone=(1.-smoothstep(2.,6.,d))*(1.-smoothstep(-540.,-465.,p.x))*smoothstep(-.13,.14,f.y+.47*g.z);
   bottom=mix(bottom,vec3(.132,.178,.14),stone);
   if(place<.5){
+    if(d>0. && d<15.){
+      // Trace a refracted ray to the local bed and read the spectral
+      // focusing channel at the sunward entry point.
+      vec3 bent=refract(ray,normalize(vec3(-slope,1.)),.75);
+      vec2 floorPoint=p+bent.xy*d/max(.32,-bent.z);
+      vec4 bedPatch=noiseAt(floorPoint/46.);
+      vec4 detail=noiseAt(floorPoint/vec2(4.,12.))*(1.-smoothstep(.07,.82,footprint));
+      float ripple=sin(floorPoint.y*14.+floorPoint.x*2.7+6.*detail.y+4.*bedPatch.z);
+      float focus=0.;
+      if(footprint<1.6){
+        vec2 entry=floorPoint+sun.xy*d*.87;
+        float gain=(346.*wave(entry/26.4,t/6.4,0.).w+128.)/52.;
+        focus=(gain-1.)*.26*(1.-smoothstep(.06,.68,footprint));
+      }
+      float meadow=smoothstep(.04,.28,n.z+.36*bedPatch.w+.29*detail.y)*smoothstep(.88,3.8,d);
+      float exposure=smoothstep(.0,.48,d)*(1.-smoothstep(8.,15.,d));
+      bottom=mix(bottom,vec3(.112,.196,.137),.74*meadow*exposure);
+      bottom*=1.+exposure*(.13*bedPatch.x+.18*detail.w+focus+.048*ripple*(1.-smoothstep(.06,.32,footprint)));
+    }
     float rubble=1.-smoothstep(10.,21.,mole(p)+3.*g.z+2.*f.w);
     bottom=mix(bottom,vec3(.159,.216,.193)+.18*g.w,rubble);
   }

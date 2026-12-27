@@ -324,7 +324,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let wind: f32 = sat( ( .54 + n.x ) + ( f.z * .4 ) );
 	let windSpace: vec2f = vec2f( dot( p, axis ), dot( p, crosswind ) );
 	let shelter: f32 = mix( .36, 1., smoothstep( .06, 2.1, d ) );
-	let w: vec4f = ( fetch * wave( windSpace / 26.4, t / 6.4, 0. ) ) + ( ( .32 + ( .33 * fetch ) ) * wave( windSpace / 5.82, t / 5.6, 1. ) );
+	let swell: vec4f = wave( windSpace / 26.4, t / 6.4, 0. );
+	let w: vec4f = ( fetch * swell ) + ( ( .32 + ( .33 * fetch ) ) * wave( windSpace / 5.82, t / 5.6, 1. ) );
 	let chop: vec2f = ( axis * w.x ) + ( crosswind * w.y );
 	let footprint: f32 = ( dist * 1.12 ) / env.w;
 	let resolved: f32 = 1. - smoothstep( .06, 3.8, footprint );
@@ -338,13 +339,40 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let path: f32 = mix( tip.y + ( .12 * tip.x ), length( tip ), diffract );
 	let phase: f32 = ( .175 * ( ( path + ( 14. * n.x ) ) + ( shoal * 10. ) ) ) - ( t * 1.05 );
 	slope += ( ( ( marine * .032 ) * cos( phase ) ) * mix( vec2f( .12, 1. ), normalize( tip + vec2f( .01 ) ), diffract ) ) * ( 1. - ( .7 * shadow ) );
-	let grass: f32 = smoothstep( .06, .32, ( n.z + ( .25 * f.w ) ) + ( .18 * g.x ) ) * smoothstep( 1., 4., d );
+	let grass: f32 = smoothstep( .06, .32, ( n.z + ( .25 * f.w ) ) + ( ( .18 * g.x ) * ( 1. - smoothstep( .23, 2., footprint ) ) ) ) * smoothstep( 1., 4., d );
 	let sand: vec3f = vec3f( .87, .815, .69 );
 	var bottom: vec3f = mix( sand, vec3f( .135, .23, .145 ), grass );
 	let stone: f32 = ( ( 1. - smoothstep( 2., 6., d ) ) * ( 1. - smoothstep( -540., -465., p.x ) ) ) * smoothstep( -.13, .14, f.y + ( .47 * g.z ) );
 	bottom = mix( bottom, vec3f( .132, .178, .14 ), stone );
 
 	if ( place < .5 ) {
+
+		if ( ( d > 0. ) && ( d < 15. ) ) {
+
+			// Trace a refracted ray to the local bed and read the spectral
+			// focusing channel at the sunward entry point.
+
+			let bent: vec3f = refract( ray, normalize( vec3f( -slope, 1. ) ), .75 );
+			let floorPoint: vec2f = p + ( ( bent.xy * d ) / max( .32, -bent.z ) );
+			let bedPatch: vec4f = noiseAt( floorPoint / 46. );
+			let detail: vec4f = noiseAt( floorPoint / vec2f( 4., 12. ) ) * ( 1. - smoothstep( .07, .82, footprint ) );
+			let ripple: f32 = sin( ( ( ( floorPoint.y * 14. ) + ( floorPoint.x * 2.7 ) ) + ( 6. * detail.y ) ) + ( 4. * bedPatch.z ) );
+			var focus: f32 = 0.;
+
+			if ( footprint < 1.6 ) {
+
+				let entry: vec2f = floorPoint + ( ( sun.xy * d ) * .87 );
+				let gain: f32 = ( ( 346. * wave( entry / 26.4, t / 6.4, 0. ).w ) + 128. ) / 52.;
+				focus = ( ( gain - 1. ) * .26 ) * ( 1. - smoothstep( .06, .68, footprint ) );
+
+			}
+
+			let meadow: f32 = smoothstep( .04, .28, ( n.z + ( .36 * bedPatch.w ) ) + ( .29 * detail.y ) ) * smoothstep( .88, 3.8, d );
+			let exposure: f32 = smoothstep( .0, .48, d ) * ( 1. - smoothstep( 8., 15., d ) );
+			bottom = mix( bottom, vec3f( .112, .196, .137 ), ( .74 * meadow ) * exposure );
+			bottom *= 1. + ( exposure * ( ( ( ( .13 * bedPatch.x ) + ( .18 * detail.w ) ) + focus ) + ( ( .048 * ripple ) * ( 1. - smoothstep( .06, .32, footprint ) ) ) ) );
+
+		}
 
 		let rubble: f32 = 1. - smoothstep( 10., 21., ( mole( p ) + ( 3. * g.z ) ) + ( 2. * f.w ) );
 		bottom = mix( bottom, vec3f( .159, .216, .193 ) + ( .18 * g.w ), rubble );
