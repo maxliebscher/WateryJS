@@ -1,3 +1,4 @@
+import { depth } from './depth.js'
 import { rock } from './stone-pool.js'
 import { createSurfaceFilm } from '../src/living/film.js'
 import { glasshouse, litter } from './glasshouse.js'
@@ -5,12 +6,17 @@ import * as T from 'three'
 import { createDuckweed } from '../src/living/layers.js'
 const params=new URLSearchParams(location.search), view=params.get('view')||'pond'
 const quality=params.get('quality')||'high'
-const renderer=new T.WebGLRenderer({antialias:quality==='high'}), scene=new T.Scene()
+const Renderer=params.has('webgpu')?(await import('three/webgpu')).WebGPURenderer:T.WebGLRenderer
+const renderer=new Renderer({antialias:quality==='high'}), scene=new T.Scene()
+if(renderer.isWebGPURenderer) await renderer.init()
 document.body.append(renderer.domElement)
 const camera=new T.PerspectiveCamera(48,innerWidth/innerHeight,.01,40)
 camera.position.set(0,view==='eye'?.23:1.22,2.1)
 camera.lookAt(0,0,0)
 let layer
+if(view==='deep'||view==='spring'){
+  layer=depth(scene,camera,view==='spring')
+}else
 if(view==='rock'||view==='salt'){
   camera.position.set(0,3.24,.65)
   camera.lookAt(0,0,0)

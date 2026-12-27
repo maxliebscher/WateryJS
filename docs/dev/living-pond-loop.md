@@ -10,3 +10,6 @@
 8. Rock and salt. Black corners, flat brown ground, salt blankets entire wash. Added height-driven four-way drainage and drying. Hollows persist but deposition is too broad.
 9. Salt and rock. Diffuse deposit, absent spray, little wet sheen. Weighted residue by peak depth and corrected framing. Narrow pale seams now trace hollows.
 10. Salt. Low spray density, muted colour, uniform grain size. Added clustered mineral flecks in several sizes and pre-drained the wet view. Deposits concentrate in streaks, fine drops still vanish at distance.
+11. Deep and spring. Blown cores, featureless shafts, brown gas bubbles. Added submerged lamps, depth fog, mineral basin and moving particles. View reads, depth separation is weak.
+12. Deep and spring. Dark silhouettes, axial symmetry, regular crust. Split gas palette, fitted fins and collars and reduced halo opacity. Better lamp detail but uniform illumination.
+13. Deep and spring. Regular fixture grid, shallow-looking mist, blurred mineral texture. Moved off axis, lit from below and enlarged the irregular basin. Depth reads better, the spring remains stylized.

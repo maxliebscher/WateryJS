@@ -1,11 +1,11 @@
 import { BufferGeometry, BufferAttribute, Mesh, MeshBasicMaterial, CanvasTexture, SRGBColorSpace } from 'three'
 import { paint, randomStream } from './field.js'
 
-function bubbleMap(){
+function bubbleMap(rising){
   const c=paint(128)
   const g=c.createRadialGradient(64,64,0,64,64,63)
-  g.addColorStop(0,'#2a170861')
-  g.addColorStop(.79,'#110e0d70')
+  g.addColorStop(0,rising?'#b8ffff12':'#2a170861')
+  g.addColorStop(.79,rising?'#36737950':'#110e0d70')
   g.addColorStop(.88,'#fffada40')
   g.addColorStop(.94,'#fffbd9df')
   g.addColorStop(1,'#eee9cc00')
@@ -22,7 +22,7 @@ function bubbleMap(){
 
 export function bubbles(count,size,seed,rising=false){
   const rand=randomStream(seed)
-  const geometry=new BufferGeometry(), map=bubbleMap()
+  const geometry=new BufferGeometry(), map=bubbleMap(rising)
   const p=new BufferAttribute(new Float32Array(count*12),3)
   const uv=new BufferAttribute(new Float32Array(count*8),2)
   const indices=new Uint16Array(count*6)
@@ -31,7 +31,7 @@ export function bubbles(count,size,seed,rising=false){
     const t=rand()*6.283, d=.39-.2*rand()**3
     x[i]=rising?rand():.5+d*Math.cos(t)
     y[i]=rising?rand():.5+.62*d*Math.sin(t)
-    radius[i]=.0016+.021*rand()**5
+    radius[i]=.0016+(rising?.008:.021)*rand()**5
     life[i]=1+rand()*22
   }
   for(let i=0;i<count;i++){
