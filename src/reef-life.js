@@ -225,9 +225,10 @@ export function createReefLife({seed=423,light=false}={}){
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
   const {grid,finish}=patch(light)
-  const colonies=[]
+  const colonies=[],boulders=[]
   function mound(p,r,h,c,n=10){
     const s=rand()*6
+    if(p.z>.5&&p.z<1.6&&Math.abs(p.x-5)<1.55&&r>.12&&n<=16)boulders.push({p,r,h,s})
     grid(n,n/2,c,(u,t)=>{
       const a=u*tau,b=(t-.5)*PI
       const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
@@ -248,8 +249,9 @@ export function createReefLife({seed=423,light=false}={}){
       const o=p.clone().add(radial(2.4*j,.28*r,j*r*.14)),s=rand()*6
       // Close the lip by winding back towards the support. Concentrate
       // samples around the bend and blend the pale growth band into it.
-      const segments=r<.17?28:light?48:80
-      grid(segments,r<.17?8:14,c,(u,t)=>{
+      const near=p.z>-.95&&r>.17
+      const segments=near?(light?48:80):28
+      grid(segments,near?14:8,c,(u,t)=>{
         const a=u*tau
         const reach=sin(PI*t)
         const scallop=sin(4*a+s+reach*.92)+.44*sin(9*a-2*s+reach)
@@ -674,8 +676,39 @@ export function createReefLife({seed=423,light=false}={}){
   sponge(V(5.35,.49,.93),.153,new Color(0xec6630))
   for(let i=0;i<320;i++){
     const a=1.04+rand()*.63,t=.42+rand()*.41
-    const radius=.009+rand()**3*.035
+    const radius=.008+rand()**3*.023
     mound(shoulder(a,t),radius,radius*1.14,pick([0xc89368,0x875777,0xac6350,0x694348]),8)
+  }
+  // Cracks around the foot catch broken branches. Small attached colonies
+  // spread over this rubble in bands before they reach the main ledges.
+  for(let i=0;i<240;i++){
+    const a=rand()*PI,t=rand()**2*.48
+    const q=shoulder(a,t).add(radial(a,.04+.21*rand(),-.05))
+    const r=.027+.094*rand()
+    if(i%11===0)flower(q,r,pick(rose),true)
+    else if(i%3===0)lettuce(q,r,pick(rose))
+    else mound(q,r,r*.79,pick(earth),10)
+  }
+  for(let i=0;i<95;i++){
+    const q=shoulder(1.05+rand()*.63,.42+rand()*.45)
+    const c=pick([0xd88151,0xffcf82,0xda5851,0x8062a6])
+    const r=.004+rand()*.011
+    grid(10,4,c,(u,t)=>{
+      const w=r*(.54+.46*t)*(t===1?.4:1)
+      const p=q.clone().add(V(w*cos(tau*u),w*sin(tau*u)+r*t,t===1?r:3*t*r))
+      return [p,t===1?.075:.68+t,0,-1]
+    })
+  }
+  for(const {p,r,h,s} of boulders){
+    const c=pick([0x957444,0x985446,0x848538,0xb67e69])
+    for(let i=0;i<(light?22:64);i++){
+      const a=rand()*PI,b=rand()*1.5
+      const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
+      const q=p.clone().add(radial(a,r*f*cos(b),h*f*sin(b)))
+      const w=.007+rand()*.026
+      if(i%8===0)lettuce(q,w*2,c)
+      else mound(q,w,w*.87,c,6)
+    }
   }
   seed=resume
   finish(mat,true,group)
