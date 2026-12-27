@@ -314,7 +314,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const column=noise(vec2(along.mul(12),z.mul(.033)))
       const wall=distance.smoothstep(.00012,.00078).oneMinus()
       const active=reach.sub(z).smoothstep(-.05,.14)
+      // Tilted facets turn in and out of internal reflection as the
+      // refracted sight line crosses the critical angle of a healed seam.
+      const tilt=pockets.mul(.41).add(seam.mul(.28))
+      const face=vec3(axis.x.add(column.mul(.21)),tilt,axis.y).normalize()
+      const incidence=ray.dot(face).abs()
+      const critical=incidence.smoothstep(.601,.682).oneMinus()
+      const returnRay=ray.reflect(face)
+      const glint=returnRay.xz.dot(vec2(-.25,-.956)).smoothstep(.21,.62)
+      const flash=glint.mul(critical).mul(fibres.smoothstep(-.16,.19))
       const veil=wall.mul(clear.mul(.295).add(.044)).mul(column.add(.64)).mul(active)
+        .mul(flash.mul(1.34).add(critical.mul(.38)).add(.61))
         .add(edge.mul(.18)).add(bottom.mul(clear).mul(.063))
       col=col.mul(wall.mul(active).mul(clear).mul(visible).mul(.37).oneMinus()).toVar()
       col=col.add(frost.mul(depthLoss).mul(veil).mul(visible)).toVar()
