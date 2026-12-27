@@ -61,7 +61,9 @@ export const sprayVertex=`
     #ifdef LITE
       size*=1.78;
     #endif
-    v.xy+=dir*position.y*(size+.011*rate*length(speed))+vec2(dir.y,-dir.x)*position.x*size;
+    float nearFade=smoothstep(0.,6.,distanceM);
+    if(!mist)size=min(size*(.53+.42*nearFade),max(0.,distanceM)*.0032);
+    v.xy+=dir*position.y*(size+.009*rate*length(speed)*nearFade)+vec2(dir.y,-dir.x)*position.x*size;
     coord=uv*2.-1.;
     float age=t/motion.w;
     opacity=(mist ? .041 : .59)*smoothstep(0.,.09,age)*(1.-smoothstep(.62,1.,age))*smoothstep(1.94,2.25,p.y);
@@ -85,7 +87,7 @@ export const sprayFragment=`
     float gap=.025*500./(500.-depth*(500.-.025))-distanceM;
     float contact=smoothstep(0.,.14,gap);
     float light=clamp(shade+.18*coord.y+.17*r,0.,1.);
-    vec3 c=mix(vec3(.43,.59,.65),vec3(.99,.88,.73),light);
+    vec3 c=mix(vec3(.43,.59,.65),vec3(.985,.965,.935),light);
     gl_FragColor=vec4(c,contact*opacity*(1.-r));
   }`
 

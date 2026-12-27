@@ -47,7 +47,7 @@ node tools/film/render.mjs outside 50 50 96
 
 The other views are collapse and sheet. The tube follows the fitted landing line on phased data. Unphased exports use the stored eye. Short mesh edges are smoothed locally before shading. The tube approximates underwater scattering with a depth gradient and a moving caustic field. Only a small fraction of rays sample glass near the foot. This is a lighting approximation.
 
-Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube exposes half an output frame at normal speed and 0.24 in slow motion. WATERY_SHUTTER overrides either value in output frames, so at 4× slow motion the default exposure spans 0.06 source frames. Start at 42 or later to avoid lens intersections.
+Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube exposes half an output frame at normal speed and 0.10 in slow motion. WATERY_SHUTTER overrides either value in output frames, so at 4× slow motion the default exposure spans 0.025 source frames. Start at 42 or later to avoid lens intersections.
 
 ### Fractional tube playback
 
@@ -56,7 +56,7 @@ node tools/film/render.mjs tube 56 58 96 --slow=4
 ffmpeg -framerate 24 -start_number 224 -i .barrel-cache/png20/tube-x4/%05d.png -frames:v 8 -c:v libx264 -pix_fmt yuv420p tube-x4.mp4
 ```
 
-The inclusive range produces nine files numbered 224 through 232. Factors 2, 4 and 8 sample cache time at output number divided by factor. Integers use the existing surface. Between them Node rebuilds a temporary mesh from corresponding rows of adjacent peel15 files. Keep those files and frame 50 for material labels. Fractional shoulders use a single reconstruction pilot. Labelled WWA4 spray follows birth IDs with tapered unmatched tracks. Unlabelled mist uses approximate local velocity transport. Allow extra temporary disk and reconstruction time per intermediate frame.
+The inclusive range produces nine files numbered 224 through 232. Factors 2, 4 and 8 sample cache time at output number divided by factor. Integers use the existing surface. Between them Node runs without node_modules and rebuilds a temporary mesh from corresponding rows of adjacent peel15 files. Keep those files and frame 50 for material labels. Fractional shoulders use a single reconstruction pilot. Labelled WWA4 spray follows birth IDs with tapered unmatched tracks. Unlabelled mist uses approximate local velocity transport. Allow extra temporary disk and reconstruction time per intermediate frame.
 
 ## Stable spray on an existing phased track
 

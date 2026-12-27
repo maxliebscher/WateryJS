@@ -58,7 +58,7 @@ scene.render.image_settings.file_format = "PNG"
 scene.render.use_persistent_data = False
 scene.render.use_motion_blur = True
 # Exposure in output frames. Both camera and water keys use source time.
-default_shutter = ".24" if view == "tube" and factor > 1 else ".5" if view == "tube" else ".1"
+default_shutter = ".10" if view == "tube" and factor > 1 else ".5" if view == "tube" else ".1"
 shutter = float(os.getenv("WATERY_SHUTTER", default_shutter))
 if not 0 < shutter <= 1:
     raise ValueError("WATERY_SHUTTER must be in (0, 1]")
@@ -100,7 +100,7 @@ if scene.cycles.use_denoising:
             scene.cycles.use_denoising = False
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Medium High Contrast"
-scene.view_settings.exposure = .72
+scene.view_settings.exposure = .23
 
 
 def obj(name, data):
@@ -223,66 +223,88 @@ def lighting():
     direction = node(tree, "TexCoord").outputs["Generated"]
     vertical = node(tree, "SeparateXYZ")
     plug(tree, direction, vertical.inputs[0])
-    sky = ramp(tree, vertical.outputs[2], 0, .38, dawn["horizon"], dawn["zenith"])
-    cloud = noise(tree, direction, dawn["cloudScale"], (1.25, 1.6, 5.2), 7)
-    wisps = noise(tree, direction, 19, (1, 1.4, 1.8), 3)
-    cloud = calc(tree, "ADD", cloud, calc(tree, "MULTIPLY", wisps, .23))
-    mix = node(tree, "MixRGB")
-    plug(tree, ramp(tree, cloud, .67, .81, (0, 0, 0), (.72, .72, .72)), mix.inputs[0])
-    plug(tree, sky, mix.inputs[1])
-    mix.inputs[2].default_value = (*dawn["light"], 1)
+    # Web palette is display encoded. Decode before lighting in scene linear.
+    horizon, zenith, light = (np.power(dawn[k],2.2) for k in ("horizon","zenith","light"))
+    sky = ramp(tree, vertical.outputs[2], 0, .39, horizon*[1.22,.91,.64], zenith*[.56,.84,1.08])
     distance = node(tree, "VectorMath", operation="DISTANCE")
     plug(tree, direction, distance.inputs[0])
     distance.inputs[1].default_value = z_up(dawn["sun"]).normalized()
-    glow = node(tree, "MixRGB", blend_type="ADD")
-    plug(tree, ramp(tree, distance.outputs["Value"], 0, .34, (1,)*3, (0,)*3), glow.inputs[0])
-    plug(tree, mix.outputs[0], glow.inputs[1])
-    glow.inputs[2].default_value = (*dawn["light"], 1)
-    disc = node(tree, "MixRGB")
-    plug(tree, ramp(tree, distance.outputs["Value"], .014, .02, (1,)*3, (0,)*3), disc.inputs[0])
-    plug(tree, glow.outputs[0], disc.inputs[1])
-    disc.inputs[2].default_value = (8, 6, 3, 1)
-    plug(tree, disc.outputs[0], bg.inputs[0])
-    bg.inputs[1].default_value = .85
+    radius = distance.outputs["Value"]
+    def falloff(rate):
+        return calc(tree,"POWER",math.e,calc(tree,"MULTIPLY",radius,-rate))
+    cloud = noise(tree, direction, dawn["cloudScale"], (1.25, 1.6, 6.4), 7)
+    wisps = noise(tree, direction, 23, (1, 1.4, 3.8), 4)
+    cloud = calc(tree, "ADD", cloud, calc(tree, "MULTIPLY", wisps, .23))
+    cover = ramp(tree,cloud,.54,.79,(0,)*3,(.61,)*3)
+    mix = node(tree,"MixRGB")
+    plug(tree,cover,mix.inputs[0])
+    plug(tree,sky,mix.inputs[1])
+    plug(tree,ramp(tree,cloud,.59,.78,light*1.32,(.17,.21,.28)),mix.inputs[2])
+    # Continuous solar aureole, with attenuated core through wispy cloud.
+    core = ramp(tree,radius,.011,.021,(6,)*3,(0,)*3)
+    halo = calc(tree,"ADD",falloff(4.8),calc(tree,"MULTIPLY",falloff(22),2.6))
+    solar = calc(tree,"MULTIPLY",calc(tree,"ADD",core,halo),calc(tree,"SUBTRACT",1,cover))
+    glow = node(tree,"VectorMath",operation="SCALE")
+    glow.inputs[0].default_value = light
+    plug(tree,solar,glow.inputs["Scale"])
+    sky_sum = node(tree,"VectorMath",operation="ADD")
+    plug(tree,mix.outputs[0],sky_sum.inputs[0])
+    plug(tree,glow.outputs[0],sky_sum.inputs[1])
+    # Cooler diffuse skylight keeps the shaded face separate from the sun.
+    ambient = node(tree,"MixRGB")
+    plug(tree,node(tree,"LightPath").outputs["Is Diffuse Ray"],ambient.inputs[0])
+    plug(tree,sky_sum.outputs[0],ambient.inputs[1])
+    ambient.inputs[2].default_value = (.31,.48,.69,1)
+    plug(tree,ambient.outputs[0],bg.inputs[0])
+    bg.inputs[1].default_value = .81
     sun = obj("Sun", bpy.data.lights.new("Sun", "SUN"))
     sun.location = z_up(dawn["sun"])
-    sun.data.color = dawn["light"]
+    sun.data.color = light
     aim(sun, (0, 0, 0))
-    sun.data.energy = 5.85
+    sun.data.energy = 7.4
     sun.data.angle = .036
-    # Keep direct sunlight on foam, mist and cliffs. Water reflects the
-    # broader sky rather than imaging the sun through multiple interfaces.
     sun.visible_glossy = False
     sun.visible_transmission = False
     sun.data.specular_factor = 0
 
 
 def scenery():
-    mat, tree, out = material("Basalt")
+    mat, tree, out = material("Wet columnar basalt")
     geo = node(tree, "NewGeometry")
-    normal = node(tree, "SeparateXYZ")
-    plug(tree, geo.outputs["Normal"], normal.inputs[0])
-    grain = noise(tree, geo.outputs["Position"], .85, (1.7, 1.7, .54))
-    slope = calc(tree, "ADD", normal.outputs[2], calc(tree, "MULTIPLY", grain, .45))
-    cover = ramp(tree, slope, .7, 1.15, (.028,.036,.048), (.094,.083,.077))
-    haze = node(tree, "MixRGB")
-    plug(tree, ramp(tree, node(tree, "CameraData").outputs["View Distance"], 24, 152,
-                    (.015,)*3, (.26,)*3), haze.inputs[0])
-    strata = noise(tree, geo.outputs["Position"], .52, (1.3, .72, 7.3), 5)
-    rock = node(tree, "MixRGB", blend_type="MULTIPLY")
-    rock.inputs[0].default_value = .7
-    plug(tree, cover, rock.inputs[1])
-    plug(tree, ramp(tree, strata, .29, .72, (.31,.34,.33), (1.6,1.65,1.37)), rock.inputs[2])
-    plug(tree, rock.outputs[0], haze.inputs[1])
-    haze.inputs[2].default_value = (*dawn["horizon"],1)
-    air = node(tree, "Emission")
-    air.inputs[0].default_value = (.42,.34,.29,1)
-    plug(tree, ramp(tree, node(tree, "CameraData").outputs["View Distance"], 12, 144,
-                    (.008,)*3, (.28,)*3), air.inputs["Strength"])
-    distant = node(tree, "AddShader")
-    plug(tree, diffuse(tree, haze.outputs[0]), distant.inputs[0])
-    plug(tree, air.outputs[0], distant.inputs[1])
-    plug(tree, distant.outputs[0], out.inputs["Surface"])
+    position = geo.outputs["Position"]
+    height = node(tree,"SeparateXYZ")
+    plug(tree,position,height.inputs[0])
+    z = height.outputs[2]
+    grain = noise(tree, position, 1.7, (1.4,1.4,.32))
+    columns = node(tree,"VectorMath",operation="MULTIPLY")
+    plug(tree,position,columns.inputs[0])
+    columns.inputs[1].default_value = (.7,.7,.038)
+    joints = node(tree,"TexVoronoi",feature="DISTANCE_TO_EDGE")
+    plug(tree,columns.outputs[0],joints.inputs["Vector"])
+    joints.inputs["Scale"].default_value = 1
+    intact = ramp(tree,joints.outputs["Distance"],.012,.073,(.1,)*3,(1,)*3)
+    relief = calc(tree,"MULTIPLY",intact,grain)
+    wet = calc(tree,"ADD",z,grain)
+    stone = node(tree,"BsdfPrincipled")
+    tint = node(tree,"MixRGB",blend_type="MULTIPLY")
+    tint.inputs[0].default_value = .9
+    plug(tree,ramp(tree,wet,3,7,(.012,.019,.027),(.115,.108,.12)),tint.inputs[1])
+    plug(tree,relief,tint.inputs[2])
+    plug(tree,tint.outputs[0],stone.inputs["Base Color"])
+    plug(tree,ramp(tree,wet,3,7,(.24,)*3,(.82,)*3),stone.inputs["Roughness"])
+    bump = node(tree,"Bump")
+    bump.inputs["Distance"].default_value = .16
+    plug(tree,relief,bump.inputs["Height"])
+    plug(tree,bump.outputs[0],stone.inputs["Normal"])
+    air = node(tree,"Emission")
+    surf = ramp(tree,wet,2.52,3.35,(1,)*3,(0,)*3)
+    plug(tree,ramp(tree,surf,0,1,(.44,.36,.33),(.8,.96,1)),air.inputs[0])
+    haze = ramp(tree,node(tree,"CameraData").outputs["View Distance"],65,195,(.022,)*3,(.31,)*3)
+    plug(tree,calc(tree,"ADD",haze,calc(tree,"MULTIPLY",surf,grain)),air.inputs[1])
+    distant = node(tree,"AddShader")
+    plug(tree,stone.outputs[0],distant.inputs[0])
+    plug(tree,air.outputs[0],distant.inputs[1])
+    plug(tree,distant.outputs[0],out.inputs["Surface"])
     if "coast" not in layout:
         rocks = json.loads((assets / "basalt.json").read_text())
         for name,x,y,z,w,h,d in dawn["coast"]:
@@ -315,9 +337,11 @@ def hollow(tree, out, height, stream, bend, edge, streak, film, bump, glass):
     strand = calc(tree, "MULTIPLY", focus, ripple)
     plug(tree, calc(tree, "ADD", caustic, strand), bump.inputs["Height"])
     bump.inputs["Distance"].default_value = .002
+    ridges = noise(tree,stream,13,(.47,5.1,.24),3)
+    strand = calc(tree,"ADD",strand,calc(tree,"MULTIPLY",ridges,.59))
     # Thin, climbing foam along parcel contours, fading below the roof.
-    lace = calc(tree, "MULTIPLY", edge, ramp(tree, bend, .52,.68,(0,)*3,(.55,)*3))
-    lace = calc(tree, "MULTIPLY", lace, ramp(tree,z,2.32,3.12,(1,)*3,(0,)*3))
+    lace = calc(tree, "MULTIPLY", edge, ramp(tree, bend, .43,.65,(0,)*3,(.68,)*3))
+    lace = calc(tree, "MULTIPLY", lace, ramp(tree,z,2.48,3.7,(1,)*3,(0,)*3))
     tint = node(tree,"MixRGB")
     plug(tree, calc(tree,"MAXIMUM",roof,film), tint.inputs[0])
     plug(tree, ramp(tree,z,1.96,3.22,(.002,.048,.069),(.004,.158,.17)), tint.inputs[1])
@@ -328,7 +352,7 @@ def hollow(tree, out, height, stream, bend, edge, streak, film, bump, glass):
     net.inputs[2].default_value = (.48,.81,.94,1)
     light = node(tree,"Emission")
     plug(tree,net.outputs[0],light.inputs[0])
-    plug(tree,calc(tree,"ADD",.69,calc(tree,"MULTIPLY",strand,.91)),light.inputs[1])
+    plug(tree,calc(tree,"ADD",.47,calc(tree,"MULTIPLY",strand,1.25)),light.inputs[1])
     wet = node(tree,"MixShader")
     thin = calc(tree,"MULTIPLY",film,.46)
     plug(tree,calc(tree,"MAXIMUM",sky,calc(tree,"ADD",thin,.021)),wet.inputs[0])
@@ -542,7 +566,33 @@ def ocean():
     plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", spreading if particle_body else wash, .19)), reflected.inputs[0])
     plug(tree, return_color.outputs[0], reflected.inputs[1])
     reflected.inputs[2].default_value = (.49,.65,.76,1)
-    plug(tree, reflected.outputs[0], glow.inputs[0])
+    # Forward scattering through the lip and wind-rippled sun track.
+    sunward = node(tree,"VectorMath",operation="DOT_PRODUCT")
+    sunward.inputs[0].default_value = z_up(dawn["sun"]).normalized()
+    plug(tree,node(tree,"NewGeometry").outputs["Incoming"],sunward.inputs[1])
+    facing_sun = ramp(tree,sunward.outputs["Value"],-1,-.82,(1,)*3,(0,)*3)
+    crest = ramp(tree,height.outputs[2],3.7,4.52,(0,)*3,(1,)*3)
+    rim = calc(tree,"MULTIPLY",crest,calc(tree,"MULTIPLY",facing_sun,threads))
+    amber = node(tree,"VectorMath",operation="SCALE")
+    amber.inputs[0].default_value = (1,.56,.18)
+    # Resolve the glitter lobe on the air side of the interface. The
+    # underwater absorption would otherwise turn the solar image green.
+    incoming = node(tree,"NewGeometry").outputs["Incoming"]
+    reflected_sun = node(tree,"VectorMath",operation="REFLECT")
+    reflected_sun.inputs[0].default_value = -z_up(dawn["sun"]).normalized()
+    plug(tree,bump.outputs["Normal"],reflected_sun.inputs[1])
+    alignment = node(tree,"VectorMath",operation="DOT_PRODUCT")
+    plug(tree,incoming,alignment.inputs[0])
+    plug(tree,reflected_sun.outputs[0],alignment.inputs[1])
+    cosine = calc(tree,"MAXIMUM",alignment.outputs["Value"],0)
+    glitter = calc(tree,"ADD",calc(tree,"POWER",cosine,96),
+                   calc(tree,"MULTIPLY",calc(tree,"POWER",cosine,850),4))
+    glitter = calc(tree,"MULTIPLY",glitter,upward)
+    plug(tree,calc(tree,"ADD",calc(tree,"MULTIPLY",rim,.54),glitter),amber.inputs["Scale"])
+    backlit = node(tree,"VectorMath",operation="ADD")
+    plug(tree,reflected.outputs[0],backlit.inputs[0])
+    plug(tree,amber.outputs[0],backlit.inputs[1])
+    plug(tree,backlit.outputs[0],glow.inputs[0])
     lines = ramp(tree, ribs, .70, .83, (0,)*3, (1,)*3)
     grain = calc(tree, "ADD", .84, calc(tree, "MULTIPLY", lines, .56))
     # Return a small amount of transmitted light at the feathered edge.
@@ -776,7 +826,8 @@ def wash(vertices, mass, cells, scale):
     result = np.zeros(len(x), dtype=np.float32)
     result[active] = ((1-v)*((1-u)*field[j,i]+u*field[j,i+1])+
                       v*((1-u)*field[j+1,i]+u*field[j+1,i+1]))
-    return result*np.clip((2.9-vertices[:,2])*2,0,1)
+    margin = np.minimum(np.minimum(x,nx-1-x),np.minimum(y,nz-1-y))/scale
+    return result*smooth(margin/1.35)*np.clip((2.9-vertices[:,2])*2,0,1)
 
 
 def load_impact(index):
@@ -938,15 +989,30 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")),
                         ids,(origin+3-.355*index,-lateral,0),limit)
         # Carve channels through the plume in the translating wave frame.
-        if body is not None and len(body):
-            x,y,z = body[:,:3].T
+        # Bound scratch memory independently of the child budget.
+        opening_gain = shot_weights(index)[0] if view == "headland" else 0
+        for start in range(0,len(body),131072):
+            block = body[start:start+131072]
+            x,y,z = block[:,:3].T
             u = x+origin-.355*index
             v = y-lateral
             cell = np.sin(4*u+2*z+np.sin(5*v))*np.cos(3*v-4*z+.14*index)
-            body[:,3] *= .12+.88*np.clip(.68+cell,0,1)
+            block[:,3] *= .12+.88*np.clip(.68+cell,0,1)
+            if opening_gain:
+                fan = smooth((z-2.14)/1.15)*opening_gain
+                rising = smooth((block[:,6]+.5)/2)
+                phase = 6*v+2*u+.8*np.sin(4*z+.1*index)
+                # Split the rising crown, retaining thin descending curtains.
+                strand = np.sin(phase)+.47*np.cos(9*u-1.6*z)
+                offset = fan*rising*np.sin(phase*.5)
+                x += .39*offset
+                y += .22*offset
+                block[:,3] *= 1-fan*(1-(.025+.89*smooth((strand+.49)/1.17))*(.58+.42*rising))
         # The mist carries only low frequency depth behind the drops.
         airborne *= .19*np.clip((xyz[:,2]-2.12)*2,0,1)
         airborne += .021*mass
+        if view == "headland":
+            airborne *= 1-.81*shot_weights(index)[0]
     if shell and (not particle_body or ids is None):
         spray[:,3] *= np.clip((2.55 if particle_body else 1.95)-local, 0, 1)
     for amount, scale, cap, group in ((mass, .036, .081, density_nodes),
@@ -1096,6 +1162,15 @@ for number,time in ticks(int(first),int(last),factor):
     vertices, triangles, spray, eye, origin, lateral = frame
     del frame
     fair_fringe(vertices, triangles, view, meta["r"])
+    if view == "outside":
+        # Relax the shallow apron into a common rolling swell across the
+        # extrapolated shoulder. Keep plunging faces and deep caps intact.
+        x,y,z = vertices[:,:3].T
+        apron = smooth((y+1.6)/5.8)*smooth((2.49-z)/.41)*smooth((z-1.82)/.17)
+        swell = .052*np.sin(.69*x-.37*y-index*.13)+.03*np.sin(1.3*x+.43*y-index*.18)
+        z += apron*(2+swell-z)
+        vertices[:,6] *= 1-apron
+        vertices[:,7] *= 1-apron
     place(index, eye, origin, lateral, vertices, triangles)
     if view=="tube" and meta.get("track") and mode=="film":
         # Follow the translating lens during exposure in the current window.

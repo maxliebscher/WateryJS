@@ -1,6 +1,7 @@
 // Spillway in metres. +Z is downstream. Each streamline has an actual
 // crest elevation and an exit station. Travel time is also the material
 // coordinate on the free sheet, so detail accelerates with the water.
+import {streamNoise} from './stream-noise.js'
 import {runThrough} from './ice/slices.js'
 import { DataTexture, FloatType, RedFormat } from 'three'
 import { createWaterSheet } from './sheet.js'
@@ -27,22 +28,7 @@ export const flightTag=age=>{
   const late=Math.max(0,age-.5)
   return .15+.62*(Math.min(age,.5)+late/(1+late/.3))
 }
-export function streamNoise(seed){
-  const n=256, a=new Float32Array(n*n)
-  let r=(seed|0)||1
-  for(let i=0;i<a.length;i++){
-    r^=r<<13; r^=r>>>17; r^=r<<5
-    a[i]=r/2147483648
-  }
-  const sample=(x,z)=>{
-    const i=Math.floor(x),j=Math.floor(z),p=i&255,q=(i+1)&255
-    const l=(j&255)*n,h=((j+1)&255)*n
-    const f=x-i,w=z-j,u=f*f*(3-2*f),v=w*w*(3-2*w)
-    return mix(mix(a[l+p],a[l+q],u),mix(a[h+p],a[h+q],u),v)
-  }
-  sample.lattice=a
-  return sample
-}
+export {streamNoise}
 
 export function createSpillway({seed=6138,level=0,stage=.89,start=-1.62,centre=.54,
     width=4.1,flow='normal',sill,lip,headAt,tailAt}={}){

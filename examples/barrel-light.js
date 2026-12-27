@@ -23,8 +23,11 @@ vec3 sky(vec3 d){
   vec2 p=d.xz/(h+.09)*cloudScale;
   p.y*=1.8;
   float billow=fb(p+1.9*fb(p*.7));
-  float cloud=smoothstep(.43,.73,billow+.12*(fb(p*4.)-.5))*smoothstep(.0,.13,h);
-  c=mix(c,mix(vec3(.48,.49,.56),sunlight,smoothstep(.41,.72,billow)),.66*cloud);
+  float density=.73*billow+.27*fb(p*.56)+.07*(fb(p*4.)-.5);
+  float cloud=smoothstep(.32,.82,density)*smoothstep(.0,.16,h);
+  float rim=exp(-48.*(density-.53)*(density-.53))*exp(-1.35*r);
+  vec3 vapour=mix(vec3(.46,.51,.61),sunlight,.29+.65*rim);
+  c=mix(c,vapour,.68*cloud)+sunlight*.17*rim*cloud;
   c+=sunlight*(.5*exp(-5.*r)+.32*exp(-21.*r)+.7*(1.-smoothstep(.014,.019,r)))*(1.-.6*cloud);
   return min(c,.78)+.213*(1.-exp(-max(c-.78,0.)/.213));
 }

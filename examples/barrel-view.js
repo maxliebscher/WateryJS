@@ -71,9 +71,17 @@ export async function startBarrel(){
       vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
       float rim=max(0.,dot(normal,sunDir));
       float fissure=fb(world.xy*vec2(2.,.38)+world.z);
-      vec3 rock=vec3(.11,.145,.19)+sunlight*(.045*fissure+.36*rim*fissure);
-      float haze=.05+.29*smoothstep(70.,175.,length(world))+.22*exp(-max(world.y-2.,0.)*.17);
-      gl_FragColor=vec4(mix(rock,horizon,haze),1.);
+      float stratum=fb(world.xz*.84+world.y*.08);
+      float joint=smoothstep(.24,.54,stratum);
+      float slope=.5+.5*normal.x;
+      float wet=exp(-.31*max(0.,world.y-2.));
+      vec3 rock=vec3(.085,.124,.17)+vec3(.13,.14,.17)*joint*(.3+slope);
+      rock+=sunlight*(.08*fissure+.32*rim*fissure);
+      rock*=1.-.52*wet;
+      float distanceM=length(world-cameraPosition);
+      float haze=.065+.36*smoothstep(74.,185.,distanceM)+.19*wet;
+      vec3 air=mix(zenith,horizon,.27+.58*wet);
+      gl_FragColor=vec4(mix(rock,air,haze),1.);
     }`})
   const shapes={}
   for(const [name,x,y,z,w,h,d] of dawn.coast){
