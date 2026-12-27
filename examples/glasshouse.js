@@ -83,6 +83,42 @@ export function glasshouse(scene,quality) {
   }
   scene.background=new CanvasTexture(c.canvas)
   scene.background.colorSpace=SRGBColorSpace
+  // The reflected camera looks past the bank into the overhead trellis.
+  // Leave skylights open between clusters so the same opening can reflect
+  // both a dark leaf and a bright sliver of glass.
+  const ceiling=paint(1536), roofRand=randomStream(152), cluster=noiseField(173)
+  const roofLight=ceiling.createRadialGradient(660,870,35,660,870,900)
+  roofLight.addColorStop(0,'#e1faff')
+  roofLight.addColorStop(.55,'#8eb6bf')
+  roofLight.addColorStop(1,'#36554b')
+  ceiling.fillStyle=roofLight
+  ceiling.fillRect(0,0,1536,1536)
+  ceiling.fillStyle='#192817'
+  for(let i=0;i<1536;i+=230){
+    ceiling.fillRect(i,0,7,1536)
+    ceiling.fillRect(0,i,1536,4)
+  }
+  for(let i=0;i<7000;i++){
+    const x=roofRand()*1536, y=roofRand()*1536
+    if(cluster(x/210,y/210)<.34) continue
+    ceiling.save()
+    ceiling.translate(x,y)
+    ceiling.rotate(roofRand()*6.28)
+    const span=15+38*roofRand()
+    const l=4+roofRand()**2*24
+    for(const side of [-1,1]){
+      ceiling.fillStyle=`hsl(85 74% ${side<0?l:l*.6}%)`
+      ceiling.beginPath()
+      ceiling.moveTo(0,0)
+      ceiling.bezierCurveTo(span*side*.84,-5,span*side*.31,span,0,span)
+      ceiling.fill()
+    }
+    ceiling.restore()
+  }
+  const roof=surfaceLayer(ceiling.canvas,15,1,false)
+  roof.mesh.material.side=T.BackSide
+  roof.mesh.position.y=2.3
+  scene.add(roof.mesh)
   const bank=paint(2048)
   bank.scale(2,2)
   for(let i=0;i<460;i++){
@@ -142,6 +178,7 @@ export function litter(scene,layer){
   for(let i=0;i<78;i++){
     const length=.085+.46*r()**2, width=length*(.05+.23*r())
     const base=new T.Color(['#935212','#cc922c','#46321b','#72712c','#392d1d'][i%5])
+    const marks=randomStream(83+i)
     const geo=new T.PlaneGeometry(length,width,28,8)
     const p=geo.attributes.position, color=new T.BufferAttribute(new Float32Array(p.count*3),3)
     const curl=r()*.22, bend=(r()-.5)*.37
@@ -150,7 +187,9 @@ export function litter(scene,layer){
       const taper=Math.abs(Math.sin(u*Math.PI))**.8
       const height=.001+width*(.23*v*v*taper+curl*Math.cos(u*6.28)+.08*Math.sin(u*11)*v)
       p.setXYZ(j,u*length,height+width*curl,width*v*taper*.5*(.84+.16*r())+length*bend*u*u)
-      const l=(v===0?1.8:v<0?.46:1.04)*(.74+.5*r())*(1.55+p.getX(j))
+      const vein=Math.max(0,Math.cos(105*u-5*Math.abs(v)))**10
+      const rim=Math.abs(v)===1?.4+marks()**3*1.7:1
+      const l=rim*(1+.43*vein)*(v===0?1.8:v<0?.46:1.04)*(.74+.5*r())*(1.55+p.getX(j))
       color.setXYZ(j,base.r*l,base.g*l,base.b*l)
     }
     geo.setAttribute('color',color)
@@ -225,9 +264,9 @@ export function pondCover(quality){
     quality,
     coverage(x,z){
       const warp=n(3*x,4*z)-.5
-      const tear=Math.hypot((x+.84+.32*warp)*.74,z-1.11+.18*x+.31*warp)
+      const tear=Math.hypot((x+.45+.32*warp)*.74,z-1.11+.18*x+.31*warp)
       const wake=Math.abs(x-.42*Math.sin(z*3)+.21*warp-.62)
-      return Math.min(1,(tear-.22)*3.9,wake*16+.27+z*z*.4)
+      return Math.min(1,(tear-.31)*3.9,wake*16+.27+z*z*.4)
     },
     sunlight(x,z){
       const spot=n(1.47*x,2.1*z)+.27*n(6.7*x,7*z)
