@@ -220,8 +220,9 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 		let shoal: f32 = inner * ( ( .34 + ( 1.07 * sin( ( ( .025 * p.y ) + ( .014 * p.x ) ) + ( 4. * n.x ) ) ) ) + ( .64 * n.w ) );
 		let floodAge: f32 = smoothstep( .22, .39, history.w ) * ( 1. - smoothstep( .85, .99, history.w ) );
 		let ponding: f32 = floodAge * smoothstep( -.17, .23, n.w + ( .64 * f.z ) );
+		let cutoff: f32 = smoothstep( .86, .99, history.w );
 
-		return max( plain, ( ( ( scar + ( .87 * n.z ) ) + ( .28 * f.w ) ) - shoal ) + ( .46 * ponding ) );
+		return max( plain, ( ( ( ( scar + ( .87 * n.z ) ) + ( .28 * f.w ) ) - shoal ) + ( .46 * ponding ) ) + ( cutoff * ( ( .41 * f.y ) + ( .16 * f.x ) ) ) );
 
 	}
 
@@ -891,14 +892,15 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let strand: vec4f = mix( noiseAt( a / 628. ), noiseAt( b / 628. ), abs( ( 2. * cycle ) - 1. ) );
 		let shoaling: f32 = 1. - smoothstep( .0, 3.8, d );
 		var suspension: f32 = ( .13 + ( .19 * shoaling ) ) * smoothstep( -.28, .34, strand.y + ( .36 * strand.z ) );
-		let relic: f32 = smoothstep( .31, .91, activeBed.w );
+		let relic: f32 = smoothstep( .219, .33, activeBed.w );
 		suspension = mix( suspension, .06 + ( .09 * n.w ), relic );
 		deep = mix( vec3f( .061, .208, .184 ), vec3f( .554, .467, .298 ), suspension );
 		let bedforms: vec4f = noiseAt( bend / 159. );
 		let gravel: f32 = smoothstep( -.25, .25, bedforms.x + ( .33 * g.z ) );
 		bottom = mix( vec3f( .235, .228, .175 ), mix( vec3f( .497, .433, .309 ), vec3f( .739, .653, .475 ), gravel ), shoaling );
 		deep = mix( deep, vec3f( .144, .242, .112 ), relic );
-		absorb = vec3f( .94, .74, .83 );
+		bottom = mix( bottom, vec3f( .224, .244, .124 ) + ( .087 * f.z ), relic );
+		absorb = vec3f( .94, .74, .83 ) + ( relic * .68 );
 
 	}
 

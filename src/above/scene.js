@@ -149,7 +149,8 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
     float shoal=inner*(.34+1.07*sin(.025*p.y+.014*p.x+4.*n.x)+.64*n.w);
     float floodAge=smoothstep(.22,.39,history.w)*(1.-smoothstep(.85,.99,history.w));
     float ponding=floodAge*smoothstep(-.17,.23,n.w+.64*f.z);
-    return max(plain,scar+.87*n.z+.28*f.w-shoal+.46*ponding);
+    float cutoff=smoothstep(.86,.99,history.w);
+    return max(plain,scar+.87*n.z+.28*f.w-shoal+.46*ponding+cutoff*(.41*f.y+.16*f.x));
   }
   vec2 pans=saltPans(q,n);
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
@@ -637,14 +638,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec4 strand=mix(noiseAt(a/628.),noiseAt(b/628.),abs(2.*cycle-1.));
     float shoaling=1.-smoothstep(.0,3.8,d);
     float suspension=(.13+.19*shoaling)*smoothstep(-.28,.34,strand.y+.36*strand.z);
-    float relic=smoothstep(.31,.91,activeBed.w);
+    float relic=smoothstep(.219,.33,activeBed.w);
     suspension=mix(suspension,.06+.09*n.w,relic);
     deep=mix(vec3(.061,.208,.184),vec3(.554,.467,.298),suspension);
     vec4 bedforms=noiseAt(bend/159.);
     float gravel=smoothstep(-.25,.25,bedforms.x+.33*g.z);
     bottom=mix(vec3(.235,.228,.175),mix(vec3(.497,.433,.309),vec3(.739,.653,.475),gravel),shoaling);
     deep=mix(deep,vec3(.144,.242,.112),relic);
-    absorb=vec3(.94,.74,.83);
+    bottom=mix(bottom,vec3(.224,.244,.124)+.087*f.z,relic);
+    absorb=vec3(.94,.74,.83)+relic*.68;
   }
   if(place>3.5){
     vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
