@@ -117,8 +117,9 @@ export function glasshouse(scene,quality) {
   }
   const roof=surfaceLayer(ceiling.canvas,15,1,false)
   roof.mesh.material.side=T.BackSide
-  roof.mesh.position.y=2.3
+  roof.mesh.position.y=3
   scene.add(roof.mesh)
+  climbers(scene)
   const bank=paint(2048)
   bank.scale(2,2)
   for(let i=0;i<460;i++){
@@ -274,4 +275,53 @@ export function pondCover(quality){
       return (.55+.86*shade)*(.87-.2*z)
     }
   }
+}
+
+// Long petioles carry pendent heart-shaped blades. Sample the curve along
+// each midrib, folding the sides independently so they read from below.
+function climbers(scene) {
+  const rand=randomStream(175), points=[], rgb=[], faces=[]
+  const color=new T.Color()
+  function blade(x,y,z,angle,length,tilt){
+    const base=points.length/3, a=Math.cos(angle), b=Math.sin(angle)
+    color.setHSL(.198+rand()*.1,.59+rand()*.31,.06+rand()**3*.36)
+    const twist=rand()-.5
+    for(let i=0;i<=12;i++){
+      const t=i/12
+      const taper=Math.sqrt(Math.sin(t*Math.PI))*(1.36-t)
+      for(let j=0;j<=6;j++){
+        const s=(j-3)/3, w=s*taper*.44
+        const reach=t-.58*Math.abs(w)*(1-t)
+        const u=reach*tilt+.21*Math.abs(w)
+        points.push(x+length*(a*w+b*u),y-length*(reach*.86+w*twist),z+length*(b*w-a*u))
+        const l=(j===3?1.84:j<3?.68:1.04)*(.46+.83*t)*(.82+.34*rand())
+        rgb.push(color.r*l,color.g*l,color.b*l)
+        const k=base+i*7+j
+        if(i && j) faces.push(k-8,k-7,k,k-8,k,k-1)
+      }
+    }
+  }
+  for(let i=0;i<36;i++){
+    const x=rand()*6-3,z=rand()*2.2-2.46
+    const end=.89+.54*rand()-.21*Math.abs(x), bend=rand()-.5
+    const curve=new T.QuadraticBezierCurve3(new T.Vector3(x,3,z),
+      new T.Vector3(x+bend,1.52,z-.22),new T.Vector3(x+.76*bend,end,z+.09))
+    const stem=new T.TubeGeometry(curve,14,.005,4,false)
+    const offset=points.length/3, p=stem.attributes.position
+    for(let j=0;j<p.count;j++){
+      points.push(p.getX(j),p.getY(j),p.getZ(j))
+      rgb.push(.024,.043,.005)
+    }
+    for(const j of stem.index.array) faces.push(j+offset)
+    stem.dispose()
+    for(let j=1;j<=12;j++){
+      const tip=curve.getPoint(j/12)
+      blade(tip.x,tip.y,tip.z,rand()*2-1,.16+.34*rand(),(j%2?1:-1)*(.35+rand()*.73))
+    }
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(points,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+  geo.setIndex(faces)
+  scene.add(new T.Mesh(geo,new T.MeshBasicMaterial({side:T.DoubleSide,vertexColors:true})))
 }
