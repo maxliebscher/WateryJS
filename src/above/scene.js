@@ -184,7 +184,15 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
     float floodAge=smoothstep(.22,.39,history.w)*(1.-smoothstep(.85,.99,history.w));
     float ponding=floodAge*smoothstep(-.17,.23,n.w+.64*f.z);
     float cutoff=smoothstep(.86,.99,history.w);
-    return max(plain,scar+.87*n.z+.28*f.w-shoal+.46*ponding+cutoff*(.41*f.y+.16*f.x));
+    float infill=0.;
+    if(cutoff>0.){
+      // Sedges colonise shoaling arms in clumps, leaving narrow
+      // fingers of water between the bars behind the plugs.
+      vec4 peat=noiseAt((p+13.*f.xy+34.*n.zw)/vec2(172.,86.));
+      float shoalEdge=1.-smoothstep(.23,1.96,scar);
+      infill=shoalEdge*smoothstep(-.23,.26,peat.x+.71*f.y)*(.74+.71*peat.z);
+    }
+    return max(plain,scar+.87*n.z+.28*f.w-shoal+.46*ponding+cutoff*(.41*f.y+.16*f.x-infill));
   }
   vec2 pans=saltPans(q,n);
   vec2 fault=q+vec2(128.*n.y+36.*n.w,86.*n.z);
@@ -267,7 +275,13 @@ float woodland(vec2 p,float site,float rise,vec4 n,vec4 shrub){
     vec4 lots=noiseAt((p+81.*n.xy+12.*shrub.xy)/897.);
     float clearing=smoothstep(-.17,.09,lots.y+.35*n.z+.38*shrub.z);
     float groves=smoothstep(-.16,.11,n.z+.41*shrub.z+.53*lots.w);
-    return clearing*max(dry,levee*(.39+.61*groves));
+    // Root establishment requires a stable surface. Keep fresh
+    // gravel exposed and avoid the frequently flooded swales.
+    float history=riverHistory(p,n,shrub).w;
+    float floodplain=smoothstep(.24,.32,history)*(1.-smoothstep(.72,.86,history));
+    float pioneer=smoothstep(.005,.021,history)*(1.-smoothstep(.071,.117,history));
+    float stable=1.-floodplain*(1.-smoothstep(.39,1.34,rise))*.91;
+    return stable*(1.-pioneer)*clearing*max(dry,levee*(.39+.61*groves));
   }
   return dry*opening*wooded*(1.-smoothstep(.0,.8,1.-abs(site-1.)));
 }
@@ -1241,11 +1255,6 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   if(d<-.25 && place<3.5){
     vec4 tree=stand(p,n);
     float cover=woodland(p,place,-d,n,f)*(1.-bare);
-    if(place>2.5){
-      float history=riverHistory(p,n,f).w;
-      float floodplain=smoothstep(.24,.32,history)*(1.-smoothstep(.72,.86,history));
-      cover*=1.-floodplain*(1.-smoothstep(.39,1.34,-d))*.91;
-    }
     if(place<.5){cover*=smoothstep(10.,17.,mole(p));}
     float visibleTree=1.-smoothstep(1.7,4.6,footprint);
     float mask=cover*mix(.58,smoothstep(.06,.32,tree.x),visibleTree);
