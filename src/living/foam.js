@@ -99,6 +99,15 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
   }
   geo.computeVertexNormals()
   const normal=geo.attributes.normal
+  const support=new Float32Array(h.length), sheen=support.slice()
+  for(let i=0;i<h.length;i++){
+    // The thin film wets cliff faces, but a deep froth raft needs
+    // nearly horizontal support. Store the smooth transition once.
+    const slope=Math.min(1,Math.max(0,(normal.getY(i)-.61)*3.1))
+    support[i]=slope*slope*(3-2*slope)
+    const facing=.29*normal.getX(i)+.92*normal.getY(i)+.26*normal.getZ(i)
+    sheen[i]=Math.max(0,facing)**54
+  }
   const state=runoff(h,n)
   const paths=crestPaths(h,n)
   let crest=0
@@ -114,14 +123,18 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     state.step(dt)
     for(let i=0;i<h.length;i++){
       const d=state.water[i], w=state.wet[i], s=state.salt[i]*(1-w)
-      const retention=Math.max(0,Math.min(1,2.7*(normal.getY(i)-.41)))
+      const retention=support[i]
       const fraction=d>0?state.air[i]/d:0
-      const film=Math.min(1,Math.max(0,5*(fraction-.26-11*pore[i])))
+      const film=Math.min(1,Math.max(0,7*(fraction-.29-13*pore[i])))
       const f=film*retention*Math.min(1,Math.max(0,(d-.55*pore[i])*170))
       // Follow the hydraulic head in hollows, cap the sheet on steep faces.
       p.setY(i,h[i]+.003+Math.min(.066,d)*.88*retention)
-      const g=f*(.9+pore[i]*5)+s*.87+.009+.13*w*pore[i]*30
-      color.setXYZW(i,g,g,g,Math.min(.96,.45*w+.71*f+s))
+      const raft=Math.min(1,f+s)
+      const glint=w*sheen[i]*(1-raft)
+      const value=f*(.81+pore[i]*6)+s*.92+.012
+      const damp=w*(1-raft)
+      color.setXYZW(i,value+.32*glint,value+.44*glint,value+.5*glint,
+        Math.min(.97,.31*damp+.96*raft+.16*glint))
     }
     p.needsUpdate=true
     color.needsUpdate=true
