@@ -123,3 +123,12 @@ Re-rendered all eight views at 400 × 225, with a second 13° lens and a grazing
 59. Salt wide, detail and low. Flat drying fronts, soft ring detail and no side lighting. Instanced oriented salt plates in groups along the final wet contour and froze the fully dry display. Grain relief appears at grazing angles but remains subtle at distance.
 60. Spring at 720p, low and magnified. New height coordinates folded across small ridges, converged at the centre and overemphasised each terrace. Baked grain and seams from world coordinates into a monotone atlas and blended the bottom into silt. Central spokes clear and horizontal lines recede. The right bank is still angular.
 61. WebGPU eye and pond with the carpet hidden, target inspected alone, then both restored. Dark reflection, inverted projected V and wrong wave offset. Matched the native target origin and initialized camera coordinates before the first capture. Both backends now reflect foliage through the same tear. Also verified spring and inspected consecutive frames for six views.
+62. Salt low, wide, eye and close. Crowded plates, excessive small triangles and soft distant grains. Reduced the low budget to 2400 plates, used pairs and enlarged the surviving grains. Relief remains visible at grazing angles. The dry crust loses fine spikes at distance.
+
+## Verification after pass 62
+
+All eight views rendered in WebGL 2 at 1280 × 720, with a 13° lens and grazing camera as well as the fixed study camera. Checked all eight through the WebGPU backend and reviewed enlarged four-frame strips for pond, film, pollen, spring, deep and rock. The full suite passed 449/449.
+
+Chromium SwiftShader WebGL 2 at 512 × 288 low, four warmup frames and ten timed frames with synchronous pixel readback. Median milliseconds were 301.7 pond, 305.0 eye, 223.0 rock, 432.8 spring, 281.8 deep, 191.4 salt, 74.2 film and 63.8 pollen. Repeated the first three benchmark cases (spring, rock and salt) alone after concurrent GPU checks and the low salt change. No RTX throughput claim.
+
+Keep rock and spring out of the portfolio. Close foam still shows polygonal cell walls and the spring has angular banks. The new canopy can obscure too much glass from the high camera. Further studies deferred.

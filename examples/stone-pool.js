@@ -128,7 +128,7 @@ function efflorescence(scene, terrain, low) {
   const p=new T.Vector3(), a=new T.Vector3(), b=new T.Vector3()
   const normal=new T.Vector3(), up=new T.Vector3(0,1,0)
   const shape=new T.BoxGeometry(1,1,1)
-  const mesh=new T.InstancedMesh(shape,new T.MeshLambertMaterial(),low?11500:43000)
+  const mesh=new T.InstancedMesh(shape,new T.MeshLambertMaterial(),low?2400:43000)
   const cube=new T.Object3D(), tint=new T.Color()
   let count=0
   for(let i=0;i<mesh.count*2 && count<mesh.count;i++){
@@ -140,8 +140,8 @@ function efflorescence(scene, terrain, low) {
     p.addScaledVector(a,u*v).addScaledVector(b,u*(1-v))
     if(Math.abs(p.y-.191)>.004+.003*rand() || noise(4*p.x,6*p.z)<.33) continue
     normal.crossVectors(a,b).normalize()
-    const size=.004+.016*rand()**3
-    for(let j=0;j<4 && count<mesh.count;j++){
+    const size=(.004+.016*rand()**3)*(low?1.31:1)
+    for(let j=0;j<(low?2:4) && count<mesh.count;j++){
       const span=size/(1+.43*j)
       cube.position.copy(p).addScaledVector(normal,.0027)
       cube.position.addScaledVector(a,j*.047).addScaledVector(b,(rand()-.5)*.24)
