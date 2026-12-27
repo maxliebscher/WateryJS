@@ -758,15 +758,35 @@ export function createReefLife({seed=423,light=false}={}){
     for(const [q,w] of bumps)mound(q,w,w*.63,margin,6)
   }
   function squirt(o,r){
-    const c=pick([0x952953,0xc34c32,0x673f86])
-    grid(16,12,c,(u,t)=>{
-      const w=r*(.33+.13*sin(PI*t*1.73)+.08*t)*(t>.92?.45:1)
-      return [o.clone().add(radial(tau*u,w,r*(t===1?1.4:2.41*t))).addScaledVector(up,.004*sin(tau*u*6)),t===1?.01:t>.9?4:.45+t]
-    })
-    const neck=o.clone().addScaledVector(up,r*1.19)
-    const vent=o.clone().add(V(r*.49,r*1.94,.04*r))
-    rod(neck,vent,r*.23,r*.14,c,10)
-    mound(vent,r*.12,r*.03,new Color(0x331627),8)
+    const c=pick([0xa44556,0xcc5736,0x775285])
+    const direction=o.x*19+o.z*9,lean=.16+.18*sin(direction)
+    const lip=c.clone().lerp(new Color(0xffddb6),.53+.23*rand())
+    function pore(origin,h,w,a,tilt,bulb){
+      // Turn the wall back down inside the siphon. Four scallops
+      // on the exhalant opening and eight on the branchial siphon.
+      const ring=(b,t)=>{
+        const folds=cos((bulb?8:4)*b+direction)
+        const drift=h*tilt*t*t
+        const flare=bulb?1+.64*sin(PI*t*1.39)-.24*t:1-.26*t
+        const width=w*(flare+.28*t**6)*(1+.076*cos(5*b+8*t)+.09*folds*t*t)
+        const p=origin.clone().add(radial(a,drift,h*t))
+        return p.add(radial(b,width,.095*w*folds*t**5))
+      }
+      grid(24,12,c,(u,t)=>[ring(tau*u,t),.38+.91*t+.16*cos(u*tau*9),0,-.39])
+      const end=origin.clone().add(radial(a,h*tilt,h))
+      grid(24,4,lip,(u,t)=>{
+        const p=ring(tau*u,1).lerp(end,.41*t)
+        p.y-=t*t*w*.94
+        return [p,.022+2.32*(1-t)**3]
+      })
+      grid(24,1,new Color(0x301222),(u,t)=>{
+        const p=ring(tau*u,1).lerp(end,.41+.59*t)
+        p.y-=w*.94
+        return [p,.18]
+      })
+    }
+    pore(o,r*(1.99+.22*cos(direction)),r*.302,direction,lean,true)
+    pore(o.clone().addScaledVector(up,r*.94),r*.76,r*.166,direction+2,.63,false)
   }
   for(let i=0;i<80;i++){
     const x=13+rand()*5,z=rand()*3-2
