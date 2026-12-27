@@ -6,7 +6,7 @@ const V=(x,y,z)=>new Vector3(x,y,z)
 const up=V(0,1,0)
 const radial=(a,r,h=0)=>V(r*cos(a),h,r*sin(a))
 const bed=(x,z)=>-.18+.09*sin(3*x+z)*cos(z*2)+.052*sin(6*z-x*3)
-  +.75*exp(-((x-5)**2+z*z)*.55)+.65*exp(-((x-10)**2)/5-z*z*.43)
+  +.75*exp(-((x-5)**2+z*z)*.55)+.94*exp(-((x-10)**2)/5-(z+.22)**2*.52)
 
 // Stitch rings, sharing seams for continuous normals on the living margins.
 function patch(coarse=false){
@@ -314,11 +314,22 @@ export function createReefLife({seed=423,light=false}={}){
       const fork=t=>at(start+t*(1-start)).add(radial(a+1.2,.52*t*(2-t),-.22*t))
       limb(fork,.039,10)
     }
-    for(let i=0;i<13;i++){
-      const p=at(.73+.24*rand()).add(radial(i*2.4,.065))
-      if(i%6===0)plates(p,.11,pick(rose))
-      else if(i%5===0)sponge(p,.07,pick(earth))
-      else mound(p,.092,.103,pick(earth),10)
+    // The sponge crust follows the last curved section of wet wood.
+    const start=.64+.11*cos(phase)
+    const crust=(b,v)=>{
+      const t=start+(.985-start)*v
+      const w=(.063+.069*sin(PI*v)**.52)*(.91+.14*sin(5*b+11*v)+.095*cos(9*b-13*v))
+      return at(t).add(radial(b,w))
+    }
+    grid(20,22,pick(earth),(u,v)=>[crust(tau*u,v),.6+.32*sin(u*43+v*37)+.19*cos(v*58)])
+    for(let i=0;i<(light?12:34);i++){
+      const q=crust(i*2.4,rand())
+      if(i===2)plates(q,.085,pick(rose))
+      else if(i===5)sponge(q,.052,pick(earth))
+      else {
+        const w=.009+rand()*.026
+        mound(q,w,w*.89,pick([0x876b56,0xb49274,0x806059,0xd1bea6]),6)
+      }
     }
   }
   for(let i=0;i<4;i++){
@@ -339,10 +350,21 @@ export function createReefLife({seed=423,light=false}={}){
         p.clone().add(radial(a,u*.48,.18*u)).add(radial(a+1.57,.23*(t-.5)*sin(PI*u))),1.2+t],false)
     }
   }
-  for(let i=0;i<165;i++){
-    const x=8.1+rand()*3.8,z=rand()*2.2-1.6
-    const o=V(x,bed(x,z)+.2,z)
-    plates(o,.07+rand()*.16,pick([0xeab573,0xbd863e,0xffdb94,0x927547]))
+  // Foliose colonies turn up along a ruffled, pale growing lip.
+  function lettuce(o,r,c){
+    const phase=rand()*tau
+    grid(light?28:56,8,c,(u,t)=>{
+      const a=u*tau
+      const fold=sin(5*a+phase+1.6*t)+.41*sin(11*a-3*t+phase)
+      const w=r*t*(1+.122*fold+.09*sin(3*a+phase))
+      const q=o.clone().add(radial(a,w,r*(.27*t*t+.105*fold*t+.084*sin(3*a)*t)))
+      return [q,.3+.74*t+1.85*t**14+.11*fold*t]
+    })
+  }
+  for(let i=0;i<430;i++){
+    const x=8.1+rand()*3.8,z=rand()*2.5-1.35
+    const o=V(x,bed(x,z)+.24+.09*sin(8*x+4*z),z)
+    lettuce(o,.065+rand()*.16,pick([0xeab573,0xbd863e,0xffdb94,0x927547]))
   }
   const surface=patch()
   surface.grid(light?152:320,light?108:220,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
