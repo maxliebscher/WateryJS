@@ -81,8 +81,8 @@ export function iceMargin(cover,size,seed,light,puddle=false){
         const u=Math.cos(angle)*(.51+.49*r()),v=Math.sin(angle)*(.64+.36*r())
         const dx=a*u*c-b*v*s,dy=a*u*s+b*v*c
         const rim=Math.max(0,(-.25*dx-.97*dy)/a)
-        vertex(cx+dx,cy+dy,h*(1+tilt*u),shade*(.68+.37*v)+.47*rim)
-        vertex(cx+dx,cy+dy,-.00015,.048)
+        vertex(cx+dx,cy+dy,h*(.78+tilt*u+.14*Math.sin(angle*7+t)),shade*(.68+.37*v)+.47*rim)
+        vertex(cx+dx*.87,cy+dy*.87,-.00011,.048)
       }
       for(let j=0;j<sides;j++){
         const p=base+2*j,q=base+2*((j+1)%sides)

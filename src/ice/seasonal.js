@@ -235,9 +235,15 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(margin){
     const u=meshUV().x
     const facet=(puddle?vec3(.62,.39,.19):frost).mul(u.sub(2).max(0)).mul(micro.b.mul(.24).add(.78))
-    const lit=puddle?facet:mix(facet,sky,fresnel.mul(.82)).add(facet.mul(glintFactor()))
-    function glintFactor(){
-      return sky.r.smoothstep(.52,1.3).mul(micro.b).mul(.44)
+    let lit=facet
+    if(!puddle){
+      const face=positionWorld.dFdx().cross(positionWorld.dFdy()).normalize()
+      const bevel=face.y.abs().smoothstep(.42,.88).oneMinus()
+      const coarse=noise(positionWorld.xz.mul(.42).add(positionWorld.y))
+      const inner=vec3(.21,.36,.39).mul(face.dot(vec3(-.25,.153,-.956)).mul(.38).add(.64))
+      const chipped=mix(facet,inner.add(coarse.mul(.16)),bevel)
+      const glint=sky.r.smoothstep(.52,1.3).mul(micro.b).mul(.44)
+      lit=mix(chipped,sky,fresnel.mul(.54).mul(bevel.oneMinus())).add(facet.mul(glint))
     }
     material.colorNode=mix(material.colorNode,lit,u.smoothstep(1.2,1.5).mul(puddle?1:age.smoothstep(.03,.42)))
   }
