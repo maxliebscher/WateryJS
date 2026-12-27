@@ -1,5 +1,7 @@
 # Open bay
 
+See [optical diagnostics and motion checks](film-review.md) for the latest film revision.
+
 Use Node 24 and Blender 5.2. The bay has a four-metre span, a tilted basalt
 outcrop, a submerged shelf and a sloping sand bed. The 50 mm camera starts
 three metres above still water and advances 28 cm over six seconds.

@@ -850,6 +850,10 @@ def sheet(index, vertices, triangles):
     # Accumulated air governs the fold. A one-frame vertical velocity
     # spike must not turn a previously transparent raft solid.
     fold = np.clip((rho-2)/11,0,1)*np.clip(1.02-1.6*age,0,1)
+    if mesh_res:
+        # Keep a deeper scattering column on the compressed, air-rich
+        # side of a fold while the thin perimeter drains independently.
+        fold = np.maximum(fold,np.clip((rho-1.6)/5,0,1)*np.clip(1.16-1.42*age,0,1))
     blend = math.sin(math.pi*(index%period)/period)**2
     aperture = dome = 0
     for start, weight in ((9,blend),(12,1-blend)):
@@ -890,7 +894,7 @@ def sheet(index, vertices, triangles):
     gap = wall_gap(data)
     contact = np.minimum((.0055-gap)*190,np.minimum(data[:,17]-.055,data[:,2]+.08)*4)
     if mesh_res:
-        contact = np.minimum((.42/meta["res"]+.003/scale-gap)*160,np.minimum(data[:,17]-.18,data[:,2]+.06)*4)
+        contact = np.minimum((.42/meta["res"]+.003/scale-gap)*160,np.minimum(data[:,17]-.18,data[:,2]+.078)*8)
         signed = np.minimum(signed,gap*180)
     signed = np.maximum(signed, np.minimum(contact,(gap+.002)*200))
     fold = np.maximum(fold,np.clip(contact*2,0,1))
