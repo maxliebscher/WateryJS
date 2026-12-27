@@ -85,6 +85,7 @@ function patch(coarse=false){
       }
       for(let i=0;i<positions.length;i+=3){
         const k=cell(i)
+        if(k<0||k>=top.length)continue
         top[k]=Math.max(top[k],positions[i+1])
       }
       for(let i=0;i<positions.length;i+=3){
@@ -229,7 +230,8 @@ export function createReefLife({seed=423,light=false}={}){
   function mound(p,r,h,c,n=10){
     const s=rand()*6
     if(p.z>.5&&p.z<1.6&&Math.abs(p.x-5)<1.55&&r>.12&&n<=16)boulders.push({p,r,h,s})
-    grid(n,n/2,c,(u,t)=>{
+    const sides=r<.035?Math.min(n,6):p.z < -2?Math.min(10,n):n
+    grid(sides,sides/2,c,(u,t)=>{
       const a=u*tau,b=(t-.5)*PI
       const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
       return [p.clone().add(radial(a,r*f*cos(b),h*f*sin(b))),.27+t*t]
@@ -250,8 +252,8 @@ export function createReefLife({seed=423,light=false}={}){
       // Close the lip by winding back towards the support. Concentrate
       // samples around the bend and blend the pale growth band into it.
       const near=p.z>-.95&&r>.17
-      const segments=near?(light?48:80):28
-      grid(segments,near?14:8,c,(u,t)=>{
+      const segments=near?(light?42:66):r<.13?16:24
+      grid(segments,near?12:6,c,(u,t)=>{
         const a=u*tau
         const reach=sin(PI*t)
         const scallop=sin(4*a+s+reach*.92)+.44*sin(9*a-2*s+reach)
@@ -348,7 +350,7 @@ export function createReefLife({seed=423,light=false}={}){
     for(let i=0;i<8;i++){
       const b=i*2.4,h=r*(.45+rand())
       const o=p.clone().add(radial(b,r*.52*rand()))
-      grid(r<.1?10:20,r<.1?9:18,c,(u,t)=>{
+      grid(r<.1?8:16,r<.1?7:14,c,(u,t)=>{
         const a=u*tau
         const inside=t>.78,y=inside?1-(t-.78)*2.1:t/.78
         const w=r*(.154+.024*sin(6*y+i)+.009*sin(a*5+y*6))*(inside?.65:1)
@@ -363,7 +365,7 @@ export function createReefLife({seed=423,light=false}={}){
     rod(p,o,r*.18,r*.16,c)
     for(let i=0;i<48;i++){
       const a=i*2.4,d=worm?1:sqrt(rand()),l=r*(.52+.5*rand())
-      grid(7,11,c,(u,t)=>{
+      grid(worm?3:7,worm?4:11,c,(u,t)=>{
         const w=r*(worm?.014:.067)*(1-.55*t+.35*t**6)*(1-t**25)
         const q=o.clone().add(radial(a+.25*sin(5*t+i),d*l*t,l*t*(1.15-.52*d))).add(radial(tau*u,w))
         return [q,.31+1.9*t*t,t*t*r*.34]
@@ -450,7 +452,8 @@ export function createReefLife({seed=423,light=false}={}){
   // Foliose colonies turn up along a ruffled, pale growing lip.
   function lettuce(o,r,c){
     const phase=rand()*tau
-    grid(light?28:56,8,c,(u,t)=>{
+    const tiny=r<.075
+    grid(tiny?14:light?28:44,tiny?3:6,c,(u,t)=>{
       const a=u*tau
       const fold=sin(5*a+phase+1.6*t)+.41*sin(11*a-3*t+phase)
       const w=r*t*(1+.122*fold+.09*sin(3*a+phase))
@@ -583,7 +586,7 @@ export function createReefLife({seed=423,light=false}={}){
       if(depth){
         for(let i=-1;i<=1;i++)branch(q,.69*a+i*(.48+rand()*.45),l*.69,depth-1)
       }else{
-        grid(24,4,new Color(0xffcb96),(u,t)=>{
+        grid(16,3,new Color(0xffcb96),(u,t)=>{
           const w=.003+t*(.005+.004*cos(8*tau*u))
           return [q.clone().add(radial(tau*u,w,.013*t+.004*t*cos(8*tau*u))),.65+t,weight(q)]
         })

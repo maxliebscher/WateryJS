@@ -47,24 +47,41 @@ not rebuild geometry or create temporary vectors.
 The generator stitches rings into folded plates, branching skeletons,
 hollow chimneys and soft tissue. The same swell phase drives ribbons and
 fans with different flexibility along each stem. A height survey estimates
-occlusion along eight directions. A generated texture packs grain, tissue
-detail and caustics. View distance controls attenuation and backscatter.
+occlusion along eight directions. At construction, the triangles also cast
+into a 2048 × 1280 sun-space depth map. Nine depth comparisons per vertex
+bake cool shadows into the colours. This lighting stays fixed as blades sway.
+A generated texture packs grain, coral calices, sponge pores and caustics. View distance controls attenuation and backscatter.
 The shafts, thin-edge light and surface transmission are shader approximations.
 The surface does not refract an external scene. School paths are analytic
 and fish can intersect branches.
 
 Terrain sections share vertex attributes and have separate index buffers
 and bounding spheres. The canopy is culled separately. Approximate submitted
-triangle counts at 16:9 with the default seed, including the water, follow.
+triangle counts below use a 16:9 frustum, the default seed and time 1.5 s.
+They include water geometry and count each visible mesh once. Transparent
+surfaces can require a second pass.
 
 | View | High | Light |
 | --- | ---: | ---: |
-| Thorns | 1.54 M | 0.57 M |
-| Garden | 1.95 M | 0.87 M |
-| Roots | 2.14 M | 1.06 M |
-| Grass | 1.18 M | 0.59 M |
+| Thorns | 1.50 M | 0.56 M |
+| Garden | 2.61 M | 1.00 M |
+| Roots | 2.04 M | 0.90 M |
+| Grass | 1.25 M | 0.59 M |
 
-These are frustum counts. The target of 60 fps at 2560 × 1440 on an RTX 3080
+### Software timing
+
+In headless Chromium with ANGLE SwiftShader and a 640 × 360 viewport,
+the Garden view took the following times in milliseconds per frame.
+Each run used one warm-up frame at 1.5 s, then three frames spaced 1/60 s
+apart in simulation time. Wall time includes camera and habitat updates,
+rendering and a synchronous one-pixel WebGL readback. It excludes setup.
+
+| Setting | Drawing buffer | Samples (ms) | Median (ms) |
+| --- | --- | --- | ---: |
+| High | 640 × 360 | 4653, 4397, 4464 | 4464 |
+| Light | 480 × 270 | 1121, 1039, 961 | 1039 |
+
+The sample is small and specific to the software renderer. The target of 60 fps at 2560 × 1440 on an RTX 3080
 still needs hardware timing. The software checks covered WebGL 2 and a WebGPU
 offscreen render. Chromium lost the software device during WebGPU presentation.
 Run `node --test test/reef-life.test.mjs` to check geometry, time reversal
