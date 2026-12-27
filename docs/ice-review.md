@@ -217,3 +217,46 @@ cache and Blender 5.2 CPU at 320 × 180 with ten samples. The maximum
 sampled process RSS was 3,078 MiB. This is not a GPU memory estimate.
 The refined grid had finite elevation and snow values on all 1,185,912
 vertices. Its highest point was 63.81 m above the ice.
+
+## Seventh pass
+
+Each row records a separate Cycles frame comparison. The first three
+use the new stack spacing, 4–6 introduce the cliff changes, 7–10 add
+block relief and vary the frost, and 11–13 test shore ice. The last
+five use the revised powder, lens films and gully snow with a fresh
+2048² bake at 320 × 180 and ten CPU samples.
+
+| Check | Frame | First issue | Second issue | Third issue | Decision |
+|---|---|---|---|---|---|
+| 1 | 0 | Front lids too white | Lower two merge | Black fork on stone | Separate clear and cloudy films and carve the stone |
+| 2 | 24 | Flat bright oval | Weak crescent | Regular small beads | Put the highlight on the sunward shoulder |
+| 3 | 77 | White spot under reflection | Hard central slash | Smooth block at right | Vary transmission and refine granite |
+| 4 | 239 | Snow hotspot on cliff | Even left snow lid | Blank ice at bank | Keep broader buttresses and reduce snow weight |
+| 5 | 200 | Bright central gully | Round shoreline blocks | Clean mirror | Clip block shoulders and vary snow depth |
+| 6 | 145 | Single prominent cut | Open centre | Smooth lower rock | Add sparse seams and frost along the banks |
+| 7 | 0 | Foreground lids touch in projection | Bright upper disc | Deep shadow on left | Reduce middle film opacity and retain joint relief |
+| 8 | 24 | Wide pale centre | Thin crescent | Smaller lids merge with water | Tie cloudiness to depth in the opening column |
+| 9 | 239 | Bright snow below summit | Dark cap undersides | Little ice texture | Protect the skyline and vary only the face |
+| 10 | 145 | Bare reflected sky | Muted wet band | Very faint cracks | Test blown powder off centre |
+| 11 | 145 | Streaks too straight | Bright left patch | Dark margin | Scatter a thinner dusting across each drift |
+| 12 | 200 | Repeated streak direction | Hard stripe on left | Strong snow patch reflected | Bend and thin the snow and ease the gully mask |
+| 13 | 239 | Left streak cuts across trees | Right streak clips edge | Summit snow too bright | Keep sparse fractures and weaken both streaks |
+| 14 | 0 | Small apparent gap | Soft stone grain | Brightest lens still pale | Keep clear middle layer and recessed stone |
+| 15 | 77 | Reflection obscures timber tips | Small chips blend | High contrast score | Retain the crossing and avoid extra glare |
+| 16 | 145 | Powder nearly disappears | Fine cracks fade | Wet line thin | Keep the quieter reflected sky |
+| 17 | 200 | Dark forest floor | Little sky above crest | Fine frost unresolved | Preserve the framing and tree light |
+| 18 | 239 | Bright central snow | Distant cap detail soft | Thin branches blend | Keep the less prominent snow and broken reflections |
+
+Two 12-frame runs covered frames 161–172 at 224 × 126 and 12 samples.
+The first showed a hard white bar crossing the left reflection. After
+dispersing the powder, the final 2048² cache gave a mean absolute
+display luma change of 6.93/255 (maximum pair mean 7.08). Reprojecting
+the ice with the camera poses in `tools/film/motion.py` reduced these
+to 4.17 and 4.36. No abrupt pop was visible. Reflected trees and
+submerged logs move relative to the ice, so these numbers include
+parallax. Individual needles and subpixel scores still need a native
+resolution check.
+
+The five shared granite meshes and the 196,608-triangle foreground
+variant had finite positions and no zero-area faces. The refined
+terrain and snow fields were finite across 1,185,912 vertices.

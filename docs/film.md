@@ -103,11 +103,19 @@ altitude and drainage also drive displaced snow and a finer shading
 mask. This approximates accumulated erosion and deposition in a static
 scene. It does not simulate weather over time.
 
-The final camera levels out to include the reflected summit. Close
-gas lenses use 96 radial segments in Cycles. The browser uses a
-lower-resolution sphere with a translucent rim. Granite instances
-share the same five shapes. Only Cycles adds the snow skirts, scree,
-fine tracks and lichen. Keep the two Python files together when moving
+The camera eases to rest at both ends. In the browser the public
+shot holds on the reflected summit. Click to replay it. In Cycles the
+scene seed stays fixed during the shot. Each large gas pocket uses
+96 segments around its edge. Latitude and sun direction control the
+frost on its upper surface. The browser approximates this with a
+translucent sphere compressed into a lens.
+
+The five shared granite shapes gain chipped edges and recessed joints
+in Cycles. The opening block uses three subdivision steps. A narrow
+wet band follows ice level. Broken snow caps carry hanging icicles.
+Broad buttresses and diagonal bedding blend into the existing divide
+below the skyline. Shallow snow collects in two incised channels.
+The film pass also adds scree, fine tracks, frost flowers and lichen. Keep the two Python files together when moving
 the renderer to a render node. Use a fresh cache and frame folder after
 updating the scene.
 
