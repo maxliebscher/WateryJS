@@ -33,7 +33,11 @@ export function gasLayers(seed,n,count,vessel){
           continue
         }
         p[id]=Math.max(p[id],255*f*ramp(1,.54,d))
-        p[id+1]=Math.max(p[id+1],255*f*ramp(.54,.91,d)*ramp(1.3,.96,d)*(.52+.45*v))
+        // Transform the elliptical rim back to sheet coordinates so every
+        // gas disc catches the same raking sun, regardless of its rotation.
+        const along=.25*(u*c-v*s)+.966*(u*s+v*c)
+        const glow=vessel?.52+.45*v:.22+.56*Math.max(0,along)+.14*along*along
+        p[id+1]=Math.max(p[id+1],255*f*ramp(.61,.96,d)*ramp(1.27,.97,d)*glow)
       }
   }
   for(let i=0;i<(vessel?18800:3800);i++){
@@ -41,7 +45,7 @@ export function gasLayers(seed,n,count,vessel){
     const stack=r()<.17,start=Math.floor(count*r())
     for(let k=0;k<count;k++)if(k===start||stack&&r()<.74){
       const size=a*(.6+.6*r())
-      lens(k,x+k*.3,y+k*.14,size,size*.89,r()*6)
+      lens(k,x+k*.3,y+k*.14,size,size*(vessel?.89:.82),r()*6)
     }
   }
   // Needles advance in rows from competing fronts. A grain boundary

@@ -79,7 +79,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       }
       const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
       col=col.mul(lens.x.mul(vessel?.4:.97).oneMinus()).toVar()
-      col=col.add(frost.mul(lens.y).mul(vessel?1.08:.49)).toVar()
+      const energy=vessel?frost.mul(1.08):frost.mul(trans.pow(depth)).mul(.91-.34*depth)
+      col=col.add(energy.mul(lens.y)).toVar()
     }
   }
   if(puddle){
@@ -104,11 +105,19 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const veil=distance.smoothstep(.0001,.001).oneMinus().mul(striae.add(.22).max(0)).mul(.27).mul(noise(p.mul(1.7)).add(.43))
       col=col.add(frost.mul(veil).mul(cracks)).toVar()
     }
-    for(const [x,y,r] of [[-.73,1.82,1.84],[-.73,1.82,1.846],[-.71,1.82,1.886],[1.84,2,2.01]]){
-      const dist=p.sub(vec2(x,y)).length().sub(r).abs()
-      const width=dist.fwidth().max(.00038)
-      const line=dist.div(width).smoothstep(0,1).oneMinus().mul(.00021).div(width)
-      col=col.add(line.mul(micro.b).mul(cracks)).toVar()
+    // Blade contact trails off at either end of a stroke. Resolve
+    // both scored edges and the bright burr on the trailing side.
+    for(const [x,y,r] of [[-.24,1.08,.975],[-.26,1.1,1.025],[1.84,2,2.01]]){
+      const offset=p.sub(vec2(x,y))
+      const signed=offset.length().sub(r)
+      const width=signed.fwidth().max(.00026)
+      const pressure=noise(offset.mul(.52)).add(.32).clamp()
+      const spacing=pressure.mul(.0011).add(.00027)
+      const blade=signed.abs().sub(spacing).abs()
+      const line=blade.div(width).smoothstep(0,1).oneMinus().mul(.00025).div(width)
+      const burr=signed.sub(spacing).abs().smoothstep(.0001,.004).oneMinus()
+        .mul(micro.b.smoothstep(.64,.89)).mul(.17)
+      col=col.add(line.add(burr).mul(pressure).mul(cracks)).toVar()
     }
   }
   const reflected=v.negate().reflect(normal)
