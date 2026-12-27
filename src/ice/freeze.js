@@ -47,12 +47,17 @@ export function gasLayers(seed,n,count,vessel){
           continue
         }
         if(d>1.3)continue
-        p[id]=Math.max(p[id],255*f*ramp(1,.54,d))
+        // The meniscus occupies a smaller fraction of a broad disc.
+        // Preserve the integrated rim energy on subpixel inclusions.
+        const width=vessel?.31:Math.min(.36,.085+.95/b)
+        p[id]=Math.max(p[id],255*f*ramp(1,.98-width,d))
         // Transform the elliptical rim back to sheet coordinates so every
         // gas disc catches the same raking sun, regardless of its rotation.
         const along=.25*(u*c-v*s)+.966*(u*s+v*c)
-        const glow=vessel?.52+.45*v:.22+.56*Math.max(0,along)+.14*along*along
-        p[id+1]=Math.max(p[id+1],255*f*ramp(.61,.96,d)*ramp(1.27,.97,d)*glow)
+        const caustic=Math.max(0,along)**5
+        const glow=vessel?.52+.45*v:.12+.54*Math.max(0,along)+.47*caustic
+        const edge=ramp(.94-width,.96,d)*ramp(.97+width,.97,d)
+        p[id+1]=Math.max(p[id+1],255*f*edge*glow)
       }
   }
   for(let i=0;i<(vessel?18800:3800);i++){
