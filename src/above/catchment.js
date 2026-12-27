@@ -188,12 +188,15 @@ const stations=[
 function migration(map){
   const best=new Float32Array(N*N)
   const previous=new Uint8Array(map.length)
+  const last=stations.map(()=>[0,0])
   const knots=stations.map(()=>[0,0])
   for(let epoch=0;epoch<=18;epoch++){
     // Avulsion leaves the first loop outside the next active belt.
     if(epoch>0 && epoch<7)continue
     const t=epoch/18
     for(let i=0;i<stations.length;i++){
+      last[i][0]=knots[i][0]
+      last[i][1]=knots[i][1]
       const [x,y,dx,dy]=stations[i]
       const surge=t+.087*Math.sin(16*t+i*1.38)*Math.sin(Math.PI*t)
       knots[i][0]=x+dx*surge
@@ -212,6 +215,13 @@ function migration(map){
         const u=j/20,x=position(0,u),y=position(1,u)
         const dx=position(0,u+.05)-x,dy=position(1,u+.05)-y
         const length=Math.hypot(dx,dy)
+        // Normal displacement controls the width of the ridge left
+        // by the receding inner bank. Stalled reaches retain pools.
+        const mx=x-last[k][0]*(1-u)-last[k+1][0]*u
+        const my=y-last[k][1]*(1-u)-last[k+1][1]*u
+        const advance=Math.abs(mx*dy-my*dx)/length
+        const width=12+Math.min(27,.32*advance)
+        const height=.43+.53*Math.tanh(advance/56)
         const half=64+14*Math.sin((k+u)*2.1+t*4)+7*Math.cos(k*3+u*3)
         const cx=Math.floor(x/4+256),cy=Math.floor(y/4+256)
         for(let v=Math.max(0,cy-34);v<=Math.min(N-1,cy+34);v++){
@@ -227,8 +237,14 @@ function migration(map){
               ? 2.12-.071*Math.abs(bank)+.61*Math.sin(.014*x+.021*y)
               : epoch===18
               ? Math.min((half-bank)*.16,(half+bank+14)*.044,5)
-              : -.68+.61*Math.cos(.083*bank+epoch*.7)+.19*age+.28*Math.sin(.017*x+.009*y+epoch)
+              : -.31-height*Math.exp(-((bank+39)**2)/(width*width))
+                +.41*Math.sin(.013*x+.008*y+epoch)+.18*age
             const former=previous[4*i+3]
+            if(epoch>0 && epoch<18 && former!==255){
+              const deposit=Math.min(1,(76-Math.abs(bank))/24)
+              const substrate=former?(previous[4*i+2]-64)/32:-1.1
+              depth=substrate+deposit*(depth-substrate)
+            }
             if(epoch>0 && former===255){
               // A cutoff fills from its sides first. Overwash thins
               // across a broad bench, leaving the deep core open.
