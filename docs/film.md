@@ -106,8 +106,15 @@ scene. It does not simulate weather over time.
 The camera eases to rest at both ends. In the browser the public
 shot holds on the reflected summit. Click to replay it. In Cycles the
 scene seed stays fixed during the shot. Each large gas pocket uses
-96 segments around its edge. Latitude and sun direction control the
-frost on its upper surface. The browser approximates this with a
+96 segments around its edge. The two nearly parallel interfaces
+are approximated by straight transmission and a local scattering
+term on the curved surface. Vertex alpha stores transmission and RGB
+stores the blue-green return. This avoids tracing an extra glass
+bounce for every layer, at the cost of omitting internal reflections.
+A seeded frost pattern, a sunward crescent and attenuation along the
+opposite edge leave a clear centre. Small secondary pockets and
+radial splits sit at the parent depth. Surface hoarfrost uses tapered
+branches with four pairs of side arms. The browser approximates this with a
 translucent sphere compressed into a lens.
 
 The five shared granite shapes gain chipped edges and recessed joints

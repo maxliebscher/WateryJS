@@ -260,3 +260,46 @@ resolution check.
 The five shared granite meshes and the 196,608-triangle foreground
 variant had finite positions and no zero-area faces. The refined
 terrain and snow fields were finite across 1,185,912 vertices.
+
+## Eighth pass
+
+Blender 5.2 CPU, 2048² cache, native 1280 × 720 camera gate, 240 × 220
+render borders. These are separate visual comparisons of the same
+regions. The first six compare the previous film to thin transmission,
+the next six check the patch and edge treatment, and the last six check
+depth falloff. The first two sets use 16 samples and the third uses 20.
+Crop origins are in pixels from the top left.
+
+| Check | Frame and origin | First difference | Second difference | Third difference | Decision |
+|---|---|---|---|---|---|
+| 1 | 0 (194,317) | Stone shows through | Pale radial spokes | Edge bright all round | Keep transmission and break up frost |
+| 2 | 20 (588,56) | Four distinct fronts | Similar white arcs | Smooth centre | Vary rim shapes |
+| 3 | 40 (680,70) | Stem visible inside lens | Thick left rim | Lower glow strong | Narrow the return |
+| 4 | 77 (575,102) | Fainter lower pocket | Round upper lid | Little surrounding frost | Seed satellites |
+| 5 | 110 (30,353) | Repeated scallops | Flattened stack | Background visible | Weaken deep edges |
+| 6 | 145 (354,421) | Less white fill | Crescent readable | Satellite barely visible | Keep real scale |
+| 7 | 0 | Clearer centre | Darker right lip | Long fissures | Shorten visible bright portions |
+| 8 | 20 | Lobed upper film | Deep crescent dominates | Dangling bright splits | Reduce crack width and brightness |
+| 9 | 40 | Underlying stem clearer | Less symmetric outline | Lower lid still bright | Attenuate lower return |
+| 10 | 77 | Upper rim thinner | Clear centre | Small pockets lost | Add rime to tiny pockets |
+| 11 | 110 | Repeated bright bands | Weak dark lip | Pale lower group | Grade by physical depth |
+| 12 | 145 | Thin pale crescent | Second edge very close | Dark centre | Avoid enlarging far bubbles |
+| 13 | 0 | Better layer separation | Small grains visible | Lower lens darker | Keep the stepped opacity |
+| 14 | 20 | Inner arcs dimmer | Some repetition remains | Fissures fainter | Preserve original column positions |
+| 15 | 40 | Timber crosses both discs | Muted lower edge | Fine splits soft | Keep the clear path |
+| 16 | 77 | Lower pocket almost clear | Upper edge still visible | Dust close to chip size | Keep projection scale |
+| 17 | 110 | Quieter deep stack | Bright left edge | Close rings merge at right | Keep depth tint |
+| 18 | 145 | Blue-green centre | Faint overlapping outline | Fine cracks unresolved | Preserve distance falloff |
+| 19 | 0 (60,65) | Long separate needles | Dense core | Hard trailing points | Thin the shafts and overlap the branches |
+| 20 | 0 (60,65) | Softer tail | Less coarse grain | Central tuft still dense | Retain finer barbs |
+| 21 | 239 (173,480) | Fewer broad dots | Disconnected tips | Narrow streak | Compare longer forks |
+| 22 | 239 (173,480) | Joined left edge | Airier tail | Right tip still granular | Keep the longer interlocking fans |
+
+The frost comparisons used 20 and 32 samples. Frames 0–2 showed a gradual
+shift of the column with no sudden changes. In the 2048² scene, all 2,059
+lenses stayed inside the slab. The largest thickness divided by horizontal
+width was 0.0674. The clear fraction at the top pole was 0.968.
+
+The summit control in frame 239 at (650,6) matched the previous revision
+pixel for pixel at eight samples. The frost patch in that frame intentionally
+changes. This check covers the selected region only.
