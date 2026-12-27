@@ -10,7 +10,7 @@ for(const name of views){
   if(view===name.toLowerCase())a.setAttribute('aria-current','page')
   document.querySelector('header').append(a)
 }
-const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl')})
+const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:!params.has('light')})
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),quality=params.has('light')?'light':'high'

@@ -103,3 +103,35 @@ export function iceMargin(cover,size,seed,light,puddle=false){
   geo.setIndex(ids)
   return geo
 }
+
+// Branched hoar grows from the same wind deposits as the surface shader.
+// Encode light in U and the snow threshold for each colony in V.
+export function frostFlowers(grain,size,seed,light){
+  const {data,width:n}=grain.image,r=randomStream(seed+811)
+  const xyz=[],uv=[],ids=[]
+  const density=(x,y)=>data[4*((Math.floor(x*n)&(n-1))+n*(Math.floor(y*n)&(n-1)))+2]/255-.5
+  for(let i=0;i<(light?5800:16800);i++){
+    const x=r(),y=.18+r()*.68
+    const deposit=density(.56*x,1.3*y)+.32*density(.6*x,4*y)
+    if(deposit<.26)continue
+    const threshold=Math.max(.055,.54-deposit)
+    const radius=.002+r()**2*.008
+    const origin=(x-.5)*size,z=(.5-y)*size
+    const branches=5+Math.floor(6*r())
+    for(let j=0;j<branches;j++){
+      const a=j*2.4+r()*.22,c=Math.cos(a),s=Math.sin(a)
+      const length=radius*(.38+r()),h=radius*(.28+r()*.95)
+      const w=length*(.065+r()*.13),base=uv.length/2
+      const u=origin+c*length*.53,v=z+s*length*.53
+      xyz.push(origin,z,0,u+s*w,v-c*w,h*.41,u,v,h*.78,
+        u-s*w,v+c*w,h*.41,origin+c*length,z+s*length,h)
+      for(const shade of [.14,.39,.87,.58,1.22])uv.push(2+shade,threshold)
+      for(const k of [0,1,2,0,2,3,1,4,2,2,4,3])ids.push(base+k)
+    }
+  }
+  const geo=new BufferGeometry()
+  geo.setAttribute('position',new Float32BufferAttribute(xyz,3))
+  geo.setAttribute('uv',new Float32BufferAttribute(uv,2))
+  geo.setIndex(ids)
+  return geo
+}

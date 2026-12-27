@@ -1,7 +1,7 @@
 import {impactPlates} from './plates.js'
 import {DataTexture,RGFormat,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {createWaterGrain} from '../microstructure.js'
-import {iceMargin} from './margin.js'
+import {iceMargin,frostFlowers} from './margin.js'
 import {iceSubstrate} from './substrate.js'
 import {gasLayers,impactField} from './freeze.js'
 import {edgeResponse,ramp} from './fracture.js'
@@ -22,7 +22,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     cover=generated.cover
     owned.push(bed,cover)
   }
-  const margin=relief?iceMargin(cover,size,seed,light,puddle):null
+  const margin=lake?frostFlowers(grain,size,seed,light):relief?iceMargin(cover,size,seed,light,puddle):null
   if(margin)owned.push(margin)
   const damage=uniform(0),advance=uniform(0),hit=uniform(new T.Vector2())
   const plates=puddle&&relief?impactPlates(seed):null
@@ -266,7 +266,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()
-  if(!vessel)col=mix(col,frost.mul(micro.b.mul(.32).add(.74)),white).toVar()
+  if(!vessel)col=mix(col,frost.mul(micro.b.mul(.32).add(.74)),lake?white.mul(.61):white).toVar()
 
   if(puddle){
     const delta=positionWorld.xz.sub(hit)
@@ -329,7 +329,16 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     material.colorNode=mix(col.mul(shade.oneMinus()).add(wet),rim,d.smoothstep(.354,.357))
   }
   if(relief)material.colorNode=material.colorNode.mul(solar)
-  if(margin){
+  if(lake){
+    const u=meshUV().x
+    const growth=snow.sub(meshUV().y).smoothstep(0,.14).mul(age.smoothstep(.04,.44))
+    const crystal=u.smoothstep(1.1,1.8)
+    material.positionNode=vec3(positionLocal.xy,positionLocal.z.mul(growth)
+      .sub(crystal.mul(growth.oneMinus()).mul(.0006)))
+    const facet=frost.mul(u.sub(2).max(0)).mul(micro.b.mul(.53).add(.69))
+    material.colorNode=mix(material.colorNode,facet,crystal.mul(growth))
+  }
+  if(margin&&!lake){
     const u=meshUV().x
     const facet=(puddle?vec3(.62,.39,.19):frost).mul(u.sub(2).max(0)).mul(micro.b.mul(.24).add(.78))
     let lit=facet
