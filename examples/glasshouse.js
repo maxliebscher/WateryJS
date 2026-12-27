@@ -25,9 +25,35 @@ export function glasshouse(scene,quality) {
   }
   c.fillStyle='#a5e2dc33'
   c.fillRect(0,260,1024,270)
+  // Frosted panes separate the direct foliage from the distant canopy.
+  const blur=paint(768)
+  blur.filter='blur(5px)'
+  blur.drawImage(c.canvas,0,0,768,768)
+  c.drawImage(blur.canvas,0,0,1024,1024)
+  const haze=c.createLinearGradient(0,0,0,440)
+  haze.addColorStop(0,'#e2ffff54')
+  haze.addColorStop(.33,'#daffe788')
+  haze.addColorStop(.55,'#8dc9a643')
+  haze.addColorStop(1,'#0b2614ed')
+  c.fillStyle=haze
+  c.fillRect(0,0,1024,550)
+  for(let x=0;x<1024;x+=215){
+    c.fillStyle='#061d15a0'
+    c.fillRect(x,0,4,490)
+    c.fillStyle='#e2fff9ae'
+    c.fillRect(x+4,0,1.7,490)
+    c.fillStyle='#ffffff33'
+    c.fillRect(x+6,115,209,2)
+  }
+  const dew=randomStream(62)
+  for(let i=0;i<8600;i++){
+    const x=dew()*1024, y=dew()*420
+    c.fillStyle=dew()<.5?'#fffef352':'#28582d29'
+    c.fillRect(x,y,.5+dew(),.6+dew()**14*16)
+  }
   // Overhanging branches with alternating, folded blades.
   for(let i=0;i<42;i++){
-    const root=r()*1024, span=45+210*r(), bend=(r()-.5)*210
+    const root=r()*1024, span=29+137*r(), bend=(r()-.5)*210
     c.strokeStyle='#202409'
     c.lineWidth=1+3*r()
     c.beginPath()
@@ -35,7 +61,7 @@ export function glasshouse(scene,quality) {
     c.quadraticCurveTo(root,span*.5,root+bend,span)
     c.stroke()
     for(let j=0;j<14;j++){
-      const t=j/14, length=20+42*r(), l=7+r()**3*38
+      const t=j/14, length=17+40*r(), l=4+r()**3*29
       c.save()
       c.translate(root+bend*t*t,t*span)
       c.rotate((j%2?1:-1)*(.35+r()))
@@ -45,7 +71,11 @@ export function glasshouse(scene,quality) {
         c.moveTo(0,0)
         c.bezierCurveTo(side*.88,-.04,side*.73,.54,0,1)
         c.quadraticCurveTo(-.08,.56,0,0)
-        c.fillStyle=`hsl(${81+r()*28} 78% ${l*(side===1?.63:1)}%)`
+        const blade=c.createLinearGradient(0,0,0,1)
+        const hue=81+r()*28
+        blade.addColorStop(0,`hsl(${hue} 73% ${l*.44}%)`)
+        blade.addColorStop(.9,`hsl(${hue} 85% ${l*(side===1?.77:1.55)}%)`)
+        c.fillStyle=blade
         c.fill()
       }
       c.restore()
