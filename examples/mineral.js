@@ -19,7 +19,7 @@ export function mineral(scene, camera, low) {
     d[i]=34-31*deep+light
     d[i+1]=195-139*deep+light
     d[i+2]=191-78*deep+light
-    d[i+3]=24+214*(1-Math.exp(-2.1*path))
+    d[i+3]=24+173*(1-Math.exp(-2.1*path))
   })
   const water=surfaceLayer(milk.canvas,8,low?80:144)
   const {position:p}=water.mesh.geometry.attributes
@@ -39,10 +39,12 @@ export function mineral(scene, camera, low) {
   camera.lookAt(0,0,.03)
   const uv=water.mesh.geometry.attributes.uv, base=uv.array.slice()
   const rise=vents(scene,camera,elevation,random,low)
+  const drift=steam(scene,camera,n,low)
   let time=0
   return dt=>{
     time+=dt
     rise(dt,time)
+    drift(time)
     for(let i=0;i<uv.count;i++){
       const u=base[i*2], v=base[i*2+1]
       const x=p.getX(i),z=p.getZ(i)
@@ -79,12 +81,12 @@ function vents(scene, camera, elevation, random, low) {
   const map=new T.CanvasTexture(sprite.canvas)
   const streams=[]
   for(let k=0;k<4;k++){
-    const count=k===0?(low?900:5000):Math.floor((low?340:740)/k**2)
+    const count=k===0?(low?900:5000):Math.floor((low?165:290)/k**2)
     const p=new T.BufferAttribute(new Float32Array(count*3),3)
-    const sync=suspension(scene,camera,p,map,[.006,.014,.028,.052][k],k?.83:.44,true)
+    const sync=suspension(scene,camera,p,map,[.006,.021,.036,.059][k],k?.83:.44,true)
     const origin=new Float32Array(count*3)
     for(let i=0;i<count;i++){
-      const vent=i%4, width=.21+.63*random()**2
+      const vent=i%4, width=.008+.047*random()**2
       const x=k?[-.82,.33,.06,1][vent]+(random()-.5)*width:random()*4-2
       const z=k?[.46,-.65,.23,.5][vent]+(random()-.5)*width:random()*3-1.5
       origin.set([x,Math.min(-.05,elevation(x,z)),z],3*i)
@@ -99,10 +101,47 @@ function vents(scene, camera, elevation, random, low) {
         const y=p.getY(i)+dt*(.014+.082*k)*(1+(i%13)*.053)
         const phase=time*(.34+k)+i
         const reach=1-y/origin[i*3+1]
-        const drift=.31*reach*Math.sin(2*origin[i*3+2]+time*.48)
-        p.setXYZ(i,origin[i*3]+drift+.067*Math.sin(phase)*reach,y>0?origin[i*3+1]:y,origin[i*3+2]+.12*reach*Math.cos(phase*.75))
+        const drift=(k?.054:.31)*reach*Math.sin(2*origin[i*3+2]+time*.48)
+        p.setXYZ(i,origin[i*3]+drift+(k?.014:.067)*Math.sin(phase)*reach,y>0?origin[i*3+1]:y,origin[i*3+2]+(k?.016:.12)*reach*Math.cos(phase*.75))
       }
       sync()
     }
+  }
+}
+
+// Soft, torn veils of condensate spread and fade above the vents.
+function steam(scene,camera,n,low){
+  const c=paint(128)
+  pixels(c,(u,v,d,i)=>{
+    const r=Math.hypot(u-.5,v-.5)
+    const w=n(u*5,v*3)+.31*n(u*16,v*10)
+    d[i]=233; d[i+1]=249; d[i+2]=255
+    d[i+3]=255*Math.max(0,1-2*r)**2*w
+  })
+  const count=low?20:52, rand=randomStream(929)
+  const geo=new T.PlaneGeometry(1,1)
+  const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({
+    map:new T.CanvasTexture(c.canvas),transparent:true,depthWrite:false,opacity:.26
+  }),count)
+  mesh.frustumCulled=false
+  mesh.renderOrder=2
+  scene.add(mesh)
+  const m=new T.Object3D()
+  const x=new Float32Array(count),z=x.slice()
+  for(let i=0;i<count;i++){
+    x[i]=rand()*3-1.5
+    z[i]=rand()*1.5-.99
+  }
+  return time=>{
+    for(let i=0;i<count;i++){
+      const age=(i*.618+time*(.095+.007*(i%7)))%1
+      const spread=Math.sin(Math.PI*age)**.54
+      m.position.set(x[i]+age*(.67+.26*Math.sin(i+time)),.02+.56*age,z[i]+.13*Math.cos(i+age*7))
+      m.quaternion.copy(camera.quaternion)
+      m.scale.set(spread*(1.17+age),spread*(.43+.5*age),1)
+      m.updateMatrix()
+      mesh.setMatrixAt(i,m.matrix)
+    }
+    mesh.instanceMatrix.needsUpdate=true
   }
 }

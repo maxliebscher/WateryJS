@@ -29,15 +29,21 @@ export function travertine(noise, random, low){
     const mat=rise((mineral-.48)*3)*Math.exp(-14*Math.abs(h+.041))
     const rust=rise((mineral-.53)*4)*Math.exp(-9*Math.abs(h-.13))
     const l=141+57*grain+23*seam+39*rim+28*random()
-    d[i]=l+17-54*mat
-    d[i+1]=l-13-83*rust-29*mat
+    d[i]=l+17-103*mat
+    d[i+1]=l-13-103*rust-45*mat
     d[i+2]=l-31-112*rust-119*mat
     d[i+3]=255
   })
   const layer=surfaceLayer(strata.canvas,8,low?156:304,false)
   const geo=layer.mesh.geometry, p=geo.attributes.position
   const color=new BufferAttribute(new Float32Array(p.count*3),3)
-  for(let i=0;i<p.count;i++) p.setY(i,elevation(p.getX(i),p.getZ(i)))
+  function extend(x){
+    return x+Math.sign(x)*Math.max(0,Math.abs(x)-3.4)**2*6
+  }
+  for(let i=0;i<p.count;i++){
+    const x=extend(p.getX(i)),z=extend(p.getZ(i))
+    p.setXYZ(i,x,elevation(x,z),z)
+  }
   geo.computeVertexNormals()
   const normal=geo.attributes.normal
   for(let i=0;i<p.count;i++){
