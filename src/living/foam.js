@@ -5,8 +5,8 @@ import { paint, noiseField, randomStream, pixels } from './field.js'
 // Heights in metres, indexed from the negative Z edge.
 export function runoff(height,n){
   const water=new Float32Array(n*n), peak=water.slice(), flux=water.slice(), salt=water.slice(), wet=water.slice()
-  function wash(level){
-    for(let i=0;i<water.length;i++) peak[i]=water[i]=Math.max(water[i],level-height[i])
+  function wash(level,first=0,end=n){
+    for(let i=first*n;i<end*n;i++) peak[i]=water[i]=Math.max(water[i],level-height[i])
   }
   function step(dt){
     flux.fill(0)
@@ -64,19 +64,34 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
     p.setY(i,h[i]+.004)
     pore[i]=noise(x*6,z*6)*.024+rand()*.009
   }
+  geo.computeVertexNormals()
+  const normal=geo.attributes.normal
   const state=runoff(h,n)
+  let front=n, crest=0, rate=0
+  function surge(level,seconds){
+    if(!(Number.isFinite(seconds) && seconds>0)) throw new RangeError('Expected positive crossing time')
+    front=0
+    crest=level
+    rate=n/seconds
+  }
   function update(dt){
+    if(front<n){
+      const next=Math.min(n,front+rate*dt)
+      state.wash(crest,Math.floor(front),Math.floor(next))
+      front=next
+    }
     state.step(dt)
     for(let i=0;i<h.length;i++){
       const d=state.water[i], w=state.wet[i], s=state.salt[i]*(1-w)
-      const f=Math.min(1,Math.max(0,(d-pore[i]*.72)*168))
+      const retention=Math.max(0,Math.min(1,2.7*(normal.getY(i)-.41)))
+      const f=retention*Math.min(1,Math.max(0,(d-pore[i])*110))
       // Follow the hydraulic head in hollows, cap the sheet on steep faces.
-      p.setY(i,h[i]+.003+Math.min(.066,d)*.88)
-      const g=f*.95+s*.87+.009+.13*w*pore[i]*30
-      color.setXYZW(i,g,g,g,Math.min(.96,.66*w+.63*f+s))
+      p.setY(i,h[i]+.003+Math.min(.066,d)*.88*retention)
+      const g=f*(.67+pore[i]*8)+s*.87+.009+.13*w*pore[i]*30
+      color.setXYZW(i,g,g,g,Math.min(.96,.45*w+.71*f+s))
     }
     p.needsUpdate=true
     color.needsUpdate=true
   }
-  return {...layer,update,wash:state.wash}
+  return {...layer,update,wash:level=>{front=n; state.wash(level)},surge}
 }

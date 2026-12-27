@@ -89,9 +89,10 @@ export function rock(scene,quality,dry){
     scene.add(water.mesh)
   }
   const foam=createClingingFoam({quality,height})
-  foam.wash(dry?.194:.177)
+  if(dry) foam.wash(.194)
+  else foam.surge(.169,2.4)
   if(dry) for(let i=0;i<126;i++) foam.update(.15)
-  else for(let i=0;i<24;i++) foam.update(.05)
+  else for(let i=0;i<102;i++) foam.update(.033)
   if(water){
     const advance=foam.update, uv=water.mesh.geometry.attributes.uv
     const position=water.mesh.geometry.attributes.position

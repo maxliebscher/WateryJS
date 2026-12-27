@@ -62,3 +62,12 @@ test('raised fronds stay attached to both triangles and follow openings', () => 
   grid.dispose()
   mesh.material.dispose()
 })
+
+test('a partial wash reaches only the newly crossed rows', () => {
+  const state = runoff(new Float32Array(16),4)
+  state.wash(.25,1,3)
+  assert.deepEqual([...state.water], [0,0,0,0,.25,.25,.25,.25,.25,.25,.25,.25,0,0,0,0])
+  state.wash(.5,3,4)
+  assert.equal(state.water[15],.5)
+  assert.equal(state.water[11],.25)
+})

@@ -50,7 +50,7 @@ function frame(t){
   const dt=Math.min(.05,(t-last)/1000)
   surge+=dt
   if(view==="rock" && surge>14){
-    layer.wash(.175+.04*Math.sin(t*.001))
+    layer.surge(.175+.04*Math.sin(t*.001),2.4)
     surge=0
   }
   layer.update(dt)
