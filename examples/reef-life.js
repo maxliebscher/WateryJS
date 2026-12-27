@@ -42,7 +42,7 @@ function draw(t){
   const z=1.45+lift*.52+garden*.54
   const wave=.026*Math.sin(x*7+t+z*5)+.012*Math.sin(z*17-t*2+x*3)
   camera.position.set(x,1.05+garden*.23+lift*(1.027+wave),z)
-  target.set(x,.35+garden*.18+1.23*lift-.34*Math.exp(-((x-15)**2)/2),-.5)
+  target.set(x-.12*lift,.35+garden*.18+1.01*lift-.34*Math.exp(-((x-15)**2)/2),-.5)
   camera.lookAt(target)
   life.update(t)
   renderer.render(scene,camera)

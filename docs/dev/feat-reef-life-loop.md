@@ -53,3 +53,24 @@ the composition even at thumbnail size. None of the four is ready to sign off.
 33. Garden, two passes over the base. Smooth boulders, repetitive tinted beads, empty cracks. Planted worm crowns and cup colonies in the cracks, then attached buds directly to the irregular stone surface. More overlap at the margins, with a few round stones still visible.
 34. Roots and Garden. Circular specular lattice, noisy crests, heavy foreground geometry. Replaced repeated highlight bands with two directional lobes. The line looks calmer. SwiftShader Garden median after warm-up was 10.90 s high at 640 × 360 and 1.11 s light at 480 × 270 over three frames each, including a one-pixel readback.
 35. Garden and Roots high, Garden WebGPU light offscreen, ten light dive frames including three at 30 Hz. Oversampled small folds, expensive distant stones, dense worm filaments. Reduced subdivisions by size and location. Garden frustum count fell from 4.06 M to 2.61 M high. SwiftShader median fell to 4.46 s high and 1.04 s light under the same conditions. The route holds together but the root interface and exposed rocks still fall short of portfolio quality.
+
+## Second portfolio review
+
+Four new eye views at 1280 × 720, with central details enlarged to 155%.
+Cut Roots first. The canopy and root feet compete with a wide strip of folded
+water, and the strongest branches end at the same height in silhouette.
+Garden reads best at a distance but loses the illusion at close range.
+
+1. Roots needs a dominant offset tree, smaller supports and open water between them.
+2. The waterline has no recognisable reflection of the submerged scene.
+3. Meadow rubble floats above a black bed, leaving dark cavities around the star.
+4. The crowns sit on smooth balls. Several spine sockets hang clear of the arms.
+5. The garden face resembles a collection of marbles with scattered cup stickers.
+6. Brain ridges read like vertical ribs and the antler joints have cut ends.
+7. Leaves repeat the same ribbon bend and the meadow has no convincing runners.
+8. Shoals pivot as rigid groups and cross the submerged trunk.
+9. Dark root silhouettes and a flat blue distance obscure light direction.
+10. Surface detail collapses on oblique faces and bare rocks have no granular relief.
+
+### Render passes
+36. Roots. Equal crowns, clipped forks, crowded horizon. Offset the main buttress, lowered its branch junctions and staggered the smaller trees in depth. The main arch now encloses a window of open water.

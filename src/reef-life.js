@@ -388,10 +388,10 @@ export function createReefLife({seed=423,light=false}={}){
     const toe=o.clone().add(radial(a,l))
     const y=bed(toe.x,toe.z)
     const phase=7*l+o.x
-    const rise=.22+.13*sin(phase)
+    const rise=.39+.18*sin(phase)
     const at=t=>{
       const bow=t*(1-t)
-      const reach=l*(1-(1-t)**(1.7+.66*cos(a)))
+      const reach=l*(1-(1-t)**(2.42+.86*cos(a)))
       return o.clone().add(radial(a,reach,(y-o.y-.08)*t+rise*bow*3))
         .add(radial(a+1.57,bow*(.59*sin(phase+4*t)+.18*cos(9*t+a)),.15*bow*sin(12*t+a)))
     }
@@ -431,16 +431,22 @@ export function createReefLife({seed=423,light=false}={}){
       }
     }
   }
-  for(let i=0;i<4;i++){
-    const o=V(10+2.4*sin(i*1.63),2.65,-.87-i*.72)
-    rod(o.clone().addScaledVector(up,-1.05),o.clone().add(V(.3,2,0)),.19,.14,new Color(0x413425))
+  const trees=[V(9.54,2.38,-.55),V(12.88,2.8,-2.16),V(10.43,2.62,-4.65),V(6.88,2.76,-3.23)]
+  for(let i=0;i<trees.length;i++){
+    const o=trees[i]
+    // A fluted buttress narrows into the fork instead of ending in a cut cylinder.
+    grid(32,28,new Color(0x554331),(u,t)=>{
+      const a=tau*u
+      const w=(.14+.091*(1-t)**3)*Math.min(1,t*9)*(1+.12*sin(7*a+3*t))
+      return [o.clone().add(radial(a,w,2.65*t-.81)).add(V(.32*t*t,0,-.17*t)),.81+.22*sin(14*a+2*t)]
+    })
     for(let j=0;j<13;j++){
-      const foot=o.clone().add(V(.08*sin(j),-.43+.61*sin(8*j+i),.08*cos(j)))
-      root(foot,j*2.4+.22*sin(j*i),.32+rand()*1.33)
+      const foot=o.clone().add(V(.08*sin(j),-.36+.33*sin(8*j+i),.08*cos(j)))
+      root(foot,j*2.4+.22*sin(j*i),(.32+rand()*1.33)*(i===0?1.06:.71))
     }
   }
   for(let i=0;i<120;i++){
-    const j=i%4, trunk=V(10+2.4*sin(j*1.63),2.82+rand()*.63,-.87-j*.72)
+    const j=i%4,trunk=trees[j].clone().add(V(.09,.39+rand()*.61,-.04))
     const tip=trunk.clone().add(radial(rand()*tau,1+rand()*2.2,rand()*.85))
     rod(trunk,tip,.042,.009,new Color(0x524432))
     for(let k=0;k<16;k++){
