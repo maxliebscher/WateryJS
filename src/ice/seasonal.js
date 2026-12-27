@@ -184,7 +184,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       owned.push(t)
       const depth=lake?.025+.95*i/(count-1):(i+.5)/count,q=p.add(shift.mul(depth))
       const gasUV=vessel?q.sub(.5).div(vesselGasExtent).add(.5):q
-      const lens=texture(t,gasUV).rg.mul(bubbles).mul(age.add(.42)).clamp()
+      const gas=texture(t,gasUV).rg
+      const lens=gas.mul(bubbles).mul(age.add(.42)).clamp()
       if(lake){
         // A common folded front persists through successive freeze
         // depths. Fine seams follow that front, deep gas diffuses out.
@@ -201,7 +202,12 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         const fringe=concentration.smoothstep(.018,.28).mul(pores.add(.46).max(0))
         const cloud=concentration.smoothstep(.19-.057*depth,.49+.085*depth)
           .add(fringe.mul(.16)).clamp()
+        // Disc shadows fall across the next millimetres of porous ice.
+        // Keep the shallower planes free to obscure a deeper column.
+        const shadow=texture(t,gasUV.sub(vec2(.00068,.0026))).r
+          .mul(bubbles).mul(age).mul(.74)
         const scatter=cloud.mul(age).mul((light?1.19:1)*(.87-.46*depth))
+          .mul(shadow.oneMinus())
         col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
         extinction.push({depth,opacity:scatter.oneMinus().mul(lens.x.oneMinus()).oneMinus().toVar()})
       }
@@ -210,12 +216,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         // each inclusion. Deeper lenses have less room to bend the ray.
         const right=texture(t,gasUV.add(vec2(1/n,0))).r
         const down=texture(t,gasUV.add(vec2(0,1/n))).r
-        const gradient=vec2(right,down).sub(texture(t,gasUV).r)
+        const gradient=vec2(right,down).sub(gas.r)
         const offset=gradient.mul(thickness.div(size)).mul(1.7-depth)
         const transmitted=texture(bed,p.add(shift).add(offset)).rgb.mul(trans)
         col=mix(col,transmitted,lens.x.mul(.81)).toVar()
       }
-      col=col.mul(lens.x.mul(vessel?.58:.97).oneMinus()).toVar()
+      const core=vessel?lens.x.mul(.58):lens.x.mul(.84).add(lens.x.smoothstep(.22,.72).mul(.16))
+      col=col.mul(core.oneMinus()).toVar()
       const energy=vessel?frost.mul(1.08):frost.mul(trans.pow(depth)).mul(.91-.34*depth)
       col=col.add(energy.mul(lens.y)).toVar()
     }
