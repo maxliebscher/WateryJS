@@ -907,12 +907,15 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     const algae=.64+.24*sin(x*11+3*sin(z*6))+.12*cos(36*z+12*x)
     return [V(x,pavement(x,z)-.23*Math.max(0,1-26*edge),z),algae]
   },false)
+  const gravel=[]
   for(let i=0;i<(light?1400:4000);i++){
     const x=13+rand()*4.6,z=rand()*3.8-2.6
     const q=V(x,pavement(x,z)-.004+rand()*.005,z)
     const r=.012+rand()**3*.045
     const h=r*(.39+rand()*.61),c=pick([0x988a69,0xbfad80,0x697331,0x776451,0x716548])
-    if(r>.032&&sin(x*14+z*9)>-.46)ledge(q,r,h*.78,c)
+    const slab=r>.032&&sin(x*14+z*9)>-.46
+    if(h>.019&&Math.abs(x-15)<1.07)gravel.push({x,z,r,top:q.y+h*(slab?.7:1)})
+    if(slab)ledge(q,r,h*.78,c)
     else mound(q,r,h,c,6)
   }
   // Short filamentous algae colonise the cracks between larger blades.
@@ -1025,6 +1028,16 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   function star(x,z,r){
     const c=new Color(0xff7429),margin=new Color(0xffcc79)
     const bumps=[]
+    const stones=gravel.filter(p=>Math.hypot(p.x-x,p.z-z)<1.3*r+.1)
+    // Let each ray bridge small gaps but drape over the larger stones.
+    function support(q){
+      let y=pavement(q.x,q.z)+.022
+      for(const stone of stones){
+        const d2=(stone.x-q.x)**2+(stone.z-q.z)**2
+        y=Math.max(y,stone.top+.009-.024*d2/(stone.r+.015)**2)
+      }
+      return y
+    }
     // Each arm starts at the same five shared valleys. The back arches
     // above a substrate sampled along the full length of the ray.
     for(let i=0;i<5;i++){
@@ -1037,17 +1050,22 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         const side=width*s+.087*sin(4*t+i)*t
         const q=V(x,0,z).add(radial(a,r*along)).add(radial(a+PI/2,r*side))
         const h=.086*(1-t)**.69*sqrt(1-s*s)+.024*(1-t)**3
-        q.y=pavement(q.x,q.z)+.038+r*h
+        q.y=support(q)+r*h+.0035*cos(s*5*PI)*(1-t)*sin(PI*t)
         return q
       }
-      grid(16,44,c,(u,t)=>{
+      const rings=light?44:76
+      grid(light?16:30,rings,c,(u,t)=>{
         const s=u*2-1
         const rim=1.18+1.23*Math.abs(s)**6
-        return [sample(s,t),rim*(1+.14*cos(t*92+s*3)),0,.51]
+        const rows=cos(5*PI*s+.34*sin(t*24+i))*cos(29*PI*t+sin(s*6))
+        const ridge=.5+.5*rows
+        const joint=(1-Math.abs(rows))**4*Math.min(1,t*9)
+        const enamel=c.clone().lerp(margin,joint*.49)
+        return [sample(s,t),rim*(.86+.32*ridge),0,.51,enamel]
       },false)
-      for(const side of [-1,1])grid(3,44,margin,(u,t)=>{
+      for(const side of [-1,1])grid(3,rings,margin,(u,t)=>{
         const q=sample(side,t)
-        q.y-=u*.048
+        q.y-=u*.042
         return [q,(1.98-1.77*u)*(.81+.19*cos(103*t))]
       },false)
       for(let j=0;j<175;j++){
