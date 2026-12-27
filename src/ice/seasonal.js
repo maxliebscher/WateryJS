@@ -80,13 +80,14 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
     const delta=positionWorld.xz.sub(hit)
     const radius=delta.length().add(micro.b.mul(.009))
     const angle=delta.y.atan(delta.x)
-    const spoke=angle.mul(6).add(radius.mul(3)).sin().abs()
+    const spoke=angle.mul(5).add(angle.mul(4).sin().mul(.71)).add(radius.mul(2)).add(wind.mul(.36)).sin().abs()
     const cut=spoke.smoothstep(.01,.06).oneMinus()
-    const hole=radius.add(angle.mul(5).sin().mul(.016)).smoothstep(.08,.13).oneMinus()
+    const hole=radius.add(angle.mul(5).sin().mul(.012)).add(angle.mul(9).cos().mul(.007)).smoothstep(.078,.084).oneMinus()
     col=col.add(cut.mul(radius.smoothstep(.09,.34).oneMinus()).mul(damage)).toVar()
     col=col.mul(hole.mul(damage).mul(.96).oneMinus()).toVar()
   }
-  material.colorNode=mix(ground,col,mask.r)
+  const result=mix(ground,col,mask.r)
+  material.colorNode=kind==='aerial'?mix(result,vec3(.002,.021,.014),mask.b.mul(age.smoothstep(.03,.72).oneMinus())):result
   function step(x,z,seconds){
     hit.value.set(x,z)
     damage.value=edgeResponse(seconds,{thickness:thickness.value,heel:0,toe:.28,detach:Infinity}).opened

@@ -31,7 +31,7 @@ export function gasLayers(seed,n,count,vessel){
       }
   }
   for(let i=0;i<(vessel?12500:3800);i++){
-    const x=r()*n,y=r()*n,a=n*(.00048+.0048*r()**12)*(vessel?.61:1)
+    const x=r()*n,y=r()*n,a=n*(.00048+(vessel?.002:.0048)*r()**12)*(vessel?.61:1)
     const stack=r()<.17,start=Math.floor(count*r())
     for(let k=0;k<count;k++)if(k===start||stack&&r()<.74){
       const size=a*(.6+.6*r())
@@ -48,7 +48,7 @@ export function gasLayers(seed,n,count,vessel){
       const u=.225+x*d+turn*.026,v=.24+y*d
       if(u<0||u>1||v<0||v>1||r()<.47+.34*Math.sin(13*t))continue
       const length=.001+.011*r()**2*(1+.6*Math.sin(phase+d*23))
-      lens(Math.floor(count*r()),u*n,v*n,length*n,n*.00056,t+turn+(v>.45+u*.36?.72:0))
+      lens(Math.floor(count*r()),u*n,v*n,length*n,n*.00048,t+turn+(v>.45+u*.36?.72:0))
     }
   }
   return layers

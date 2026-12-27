@@ -4,45 +4,67 @@ import {ramp,randomStream} from '../src/ice/fracture.js'
 
 export function landscape(kind,view,quality){
   if(kind==='lake')return {}
-  const n=quality==='light'?768:1536,noise=freezeNoise(456),rand=randomStream(237)
+  const n=quality==='light'?768:1536,noise=freezeNoise(view==='brash'?647:456),rand=randomStream(237)
   const data=new Uint8ClampedArray(n*n*4),map=new Uint8ClampedArray(data.length)
   const puddle=kind==='puddle',vessel=kind==='vessel',green=view==='brash'
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
     const x=i/n-.5,y=j/n-.5
     const a=noise(x*8,y*8),b=noise(x*37,y*37),c=noise(x*148,y*148),f=rand()-.5
-    const grain=a*.56+b*.42+c*.36+f*.23
-    let r,g,h,ice=1,rim=0
+    const grit=noise(x*850,y*850),grain=a*.43+b*.4+c*.46+f*.41+grit*.72
+    let r,g,h,ice=1,rim=0,water=0
     if(vessel){
       const light=141-152*x+grain*32+58*ramp(.125,.19,y-.24*x*x)+36*ramp(.26,.32,Math.abs(x))+Math.sin(11*x+4*y)*21
       r=light;g=light-4;h=light-6
     }else{
-      const u=x+.04*a,v=y+.035*b
-      const d=Math.hypot(u*2.85,v*5.45)+.23*a+.14*b+.08*c
-      const soil=1+grain*1.52
+      const u=x+.16*a+.032*b,v=y+.094*b+.038*c+.046*Math.sin(12*x)
+      const d=Math.hypot(u*2.94,v*5.78)+.51*a+.31*b+.18*c+.07*grit
+      const soil=.88+grain*1.34
       r=93*soil;g=(puddle?72:85)*soil;h=(puddle?59:66)*soil
+      if(!puddle){
+        const moss=ramp(-.17,.23,a+b*.5+c*.14)
+        const channel=ramp(.12,.015,Math.abs(b+.3*c+grit*.15))
+        g+=moss*13-channel*11;r-=moss*14+channel*13;h-=channel*9
+      }
       if(puddle){
-        const m=Math.hypot((x-.09)*2.65,(y+.008)*5.85)+a*.13+b*.036
+        const m=Math.hypot((x-.148+.032*Math.sin(y*26))*2.49,(y+.008)*5.85)
+          +a*.29+b*.068+c*.024+.052*Math.sin(16*x+y*9)
         ice=ramp(1.05,.95,m+c*.13)
-        const band=m*5.3
+        const band=m*4.65+.08*Math.sin(13*m)+.13*a+.18*Math.sin(x*17+y*12)
         const lip=Math.abs(band-Math.round(band))
         const hollow=ramp(.43,.92,m)
-        const l=95+grain*32+58*hollow-42*ramp(.16,.04,lip)+65*ramp(.06,0,lip)
-        if(ice>0){r=l;g=l+9;h=l+18}
-        rim=ramp(.9,1.08,m+c*.14)
+        const l=83+grain*21+67*hollow+27*a+55*ramp(.82,1,m+c*.15)-39*ramp(.094,.014,lip)+76*ramp(.033,0,lip)+18*Math.floor(band)*.15
+        if(ice>.25){r=l;g=l+9;h=l+18}
+        const needles=Math.sin(Math.atan2(y,x-.15)*420+4*b)
+        rim=ramp(.78,1,m+c*.21)*(.45+.55*needles)
       }else if(d<1){
-        const edge=ramp(.66,1,d)
+        water=1
+        const edge=ramp(.81,1,d)
         const lead=Math.abs(x-.036-y*.24-.003*b)
-        ice=green?0:ramp(.004,.006,lead)*ramp(.97,.78,d+a*.23)
-        const stream=y+.19-.91*x*x+.016*a
-        const brash=green?ramp(.027,.001,Math.abs(stream))+.8*edge:0
-        const l=ice*(187+grain*75)+brash*(126+grain*88)
-        r=6+l;g=(green?48:16)+l;h=(green?33:15)+l
+        const split=ramp(.001,.002,lead-.0035+y*.014)
+        const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
+        const stream=y+.066-.98*x*x+.016*a+.003*c
+        const ribbon=Math.abs(Math.sin(stream*164+3*b+c))
+        const packed=ramp(.54,1,d+.34*a+.14*c)
+        const wake=ramp(.009,.0004,Math.abs(stream))*(1-.83*ribbon)
+        const brash=wake+packed*(.47+.41*ribbon+.55*grain)
+        ice=green?Math.min(1,brash):split*shelf
+        const l=ice*(green?119+grain*62:187+grain*46+72*a+34*b)
+        r=5+l;g=(green?43+18*a:11)+l;h=(green?27+19*a:10)+l
         rim=edge**6
+        if(d>.73&&c+.6*grit>.19){
+          const x0=i/12,y0=j/12
+          const dx=x0%1-.5,dy=y0%1-.5
+          if(Math.abs(dx)+Math.abs(dy)*.73<.44+b*.6){
+            r=g=h=145+grain*68+dy*84
+            ice=1
+          }
+        }
       }else ice=0
     }
     data[k]=r;data[k+1]=g;data[k+2]=h;data[k+3]=255
-    map[k]=255*ice;map[k+1]=255*rim;map[k+3]=255
+    map[k]=255*ice;map[k+1]=255*rim;map[k+2]=255*water;map[k+3]=255
   }
+  if(puddle)debris(n,data,map,rand)
   function tile(bytes,srgb){
     const t=new T.DataTexture(new Uint8Array(bytes.buffer),n,n)
     t.generateMipmaps=true;t.minFilter=T.LinearMipmapLinearFilter;t.magFilter=T.LinearFilter
@@ -51,4 +73,41 @@ export function landscape(kind,view,quality){
     return t
   }
   return {bed:tile(data,true),cover:tile(map,false)}
+}
+
+// Bury plant fragments in the same coordinates as the refracted bed.
+function debris(n,data,map,r){
+  const ctx=new OffscreenCanvas(n,n).getContext('2d',{willReadFrequently:true})
+  ctx.putImageData(new ImageData(data,n,n),0,0)
+  function line(x,y,u,v,col,w){
+    ctx.strokeStyle=col;ctx.lineWidth=w
+    ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()
+  }
+  for(let i=0;i<31000;i++){
+    const x=Math.floor(n*r()),y=Math.floor(n*r()),k=(x+y*n)*4
+    if(map[k]>132&&r()>.00085)continue
+    ctx.save();ctx.translate(x,y)
+    ctx.rotate(6.28*r())
+    const size=(n/1536)*(.6+5*r()**5)
+    ctx.scale(size,size)
+    if(i<114||map[k]>132){
+      ctx.scale(2,2)
+      ctx.fillStyle=r()<.45?'#674432cc':'#99663ed6'
+      ctx.beginPath()
+      for(let j=0;j<=28;j++){
+        const a=j*Math.PI/14
+        ctx.lineTo(7*Math.cos(a),Math.sin(a)*(2+r()))
+      }
+      ctx.fill()
+      line(-10,0,6,0,'#deb67a99',.24)
+      for(let j=-5;j<4;j+=1.3)for(const d of [-1,1])line(j,0,j+2,d*2,'#43211175',.2)
+    }else{
+      const length=r()<.12?9*r():1+r()
+      line(-length,.42,length,.28,'#180f0bc9',1.2)
+      line(-length,0,length,0,r()<.5?'#b59a7766':'#503a24af',.86)
+      line(-length,-.44,.5,-.4,'#ecd4a65c',.19)
+    }
+    ctx.restore()
+  }
+  data.set(ctx.getImageData(0,0,n,n).data)
 }
