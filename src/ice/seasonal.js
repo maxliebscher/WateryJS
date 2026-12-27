@@ -331,10 +331,24 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     let sky=mix(vec3(.047,.079,.089),haze,line.smoothstep(-width,width))
     if(forest){
       const theta=dir.x.atan(dir.z.negate()).mul(1/(2*Math.PI))
-      const band=texture(forest,vec2(theta,dir.y.mul(6.6))).bias(polished?.8:0)
-      sky=mix(air,vec3(.29,.343,.37),band.r)
-      sky=mix(sky,vec3(.133,.193,.198),band.g)
-      sky=mix(sky,vec3(.032,.067,.067),band.b)
+      // Intersect three concentric stands in world space. Reflections
+      // start at the ice and sight lines at the camera.
+      const origin=polished?positionWorld:cameraPosition
+      const range=dir.xz.length().max(.001)
+      const bearing=dir.xz.div(range)
+      const projection=origin.xz.dot(bearing)
+      const lateral=origin.xz.dot(vec2(bearing.y,bearing.x.negate()))
+      function stand(radius){
+        const distance=lateral.mul(lateral).negate().add(radius*radius)
+          .max(.001).sqrt().sub(projection).max(.001)
+        const point=origin.xz.add(bearing.mul(distance))
+        const azimuth=point.x.atan(point.y.negate()).mul(1/(2*Math.PI))
+        const elevation=dir.y.mul(distance).div(range).add(origin.y).mul(6.6/radius)
+        return texture(forest,vec2(azimuth,elevation)).bias(polished?.8:0)
+      }
+      sky=mix(air,vec3(.29,.343,.37),stand(210).r)
+      sky=mix(sky,vec3(.133,.193,.198),stand(84).g)
+      sky=mix(sky,vec3(.032,.067,.067),stand(32).b)
       const shore=dir.y.sub(relief(.26).mul(.014)).smoothstep(.002,.012)
       if(puddle){
         const earth=vec3(.096,.058,.032).mul(relief(1.47).add(.77))
