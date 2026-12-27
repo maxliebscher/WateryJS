@@ -14,10 +14,20 @@ export function freezeNoise(seed){
 
 // Red and green encode extinction and scattering of trapped air.
 // Draw successive bursts at the same site, staggered as the front falls.
+export const vesselGasExtent=.74
+
 export function gasLayers(seed,n,count,vessel){
   const layers=Array.from({length:count},()=>new Uint8ClampedArray(n*n*2))
   const r=randomStream(seed)
   function lens(k,x,y,a,b,t){
+    // Concentrate the atlas on the wetted interior. Preserve a gutter
+    // around the meniscus and keep physical lengths in sheet units.
+    if(vessel){
+      x=(x-n*.5)/vesselGasExtent+n*.5
+      y=(y-n*.5)/vesselGasExtent+n*.5
+      a/=vesselGasExtent
+      b/=vesselGasExtent
+    }
     const p=layers[k],c=Math.cos(t),s=Math.sin(t)
     const needle=vessel&&a>b*3
     const margin=needle?b*1.65+1:b

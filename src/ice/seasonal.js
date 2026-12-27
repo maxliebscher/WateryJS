@@ -4,7 +4,7 @@ import {DataTexture,RGFormat,LinearFilter,LinearMipmapLinearFilter,RepeatWrappin
 import {createWaterGrain} from '../microstructure.js'
 import {iceMargin,frostFlowers} from './margin.js'
 import {iceSubstrate} from './substrate.js'
-import {gasLayers,impactField} from './freeze.js'
+import {gasLayers,impactField,vesselGasExtent} from './freeze.js'
 import {edgeResponse,ramp} from './fracture.js'
 
 export async function createSeasonalIce({kind='lake',seed=6138,quality='high',brash=false,bed,cover}={}){
@@ -174,7 +174,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       t.wrapS=t.wrapT=RepeatWrapping;t.generateMipmaps=true;t.needsUpdate=true
       owned.push(t)
       const depth=lake?.025+.95*i/(count-1):(i+.5)/count,q=p.add(shift.mul(depth))
-      const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
+      const gasUV=vessel?q.sub(.5).div(vesselGasExtent).add(.5):q
+      const lens=texture(t,gasUV).rg.mul(bubbles).mul(age.add(.42)).clamp()
       if(lake){
         // A common folded front persists through successive freeze
         // depths. Fine seams follow that front, deep gas diffuses out.
@@ -198,9 +199,9 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       if(vessel){
         // Reconstruct a transverse normal from the optical depth of
         // each inclusion. Deeper lenses have less room to bend the ray.
-        const right=texture(t,q.add(vec2(1/n,0))).r
-        const down=texture(t,q.add(vec2(0,1/n))).r
-        const gradient=vec2(right,down).sub(texture(t,q).r)
+        const right=texture(t,gasUV.add(vec2(1/n,0))).r
+        const down=texture(t,gasUV.add(vec2(0,1/n))).r
+        const gradient=vec2(right,down).sub(texture(t,gasUV).r)
         const offset=gradient.mul(thickness.div(size)).mul(1.7-depth)
         const transmitted=texture(bed,p.add(shift).add(offset)).rgb.mul(trans)
         col=mix(col,transmitted,lens.x.mul(.81)).toVar()
