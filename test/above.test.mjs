@@ -127,3 +127,16 @@ test('delta threads split around dry bars and pass through the eye approach',()=
   assert.ok(splitRows>150)
   assert.ok(Math.abs(drawFlight({render:(...args)=>args},100,2,1)[2]-130)<1)
 })
+
+test('drift returns to survey framing without a camera jump',()=>{
+  const renderer={render(...args){return args}}
+  for(let place=0;place<5;place++){
+    const pose=t=>drawFlight(renderer,t,place,6).slice(2)
+    const start=drawFlight(renderer,0,place,0).slice(2)
+    for(const t of [0,100,200])pose(t).forEach((value,i)=>assert.ok(Math.abs(value-start[i])<1e-10))
+    assert.ok(pose(50)[2]<start[2])
+    const before=pose(100-1/60),after=pose(100+1/60)
+    assert.ok(Math.hypot(after[0]-before[0],after[1]-before[1])<.16)
+    pose(125).forEach((v,i)=>assert.ok(Math.abs(v-pose(25)[i])<1e-10))
+  }
+})

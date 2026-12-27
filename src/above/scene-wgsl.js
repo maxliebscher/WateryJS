@@ -444,7 +444,8 @@ fn cloudCover( point: vec2f, seconds: f32, place: f32 ) -> f32 {
 	let parcel: vec2f = ( point + offset ) - ( vec2f( 4.7, 1.8 ) * seconds );
 	let mass: vec4f = noiseAt( parcel / 10700. );
 	let billow: vec4f = noiseAt( ( parcel + ( 481. * mass.xy ) ) / 3220. );
-	let moisture: f32 = ( mass.z + ( .67 * billow.x ) ) + ( .18 * billow.w );
+	let scud: vec4f = noiseAt( ( ( parcel + ( 82. * billow.yz ) ) - ( vec2f( .73, .42 ) * seconds ) ) / 1421. );
+	let moisture: f32 = ( ( mass.z + ( .67 * billow.x ) ) + ( .18 * billow.w ) ) + ( .21 * scud.x );
 	let arid: f32 = smoothstep( 3., 4., place );
 
 	return smoothstep( .015, .315, moisture - ( .19 * arid ) );
@@ -1084,6 +1085,14 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	let peak: f32 = 1. / ( 1. + ( sharpness * variance ) );
 	let flash: f32 = ( pow( shine, sharpness * peak ) * peak ) * resolved;
 	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( ( 1.48 + ( 1.35 * lost ) ) * flash ) + ( pow( shine, 72. ) * .1 ) );
+
+	// Patch-scale glints remain coherent as short waves disappear
+	// beneath a pixel. Integrate their contrast into the broad lobe.
+
+	let sparkle: vec4f = noiseAt( ( ( p - ( vec2f( 1.38, .54 ) * t ) ) + ( 4. * gust.xy ) ) / 52. );
+	let flecks: f32 = smoothstep( .15, .43, sparkle.y + ( .36 * gust.w ) );
+	let glints: f32 = smoothstep( .18, 1., footprint ) * ( 1. - smoothstep( 2., 6., footprint ) );
+	water += ( ( ( vec3f( 1., .945, .81 ) * daylight ) * glints ) * pow( shine, 36. ) ) * ( .018 + ( .25 * flecks ) );
 	var foam: f32 = 0.;
 	var vessel: vec2f = vec2f( 10000. );
 
@@ -1416,10 +1425,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 			// Low sun picks out individual crowns even at survey scale.
 
 			let back: f32 = smoothstep( -.41, .56, dot( ( tree.yz * 2. ) - 1., normalize( sun.xy ) ) );
-			foliage *= mix( vec3f( .54, .65, .76 ), vec3f( 1.16, 1.14, 1.02 ), back );
+			foliage *= mix( vec3f( .54, .65, .76 ), vec3f( 1.16, 1.14, 1.02 ), mix( .5, back, filtered ) );
 			land *= 1. - ( .27 * cover );
-			shade = max( shade, cover * smoothstep( .04, .44, obstruction ) );
-			mask = max( mask, cover * smoothstep( .08, .38, tree.x ) );
+			shade = max( shade, ( cover * filtered ) * smoothstep( .04, .44, obstruction ) );
+			mask = max( mask, ( cover * filtered ) * smoothstep( .08, .38, tree.x ) );
 
 		}
 

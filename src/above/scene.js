@@ -305,7 +305,8 @@ float cloudCover(vec2 point,float seconds,float place){
   vec2 parcel=point+offset-vec2(4.7,1.8)*seconds;
   vec4 mass=noiseAt(parcel/10700.);
   vec4 billow=noiseAt((parcel+481.*mass.xy)/3220.);
-  float moisture=mass.z+.67*billow.x+.18*billow.w;
+  vec4 scud=noiseAt((parcel+82.*billow.yz-vec2(.73,.42)*seconds)/1421.);
+  float moisture=mass.z+.67*billow.x+.18*billow.w+.21*scud.x;
   float arid=smoothstep(3.,4.,place);
   return smoothstep(.015,.315,moisture-.19*arid);
 }
@@ -784,6 +785,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float peak=1./(1.+sharpness*variance);
   float flash=pow(shine,sharpness*peak)*peak*resolved;
   water+=vec3(1.,.94,.76)*daylight*((1.48+1.35*lost)*flash+pow(shine,72.)*.1);
+  // Patch-scale glints remain coherent as short waves disappear
+  // beneath a pixel. Integrate their contrast into the broad lobe.
+  vec4 sparkle=noiseAt((p-vec2(1.38,.54)*t+4.*gust.xy)/52.);
+  float flecks=smoothstep(.15,.43,sparkle.y+.36*gust.w);
+  float glints=smoothstep(.18,1.,footprint)*(1.-smoothstep(2.,6.,footprint));
+  water+=vec3(1.,.945,.81)*daylight*glints*pow(shine,36.)*(.018+.25*flecks);
   float foam=0.;
   vec2 vessel=vec2(10000.);
   if(place<.5){
@@ -1050,10 +1057,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     if(place>2.5){
       // Low sun picks out individual crowns even at survey scale.
       float back=smoothstep(-.41,.56,dot(tree.yz*2.-1.,normalize(sun.xy)));
-      foliage*=mix(vec3(.54,.65,.76),vec3(1.16,1.14,1.02),back);
+      foliage*=mix(vec3(.54,.65,.76),vec3(1.16,1.14,1.02),mix(.5,back,filtered));
       land*=1.-.27*cover;
-      shade=max(shade,cover*smoothstep(.04,.44,obstruction));
-      mask=max(mask,cover*smoothstep(.08,.38,tree.x));
+      shade=max(shade,cover*filtered*smoothstep(.04,.44,obstruction));
+      mask=max(mask,cover*filtered*smoothstep(.08,.38,tree.x));
     }
     land=mix(land,foliage,mask)*mix(vec3(1.),vec3(.39,.48,.61),shade);
   }
