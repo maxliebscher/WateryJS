@@ -191,3 +191,8 @@ test('impact cores stay on opposite sides of the load through rebound',async()=>
   }
   plates.geometry.dispose()
 })
+
+test('the typed seasonal entry and the ice module share a factory',async()=>{
+  const entry=await import('wateryjs/ice/seasonal')
+  assert.equal(entry.createSeasonalIce,createSeasonalIce)
+})
