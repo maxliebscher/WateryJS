@@ -197,8 +197,14 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         const fold=noise(w.mul(vec2(.27-.13*depth,.068+.12*depth)))
         const silk=noise(w.mul(vec2(7.5-6*depth,1.31)))
         const pores=light?micro.b.sub(.5):noise(w.mul(21-13*depth))
+        // Fold a layer back on itself along its own drift direction.
+        // Narrow clear channels separate ridges of rejected air.
+        const stratum=sheet.add(fold.mul(.32)).add(warp.x.mul(.23))
+        const channel=stratum.sub(.12+.08*depth).add(silk.mul(.14)).add(pores.mul(.061)).abs()
+          .smoothstep(.004,.064).oneMinus()
+        const bank=stratum.sub(.21).abs().smoothstep(.015,.081).oneMinus()
         const concentration=fold.mul(.84).add(silk.mul(.27)).add(pores.mul(.26))
-          .add(sheet.mul(.74))
+          .add(sheet.mul(.74)).add(bank.mul(.092)).sub(channel.mul(.164))
         const fringe=concentration.smoothstep(.018,.28).mul(pores.add(.46).max(0))
         const cloud=concentration.smoothstep(.19-.057*depth,.49+.085*depth)
           .add(fringe.mul(.16)).clamp()
