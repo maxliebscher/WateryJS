@@ -69,6 +69,7 @@ export function rock(scene,quality){
   faceGrain(stone.mesh,n,quality==='low')
   const surface=shoreSampler(relief,fine)
   colonies(scene,surface,quality==='low')
+  mussels(scene,surface,quality==='low')
   stone.mesh.material.vertexColors=true
   scene.add(stone.mesh)
   scene.background=new T.Color(0xc0d6df)
@@ -171,7 +172,7 @@ function colonies(scene,height,low){
     rgb.setXYZ(i,l,l*.85,l*.59)
   }
   shell.setAttribute('color',rgb)
-  const mesh=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?650:2400)
+  const mesh=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?380:1100)
   const t=new T.Object3D(), up=new T.Vector3(0,1,0), normal=new T.Vector3(), tint=new T.Color()
   let count=0
   for(let k=0;k<450 && count<mesh.count;k++){
@@ -180,7 +181,8 @@ function colonies(scene,height,low){
     for(let j=0;j<span && count<mesh.count;j++){
       const a=j*2.4+.12*rand(), r=.013*Math.sqrt(j)
       const x=cx+Math.sin(a)*r,z=cz+Math.cos(a)*r,h=height(x,z)
-      if(h<.017||h>.126||rand()<.09) continue
+      if(h<.017||h>.115||rand()<.09) continue
+      if(height(x+.046,z)+height(x-.046,z)+height(x,z+.046)+height(x,z-.046)<4*h+.024) continue
       normal.set(height(x-.014,z)-height(x+.014,z),.028,height(x,z-.014)-height(x,z+.014)).normalize()
       const s=.005+.017*(1-j/span)*rand()**1.4
       t.position.set(x,h-.001,z)
@@ -194,4 +196,49 @@ function colonies(scene,height,low){
   }
   mesh.count=count
   scene.add(mesh)
+}
+
+// Mussels overlap along sheltered joints. A pinched hinge and two
+// ridges flank the dark line where the valves meet.
+function mussels(scene,height,low){
+  const rand=randomStream(271), shell=new T.SphereGeometry(1,12,8)
+  const p=shell.attributes.position, rgb=new T.BufferAttribute(new Float32Array(p.count*3),3)
+  for(let i=0;i<p.count;i++){
+    const u=p.getX(i),v=p.getY(i),w=p.getZ(i)
+    const size=.41+.17*w
+    p.setXYZ(i,u*size,(v-.27*Math.exp(-62*u*u))*size,w)
+    const shine=Math.exp(-44*(u+.41)**2)*Math.max(0,v)
+    const l=.012+.046*Math.max(0,v)+.24*shine+.013*Math.cos(23*w)
+    rgb.setXYZ(i,l*.71,l,l*1.29)
+  }
+  shell.setAttribute('color',rgb)
+  const bed=new T.InstancedMesh(shell,new T.MeshBasicMaterial({vertexColors:true}),low?1800:5600)
+  const t=new T.Object3D(), normal=new T.Vector3(), up=new T.Vector3(0,1,0), tint=new T.Color()
+  let count=0
+  for(let k=0;k<2200 && count<bed.count;k++){
+    const x=rand()*3.6-1.8,z=rand()*1.7-1.15,h=height(x,z)
+    if(h<.012||h>.132) continue
+    const a=height(x-.057,z)+height(x+.057,z)-2*h
+    const b=height(x,z-.057)+height(x,z+.057)-2*h
+    if(Math.max(a,b)<.038) continue
+    const axis=a>b?0:Math.PI*.5
+    for(let j=0;j<68 && count<bed.count;j++){
+      const along=(rand()-.5)*.24, across=(rand()-.5)*.081
+      const u=x+along*Math.sin(axis)+across*Math.cos(axis)
+      const v=z+along*Math.cos(axis)-across*Math.sin(axis), y=height(u,v)
+      if(y>h+.041||y<.006) continue
+      normal.set(height(u-.01,v)-height(u+.01,v),.02,height(u,v-.01)-height(u,v+.01)).normalize()
+      const s=.008+.019*rand()
+      t.position.set(u,y,v).addScaledVector(normal,s*.18)
+      t.quaternion.setFromUnitVectors(up,normal)
+      t.rotateY(axis+1.57*(rand()-.5))
+      t.rotateX(.18+.58*rand())
+      t.scale.setScalar(s)
+      t.updateMatrix()
+      bed.setMatrixAt(count,t.matrix)
+      bed.setColorAt(count++,tint.setScalar(.29+.94*rand()))
+    }
+  }
+  bed.count=count
+  scene.add(bed)
 }
