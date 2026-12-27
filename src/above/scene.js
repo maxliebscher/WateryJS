@@ -459,19 +459,29 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     absorb=vec3(1.35,1.14,1.26);
   }
   if(place>2.5 && place<3.5){
-    float bank=(riverHistory(p,n,f).w*255.-32.)/.26;
-    float distanceAlong=p.x+.37*p.y;
+    // Average sub-cell changes in signed offset before using it as a
+    // material coordinate. Keep the actual shoreline unfiltered.
+    vec4 activeBed=riverHistory(p,n,f);
+    vec2 deltaUV=vec2(2.6,0.);
+    float neighbours=riverHistory(p+deltaUV,n,f).w+riverHistory(p-deltaUV,n,f).w
+      +riverHistory(p+deltaUV.yx,n,f).w+riverHistory(p-deltaUV.yx,n,f).w;
+    float offset=mix(activeBed.w,.25*neighbours,.7);
+    float bank=(offset*255.-32.)/.26+5.*f.x+1.4*g.w;
+    float distanceAlong=412.*atan(p.y,max(.1,p.x))+min(p.x,0.)*sign(p.y)*(-1.);
     float speed=.38+.84*smoothstep(-54.,4.,bank);
-    vec2 parcel=vec2(distanceAlong+t*speed,bank+12.*n.x);
+    vec2 parcel=vec2(distanceAlong+t*speed,bank+19.*n.x+7.*f.y);
     vec4 strand=noiseAt(parcel/vec2(1280.,107.));
     vec4 filament=noiseAt((parcel+strand.xy*6.)/vec2(354.,38.));
     float fleck=smoothstep(-.06,.31,strand.y+.36*filament.x);
     float shoaling=(1.-smoothstep(-68.,-4.,bank))*smoothstep(-144.,-69.,bank)*smoothstep(-.26,.18,n.z+.18*f.y+.16);
     float suspension=(.13+.22*shoaling)*fleck;
+    float relic=smoothstep(.31,.91,activeBed.w);
+    suspension=mix(suspension,.06+.09*n.w,relic);
     deep=mix(vec3(.061,.208,.184),vec3(.554,.467,.298),suspension);
-    vec4 bedforms=noiseAt(vec2(distanceAlong,bank)/vec2(217.,31.));
+    vec4 bedforms=noiseAt(vec2(distanceAlong,bank+8.*f.z)/vec2(217.,49.));
     float gravel=smoothstep(-.25,.25,bedforms.x+.33*g.z);
     bottom=mix(vec3(.235,.228,.175),mix(vec3(.497,.433,.309),vec3(.739,.653,.475),gravel),shoaling);
+    deep=mix(deep,vec3(.055,.122,.098),relic);
     absorb=vec3(.94,.74,.83);
   }
   if(place>3.5){

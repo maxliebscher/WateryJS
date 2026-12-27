@@ -181,3 +181,4 @@ Fresh 640 × 360 surveys, shore and eye at 11 seconds, plus 180% centre crops. C
 9. Offshore foam starts in sync along long sections of crest.
 10. Boat tracks are stronger than the vessels producing them.
 73. Bend survey, detail, eye and flight at 59 s, 480. Circular turn, parallel straight reaches and evenly spaced scrolls. Shifted the downstream apex and varied the migration pulses and deposition along each station. The reaches diverge and older scrolls break into separate remnants. A pronounced shoulder remains in the upper reach.
+74. Bend shore and survey, flights at 59 and 64 s, 480. Stair steps in the submerged bar, transverse flow and active sediment inside abandoned pools. Filtered offsets independently of depth and wrapped the flow coordinate around the turn. Old pools are darker, the bar retains its edge and the close current is smoother.

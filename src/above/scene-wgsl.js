@@ -646,19 +646,29 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > 2.5 ) && ( place < 3.5 ) ) {
 
-		let bank: f32 = ( ( riverHistory( p, n, f ).w * 255. ) - 32. ) / .26;
-		let distanceAlong: f32 = p.x + ( .37 * p.y );
+		// Average sub-cell changes in signed offset before using it as a
+		// material coordinate. Keep the actual shoreline unfiltered.
+
+		let activeBed: vec4f = riverHistory( p, n, f );
+		let deltaUV: vec2f = vec2f( 2.6, 0. );
+		let neighbours: f32 = ( ( riverHistory( p + deltaUV, n, f ).w + riverHistory( p - deltaUV, n, f ).w ) + riverHistory( p + deltaUV.yx, n, f ).w ) + riverHistory( p - deltaUV.yx, n, f ).w;
+		let offset: f32 = mix( activeBed.w, .25 * neighbours, .7 );
+		let bank: f32 = ( ( ( ( offset * 255. ) - 32. ) / .26 ) + ( 5. * f.x ) ) + ( 1.4 * g.w );
+		let distanceAlong: f32 = ( 412. * atan( p.y, max( .1, p.x ) ) ) + ( ( min( p.x, 0. ) * sign( p.y ) ) * -1. );
 		let speed: f32 = .38 + ( .84 * smoothstep( -54., 4., bank ) );
-		let parcel: vec2f = vec2f( distanceAlong + ( t * speed ), bank + ( 12. * n.x ) );
+		let parcel: vec2f = vec2f( distanceAlong + ( t * speed ), ( bank + ( 19. * n.x ) ) + ( 7. * f.y ) );
 		let strand: vec4f = noiseAt( parcel / vec2f( 1280., 107. ) );
 		let filament: vec4f = noiseAt( ( parcel + ( strand.xy * 6. ) ) / vec2f( 354., 38. ) );
 		let fleck: f32 = smoothstep( -.06, .31, strand.y + ( .36 * filament.x ) );
 		let shoaling: f32 = ( ( 1. - smoothstep( -68., -4., bank ) ) * smoothstep( -144., -69., bank ) ) * smoothstep( -.26, .18, ( n.z + ( .18 * f.y ) ) + .16 );
-		let suspension: f32 = ( .13 + ( .22 * shoaling ) ) * fleck;
+		var suspension: f32 = ( .13 + ( .22 * shoaling ) ) * fleck;
+		let relic: f32 = smoothstep( .31, .91, activeBed.w );
+		suspension = mix( suspension, .06 + ( .09 * n.w ), relic );
 		deep = mix( vec3f( .061, .208, .184 ), vec3f( .554, .467, .298 ), suspension );
-		let bedforms: vec4f = noiseAt( vec2f( distanceAlong, bank ) / vec2f( 217., 31. ) );
+		let bedforms: vec4f = noiseAt( vec2f( distanceAlong, bank + ( 8. * f.z ) ) / vec2f( 217., 49. ) );
 		let gravel: f32 = smoothstep( -.25, .25, bedforms.x + ( .33 * g.z ) );
 		bottom = mix( vec3f( .235, .228, .175 ), mix( vec3f( .497, .433, .309 ), vec3f( .739, .653, .475 ), gravel ), shoaling );
+		deep = mix( deep, vec3f( .055, .122, .098 ), relic );
 		absorb = vec3f( .94, .74, .83 );
 
 	}
