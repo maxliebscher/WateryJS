@@ -178,40 +178,43 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
 
   float occlusionWeight=0.;
   vec3 bankColor=sky;
-  if(ray.z>-.19 && ray.z<.39 && cam.z<80.){
-    float angle=ray.z/length(ray.xy);
+  // Intersect consecutive height samples, rather than drawing a series
+  // of vertical curtains. Stop at the first positive-height crossing.
+  if(ray.z>-.54 && ray.z<.39 && cam.z<80.){
     vec2 bearing=normalize(ray.xy);
-    float column=.5+asin(clamp(ray.x/length(ray.xy),-1.,1.))/3.14159265;
-    // Where a projected range step exceeds the bank height, return to
-    // continuous bed shading before individual profile rows become visible.
-    float spacingFade=smoothstep(3.,16.,cam.z);
-    float grazing=mix(.19,.035,spacingFade);
-    float visibility=smoothstep(-grazing,-.012,ray.z)*(1.-smoothstep(.24,.39,ray.z))*(1.-smoothstep(42.,80.,cam.z));
-    for(int j=47;j>=0;j--){
+    float angle=ray.z/length(ray.xy);
+    float column=.5+asin(clamp(bearing.x,-1.,1.))/3.14159265;
+    float before=cam.z;
+    float last=0.;
+    vec4 previous=vec4(0.);
+    for(int j=0;j<48;j++){
       float row=float(j)+.5;
       float reach=bankRange(row);
       vec4 bank=readBank(vec2(column,row/48.));
       float relief=bank.w*36.;
-      float onLand=smoothstep(.03,.46,relief);
       float elevation=cam.z+angle*reach;
-      float aa=.08+reach*.82/env.w;
-      float cover=onLand*smoothstep(-aa,aa,elevation)*(1.-smoothstep(relief-aa,relief+aa,elevation));
-      if(cover>.001){
-        float above=sat(elevation/max(.08,relief));
-        float textureScale=1.-smoothstep(80.,415.,reach);
-        vec2 facade=cam.xy+bearing*reach+vec2(.17,1.)*elevation;
-        vec4 fleck=noiseAt(facade/vec2(8.,14.));
-        float crownLight=smoothstep(.28,.92,above+.57*fleck.y);
-        vec3 face=bank.xyz*(.73+.46*crownLight+.49*fleck.w+.25*fleck.z);
-        float ledge=1.-smoothstep(.14,.55,elevation+.31*fleck.z);
-        face=mix(face,vec3(.37,.308,.21)*(.91+fleck.x),ledge);
-        bankColor=mix(bankColor,mix(bank.xyz,face,textureScale),cover);
+      float clearance=elevation-relief;
+      if(clearance<=0.){
+        float u=sat(before/max(.0001,before-clearance));
+        float distanceHit=mix(last,reach,u);
+        float height=mix(previous.w,bank.w,u)*36.;
+        vec2 point=cam.xy+bearing*distanceHit;
+        vec4 fleck=noiseAt((point+vec2(.17,1.)*height)/vec2(8.,14.));
+        vec3 tone=mix(previous.xyz,bank.xyz,mix(1.,u,step(.01,last)));
+        float light=smoothstep(.35,2.4,height+.52*fleck.y);
+        float fade=1.-smoothstep(.11,.77,distanceHit/env.w);
+        vec3 face=tone*(.77+.34*light+fade*(.32*fleck.w+.23*fleck.z));
+        face=mix(face,vec3(.37,.308,.21)*(.91+fleck.x),1.-smoothstep(.14,.55,height+.31*fleck.z));
+        float reliefLight=(previous.w-bank.w)*36./max(1.,reach-last);
+        bankColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
+        float visible=smoothstep(-.54,-.22,ray.z)*(1.-smoothstep(.24,.39,ray.z));
+        occlusionWeight=smoothstep(.04,.38,height)*visible*(1.-smoothstep(42.,80.,cam.z));
+        break;
       }
-      occlusionWeight=max(occlusionWeight,cover);
-
+      before=clearance;
+      previous=bank;
+      last=reach;
     }
-    occlusionWeight*=visibility;
-
   }
   if(ray.z>0.){
     vec2 bearing=normalize(ray.xy);

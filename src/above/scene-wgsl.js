@@ -242,49 +242,52 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var occlusionWeight: f32 = 0.;
 	var bankColor: vec3f = sky;
 
-	if ( ( ( ray.z > -.19 ) && ( ray.z < .39 ) ) && ( cam.z < 80. ) ) {
+	// Intersect consecutive height samples, rather than drawing a series
+	// of vertical curtains. Stop at the first positive-height crossing.
 
-		let angle: f32 = ray.z / length( ray.xy );
+	if ( ( ( ray.z > -.54 ) && ( ray.z < .39 ) ) && ( cam.z < 80. ) ) {
+
 		let bearing: vec2f = normalize( ray.xy );
-		let column: f32 = .5 + ( asin( clamp( ray.x / length( ray.xy ), -1., 1. ) ) / 3.14159265 );
+		let angle: f32 = ray.z / length( ray.xy );
+		let column: f32 = .5 + ( asin( clamp( bearing.x, -1., 1. ) ) / 3.14159265 );
+		var before: f32 = cam.z;
+		var last: f32 = 0.;
+		var previous: vec4f = vec4f( 0. );
 
-		// Where a projected range step exceeds the bank height, return to
-		// continuous bed shading before individual profile rows become visible.
-
-		let spacingFade: f32 = smoothstep( 3., 16., cam.z );
-		let grazing: f32 = mix( .19, .035, spacingFade );
-		let visibility: f32 = ( smoothstep( -grazing, -.012, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) ) ) * ( 1. - smoothstep( 42., 80., cam.z ) );
-
-		for ( var j: i32 = 47; j >= 0; j = j - 1 ) {
+		for ( var j: i32 = 0; j < 48; j = j + 1 ) {
 
 			let row: f32 = f32( j ) + .5;
 			let reach: f32 = bankRange( row );
 			let bank: vec4f = readBank( vec2f( column, row / 48. ) );
 			let relief: f32 = bank.w * 36.;
-			let onLand: f32 = smoothstep( .03, .46, relief );
 			let elevation: f32 = cam.z + ( angle * reach );
-			let aa: f32 = .08 + ( ( reach * .82 ) / env.w );
-			let cover: f32 = ( onLand * smoothstep( -aa, aa, elevation ) ) * ( 1. - smoothstep( relief - aa, relief + aa, elevation ) );
+			let clearance: f32 = elevation - relief;
 
-			if ( cover > .001 ) {
+			if ( clearance <= 0. ) {
 
-				let above: f32 = sat( elevation / max( .08, relief ) );
-				let textureScale: f32 = 1. - smoothstep( 80., 415., reach );
-				let facade: vec2f = ( cam.xy + ( bearing * reach ) ) + ( vec2f( .17, 1. ) * elevation );
-				let fleck: vec4f = noiseAt( facade / vec2f( 8., 14. ) );
-				let crownLight: f32 = smoothstep( .28, .92, above + ( .57 * fleck.y ) );
-				var face: vec3f = bank.xyz * ( ( ( .73 + ( .46 * crownLight ) ) + ( .49 * fleck.w ) ) + ( .25 * fleck.z ) );
-				let ledge: f32 = 1. - smoothstep( .14, .55, elevation + ( .31 * fleck.z ) );
-				face = mix( face, vec3f( .37, .308, .21 ) * ( .91 + fleck.x ), ledge );
-				bankColor = mix( bankColor, mix( bank.xyz, face, textureScale ), cover );
+				let u: f32 = sat( before / max( .0001, before - clearance ) );
+				let distanceHit: f32 = mix( last, reach, u );
+				let height: f32 = mix( previous.w, bank.w, u ) * 36.;
+				let point: vec2f = cam.xy + ( bearing * distanceHit );
+				let fleck: vec4f = noiseAt( ( point + ( vec2f( .17, 1. ) * height ) ) / vec2f( 8., 14. ) );
+				let tone: vec3f = mix( previous.xyz, bank.xyz, mix( 1., u, step( .01, last ) ) );
+				let light: f32 = smoothstep( .35, 2.4, height + ( .52 * fleck.y ) );
+				let fade: f32 = 1. - smoothstep( .11, .77, distanceHit / env.w );
+				var face: vec3f = tone * ( ( .77 + ( .34 * light ) ) + ( fade * ( ( .32 * fleck.w ) + ( .23 * fleck.z ) ) ) );
+				face = mix( face, vec3f( .37, .308, .21 ) * ( .91 + fleck.x ), 1. - smoothstep( .14, .55, height + ( .31 * fleck.z ) ) );
+				let reliefLight: f32 = ( ( previous.w - bank.w ) * 36. ) / max( 1., reach - last );
+				bankColor = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
+				let visible: f32 = smoothstep( -.54, -.22, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) );
+				occlusionWeight = ( smoothstep( .04, .38, height ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+				break;
 
 			}
 
-			occlusionWeight = max( occlusionWeight, cover );
+			before = clearance;
+			previous = bank;
+			last = reach;
 
 		}
-
-		occlusionWeight *= visibility;
 
 	}
 

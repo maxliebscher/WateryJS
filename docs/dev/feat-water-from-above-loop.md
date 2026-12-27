@@ -88,3 +88,22 @@ Ranked defects
 Chromium SwiftShader WebGL 2 high after pass 42. Median of six draws following two warm-ups, one-pixel synchronous readback per draw, clock steps of 1/60 s. At 640 × 360 the spit survey took 134.3 ms, marsh eye 230.6 ms, delta survey 169.4 ms, bend survey 157.4 ms and salt survey 167.6 ms. At 1280 × 720 with the moving camera rebuilding the strip from second 65, marsh took 1944.0 ms and bend 2006.9 ms. These are software timings, not a hardware benchmark.
 
 Keep the five locations in review. The bend now has a visible current but the backwater junction remains angular. Steeper approaches still expose planar ground, particularly across the bend. The profile samples terrain and cannot resolve individual trees or a vertical cliff.
+
+## Third portfolio review
+
+New 1280 × 720 renders for every site. Eye and detail at 33 s, survey at 0 s, flight at 62 s. Inspected full-size waterlines and 1.5× crops. Cut the marsh first. The survey reads as a green board and the enlarged creek is a soft gradient. On approach the river and tidal plain have almost no relief.
+
+Ranked defects
+
+1. Banks lose all vertical depth as the flight pitches down.
+2. Marsh vegetation is a uniform carpet between pale creek outlines.
+3. Mud and water form a blurred tube with no tidal current.
+4. The bend still has a hard elbow on the cutoff and evenly spaced ridges.
+5. The delta has blurred featureless gravel islands.
+6. Brine and mineral crust have no fine-scale fracture structure.
+7. The spit has a pointed synthetic corner and an isolated straight offshore bar.
+8. The same even overhead illumination removes depth from large land masses.
+9. Broken horizon reflections alias at eye level and highlights flatten into white noise.
+10. The coastal flight finishes facing empty sea, losing the connection to land.
+
+43. Approaches to all four inland sites at 62 s plus three eye views at 368 and 416. Flattened banks, discrete rows and grain. Intersected the viewing ray with consecutive profile segments and filtered surface texture by projected distance. Shorelines now rise above the water during approach. The salt bank is too steep.
