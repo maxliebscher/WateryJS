@@ -1066,10 +1066,47 @@ function growHabitat(seed,light,preview,focus,group,mat){
       return [q,(.3+.74*t+1.07*t**14+.11*fold*t)*(v>.5?.49:1),0,.83]
     })
   }
+  // Sediment gathers in two sheltered chutes. Sink their edges back into
+  // the existing bank and use the same cross-section for buried fragments.
+  const chuteAxis=(x,z)=>x+.15*sin(7*z+x)
+  function chute(x0,z0,width,depth){
+    const sample=(u,t)=>{
+      const z=z0+depth*t
+      const x=chuteAxis(x0,z)+u*width*(.83+.24*sin(9*z))
+      const lip=Math.max(0,1-u*u)*sin(PI*t)
+      const y=bed(x,z)+.1+.222*lip**.25+.009*cos(53*z+9*x)
+      return V(x,y,z)
+    }
+    grid(32,42,new Color(0xdac394),(u,t)=>{
+      const p=sample(2*u-1,t)
+      return [p,.68+.23*sin(PI*u)+.13*sin(45*p.x)*cos(71*p.z)]
+    },false)
+    for(let i=0;i<58;i++){
+      const u=.79*sin(2.4*i),t=.51+.39*cos(7.1*i)
+      const p=sample(u,t),q=sample(u+.165*sin(i),t+.061*cos(i))
+      const w=.009+.011*(1+sin(i*11))
+      const c=new Color(i%3?0xab9067:0xe9d5a4)
+      p.y+=.38*w
+      q.y+=.48*w
+      rod(p,q,w,.64*w,c,7)
+      if(i%3===0){
+        const branch=sample(u-.15,t+.038)
+        branch.y+=.035
+        rod(p,branch,w*.72,w*.48,c,6)
+      }
+    }
+  }
+  chute(9.18,.68,.33,.79)
+  chute(11.08,.54,.29,.88)
   for(let i=0;i<430;i++){
     const x=8.1+rand()*3.8,z=rand()*2.5-1.35
     const o=V(x,bed(x,z)+.24+.09*sin(8*x+4*z),z)
     const size=rand(),pigment=pick([0xeab573,0xbd863e,0xffdb94,0x927547])
+    const scoured=z>.27&&Math.min(Math.abs(x-chuteAxis(9.18,z)),Math.abs(x-chuteAxis(11.08,z)))<.32
+    if(scoured){
+      rand() // Preserve the phase sequence of the surrounding colonies.
+      continue
+    }
     const r=.052+.207*size**1.65
     const aspect=.42*sin(5*x+3*z)+.2*cos(i*4)
     if(sin(7*x-4*z)+.56*cos(i*7)<.68){

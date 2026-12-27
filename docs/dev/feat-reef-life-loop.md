@@ -349,3 +349,4 @@ six-second hardware opening and 1440p frame budget remain unverified.
 ## Final habitat and integration review
 
 133. Roots, enlarged front right. Repeated leaf fans, equal diameters and parallel lips. Mixed lobate finger colonies into whorls, skewed sizes towards small recruits and leaned larger folds across the slope. The large cream rosettes now have lower dark neighbours.
+134. Roots, two front slope crops. Solid wall of colonies, no sediment pockets and buried fragments. Opened two sinuous chutes along the existing bed and lifted broken branch ends after the first render. Sand separates the whorls on either side of the nearest prop.
