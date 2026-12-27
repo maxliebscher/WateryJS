@@ -10,3 +10,8 @@ test-results/
 
 /public/bakes/
 __pycache__/
+.barrel-cache/
+*.wbc
+*.wbc.part
+!test/fixtures/barrel.wbc
+

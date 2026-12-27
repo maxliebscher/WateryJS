@@ -210,6 +210,23 @@ With `runout: true`, `createWater({renderer, sheet: surf})` prepares the solver 
 
 `createCascade({spill, bed})` draws a waterfall and its receiving pool. The pool answers the water that lands. Strong strands raise boils and send out rings, and their foam drifts downstream in patches. All of it is a function of the landing history, so a seek reproduces the same picture. The free jet has a lower surface from section discharge and speed. For a suspended channel use `local: true` and `inletFloor` in metres. Link the same spillway to its feeding reach. The reach supplies the flow and floor in the overlap. In the overhang the receiving bed and the underside of the channel remain distinct. A custom discharge history can require CPU evaluation of the falling surface. The fall may be 20 m high. Use the sampling API for live geometry. The GPU grid retains a rest mesh on the CPU.
 
+### Travelling barrel
+
+See [offline baking and playback](barrel.md) for the worker commands, frame cache, cameras and limits. Keep the group at the origin and the camera inside the volume from (−10, 0, 0) to (10, 8, 12). Use Three’s WebGPURenderer with its WebGL 2 fallback.
+
+```js
+import {createBarrel} from 'wateryjs/barrel'
+
+const cache=await (await fetch('/.barrel-cache/5.wbc')).arrayBuffer()
+const wave=createBarrel({cache,quality:'film'})
+scene.add(wave.group)
+const frame=await wave.decode(0)
+wave.update(frame)
+renderer.render(scene,camera)
+```
+
+Decode ahead of display when possible. Indices start at zero within the cache. Update binds a decoded volume and reuses the spray buffers. Remove the group and call wave.dispose() at teardown.
+
 ### Water queries and contact
 
 ```js
@@ -725,3 +742,41 @@ at short distances and exchange momentum through viscosity. The gains
 `stiffness`, `viscosity`, `cohesion` and `drag` default to 0.5, 0.5, 80 and
 0.5. Large gains may destabilise explicit integration. The fixed pool
 drops surplus emissions at capacity (6000 by default).
+
+## Clear ice
+
+Start Vite with `npm run dev` and open
+`/examples/ice.html?view=own` for the ten-second bay shot.
+Append `&gl` to force WebGL 2 or `&frame=96` to hold a frame.
+Append `&cache=/test-results/ice2048` for a [local optical bake](film.md).
+The browser reads the film cache with simpler shading and geometry.
+The separate regression cache described in the film workflow supports
+`/examples/ice.html?view=glide&cache=/test-results/ice-test`.
+
+```js
+import {createClearIce,iceMarks} from 'wateryjs/ice/clear'
+import {MeshStandardNodeMaterial} from 'three/webgpu'
+
+const marks = iceMarks({seed: 6138, thickness: .15})
+const ice = await createClearIce({marks, size: 160})
+scene.add(ice.object)
+mesh.material = ice.submerged(new MeshStandardNodeMaterial({color: 0xb6c666}))
+scene.add(mesh)
+```
+
+Use Three's WebGPURenderer with either backend. Keep the eye above y=0,
+the slab at the origin and submerged meshes entirely below the bottom
+face. Size is the side length in metres. The default mark patch covers
+the camera path near the origin. Pass your own directed cuts, faults,
+air and chip arrays for other locations. The host supplies lighting,
+shoreline and a bed or background. The mirror adds a second scene pass.
+
+Call submerged once per dedicated material before compilation. It replaces
+the position and emissive nodes and grades colorNode or the base color.
+Meshes and instances can share the result. Subdivide long faces because
+Snell refraction is evaluated at vertices. The browser approximates
+extinction using vertical depth. The film renderer traces full paths.
+Optional loss, fog, light and n follow WIC2. Call ice.update with an
+immutable highlight row when the frame changes. Without a cache the
+slab is static. Dispose host meshes and materials separately. Calling
+ice.dispose removes the group and releases its own resources.
