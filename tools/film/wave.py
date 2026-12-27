@@ -567,6 +567,20 @@ def ocean():
         cap = calc(tree,"MULTIPLY",churn,calc(tree,"MAXIMUM",strands_cap,flecks))
         holes = ramp(tree,noise(tree,current,4,(.65,2.4,.7),3),.4,.58,(0,)*3,(1,)*3)
         islands = calc(tree,"MULTIPLY",tails,calc(tree,"MULTIPLY",strands_cap,holes))
+        # Keep the new windrows on the receiving sea only. The older
+        # tails field also spans the descending edge of the lip.
+        carpet = node(tree,"Attribute",attribute_name="carpet").outputs["Fac"]
+        # Coverage controls where the lace survives. Using it as both
+        # albedo and scatter weight would square away thin windrows.
+        holes = ramp(tree,noise(tree,current,3,(.65,2.4,.7),3),.38,.52,(0,)*3,(1,)*3)
+        wash_noise = noise(tree,stream,1.52,(.86,2.1,.42),3)
+        contour = node(tree,"Math",operation="ABSOLUTE")
+        plug(tree,calc(tree,"SUBTRACT",wash_noise,.51),contour.inputs[0])
+        windrows = ramp(tree,contour.outputs[0],.014,.042,(1,)*3,(0,)*3)
+        lace_mask = calc(tree,"MAXIMUM",windrows,calc(tree,"MULTIPLY",flecks,tear))
+        wet = ramp(tree,carpet,.04,.47,(0,)*3,(1,)*3)
+        wash_lace = calc(tree,"MULTIPLY",wet,calc(tree,"MULTIPLY",lace_mask,holes))
+        islands = calc(tree,"MAXIMUM",islands,wash_lace)
         # Break the runout into clumps at the waterline without
         # perforating the opaque core higher on the breaking face.
         billows = noise(tree,current,3.8,(.76,1.9,1.1),3)
@@ -785,7 +799,7 @@ def ocean():
         # Diffuse skylight scattered back out of dense bubble clusters.
         fill = node(tree,"VectorMath",operation="SCALE")
         plug(tree,foam_color.outputs[0],fill.inputs[0])
-        plug(tree,calc(tree,"MULTIPLY",root,.16),fill.inputs["Scale"])
+        plug(tree,calc(tree,"MULTIPLY",calc(tree,"MAXIMUM",root,wash_lace),.16),fill.inputs["Scale"])
         surface = node(tree,"VectorMath",operation="SCALE")
         plug(tree,backlit.outputs[0],surface.inputs[0])
         plug(tree,glow_gain,surface.inputs["Scale"])
@@ -887,7 +901,7 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
             grain = noise(nodes,advect.outputs[0],20,(1,1,1),2)
             detail = calc(nodes,"ADD",calc(nodes,"MULTIPLY",curls,.34),calc(nodes,"MULTIPLY",grain,.22))
             billow = calc(nodes,"ADD",calc(nodes,"MULTIPLY",lobes,.44),detail)
-            variation = ramp(nodes,billow,.39,.61,(.08,)*3,(1.55,)*3)
+            variation = ramp(nodes,billow,.455,.58,(.0,)*3,(1.55,)*3)
             body = calc(nodes,"MULTIPLY",density,variation)
             extinction = ramp(nodes,body,.29,.88,(0,)*3,(44,)*3)
     else:
@@ -898,8 +912,15 @@ def droplets(dense=False, only_points=False, fine=False, override=None):
     if dense and view=="headland":
         # Approximate multiply scattered skylight deep inside the spray.
         fill = node(nodes,"Emission")
-        fill.inputs["Color"].default_value = (.58,.78,1,1)
-        bounce = ramp(nodes,billow,.41,.61,(.018,)*3,(.074,)*3)
+        # Sample the neighbouring eddy towards the sun. A falling
+        # density gradient exposes a warm rim above the cool skylight.
+        probe = node(nodes,"VectorMath",operation="ADD")
+        plug(nodes,advect.outputs[0],probe.inputs[0])
+        probe.inputs[1].default_value = .072*z_up(dawn["sun"]).normalized()
+        occluder = noise(nodes,probe.outputs[0],6,(1,1,1),2)
+        slope = calc(nodes,"SUBTRACT",curls,occluder)
+        plug(nodes,ramp(nodes,slope,.01,.19,(.45,.65,1),(1,.88,.69)),fill.inputs["Color"])
+        bounce = ramp(nodes,slope,-.08,.22,(.012,)*3,(.36,)*3)
         plug(nodes,calc(nodes,"MULTIPLY",extinction,bounce),fill.inputs["Strength"])
         combined = node(nodes,"AddShader")
         plug(nodes,volume.outputs[0],combined.inputs[0])
@@ -1118,10 +1139,12 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
         spray,ids = match(spray,ids,other,labels,index-n)
         del following,other,data
     if view=="headland":
-        from breaker import billows, rim, jets
-        landing_field = billows(spray,vertices,contact,origin,lateral,index,limit)
+        from breaker import billows, drift, rim, jets
+        reference = origin+3-.355*index
+        dx = drift(spray,contact,reference,limit)
+        landing_field = billows(spray,vertices,contact,origin,lateral,index,limit,dx=dx)
         if ids is not None:
-            shell_beads = rim(spray,ids,contact,limit,origin+3-.355*index)
+            shell_beads = rim(spray,ids,contact,limit,reference,dx=dx)
             if meta.get("track"):
                 jets_now = jets(meta["track"],index,origin,lateral,seed)
                 shell_beads = np.concatenate((shell_beads,jets_now))
@@ -1566,7 +1589,8 @@ for number,time in ticks(int(first),int(last),factor):
             attribute(liquid.data,"immersion",immersion)
             attribute(liquid.data,"boil",boil*(1-smooth(immersion/.16))*carpet)
             attribute(liquid.data,"tails",np.maximum(tails,carpet))
-            attribute(liquid.data,"splash",splash)
+            attribute(liquid.data,"carpet",carpet)
+            attribute(liquid.data,"splash",np.maximum(splash,carpet))
         impact = True
         attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)

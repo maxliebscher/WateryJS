@@ -30,6 +30,16 @@ class Breaker(unittest.TestCase):
         for left,right in zip(a,b):
             np.testing.assert_allclose(left,right,atol=2e-5)
 
+    def test_drifting_landing_keeps_the_rear_wall(self):
+        self.p[:,0] += 1.32
+        self.v[0,0] += 1.32
+        self.v[2,0] = 2.45
+        xyz,r,core,wash = billows(self.p,self.v,4,21.85,1,70)
+        self.assertGreater(len(r),100)
+        self.assertGreater(core[0],.1)
+        self.assertEqual(core[2],0)
+        self.assertGreater(xyz[:,0].mean(),4.4)
+
     def test_only_buried_triangles_are_removed(self):
         faces = np.array([[0,1,2],[1,2,3],[3,4,5]])
         depth = np.array([.6,.7,.5,.13,0,0])
@@ -38,15 +48,24 @@ class Breaker(unittest.TestCase):
     def test_jets_follow_contact_and_gravity(self):
         track = {'arrival':[None,34]}
         self.assertEqual(len(jets(track,34,0,0,1)),0)
-        a = jets(track,36,0,0,1)
+        a,ids = jets(track,36,0,0,1,with_ids=True)
         self.assertGreater(len(a),1000)
         np.testing.assert_array_equal(a,jets(track,36,0,0,1))
-        b = jets(track,37,0,0,1)
-        # Match launch IDs by the unchanged transverse speed.
-        _,i,j = np.intersect1d(a[:,5],b[:,5],return_indices=True)
+        b,next_ids = jets(track,37,1,1,1,with_ids=True)
+        self.assertEqual(len(ids),len(np.unique(ids)))
+        _,i,j = np.intersect1d(ids,next_ids,return_indices=True)
+        np.testing.assert_allclose(b[j,:2]+[1,-1],a[i,:2]+a[i,4:6]/24,atol=2e-6)
         self.assertGreater(len(i),1000)
         np.testing.assert_allclose(b[j,6],a[i,6]-9.81/24,atol=2e-6)
         np.testing.assert_allclose(b[j,2],a[i,2]+a[i,6]/24-4.905/576,atol=2e-6)
+
+    def test_launch_fade_uses_tank_coordinates(self):
+        track = {'arrival':[None]*24+[34]}
+        a,ka = jets(track,36,0,0,1,with_ids=True)
+        b,kb = jets(track,36,1,1,1,with_ids=True)
+        self.assertGreater(len(a),1000)
+        np.testing.assert_array_equal(ka,kb)
+        np.testing.assert_array_equal(a[:,3:],b[:,3:])
 
     def test_wall_and_waterline_are_never_cut(self):
         wall = self.p.copy()

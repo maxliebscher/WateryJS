@@ -17,7 +17,19 @@ def stencil(q):
         yield valid,index,(a if j&1 else 1-a)*(b if j&2 else 1-b)*(c if j&4 else 1-c)
 
 
-def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
+def drift(drops,contact,offset,capacity):
+    """Residual cross-shore drift of the low impact relative to the tracking rig."""
+    x,y,z,r = drops[:,:4].T
+    band = (z>2.07)&(z<3.12)&(abs(y+contact+.95)<2.5)&(abs(x+offset-4)<2.4)&(r>0)
+    x,y,z,r = drops[band,:4].T
+    # Taper the sample window and bias sparse or empty fans toward
+    # the nominal contact. Scale the prior with the export quota.
+    w = smooth((3.12-z)/.5)*smooth((z-2.07)/.24)*smooth((2.5-abs(y+contact+.95))/.9)
+    w *= smooth((2.4-abs(x+offset-4))/.64)*smooth(r/.0007)
+    return float(np.clip(np.dot(x+offset-3.46,w)/(w.sum()+min(capacity,4000000)/2500),-.38,1.52))
+
+
+def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000, *, dx=None):
     """Splat the ascending parcels and their short forward wash.
 
     Keep the lattice fixed across moving tank resets. Evaluate detail
@@ -26,6 +38,9 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
     shift = np.array([origin-.355*frame,-lateral,0])
     lower = np.floor(np.array([-1.75,-contact-lateral-5.8,1.7])/STEP)*STEP-shift
     offset = shift[0]+3
+    if dx is None:
+        dx = drift(drops,contact,offset,capacity)
+    offset -= dx
     field = np.zeros(np.prod(SIZE),'f')
     current = np.zeros_like(field)
     x,y,z,r = drops[:,:4].T
@@ -64,15 +79,16 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
     y = y-.62*frame/24
     curl = np.sin(7*x+4*y+5*z)+.58*np.cos(13*y-11*z+4*x)
     detail = np.sin(10*z-5*y+2*curl)+.5*np.sin(21*x+16*y+curl)+.25*np.cos(43*z+25*y)
-    density = smooth(np.log1p(field[ids]*3.6)/2.9)
+    density = smooth(np.log1p(field[ids]*7.5)/3.3)
     density *= np.clip(.67+.47*detail+.32*curl,.08,1)
     density *= smooth((xyz[:,2]-1.91)/.18)
-    density *= smooth((4.92+.19*curl-xyz[:,0]-offset)/.68)
+    density *= smooth((4.72+.35*curl+.16*detail-xyz[:,0]-offset)/.68)
     density *= smooth((3.18+.15*curl+.1*detail-xyz[:,2])/.55)
     # Thin the upper fringe into lobes; retain a continuous base.
-    density *= smooth((2.89+.21*curl+.16*detail-xyz[:,2])/.42)
-    # The envelope of entrained water excludes shards even in the
-    # gaps between lobes. Never punch out the receiving sea surface.
+    density *= smooth((2.96+.26*curl+.21*detail-xyz[:,2])/.42)
+    # Never punch out the receiving sea surface.
+    # Intersect entrainment with actual puff coverage: cutting a face
+    # above the density surface opens a refracted path to the sky.
     envelope = smooth(field.reshape(SIZE)/.25)
     for _ in range(3):
         for axis in range(3):
@@ -80,13 +96,18 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
             a[1:-1] = np.maximum(a[1:-1],.86*np.maximum(a[:-2],a[2:]))
     field.fill(0)
     field[ids] = density
+    cover = field.reshape(SIZE).copy()
+    for axis in range(3):
+        a = np.moveaxis(cover,axis,0)
+        a[1:-1] = np.maximum(a[1:-1],.86*np.maximum(a[:-2],a[2:]))
+    envelope *= smooth((cover-.22)/.4)*smooth((field.reshape(SIZE)-.08)/.19)
     mask = np.zeros(len(vertices),'f')
     x,y,z = vertices[:,:3].T
     near = np.flatnonzero((x+offset>1.3)&(x+offset<6.45)&(z>2)&(z<3.82)&(abs(y+contact)<5.7))
     lift = smooth((z[near]-2.23)/.19)*smooth((3.22-z[near])/.33)
     # Leave the continuous rear wall behind the moving impact intact.
-    lift *= smooth((x[near]+offset-2.89)/.55)
-    lift *= smooth((4.86-x[near]-offset)/.49)
+    lift *= smooth((x[near]+offset-2.67)/.47)*smooth((x[near]+offset+dx-2.8)/.45)
+    lift *= smooth((4.58-x[near]-offset)/.49)
     for valid,index,k in stencil((vertices[near,:3]-lower)/STEP):
         mask[near[valid]] += envelope.ravel()[index]*lift[valid]*k
     # Deposit foam downstream of the actual footprint. Use time
@@ -94,27 +115,28 @@ def billows(drops, vertices, contact, origin, lateral, frame, capacity=250000):
     carpet = np.zeros_like(mask)
     shore = near[z[near]<2.31]
     age = np.maximum(0,-(y[shore]+contact)/7)
-    reach = .26+1.6*np.minimum(.66,age)
+    reach = .6+2.1*np.minimum(.66,age)
     footprint = field.reshape(SIZE).max(axis=2)
-    for step in (.25,.6,1):
+    for step in (.08,.26,.45,.64,.82,1):
         q = (vertices[shore,:3]-lower)/STEP
         q[:,0] -= reach*step/STEP
         q[:,2] = 1
         for valid,index,k in stencil(q):
             carpet[shore[valid]] += k*footprint.ravel()[index//SIZE[2]]*(1-.5*step)
-    carpet[shore] *= smooth((2.31-z[shore])/.21)*np.exp(-2*age)
+    carpet[shore] *= smooth((2.31-z[shore])/.21)*np.exp(-1.6*age)
     # Compress the diffuse halo to a narrow iso-band. The displaced
     # foam particles supply the edge below the grid scale.
     density = smooth((density-.09)/.47)
     keep = density>.012
-    return xyz[keep].astype('f'),(.103*np.cbrt(density[keep])).astype('f'),mask,.56*smooth(carpet)
+    return xyz[keep].astype('f'),(.101*np.cbrt(density[keep])).astype('f'),mask,.56*smooth(carpet)
 
 
-def rim(drops, labels, contact, capacity, offset=0):
+def rim(drops, labels, contact, capacity, offset=0, *, dx=None):
     """Bundles of fine beads anchored to labelled parcels on the low fan."""
     from plume import uniform
 
     x,y,z,r = drops[:,:4].T
+    offset -= drift(drops,contact,offset,capacity) if dx is None else dx
     active = (r>0)&(z>2.04)&(z<2.98)&(abs(x+offset-3.54)<1.53)&(abs(y+contact+.85)<2.21)
     ids = np.flatnonzero(active)
     ids = ids[uniform(labels[ids]+733)<min(1,270000/min(capacity,4000000))]
@@ -149,9 +171,9 @@ def exposed_faces(triangles, immersion):
     return triangles[~(buried[a]&buried[b]&buried[c])]
 
 
-def jets(track, frame, origin, lateral, seed):
+def jets(track, frame, origin, lateral, seed, *, with_ids=False):
     """Fixed launch records per half metre of measured contact."""
-    batches = []
+    batches, labels = [], []
     for lane, hit in enumerate(track.get('arrival', ())):
         if hit is None or not 0 < frame-hit < 18:
             continue
@@ -161,17 +183,24 @@ def jets(track, frame, origin, lateral, seed):
         n = 18432
         a,b,c,d,e = rng.random((5,n//384)).repeat(384,axis=1)
         u,v,w,s,r = rng.random((5,n))
-        birth = 7*a**2+1.6*u
+        # Short, dense packets alternate with longer, sparse filaments.
+        birth = 6.5*a**2+(.38+1.5*e)*u
         t = (frame-hit-birth)/24
-        vx = 8.52+1+3.4*b+.63*(s-.5)
-        vy = 5*c-.8+.86*(v-.5)
-        vz = 2.4+4.1*d**2+1.12*(w-.5)
+        vx = 8.52+2.8+6.6*b+.63*(s-.5)
+        vy = 7*c-1.1+.86*(v-.5)
+        vz = 2.4+5.4*d**3+1.12*(w-.5)
         p = np.empty((n,7),'f')
         p[:,0] = .355*(hit+birth)-3-origin+3.54+.15*(b-.5)+vx*t
         p[:,1] = lateral-(lane+e)/2+.05*(v-.5)+vy*t
         p[:,2] = 2.24+vz*t-4.905*t*t
         p[:,4],p[:,5],p[:,6] = vx,vy,vz-9.81*t
-        p[:,3] = (.00033+.0068*r**3)*smooth(t*36)*smooth((.39-t)/.18)
-        p[:,3] *= smooth((3.93-p[:,2])/.55)*smooth((12+p[:,1])/.35)
-        batches.append(p[p[:,3]>0])
-    return np.concatenate(batches) if batches else np.empty((0,7),'f')
+        p[:,3] = (.00048+.011*r**3)*(.48+.84*d)*smooth(t*36)*smooth((.39-t)/.18)
+        p[:,3] *= smooth((3.93-p[:,2])/.55)*smooth((16+p[:,1]-lateral)/.35)
+        live = p[:,3]>0
+        batches.append(p[live])
+        if with_ids:
+            labels.append(lane*n+np.flatnonzero(live))
+    particles = np.concatenate(batches) if batches else np.empty((0,7),'f')
+    if with_ids:
+        return particles, np.concatenate(labels) if labels else np.empty(0,np.int64)
+    return particles
