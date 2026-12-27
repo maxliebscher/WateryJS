@@ -26,7 +26,7 @@ export function rills(foam, terrain, low){
   for(let k=0;k<(low?340:920);k++){
     let i=Math.floor(rand()*terrain.count)
     if(terrain.getY(i)>.17||terrain.getY(i)<.067) continue
-    const width=.001+.004*rand(), phase=rand()*6.28
+    const width=.002+.006*rand(), phase=rand()*6.28
     const path=[]
     for(let step=0;step<24;step++){
       if(occupied[i]||terrain.getY(i)<-.03||i<side||i>=terrain.count-side||i%side===0||i%side===side-1) break
@@ -75,7 +75,7 @@ export function rills(foam, terrain, low){
         head+=(h-terrain.getY(i))*bary[j]
       }
       p.setY(k,y+.0007)
-      const wet=Math.max(0,Math.min(1,(head-.003)*300,1.35-head*31))
+      const wet=Math.max(0,Math.min(1,(head-.003)*580,1.35-head*31))
       if(k%2) color.setXYZW(k,.02,.1,.13,wet*.54)
       else {
         const glint=Math.max(0,Math.cos(distance[k>>1]-time*8))**3

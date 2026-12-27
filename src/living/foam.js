@@ -161,5 +161,13 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     p.needsUpdate=true
     color.needsUpdate=true
   }
-  return {...layer,update,dispose(){transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
+  // External waves feed the same hydraulic state as a moving crest.
+  // Ignore samples outside the patch instead of flooding its last row.
+  function washAt(x,z,level){
+    if(Math.abs(x)>size*.5||Math.abs(z)>size*.5) return
+    const col=Math.round((x/size+.5)*segments)
+    const row=Math.round((z/size+.5)*segments)
+    state.fill(row*n+col,level)
+  }
+  return {...layer,update,washAt,dispose(){transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
 }

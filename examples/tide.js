@@ -4,7 +4,7 @@ import { paint, pixels, noiseField, randomStream } from '../src/living/field.js'
 
 // Keep the finest wave samples next to the ledge. Vertex colours combine
 // reflected skylight, the lee of the rock and the breaking contact line.
-export function tide(scene, height, low) {
+export function tide(scene, height, low, washAt) {
   const noise=noiseField(72), rand=randomStream(413)
   const texture=paint(low?768:1536)
   pixels(texture,(u,v,data,i)=>{
@@ -65,7 +65,7 @@ export function tide(scene, height, low) {
     const fill=Math.max(0,Math.min(1,(fold+.26*grain-.84)*5))
     const white=196+41*grain+17*membrane
     d[i]=white; d[i+1]=white+15; d[i+2]=white+13
-    d[i+3]=255*Math.min(1,fill+membrane*(.44+fold))
+    d[i+3]=255*Math.min(1,fill+membrane*(.74+fold)+.27*fold)
   })
   const lace=surfaceLayer(froth.canvas,8,cells)
   const skin=lace.mesh.geometry
@@ -78,9 +78,11 @@ export function tide(scene, height, low) {
   const film=skin.attributes.uv
   let air=shore.slice(), next=shore.slice()
   scene.add(sea.mesh,lace.mesh)
-  let time=0
+  const blocked=new Uint8Array(side)
+  let time=-1.24
   return dt=>{
     time+=dt
+    blocked.fill(0)
     const sa=Math.sin(-3*time),ca=Math.cos(-3*time)
     const sb=Math.sin(4*time),cb=Math.cos(4*time)
     for(let i=0;i<p.count;i++){
@@ -99,14 +101,21 @@ export function tide(scene, height, low) {
       const sx=-.85*crest*da+2*returnSlope+band*(.168*db+.045*dc)
       const sz=3.1*crest*da+6*returnSlope+band*(-.126*db+.144*dc)
       const gap=y-shore[i]
-      const contact=Math.max(0,1-Math.abs(gap)*8)
+      // Sweep shoreward. Stop the feeder at the first exposed ledge,
+      // letting the runoff solver carry water beyond the breaking edge.
+      const col=i%side
+      const inland=blocked[col]
+      const contact=inland?0:Math.max(0,1-Math.abs(gap)*5.4)
+      if(gap<0) blocked[col]=1
+      if(contact>0 && gap>-.022 && da<0) washAt(x,z,y-.028*da)
+
       const dx=.27*sx+.22*a, dz=-.44+.29*sz
       const u=Math.min(1,Math.abs(dx)*dt*spacing[i%side]), v=Math.min(1,-dz*dt*spacing[Math.floor(i/side)])
       const j=i+(dx<0?1:-1)
       const carried=i%side && i%side<cells && i+side<p.count?
         (1-v)*((1-u)*air[i]+u*air[j])+v*((1-u)*air[i+side]+u*air[j+side]):0
-      const birth=contact*Math.max(0,foam[i]+.37*da-.19)
-      next[i]=Math.min(1,carried*(1-1.17*dt)+dt*birth*17)
+      const birth=contact*Math.max(0,foam[i]-.44*da+.28*a+.14)
+      next[i]=Math.min(1,carried*(1-1.26*dt)+dt*birth*24)
       tint.setW(i,Math.sqrt(next[i])*(.8+.2*foam[i]))
       film.setXY(i,.5+.13*x+.017*dx,.5-.13*z+.013*sz+.006*(a*db+da*b))
       // Evaluate a broken sky and the dark intertidal reflection
@@ -118,7 +127,7 @@ export function tide(scene, height, low) {
       const l=(sky*sky*.21+fourth*fourth*.45)*(1-.68*shelf)
       const light=.88+.48*a+.32*b
       colors.setXYZ(i,.009+l,.103*light+l,.143*light+l)
-      p.setY(i,y)
+      p.setY(i,inland?Math.min(y,shore[i]-.07):y)
       uv.setXY(i,.5+x*.124+.007*sx+.043*z*(1-band),.5+z*.124+.009*sz)
     }
     const previous=air

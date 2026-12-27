@@ -297,3 +297,4 @@ Chromium SwiftShader on localhost. One high 1280 × 720 pond navigation with syn
 ### Four-view finish
 
 118. Shore, 448 px high quality fixed, grazing and 16 degree contact detail. Painted streaks, flat contact and missing return wave. Replaced the dominant colour texture with shoaling swell and slope lighting. Broke up the first regular highlights with crossed capillaries. Moving highlights separate now but the wave still enters inland hollows.
+119. Shore fixed, eye and breaking edge twice. Inland clipping, low foam birth and thin runoff. Stopped the sea at the first exposed ledge, fed rising contact into washAt, widened rills and darkened damp stone. Rechecked a rising crest after the first receding phase. Foam now follows the edge but some filaments stretch.
