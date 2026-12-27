@@ -1,7 +1,7 @@
 import {DataTexture,RGFormat,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {createWaterGrain} from '../microstructure.js'
 import {iceSubstrate} from './substrate.js'
-import {gasLayers} from './freeze.js'
+import {gasLayers,impactField} from './freeze.js'
 import {edgeResponse,ramp} from './fracture.js'
 
 export async function createSeasonalIce({kind='lake',seed=6138,quality='high',brash=false,bed,cover}={}){
@@ -20,12 +20,23 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     cover=generated.cover
     owned.push(bed,cover)
   }
+  const damage=uniform(0),hit=uniform(new T.Vector2())
+  let fracture
+  if(puddle){
+    fracture=new DataTexture(new Uint8Array(impactField(seed).buffer),512,512)
+    fracture.minFilter=fracture.magFilter=LinearFilter
+    fracture.needsUpdate=true
+    owned.push(fracture)
+  }
   // Local XY plane rotated onto XZ by the host. Sample a fixed mip
   // level in the vertex stage to avoid screen-dependent terrain heights.
   if(relief){
     const uv=vec2(positionLocal.x,positionLocal.y.negate()).div(size).add(.5)
     const height=texture(cover,uv).level(0).a.sub(64/255).mul(size*(puddle?.042:.059))
-    material.positionNode=vec3(positionLocal.xy,height)
+    const local=uv.sub(.5).mul(size).sub(hit).div(.72).add(.5)
+    const drop=puddle?texture(fracture,local).level(0).r.mul(damage).mul(.042)
+      .mul(texture(cover,uv).level(0).r):0
+    material.positionNode=vec3(positionLocal.xy,height.sub(drop))
   }
   const controls={thickness:uniform(lake?.18:vessel?.005:puddle?.014:.43),age:uniform(.65),
     bubbles:uniform(1),cracks:uniform(1),snow:uniform(.35)}
@@ -101,39 +112,19 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()
   if(!vessel)col=mix(col,frost.mul(micro.b.mul(.32).add(.74)),white).toVar()
-  const damage=uniform(0),hit=uniform(new T.Vector2())
+
   if(puddle){
     const delta=positionWorld.xz.sub(hit)
-    const radius=delta.length().add(micro.b.mul(.009))
-    const angle=delta.y.atan(delta.x)
-    const theta=angle.add(angle.mul(4).sin().mul(.115)).add(angle.mul(2).cos().mul(.23))
-      .add(noise(delta.mul(1.7)).mul(.047))
-    const spoke=theta.mul(5).add(radius.mul(2)).add(wind.mul(.22)).sin().abs()
-    const cut=spoke.smoothstep(.01,.06).oneMinus()
-    // Two adjoining plates fail under the heel. Take the intersection
-    // of each plate's half spaces before combining the openings.
-    const plane=(x,z,d)=>delta.dot(vec2(x,z)).sub(d)
-    const heel=plane(.84,.51,.077).max(plane(-.7,.74,.069))
-      .max(plane(.3,-.93,.073)).max(plane(-.86,-.4,.046))
-    const toe=plane(.58,.8,.034).max(plane(-.96,.28,.116))
-      .max(plane(-.18,-.97,.052)).max(plane(1,-.28,-.058))
-    const edge=heel.min(toe).add(wind.mul(.011)).add(micro.b.mul(.007))
-      .add(damage.oneMinus().mul(.047))
-      .max(plane(-.53,.81,.083)).max(plane(.87,-.52,.092))
-    const raft=plane(.68,.75,.016).max(plane(-.92,.17,.057))
-      .max(plane(.3,-.88,-.012)).max(plane(.92,-.42,-.038))
-    const hole=edge.max(raft.negate()).smoothstep(-.002,.001).oneMinus()
-    const splinter=edge.sub(.003).abs().smoothstep(.001,.009).oneMinus()
-    col=col.add(frost.mul(splinter).mul(damage).mul(micro.b)).toVar()
-    col=col.add(cut.mul(radius.smoothstep(.09,.34).oneMinus()).mul(damage)).toVar()
-    const water=vec3(.008,.015,.017).add(micro.b.mul(.012))
-    col=mix(col,water,hole.mul(damage)).toVar()
-    // A tilted fragment keeps its own displaced bed reflection.
-    const tip=delta.x.add(.06).mul(12).clamp()
-    const chip=texture(bed,p.add(vec2(.012,-.007).mul(damage))).rgb
-      .mul(tip.add(.53)).add(frost.mul(.1))
-    const intact=raft.smoothstep(-.003,0).oneMinus().mul(edge.smoothstep(0,.01).oneMinus())
-    col=mix(col,chip,intact.mul(damage)).toVar()
+    const cell=texture(fracture,delta.div(.72).add(.5))
+    const fall=cell.r.mul(damage)
+    const opening=fall.smoothstep(.19,.235)
+    const seam=cell.g.mul(damage).mul(micro.b.add(.25))
+    const shard=texture(bed,p.add(shift).add(delta.mul(fall).mul(.73))).rgb
+      .mul(cell.b.mul(.8).add(.43)).add(sky.mul(.29))
+    const water=vec3(.006,.013,.011).add(micro.b.mul(.013)).add(sky.mul(fresnel))
+    const edge=opening.mul(opening.oneMinus())
+    col=mix(col,shard,cell.a.oneMinus().mul(damage))
+    col=mix(col.add(frost.mul(seam)),water,opening).add(frost.mul(edge))
   }
   const result=mix(ground,col,mask.r)
   material.colorNode=kind==='aerial'?mix(result,vec3(.002,.021,.014),mask.b.mul(age.smoothstep(.03,.72).oneMinus())):result

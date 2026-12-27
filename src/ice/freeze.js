@@ -53,3 +53,36 @@ export function gasLayers(seed,n,count,vessel){
   }
   return layers
 }
+
+// Impact coordinates span 72 cm. Radial seams meet a closed polygon.
+// Each wedge has its own hinge and sinks towards the point of contact.
+export function impactField(seed,n=512){
+  const r=randomStream(seed+513),data=new Uint8ClampedArray(n*n*4)
+  const count=13,tau=Math.PI*2,angles=[],lengths=[],drops=[]
+  for(let i=0;i<count;i++){
+    angles.push((i+.61*r())*tau/count)
+    lengths.push(.069+.064*r())
+    drops.push(.16+.84*r())
+  }
+  angles.push(angles[0]+tau)
+  lengths.push(lengths[0])
+  for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
+    const x=(i/n-.5)*.72,y=(j/n-.5)*.72
+    const radius=Math.hypot(x,y)
+    let t=Math.atan2(y,x)+.04*Math.sin(33*x+25*y)+.011*Math.sin(113*y)
+    if(t<angles[0])t+=tau
+    let a=0
+    while(t>angles[a+1])a++
+    const u=t-angles[a],v=angles[a+1]-t
+    const limit=Math.sin(u+v)/(Math.sin(u)/lengths[a+1]+Math.sin(v)/lengths[a])
+    const gap=Math.min(u,v)*radius
+    const hinge=limit-radius+.002*(r()-.5)
+    const tip=Math.max(0,hinge/limit)
+    const split=ramp(.002,0,gap)*ramp(.33,.125,radius)
+    data[k]=255*tip*drops[a]
+    data[k+1]=255*Math.max(split,ramp(.004,0,Math.abs(hinge)))
+    data[k+2]=255*drops[a]
+    data[k+3]=255*ramp(.002,-.001,Math.min(gap-.002,hinge))
+  }
+  return data
+}
