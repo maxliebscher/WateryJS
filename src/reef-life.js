@@ -1346,37 +1346,58 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     .add(vec3(.54,.77,.91).mul(sheen))
   scales.colorNode=mix(silver,vec3(.004,.16,.25),
     positionWorld.sub(cameraPosition).length().mul(.105).clamp())
-  function fishShape(species){
+  function fishShape(species,adult){
       const fish=patch(),origin=V(0,0,0),l=1,c=new Color()
       const banner=species===0,anthias=species===1
       const depth=banner?.236:anthias?.145:.108
       const flankColor=new Color(0xffe691),mask=new Color(0x12223c)
-      fish.grid(14,32,c,(u,t)=>{
+      fish.grid(adult?44:14,adult?72:32,c,(u,t)=>{
         const w=depth*sin(PI*t)**(banner?.91:.71)*(.57+t)
         const q=origin.clone().add(V(l*(t-.5),w*cos(tau*u),w*.44*sin(tau*u)))
         const stripe=t+.077*cos(tau*u)
         const bar=banner&&(Math.abs(stripe-.42)<.066||Math.abs(stripe-.76)<.057)
         const pigment=bar?mask:banner&&t<.3?flankColor:c
-        const flank=.79-.46*cos(tau*u)+.21*sin(t*PI)
+        const scale=adult?.089*cos(32*tau*u+2*sin(91*t))+.076*cos(178*t+2*sin(21*tau*u)):0
+        const flank=.79-.46*cos(tau*u)+.21*sin(t*PI)+scale
           +.37*exp(-((cos(tau*u)-.12)**2)*44)
         return [q,flank,l*.19*(1-t)**2,0,pigment]
       })
-      fish.grid(6,4,c,(u,t)=>{
+      fish.grid(adult?26:6,4,c,(u,t)=>{
         const fork=Math.abs(2*u-1)
         const q=origin.clone().add(V(-l*(.43+(.135+(anthias?.25:banner?.052:.152)*fork)*t),l*(u-.5)*(.055+.32*t),0))
-        return [q,.56+.58*fork,l*(.167+.093*t)]
+        return [q,adult?.75+.19*cos(26*u*PI)+.37*t:.56+.58*fork,l*(.167+.093*t),0,adult?flankColor:c]
       },false)
-      fish.grid(6,1,c,(u,t)=>{
+      if(adult){
+        // Fin rays fan out from the back and belly. The anterior dorsal
+        // spine extends aft in a narrow pennant.
+        for(const sign of [-1,1])fish.grid(42,5,flankColor,(u,t)=>{
+          const x=.74-.61*u
+          const root=depth*sin(PI*x)**.91*(.57+x)
+          const sail=sign>0?exp(-96*(u-.29)**2):0
+          const height=.108*sin(PI*u)+.134*sail
+          const q=V(x-.5-t*(.13+.34*sail),sign*(root*.8+t*height),.028*t*sin(PI*u))
+          return [q,.54+.21*cos(42*PI*u)+.49*t,.19*(1-x)**2+.08*sail*t,0,sail>.31?c:flankColor]
+        },false)
+      }else fish.grid(6,1,c,(u,t)=>{
         const q=origin.clone().add(V(l*(.17-.48*u-.08*t),l*(depth*.73+(banner?.205:.071)*t)*sin(u*PI),0))
         return [q,.6,l*.05*u]
       },false)
       for(const side of [-1,1]){
-        fish.grid(5,2,c,(u,t)=>{
+        fish.grid(adult?16:5,3,c,(u,t)=>{
           const spread=sin(PI*u)*t
-          const q=V(.19-.095*u-.18*spread,-.034-.083*spread,side*(.064+.096*spread))
-          return [q,.38+.39*u,.021+.039*t]
+          const q=V(.19-.095*u-.18*spread,-.034-(adult?.24*u:.083)*spread,side*((adult?.094:.064)+.096*spread))
+          return [q,adult?.47+.25*cos(16*PI*u)+.33*u:.38+.39*u,.021+.039*t,0,adult?flankColor:c]
         },false)
-        fish.grid(6,4,new Color(0x101419),(u,t)=>[origin.clone().add(V(l*(.34+.035*cos(u*tau)*sin(PI*t)),l*(.033+.035*sin(u*tau)*sin(PI*t)),side*l*(.056+.03*cos(PI*t)))),1,0])
+        if(adult){
+          for(let j=0;j<3;j++){
+            const size=[.046,.031,.009][j]
+            const tint=new Color([0xd8852b,0x080e17,0xf5ffff][j])
+            fish.grid(16,6,tint,(u,t)=>[
+              V(.319+size*cos(tau*u)*sin(PI*t)+.012*(j===2),
+                .038+size*sin(tau*u)*sin(PI*t)+.013*(j===2),
+                side*(.082+.013*j+size*.36*cos(PI*t))),1.12,0])
+          }
+        }else fish.grid(6,4,new Color(0x101419),(u,t)=>[origin.clone().add(V(l*(.34+.035*cos(u*tau)*sin(PI*t)),l*(.033+.035*sin(u*tau)*sin(PI*t)),side*l*(.056+.03*cos(PI*t)))),1,0])
       }
       return fish.finish(scales,false).geometry
   }
@@ -1385,13 +1406,13 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   const lanes=[
     [0,.9,-1.7,1.66,.86],[2.65,.84,-1.52,1.48,.76],[5,1.24,-1.72,1.16,.54],
     [7.59,1.19,.47,.77,.26],[11.74,1.13,.14,.67,.39],[15,.69,-1.59,1.74,.81],
-    [5,1.48,-.62,2.4,.74],[0,0,0,0,0]
+    [5,1.385,-.62,2.4,.74],[0,0,0,0,0]
   ]
   const pose=new Object3D()
   for(let k=0;k<lanes.length;k++){
     const solitary=k===6,fry=k===7
     const species=solitary?0:fry?2:k%2?1:k===0?0:2
-    const count=solitary?1:fry?shelters.length:light?13:27,geo=fishShape(species)
+    const count=solitary?1:fry?shelters.length:light?13:27,geo=fishShape(species,solitary)
     const mesh=new InstancedMesh(geo,scales,count)
     mesh.instanceMatrix.setUsage(DynamicDrawUsage)
     mesh.frustumCulled=false
