@@ -98,3 +98,18 @@ test('a crest detours around a sill and leaves sealed hollows dry', () => {
   assert.ok(seen.includes(12))
   assert.throws(()=>paths.start(1,0),RangeError)
 })
+
+test('entrained air travels with runoff and decays in a sealed pool', () => {
+  const state=runoff(new Float32Array(25),5)
+  state.fill(12,.08)
+  state.step(.025)
+  assert.ok(state.air[11]>0 && state.air[11]<=state.water[11])
+  assert.ok(state.air.reduce((sum,d)=>sum+d)<.08)
+  const h=new Float32Array(25).fill(1)
+  h[12]=0
+  const pool=runoff(h,5)
+  pool.wash(.4)
+  for(let i=0;i<600;i++) pool.step(1/60)
+  assert.ok(pool.water[12]>.3)
+  assert.ok(pool.air[12]<.6*pool.water[12])
+})

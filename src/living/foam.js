@@ -6,32 +6,53 @@ import { paint, noiseField, randomStream, pixels } from './field.js'
 // Heights in metres, indexed from the negative Z edge.
 export function runoff(height,n){
   const water=new Float32Array(n*n), peak=water.slice(), flux=water.slice(), salt=water.slice(), wet=water.slice()
+  // Gas is transported with the water flux but can collapse while the
+  // supporting liquid remains trapped in a depression.
+  const air=water.slice(), carried=water.slice(), loss=water.slice()
+  const noise=noiseField(409)
+  for(let i=0;i<water.length;i++){
+    const u=i%n/n, v=Math.floor(i/n)/n
+    loss[i]=.055+.56*noise(17*u,17*v)**2+.13*noise(73*u,73*v)
+  }
+  function fill(i,level){
+    const depth=level-height[i]
+    if(depth<=0) return
+    peak[i]=water[i]=Math.max(water[i],depth)
+    air[i]=water[i]
+  }
   function wash(level,first=0,end=n){
-    for(let i=first*n;i<end*n;i++) peak[i]=water[i]=Math.max(water[i],level-height[i])
+    for(let i=first*n;i<end*n;i++) fill(i,level)
   }
   function step(dt){
     flux.fill(0)
+    carried.fill(0)
     for(let i=0;i<water.length;i++){
       const depth=water[i]
       if(depth<=0) continue
-      const head=height[i]+depth
+      const head=height[i]+depth, concentration=air[i]/depth
       for(let k=0;k<4;k++){
         const j=i+(k===0?-1:k===1?1:k===2?-n:n)
         const outside=j<0||j>=water.length||(!k&&i%n===0)||(k===1&&j%n===0)
         const flow=Math.min(.245,dt*7)*Math.min(depth,outside?depth:Math.max(0,head-height[j]-water[j]))
         flux[i]-=flow
-        if(!outside) flux[j]+=flow
+        carried[i]-=concentration*flow
+        if(!outside){
+          flux[j]+=flow
+          carried[j]+=concentration*flow
+        }
       }
     }
     for(let i=0;i<water.length;i++){
       const d=water[i]=Math.max(0,water[i]+flux[i]-dt*.008)
+      const next=Math.max(0,air[i]+carried[i])
+      air[i]=Math.min(d,next)*Math.max(0,1-loss[i]*dt)
       if(d>.001){
         wet[i]=1
         salt[i]=d>.018?0:Math.min(1,salt[i]+dt*.94*Math.exp(-peak[i]*47))
       }else wet[i]=Math.max(0,wet[i]-dt*.14)
     }
   }
-  return {water,peak,wet,salt,wash,step}
+  return {water,air,wet,salt,wash,fill,step}
 }
 
 export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={}){
@@ -75,7 +96,7 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
     crest=level
   }
   function wetCell(i){
-    state.peak[i]=state.water[i]=Math.max(state.water[i],crest-h[i])
+    state.fill(i,crest)
   }
   function update(dt){
     paths.advance(dt,wetCell)
@@ -83,10 +104,12 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={
     for(let i=0;i<h.length;i++){
       const d=state.water[i], w=state.wet[i], s=state.salt[i]*(1-w)
       const retention=Math.max(0,Math.min(1,2.7*(normal.getY(i)-.41)))
-      const f=retention*Math.min(1,Math.max(0,(d-pore[i])*110))
+      const fraction=d>0?state.air[i]/d:0
+      const film=Math.min(1,Math.max(0,5*(fraction-.26-11*pore[i])))
+      const f=film*retention*Math.min(1,Math.max(0,(d-.55*pore[i])*170))
       // Follow the hydraulic head in hollows, cap the sheet on steep faces.
       p.setY(i,h[i]+.003+Math.min(.066,d)*.88*retention)
-      const g=f*(.67+pore[i]*8)+s*.87+.009+.13*w*pore[i]*30
+      const g=f*(.9+pore[i]*5)+s*.87+.009+.13*w*pore[i]*30
       color.setXYZW(i,g,g,g,Math.min(.96,.45*w+.71*f+s))
     }
     p.needsUpdate=true
