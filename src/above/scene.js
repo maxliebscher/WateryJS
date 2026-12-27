@@ -588,7 +588,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float cloud=cloudCover(p+sun.xy*1080./sun.z,t);
   float daylight=1.-.48*cloud;
   float shine=sat(dot(refl,sun));
-  water+=vec3(1.,.94,.76)*daylight*(pow(shine,mix(74.,1536.-890.*fetch,glancing))*(.092+1.39*glancing)*resolved+pow(shine,72.)*.1);
+  // Approximate the solar lobe by a Gaussian in angle. Add variance
+  // from unresolved ripples and preserve its integral as it widens.
+  float sharpness=1536.-890.*fetch;
+  float lost=smoothstep(.018,.54,span);
+  float variance=lost*(.002+.004*wind)*shelter+.007*(1.-glancing);
+  float peak=1./(1.+sharpness*variance);
+  float flash=pow(shine,sharpness*peak)*peak*resolved;
+  water+=vec3(1.,.94,.76)*daylight*(1.48*flash+pow(shine,72.)*.1);
   float foam=0.;
   if(place<.5){
     float wash=1.-smoothstep(.1,2.25,d);

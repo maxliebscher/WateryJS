@@ -798,7 +798,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let cloud: f32 = cloudCover( p + ( ( sun.xy * 1080. ) / sun.z ), t );
 	let daylight: f32 = 1. - ( .48 * cloud );
 	let shine: f32 = sat( dot( refl, sun ) );
-	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( ( pow( shine, mix( 74., 1536. - ( 890. * fetch ), glancing ) ) * ( .092 + ( 1.39 * glancing ) ) ) * resolved ) + ( pow( shine, 72. ) * .1 ) );
+
+	// Approximate the solar lobe by a Gaussian in angle. Add variance
+	// from unresolved ripples and preserve its integral as it widens.
+
+	let sharpness: f32 = 1536. - ( 890. * fetch );
+	let lost: f32 = smoothstep( .018, .54, span );
+	let variance: f32 = ( ( lost * ( .002 + ( .004 * wind ) ) ) * shelter ) + ( .007 * ( 1. - glancing ) );
+	let peak: f32 = 1. / ( 1. + ( sharpness * variance ) );
+	let flash: f32 = ( pow( shine, sharpness * peak ) * peak ) * resolved;
+	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( 1.48 * flash ) + ( pow( shine, 72. ) * .1 ) );
 	var foam: f32 = 0.;
 
 	if ( place < .5 ) {
