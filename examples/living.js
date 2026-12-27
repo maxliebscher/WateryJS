@@ -3,7 +3,6 @@ import { striders } from './striders.js'
 import { pondReflection } from './pond-reflection.js'
 import { tarn, vessel } from './vessel.js'
 import { depth } from './depth.js'
-import { rock } from './stone-pool.js'
 import { createSurfaceFilm } from '../src/living/film.js'
 import { firstGrowth, glasshouse, litter, pondCover } from './glasshouse.js'
 import * as T from 'three'
@@ -22,11 +21,10 @@ let layer,reflect,insects
 if(view==='deep'||view==='spring'){
   layer=depth(scene,camera,view==='spring',quality==='low')
 }else
-if(view==='rock'||view==='salt'){
-  if(view==='rock') camera.position.set(.58,1.79,1.53)
-  else camera.position.set(0,3.24,.65)
+if(view==='salt'){
+  camera.position.set(0,3.24,.65)
   camera.lookAt(0,0,0)
-  layer=view==='salt'?saltPan(scene,quality==='low',camera):rock(scene,quality)
+  layer=saltPan(scene,quality==='low',camera)
 }else
 if(view==='film'||view==='pollen'){
   if(view==='pollen') reflect=vessel(scene,camera,true)
@@ -64,14 +62,9 @@ function resize(){
 }
 resize()
 addEventListener('resize',resize)
-let last=0, surge=0
+let last=0
 function frame(t){
   const dt=Math.min(.05,(t-last)/1000)
-  surge+=dt
-  if(view==="rock" && surge>14){
-    layer.surge(.175+.04*Math.sin(t*.001),2.4)
-    surge=0
-  }
   layer.update(dt)
   insects?.(dt)
   reflect?.(dt)

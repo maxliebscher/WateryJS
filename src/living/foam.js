@@ -186,3 +186,17 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
   }
   return {...layer,update,washAt:state.washAt,dispose(){shade.dispose();transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
 }
+
+// The continuous fault field can jump across a crack. Interpolate the
+// rendered triangle instead when attaching shells or locating breakers.
+export function shoreSampler(p,segments,size=6){
+  const side=segments+1
+  return (x,z)=>{
+    const u=Math.min(segments,Math.max(0,(x+size*.5)*segments/size))
+    const v=Math.min(segments,Math.max(0,(z+size*.5)*segments/size))
+    const i=Math.min(segments-1,Math.floor(u)), j=Math.min(segments-1,Math.floor(v))
+    const a=j*side+i, s=u-i, t=v-j
+    if(s+t<1) return p.getY(a)*(1-s-t)+p.getY(a+1)*s+p.getY(a+side)*t
+    return p.getY(a+side+1)*(s+t-1)+p.getY(a+1)*(1-t)+p.getY(a+side)*(1-s)
+  }
+}

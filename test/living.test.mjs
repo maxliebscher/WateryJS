@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { Mesh, PlaneGeometry, BufferAttribute } from 'three'
 import { raisedFronds } from '../src/living/fronds.js'
 import { advectFilm } from '../src/living/film.js'
-import { runoff } from '../src/living/foam.js'
+import { runoff, shoreSampler } from '../src/living/foam.js'
 
 test('film characteristics preserve area and leave the boundary anchored', () => {
   const h=.00001, base=new Float64Array([.48,.46,.48+h,.46,.48,.46+h,0,.4,1,.62])
@@ -113,8 +113,6 @@ test('entrained air travels with runoff and decays in a sealed pool', () => {
   assert.ok(pool.water[12]>.3)
   assert.ok(pool.air[12]<.6*pool.water[12])
 })
-
-import { shoreSampler } from '../examples/stone-pool.js'
 
 test('shore contacts follow both triangular faces and include the far corner',()=>{
   const p=new BufferAttribute(new Float32Array(12),3)
