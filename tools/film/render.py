@@ -95,7 +95,7 @@ if bay_pass or view in ("gap","lee","cove","bay"):
         raise ValueError("These cameras need a mesh bake")
     camera.data.lens = 50 if bay else 35 if view!="lee" else 40
     camera.data.dof.use_dof = True
-    camera.data.dof.aperture_fstop = 9
+    camera.data.dof.aperture_fstop = 18 if bay else 9
 elif view == "raft-close":
     camera.location = (-.495, -.785, .41)
     aim(camera, (-.50, -.217, .075))
@@ -176,8 +176,9 @@ link(mix.outputs[0], surface.inputs[0])
 trains = []
 if mesh_res:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-    from waves import sea
-    wind = sea(water,scale,interface,glint,fresnel,boundary_mix,mix,absorb,surface)
+    from waves import sea,sky
+    sky(scene.world,background)
+    wind = sea(water,scale,interface,glint,fresnel,boundary_mix,mix,absorb,surface,meta["seed"])
 else:
     grain(water, glint, 10*scale, .00112/scale, (.28, 4.1, 1))
     grain(water, glint, 33*scale, .00037/scale, (.38, 3.55, 1))
@@ -245,14 +246,28 @@ tree.links.new(mineral.outputs[0],tint.inputs[2])
 tree.links.new(tint.outputs[0],rock_bsdf.inputs["Base Color"])
 ramp(wet, (.47,)*3, (.073,)*3, "Roughness")
 foam, milky, _ = shader("Fine air", "Principled", (.61, .75, .82), .31)
-milky.inputs["Subsurface Weight"].default_value = .34
+milky.inputs["Subsurface Weight"].default_value = .08 if mesh_res else .34
 milky.inputs["Subsurface Scale"].default_value = .0006
 milky.inputs["Transmission Weight"].default_value = .12
 milky.inputs["IOR"].default_value = 1.33
 milky.inputs["Roughness"].default_value = .069
 opacity = foam.node_tree.nodes.new("ShaderNodeAttribute")
 opacity.attribute_name = "opacity"
-foam.node_tree.links.new(opacity.outputs["Fac"],milky.inputs["Alpha"])
+if mesh_res:
+    # Under a fold only the scattering cloud should be visible. Exclude
+    # the surface lens from rays already transmitted through the liquid.
+    rays = foam.node_tree.nodes.new("ShaderNodeLightPath")
+    visible = foam.node_tree.nodes.new("ShaderNodeMath")
+    visible.operation = "LESS_THAN"
+    visible.inputs[1].default_value = .5
+    foam.node_tree.links.new(rays.outputs["Transmission Depth"],visible.inputs[0])
+    alpha = foam.node_tree.nodes.new("ShaderNodeMath")
+    alpha.operation = "MULTIPLY"
+    foam.node_tree.links.new(visible.outputs[0],alpha.inputs[0])
+    foam.node_tree.links.new(opacity.outputs["Fac"],alpha.inputs[1])
+    foam.node_tree.links.new(alpha.outputs[0],milky.inputs["Alpha"])
+else:
+    foam.node_tree.links.new(opacity.outputs["Fac"],milky.inputs["Alpha"])
 milk = foam.node_tree.nodes.new("ShaderNodeValToRGB")
 milk.color_ramp.elements[0].color = (.19,.34,.44,1)
 milk.color_ramp.elements[1].position = .77
@@ -679,15 +694,28 @@ if mesh_res:
     tree.links.new(algae.outputs[0],rock_bsdf.inputs["Base Color"])
     drain = tree.nodes.new("ShaderNodeAttribute")
     drain.attribute_name = "runoff"
+    # Narrow the cage-scale drainage paths on the refined surface. Only
+    # channels fed by the current runoff history receive a glassy coat.
+    channel = tree.nodes.new("ShaderNodeAttribute")
+    channel.attribute_name = "channels"
+    stream = tree.nodes.new("ShaderNodeMath")
+    stream.operation = "MULTIPLY"
+    tree.links.new(channel.outputs["Fac"],stream.inputs[0])
+    tree.links.new(drain.outputs["Fac"],stream.inputs[1])
     sheen = tree.nodes.new("ShaderNodeMath")
     sheen.operation = "MAXIMUM"
     tree.links.new(crystal.outputs[0],sheen.inputs[0])
-    tree.links.new(drain.outputs["Fac"],sheen.inputs[1])
+    tree.links.new(stream.outputs[0],sheen.inputs[1])
     tree.links.new(sheen.outputs[0],rock_bsdf.inputs["Coat Weight"])
     skin = tree.nodes.new("ShaderNodeBump")
     skin.inputs["Distance"].default_value = .0014/scale
-    tree.links.new(drain.outputs["Fac"],skin.inputs["Height"])
+    tree.links.new(stream.outputs[0],skin.inputs["Height"])
     tree.links.new(skin.outputs["Normal"],rock_bsdf.inputs["Coat Normal"])
+    sheen_depth = tree.nodes.new("ShaderNodeMixRGB")
+    tree.links.new(stream.outputs[0],sheen_depth.inputs[0])
+    tree.links.new(rock_bsdf.inputs["Roughness"].links[0].from_socket,sheen_depth.inputs[1])
+    sheen_depth.inputs[2].default_value = (.021,.021,.021,1)
+    tree.links.new(sheen_depth.outputs[0],rock_bsdf.inputs["Roughness"])
     shadow = stone.copy()
     shadow.name = "Basalt"
     shadow.node_tree.nodes[mineral.name].color_ramp.elements[1].color = (.13,.16,.2,1)
@@ -720,6 +748,11 @@ if mesh_res:
         if bed_body:
             shingle(xyz,faces)
             continue
+        flow = points.copy()
+        flow[:,0] += .003*mineral_noise(points,18)
+        flow[:,2] *= .16
+        channels = np.clip((mineral_noise(flow,89)-.17)*5,0,1)
+        ob.data.attributes.new("channels","FLOAT","POINT").data.foreach_set("value",channels)
         colour = weathering(points)
         ob.data.attributes.new("staining","FLOAT_VECTOR","POINT").data.foreach_set("vector",colour.ravel())
         normals = np.zeros_like(xyz)
@@ -845,15 +878,15 @@ plume = bpy.data.materials.new("Entrained air")
 plume.use_nodes = True
 plume.node_tree.nodes.clear()
 scatter = plume.node_tree.nodes.new("ShaderNodeVolumeScatter")
-scatter.inputs["Density"].default_value = 46*scale
-scatter.inputs["Color"].default_value = (.61,.96,.91,1)
+scatter.inputs["Density"].default_value = 24*scale
+scatter.inputs["Color"].default_value = (.24,.91,.94,1)
 out = plume.node_tree.nodes.new("ShaderNodeOutputMaterial")
 plume.node_tree.links.new(scatter.outputs[0],out.inputs["Volume"])
 
 
 def entrained(vertices,triangles,normals,haze):
     # A tapered subsurface volume follows the liquid, including its folds.
-    signed = haze-.055
+    signed = haze-.12
     active = triangles[(signed[triangles]>0).any(axis=1)]
     if not len(active):
         return
@@ -917,7 +950,7 @@ def sheet(index, vertices, triangles):
         # side of a fold while the thin perimeter drains independently.
         fold = np.maximum(fold,np.clip((rho-1.6)/5,0,1)*np.clip(1.16-1.42*age,0,1))
         lift = np.clip(data[:,5]*scale,0,1)
-        fold = np.maximum(fold,data[:,19]*(.64+.36*lift))
+        fold = np.maximum(fold,.36*data[:,19]*lift)
     blend = math.sin(math.pi*(index%period)/period)**2
     aperture = dome = 0
     for start, weight in ((9,blend),(12,1-blend)):
@@ -936,13 +969,18 @@ def sheet(index, vertices, triangles):
                 select = axes[:,axis]>.001
                 weight_axis = axes[select,axis]
                 h,pore = cells(a[select],b[select])
-                _,large = cells(.61*a[select]+.27,.61*b[select]-.31)
+                # Mix scales within each material chart. Keep small
+                # perforations open at seams between projections.
+                _,large = cells(.97*a[select]+.27,.97*b[select]-.31)
                 cap[select] += h*weight_axis
-                hole[select] += np.maximum(pore,.83*large)*weight_axis
+                hole[select] = np.maximum(hole[select],np.maximum(pore,.86*large)*weight_axis**.22)
         else:
             cap,hole = cells(u,v)
         dome += weight*cap
-        aperture += weight*hole
+        if mesh_res:
+            aperture = np.maximum(aperture,weight**.24*hole)
+        else:
+            aperture += weight*hole
     # The menisci and their pores cross the contour. Drainage first
     # separates exposed rims into arcs and leaves short bridges where
     # adjoining caps meet. Never reserve a closed band around a raft.
@@ -970,6 +1008,16 @@ def sheet(index, vertices, triangles):
         retreat = np.clip(-data[:,5]*scale*1.6,0,1)*np.clip(1-gap*scale/.26,0,1)
         tears = .99-.23*retreat+.21*fold-aperture-.15*(1-relief)
         signed = np.minimum(signed,np.minimum(gap*180,5*tears))
+        steep = np.clip(1-data[:,17],0,1)
+        signed = np.minimum(signed,5*(.92-.31*age+.13*fold-.16*steep-aperture-.12*exposed))
+        # On a draining wall, open cross-cuts through adjacent streaks.
+        # Sample in 3D so even edge-on projections retain cellular detail.
+        strain = np.maximum(retreat,steep)*np.clip(1-gap*scale/.34,0,1)
+        at = (strain>.1)&(signed>0)
+        if at.any():
+            pores = blend*mineral_noise(data[at,9:12],int(56*scale))
+            pores += (1-blend)*mineral_noise(data[at,12:15],int(56*scale))
+            signed[at] = np.minimum(signed[at],6*(.96-.68*strain[at]-pores))
     signed = np.maximum(signed, np.minimum(contact,(gap+.002)*200))
     fold = np.maximum(fold,np.clip(contact*2,0,1))
     ramp = np.clip(signed*1.65,0,1)
@@ -977,7 +1025,10 @@ def sheet(index, vertices, triangles):
     thickness = (.000025+ramp*(.00019+.00031*body+.0009*fold+.00165*relief))*coverage/scale
     opacity = ramp**.48*coverage*np.clip(.39+.24*body+.26*fold+.22*relief,0,1)
     if mesh_res:
-        thickness += ramp*coverage*(.0028*fold+.00053*relief)/scale
+        # A shallow lens casts a narrow shadow. Keep its silhouette
+        # independent of subsurface haze and leave real gaps at the rim.
+        thickness *= .46
+        opacity = np.clip(5*signed,0,1)**.42*coverage*np.clip(.61+.23*body+.15*fold+.16*relief,0,1)
     data = data[:,:18]
     data,faces = contour(np.column_stack((data,thickness,opacity)),faces,signed)
     if not len(faces):
@@ -1031,6 +1082,7 @@ for index in range(int(first),int(last)+1):
             for a,b in parents:
                 moisture = np.concatenate((moisture,.5*(moisture[a]+moisture[b])))
                 rivulets = np.concatenate((rivulets,.5*(rivulets[a]+rivulets[b])))
+            rivulets = np.clip((rivulets-.18)*2.1,0,1)
             moisture = np.maximum(np.clip((moisture-.34)*4.5,0,1),rivulets)
             rock.data.attributes["runoff"].data.foreach_set("value",rivulets)
             rock.data.attributes["film"].data.foreach_set("value",moisture)
@@ -1077,7 +1129,17 @@ for index in range(int(first),int(last)+1):
             objects.append(rafts)
         # Legacy kind 1 points are already represented in the sheet.
         spray = points[points[:,8]==2]
-        spray[:,3] = np.minimum(spray[:,3],.00195/scale)
+        if meta.get("fans") and view!="foam-only":
+            from splash import curtains,topology
+            fans = np.fromfile(directory/f"{index:05}.wfj","<f4").reshape(-1,9)
+            fans = fans[fans[:,7]<np.minimum(.112,.85*fans[:,5]*scale/9.81)]
+            if len(fans):
+                xyz,speed = curtains(fans,scale)
+                shell = seal(copies(topology(),104,len(fans)),len(xyz)//2)
+                splash = geometry("Impact sheets",xyz,shell,drop[0])
+                blur(splash,xyz,speed)
+                objects.append(splash)
+        spray[:,3] = np.minimum(spray[:,3],(.006 if meta.get("fans") else .00195)/scale)
         if len(spray) and view!="foam-only":
             objects.append(spheres("Spray",spray,drop[0],2))
     scene.frame_set(1)
