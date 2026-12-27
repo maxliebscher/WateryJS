@@ -609,7 +609,14 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     // the filtered surface deposit. Include the projected shadow.
     const footprint=positionWorld.dFdx().length().max(positionWorld.dFdy().length())
     const resolved=footprint.smoothstep(.0012,.007).oneMinus()
-    const coverage=growth.mul(resolved.max(packed.mul(.82))).mul(u.fwidth().smoothstep(.42,1.8).oneMinus())
+    // The thin skirt transmits the buried ice between grains. Wind
+    // scours gaps right through it, leaving the raised crest opaque.
+    const depth=positionWorld.y.mul(184).clamp()
+    const scour=noise(p.mul(vec2(3.2,12))).add(powder.mul(.64))
+    const retention=depth.add(scour).smoothstep(.063,.72)
+    const coverage=growth.mul(resolved.max(packed.mul(.82)))
+      .mul(u.fwidth().smoothstep(.42,1.8).oneMinus())
+      .mul(mix(1,retention,packed))
     const shaded=material.colorNode.mul(shade.mul(coverage).oneMinus())
     material.colorNode=mix(shaded,facet,u.smoothstep(1.8,2).mul(coverage))
   }
