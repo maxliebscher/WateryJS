@@ -24,13 +24,24 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
   const low=quality==='low', ctx=paint(low?768:2048)
   const n=noiseField(seed), r=randomStream(seed)
   pixels(ctx,(x,y,data,i)=>{
-    const a=4*x+1.6*n(5*x,4*y),b=5*y+n(3*x,5*y)
-    const w=n(a,b)+.22*n(a*4,b*4)+.034*n(a*17,b*17)+.008*n(x*330,y*330)
-    const g=18+125*w+16*Math.sin(52*w)+9*Math.sin(143*w)+16*r()+42*n(8*x,8*y)**4
-    data[i]=warm?g*1.25:g*.87
-    data[i+1]=warm?g*.84:g
-    data[i+2]=warm?g*.47:g*1.07
-    data[i+3]=Math.min(239,g*1.65)
+    // Stretch a seeded pigment distribution with successive shears. Each
+    // shear has unit determinant, so thin features survive the initial folds.
+    let u=x*4,v=y*4
+    for(let k=0;k<4;k++){
+      u+=.45*(n(v*1.63,k*21)-.5)
+      v+=.38*(n(k*38,u*1.8)-.5)
+    }
+    const pigment=n(u,v)+.3*n(u*5,v*5)+.086*n(u*23,v*23)
+    const thread=Math.exp(-70*Math.abs(pigment-.71))
+    const grain=r()
+    const density=Math.min(1,Math.max(0,2.8*(pigment-.41)))
+    const rim=Math.hypot(x-.5,y-.5)
+    const raft=Math.exp(-115*Math.abs(rim-.394))
+    const g=28+112*density+52*thread+grain*35+raft*62
+    data[i]=warm?g*1.18:g*.89
+    data[i+1]=warm?g*.92:g
+    data[i+2]=warm?g*.65:g*1.06
+    data[i+3]=Math.min(241,42+140*density+grain*47+raft*109)
   })
   const layer=surfaceLayer(ctx.canvas,size,low?80:192)
   const uv=layer.mesh.geometry.attributes.uv, base=uv.array.slice()

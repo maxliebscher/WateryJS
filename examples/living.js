@@ -1,3 +1,4 @@
+import { vessel } from './vessel.js'
 import { depth } from './depth.js'
 import { rock } from './stone-pool.js'
 import { createSurfaceFilm } from '../src/living/film.js'
@@ -24,7 +25,7 @@ if(view==='rock'||view==='salt'){
   layer=rock(scene,quality,view==='salt')
 }else
 if(view==='film'||view==='pollen'){
-  camera.position.set(0,3.55,.001)
+  vessel(scene,camera,view==='pollen')
   camera.lookAt(0,0,0)
   scene.background=new T.Color(view==='film'?0x021317:0x502704)
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})
