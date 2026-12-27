@@ -1,0 +1,136 @@
+import * as T from 'three'
+import {side,points,bedSide,header,spray,interpolate} from './foam-web.js'
+import {water,surfaceVertex,stone,stoneVertex} from './cove-light.js'
+
+export function createView(bytes,info,lite){
+  const renderer=new T.WebGLRenderer({antialias:!lite,preserveDrawingBuffer:new URLSearchParams(location.search).has('frame')})
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(26,1,.012,12)
+  const canvas=renderer.domElement
+  document.body.append(canvas)
+  scene.background=new T.Color(0x102029)
+  function map(data,n,format=T.RGBAFormat){
+    const t=new T.DataTexture(data,n,n,format)
+    t.magFilter=t.minFilter=T.LinearFilter
+    t.needsUpdate=true
+    return t
+  }
+  let seed=6138
+  const pixels=new Uint8Array(256*256*4)
+  for(let i=0;i<pixels.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    pixels[i]=seed>>>24
+  }
+  // Periodic pore distances in the unused noise channel. Phase and
+  // scale variation come from the two transported material charts.
+  for(let i=3;i<pixels.length;i+=4)pixels[i]=255
+  for(let i=0;i<3300;i++){
+    const x=256*((pixels[4*i]/256+i*.618)%1),y=256*((pixels[4*i+1]/256+i*.38197)%1)
+    const radius=1.2+pixels[4*i+2]/55
+    for(let v=Math.floor(y-radius);v<=y+radius;v++)for(let u=Math.floor(x-radius);u<=x+radius;u++){
+      const index=4*((u&255)+256*(v&255))+3
+      pixels[index]=Math.min(pixels[index],255*Math.hypot(u-x,v-y)/radius)
+    }
+  }
+  const grain=map(pixels,256)
+  grain.wrapS=grain.wrapT=T.RepeatWrapping
+  const terrain=new Uint8Array(bedSide**2*4)
+  let k=info.start-bedSide**2*3
+  for(let i=0;i<terrain.length;i+=4){
+    terrain[i]=bytes[k++];terrain[i+1]=bytes[k++];terrain[i+2]=bytes[k++];terrain[i+3]=255
+  }
+  const levels=new Uint8Array(points),level=map(levels,side,T.RedFormat)
+  const uniforms={wind:{value:new T.Vector2()},phase:{value:0},metres:{value:info.scale},
+    bottom:{value:map(terrain,bedSide)},level:{value:level},grain:{value:grain}}
+  function add(geometry,vertexShader,fragmentShader){
+    const mesh=new T.Mesh(geometry,new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,
+      side:T.DoubleSide,defines:lite?{LITE:1}:{}}))
+    mesh.frustumCulled=false
+    scene.add(mesh)
+  }
+  const rock=new T.BufferGeometry(),view=new DataView(bytes.buffer)
+  const xyz=new Float32Array(info.rocks*3),normal=new Float32Array(xyz.length)
+  const ao=new Float32Array(info.rocks),wet=new T.BufferAttribute(new Float32Array(info.rocks),1)
+  for(let i=0;i<info.rocks;i++){
+    const p=header+i*10
+    for(let d=0;d<3;d++){
+      xyz[i*3+d]=view.getInt16(p+2*d,true)/16384
+      normal[i*3+d]=bytes[p+6+d]/127.5-1
+    }
+    ao[i]=bytes[p+9]/255
+  }
+  const faces=new Uint16Array(bytes.buffer,header+10*info.rocks,info.indices)
+  for(const id of faces)if(id>=info.rocks)throw Error('Invalid rock index')
+  rock.setIndex(new T.BufferAttribute(faces,1))
+  rock.setAttribute('position',new T.BufferAttribute(xyz,3))
+  rock.setAttribute('normal',new T.BufferAttribute(normal,3))
+  rock.setAttribute('occlusion',new T.BufferAttribute(ao,1))
+  rock.setAttribute('moisture',wet)
+  add(rock,stoneVertex,stone)
+  const sea=new T.PlaneGeometry(2,2,side-1,side-1)
+  sea.rotateX(-Math.PI/2)
+  sea.translate(0,0,.5)
+  const surface=new T.InterleavedBuffer(new Float32Array(12*points),12)
+  for(const [name,offset] of [['wave',0],['layer',4],['chart',8]])
+    sea.setAttribute(name,new T.InterleavedBufferAttribute(surface,4,offset))
+  add(sea,surfaceVertex,water)
+  const drops=new T.InterleavedBuffer(new Float32Array(8*spray),4)
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.InterleavedBufferAttribute(drops,3,0))
+  geo.setAttribute('weight',new T.InterleavedBufferAttribute(drops,1,3))
+  const dust=new T.Points(geo,new T.ShaderMaterial({
+    transparent:true,depthWrite:false,vertexShader:`
+    attribute float weight;
+    varying float alpha;
+    void main(){
+      alpha=weight;
+      gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
+      gl_PointSize=clamp(4.*weight/gl_Position.w,1.,9.);
+    }`,fragmentShader:`
+    varying float alpha;
+    void main(){
+      vec2 q=gl_PointCoord*2.-1.;
+      gl_FragColor=vec4(.85,.96,1.,alpha*.72*max(0.,1.-dot(q,q)));
+    }`
+  }))
+  dust.frustumCulled=false
+  scene.add(dust)
+  let yaw=0,pitch=0,zoom=1,lee=false
+  function pose(close,dx=0,dy=0,dz=0){
+    if(close!==lee){yaw=pitch=0;zoom=1;lee=close}
+    yaw=T.MathUtils.clamp(yaw+dx,-.34,.34)
+    pitch=T.MathUtils.clamp(pitch+dy,-.17,.23)
+    zoom=T.MathUtils.clamp(zoom+dz,.76,1.08)
+    const target=lee?[-.041,.051,.451]:[.038,.098,.385]
+    const theta=(lee?-.79:-.322)+yaw,phi=(lee?.62:.738)+pitch
+    const r=(lee?.91:2.05)*zoom
+    camera.position.set(target[0]+r*Math.sin(theta)*Math.cos(phi),
+      target[1]+r*Math.sin(phi),target[2]+r*Math.cos(theta)*Math.cos(phi))
+    camera.lookAt(...target)
+    camera.fov=2*Math.atan(.36/Math.max(1.13,camera.aspect))*180/Math.PI
+    camera.updateProjectionMatrix()
+  }
+  function resize(){
+    camera.aspect=innerWidth/innerHeight
+    const ratio=lite?Math.min(1,960/innerWidth,640/innerHeight):1
+    renderer.setSize(Math.round(innerWidth*ratio),Math.round(innerHeight*ratio),false)
+    canvas.style.cssText='width:100%;height:100vh;touch-action:none;cursor:grab'
+    pose(lee)
+  }
+  resize()
+  const {count,first,period}=info
+  function draw(frame){
+    interpolate(bytes,info,frame,surface.array,wet.array,drops.array)
+    for(let i=0;i<points;i++)levels[i]=Math.round(255*(surface.array[i*12]+.4))
+    wet.needsUpdate=surface.needsUpdate=drops.needsUpdate=level.needsUpdate=true
+    const end=count-1
+    // Close the wind path over the same eight source ticks as the wave.
+    const bridge=Math.max(0,frame-end)
+    const angle=2*Math.PI*(frame+7*bridge)/(end+8)
+    const radius=(end+8)/(48*Math.PI)
+    uniforms.wind.value.set(Math.sin(angle)*radius,(1-Math.cos(angle))*radius)
+    const weight=Math.sin(Math.PI*(first+Math.min(frame,end))/period)**2
+    uniforms.phase.value=weight*(1-bridge)+bridge*Math.sin(Math.PI*first/period)**2
+    renderer.render(scene,camera)
+  }
+  return {draw,pose,resize,canvas}
+}

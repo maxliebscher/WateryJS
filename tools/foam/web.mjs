@@ -1,5 +1,5 @@
-import {readFileSync,writeFileSync,statSync,renameSync} from 'node:fs'
-import {join,resolve} from 'node:path'
+import {mkdirSync,readFileSync,writeFileSync,statSync,renameSync} from 'node:fs'
+import {dirname,join,resolve} from 'node:path'
 import {pathToFileURL} from 'node:url'
 import {gzipSync} from 'node:zlib'
 import {readMesh,distanceGrid} from './mesh.mjs'
@@ -297,6 +297,7 @@ export function build(dir,output){
   }
   const packed=gzipSync(out,{level:6})
   check(packed.length<=maxBytes,'Compressed cache exceeds 12 MB')
+  mkdirSync(dirname(output),{recursive:true})
   writeFileSync(output+'.part',packed)
   renameSync(output+'.part',output)
   return {frames:info.count,peak,bytes:packed.length,raw:out.length}

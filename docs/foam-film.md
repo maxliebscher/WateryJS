@@ -23,8 +23,7 @@ are inclusive and zero-based. Both accept subranges for retries.
 Start in a new directory to include the revised emission and volume
 constraint. Existing WFC4 files can be exported but lack the constraint
 unless the index records particle volume. Use one directory per bake and one image directory per view. Assemble five-digit
-PNG files at 24 fps. Play the same bake on the dev server with
-`/examples/foam.html?view=rock&cache=/test-results/cove-v9/r40`.
+PNG files at 24 fps.
 
 Choose `rock`, `raft-close`, `clay` or `foam-only`. Diagnostic views
 `eye` and `far` expose the edges of the tank. The script selects all

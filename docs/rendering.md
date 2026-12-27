@@ -551,27 +551,7 @@ The light test keeps the camera stationary and samples the lower half of a 768 �
 
 ## Wet foam
 
-For offline film output see [Cycles workflow](foam-film.md). The browser provides real-time playback and a more detailed preview. The legacy query `quality=film` selects this preview.
-
-Run `npm run dev` and open [the inlet](../examples/foam.html) with
-`?view=rock&quality=preview`. The 40-frame sample in `public/wet-foam` plays
-once at 24 Hz, then holds. Pause, scrub, replay or select half or quarter speed. Use `view=clay` for the volume, `foam-only`
-for coverage, `raft-close` for cells or `eye` and `far` to see the tank
-boundaries. Append `&gl` to force WebGL 2. Both modes use the same volume
-and air cache. Preview doubles the reconstruction resolution along
-all three axes, doubles the cell atlas width to 1536 and increases gravel
-count and mesh detail. Add `&close` to inspect clay or foam up close. Playback can slow down on busy devices and skips at most one frame per draw.
-Use `?quality=lite` for a 960 × 640 maximum drawing buffer, a 448-pixel
-cell atlas, fewer spray samples and simpler geometry. WebGPU software
-fallback adapters use WebGL 2. Add `&frame=16` to hide the controls
-and hold the same simulation time in both modes.
-
-For frame capture append `&frame=0`, wait for `window.ready`, then
-`await window.renderAt(i / 24)` for each zero-based frame. The first
-stored state follows one frame of simulation. The camera, contact history
-and materials support independent seeks. Fixed preview captures up to
-4096 × 2160 resolve four deterministic subpixels per pixel in linear light.
-Append `&samples=1` to disable this. No samples carry across time steps.
+See [the interactive bay](../examples/cove.html), [web cache](foam-web.md) and [Cycles workflow](foam-film.md). The following commands bake the standalone inlet for offline use.
 
 ### Bake locally
 
@@ -584,13 +564,12 @@ node tools/foam/bake.mjs --res 40 --seed 6138 --frames 64 --out test-results/cov
 node tools/foam/bake.mjs --res 80 --seed 6138 --frames 64 --out test-results/cove-v9/r80
 ```
 
-Open `/examples/foam.html?view=rock&quality=preview&cache=/test-results/cove-v9/r80`
-on the dev server, substituting the selected directory. Restart a stopped
+Restart a stopped
 command with `--resume` and the same options. Increase `--frames` to extend
 the shot. Keep the checkpoint local. It contains Node V8 serialized typed
 arrays, including the RNG, air lifetimes, retained film and liquid state.
 Use the same tool version and Node runtime. Only use trusted checkpoints.
-The player reads existing WFC2 frames directly. Finish any old checkpoint
+The offline tools read existing WFC2 frames. Finish any old checkpoint
 with its original baker and use a separate output directory for new bakes.
 The tool replaces the checkpoint atomically after frame zero, every 12
 frames and at the end. Frames since the last checkpoint are recomputed.
@@ -646,22 +625,7 @@ and computes normals from density gradients. Unsupported liquid markers
 become small droplets. The renderer projects air onto the same field
 and rejects particles without a nearby interface. Shared walls and optical
 depth are evaluated on visible liquid fragments only. Fine interstitial
-cells are visual detail attached to simulated bubbles. In the browser,
-overlapping particle footprints sustain a thin film between walls.
-The first downward density exit bounds the optical path to the surveyed
-bed, so a detached lip can transmit more light than the pool below it.
-Rising contact voxels launch soft ballistic spray. A seek may also read
-the five preceding density frames to reconstruct droplets already in flight.
-
-The rock carries a 256 × 80 gravity film with partial retention in grooves,
-lateral exchange and evaporation. Runoff does not feed back into the tank.
-Ripples use horizontal marker velocities. Refracted rays iterate over a
-top-down height and colour pass of gravel and weed. The rock reflection
-uses a second depth atlas. This approximates single scattering. It misses
-multiple reflections, and thin or strongly folded layers can disappear.
-The bundled sample lacks velocity markers. It uses density-only
-reconstruction, a radius quantile remap and drainage from its high-water
-mark. Use a fresh bake to evaluate thin sheets, spray and flow advection.
+cells are visual detail attached to simulated bubbles. The [web packer](foam-web.md) projects the resulting mesh offline and stores the first exit depth, surface flow charts and spray for direct playback.
 
 The CLI prints one JSON record per frame. Volume in cubic metres is the
 sum of marker splats and measures conservation of particle mass. Compare
@@ -700,12 +664,12 @@ The sample is intentionally kept in the smaller legacy format.
 
 The 2 × 1 × 2 m tank starts at (−1, −0.4, −0.5). The grid includes one
 ghost cell on every side, with dimensions (2r+2, r+2, 2r+2). Density
-samples are cell centred. The player reconstructs the iso-surface
+samples are cell centred. The film exporter reconstructs the iso-surface
 at value 74 after filtering. With version 9 the reconstruction brackets
 the density threshold, normalizes each trial back to 74, closes the mesh,
 smooths positions over triangle edges and measures signed volume. It
 uses a safeguarded secant step for up to nine trials with a relative
-tolerance of 0.015%. This adds CPU work during playback. Older indices
+tolerance of 0.015%. This adds CPU work during export. Older indices
 without volume keep the earlier threshold. Each frame is independent of
 the checkpoint.
 

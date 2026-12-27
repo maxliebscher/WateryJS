@@ -11,3 +11,12 @@ button{min-width:4em}
 input{width:min(30vw,260px);min-width:3em;accent-color:#7be6d6;cursor:pointer}
 a{color:#92ebdc}
 option{background:#071719}
+[hidden]{display:none}
+button{border-radius:1em}
+button[aria-pressed=true]{background:#aff3e8;color:#102829}
+button:hover{background:#356e68;color:white}
+@media(max-width:560px){
+  .transport{flex-wrap:wrap;justify-content:center;gap:3px}
+  input{order:1;width:90%}
+  button{min-width:3em}
+}

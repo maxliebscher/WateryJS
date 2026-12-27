@@ -24,11 +24,7 @@ blender -b --factory-startup --python tools/foam/film/render.py -- "test-results
 Append `--resume` to the same bake command after interruption. Checkpoints
 include warm-up, liquid and air state and the wet film. Keep the same code,
 mesh and seed. The exporter can restart at any frame and replays earlier
-area history. With Vite running, open
-`/examples/cove.html?view=bay&cache=/test-results/bay/r40` or change
-`view=bay` to `view=lee`. Add `&gl` for WebGL 2. The browser uses the
-collision cage and approximate optics. The detailed rock and air films
-are offline features.
+area history. For the [web loop](foam-web.md), export frames 0 through 95 to a separate directory and pack that export.
 
 ## Resources
 

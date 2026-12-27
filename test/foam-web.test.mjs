@@ -104,7 +104,7 @@ test('thickness stops at the underside of a lip above a second pool',()=>{
   for(const [l,y] of [.14,.09,0,-.3].entries()){
     const k=4*l
     for(let i=0;i<4;i++)position.set([i%2*2-1,.5-2*(i>>1),y],6*(k+i))
-    if(l%2)indices.push(k,k+2,k+1,k+2,k+3,k+1)
+    if(l%2===0)indices.push(k,k+2,k+1,k+2,k+3,k+1)
     else indices.push(k,k+1,k+2,k+2,k+1,k+3)
   }
   const data=project({position,indices,fields:new Float32Array(144),air:new Float32Array(16),
