@@ -9,15 +9,23 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(!Number.isFinite(size)||!Number.isFinite(seed)||!['high','light'].includes(quality))throw RangeError('Invalid ice field')
   if(!!bed!==!!cover||bed&&!(bed.isTexture&&cover.isTexture))throw TypeError('Expected bed and cover textures together')
   const T=await import('three/webgpu')
-  const {vec2,vec3,uniform,texture,positionWorld,cameraPosition,mix}=await import('three/tsl')
+  const {vec2,vec3,uniform,texture,positionWorld,positionLocal,cameraPosition,mix}=await import('three/tsl')
   const material=new T.MeshBasicNodeMaterial(),grain=createWaterGrain(seed),owned=[grain]
   const light=quality==='light',count=light?3:5,n=light?1024:2048
   const lake=kind==='lake',vessel=kind==='vessel',puddle=kind==='puddle'
+  const relief=!lake&&!vessel&&!bed
   if(!lake&&!bed){
     const generated=iceSubstrate(kind,brash,quality,seed)
     bed=generated.bed
     cover=generated.cover
     owned.push(bed,cover)
+  }
+  // Local XY plane rotated onto XZ by the host. Sample a fixed mip
+  // level in the vertex stage to avoid screen-dependent terrain heights.
+  if(relief){
+    const uv=vec2(positionLocal.x,positionLocal.y.negate()).div(size).add(.5)
+    const height=texture(cover,uv).level(0).a.sub(64/255).mul(size*(puddle?.042:.059))
+    material.positionNode=vec3(positionLocal.xy,height)
   }
   const controls={thickness:uniform(lake?.18:vessel?.005:puddle?.014:.43),age:uniform(.65),
     bubbles:uniform(1),cracks:uniform(1),snow:uniform(.35)}
@@ -142,5 +150,5 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     damage.value=ramp(0,.29,seconds-release)
     return damage.value
   }
-  return {material,size,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
+  return {material,size,segments:relief?(light?192:448):1,controls,step,update,reset,dispose(){material.dispose();for(const t of owned)t.dispose()}}
 }

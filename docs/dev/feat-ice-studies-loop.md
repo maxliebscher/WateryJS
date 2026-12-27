@@ -22,3 +22,21 @@ Chromium software WebGL 2. Each pass records the view, three observations and th
 18. Six 1280 × 720 views, lateral lake strip and break crop. Gas displacement held up. Catchment still soft, brash too isolated, fragment lacked relative motion. Added lit scarps, a second stranded ice tongue and a displaced fragment with an opening boundary.
 
 Pass 18 check at 768 px. Both shores have a darker relief edge and the retained shard reads separately in the enlarged break. The long green wake remains fine. WebGL 2 and software WebGPU exercise the same node material. Shore and broken-shelf relief are still planar approximations.
+
+## Portfolio review
+
+Fresh 416 px frames at the standard framing, low sight line and macro distance for lake, puddle, vessel and both basin states. Cut the puddle first. Its even moulded outline, machined grooves and flat soil fail together at the very scale that should establish how thin the shelf is.
+
+Ranked problems across the set
+
+1. Banks and shelves lose their silhouette at grazing incidence.
+2. Smooth closed puddle rings give no sense of successive drainage.
+3. The white rim has the same width everywhere and little contact with the mud.
+4. Debris feels stamped on top and provides little scale.
+5. The impact opens like a pair of cookie cutters.
+6. Vessel ice extends to the horizon with no containing wall.
+7. Needle rows form a single dotted starburst.
+8. The green basin has featureless water and concentric streaks.
+9. The lead has hard pixel stairs and the white sheet lacks pressure structure.
+10. The close lake has equally lit rings and scratches with little directional scattering.
+19. Low puddle and basin, enlarged puddle. Flat soil, absent banks and a stretched horizon prompted vertex displacement on a finite mesh. The first basin had vertical cliffs. Grading the shore into the catchment restored a sloped silhouette.

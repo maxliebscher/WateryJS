@@ -12,13 +12,14 @@ export function iceSubstrate(kind,green,quality,seed){
     const x=i/n-.5,y=j/n-.5
     const a=noise(x*8,y*8),b=noise(x*37,y*37),c=noise(x*148,y*148),f=rand()-.5
     const grit=noise(x*850,y*850),grain=a*.43+b*.4+c*.46+f*.41+grit*.72
-    let r,g,h,ice=1,rim=0,water=0
+    let slope=1,relief=.25,r,g,h,ice=1,rim=0,water=0
     if(vessel){
       const light=141-152*x+grain*32+58*ramp(.125,.19,y-.24*x*x)+36*ramp(.26,.32,Math.abs(x))+Math.sin(11*x+4*y)*21
       r=light;g=light-4;h=light-6
     }else{
       const u=x+.16*a+.032*b,v=y+.094*b+.038*c+.046*Math.sin(12*x)
       const d=Math.hypot(u*2.94,v*5.78)+.51*a+.31*b+.18*c+.07*grit
+      slope=ramp(.97,1.42,d)
       const soil=.88+grain*1.34
       r=93*soil;g=(puddle?72:85)*soil;h=(puddle?59:66)*soil
       if(!puddle){
@@ -77,8 +78,15 @@ export function iceSubstrate(kind,green,quality,seed){
         }
       }else ice=0
     }
+    // Signed displacement stored separately from colour and optical coverage.
+    if(!vessel){
+      const land=puddle?1-ice:slope*(1-water)
+      const bank=.34+.29*a+.24*b+.22*c+.12*grit
+      relief+=land*Math.max(.015,bank)
+      if(!puddle)relief+=ice*(.013+.018*rim)
+    }
     data[k]=r;data[k+1]=g;data[k+2]=h;data[k+3]=255
-    map[k]=255*ice;map[k+1]=255*rim;map[k+2]=255*water;map[k+3]=255
+    map[k]=255*ice;map[k+1]=255*rim;map[k+2]=255*water;map[k+3]=255*relief
   }
   if(puddle&&typeof OffscreenCanvas!=='undefined')debris(n,data,map,rand)
   function tile(bytes,srgb){

@@ -24,7 +24,8 @@ tier.textContent=quality==='light'?'Use high quality':'Use light quality'
 document.querySelector('footer').append(tier)
 const ice=await createSeasonalIce({kind,quality,brash:view==='brash'})
 const s=ice.size,camera=new T.PerspectiveCamera(42,1,s*.001,s*100)
-const sheet=new T.Mesh(new T.PlaneGeometry(s*30,s*30),ice.material)
+const width=ice.segments>1?1.12*s:s*30
+const sheet=new T.Mesh(new T.PlaneGeometry(width,width,ice.segments,ice.segments),ice.material)
 sheet.rotation.x=-Math.PI/2
 scene.add(sheet)
 scene.background=new T.Color(.48,.62,.7)
