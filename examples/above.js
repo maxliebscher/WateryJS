@@ -15,7 +15,9 @@ function draw(){
   const pitch=.115+1.456*Math.min(1,Math.sqrt(h/900))
   const k=Math.min(1,h/1000)
   const north=i===3?365:i===0?161:0
-  landscape.render(time,i,0,(1-k)*north-h/Math.tan(pitch),h,pitch)
+  if(view.selectedIndex===5)return landscape.render(time,i,i===0?-778:0,i===0?-34:north,160,Math.PI/2)
+  if(view.selectedIndex===4)return landscape.render(time,i,i===0?-376:0,i===0?-169:north,332,Math.PI/2)
+  landscape.render(time,i,i===1?18*(1-k):0,(1-k)*north-h/Math.tan(pitch),h,pitch)
 }
 function resize(){
   const scale=Math.min(devicePixelRatio, (light?810:1440)/innerHeight)

@@ -11,3 +11,8 @@ Local SwiftShader, fixed seconds unless specified. Each pass lists views, three 
 7. Spit and salt surveys, low coast at 528. Dark flecks in salt, even sand bands, no mineral rim. Added separate brines, crust and asymmetrical submerged tongues. Stronger colour separation, regular halos.
 8. Spit survey, low, eye and salt at 480. Excess white surf, hard horizon, mineral rings across desert. Localised breaking and crust, turned phases around mole and added haze. Improved shore, low glitter still broad.
 9. Flight start and midpoint plus inland eye views at 320. Flat near waves, hard sparkle, static wind. Added height parallax, two highlight widths and drifting gusts. Surface moves, two endpoints over land and rectangular cape exposed.
+10. Flight start, spit and marsh/bend low and eye at 384. Square cape, closed spit, dry endpoints. Warped cape and opened arc, retargeted descent. Bend reaches water, marsh grazes bank.
+11. Mole detail 0, .2, .4 s and marsh eye at 480. Empty bay, vague structure, shore endpoint. Added translating wake trains, wall cap and marsh offset. Water under camera, wall stranded on beach.
+12. Detail 0 and 1 s, survey 10 s at 640. Stranded mole, reflection-like direction, weak swell. Moved tip offshore, reversed wave propagation, modulated light. Moving wake clears tip but offshore striping.
+13. Shore 0, .1, .2 s and detail at 480. Deep stripes, uniform foam, flat inland water. Limited contrast, advected foam residue and added bloom fronts. Detail clearer, shore crop mostly land.
+14. Shore 0, .2, .4 s and survey at 480. Fuzzy canopy, too little rock, clipped white. Retargeted crop, added crown shading and widened shelf. Surf legible, discontinuity at foam reset.
