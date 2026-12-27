@@ -619,6 +619,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   slope=mix(slope,slope*detailWeight,smoothstep(.0,.97,1.+ray.z));
   vec3 normal=normalize(vec3(-slope,1.));
   vec3 refl=reflect(ray,normal);
+  // A grazing pixel spans many short ripples. Use the long wave
+  // slope for the bank lookup and retain short facets for glitter.
+  float meanWeight=smoothstep(.045,.76,span);
+  vec2 meanSlope=mix(slope,.36*fetch*(axis*swell.x+crosswind*swell.y)*glancing,meanWeight);
+  vec3 mirrorRay=reflect(ray,normalize(vec3(-meanSlope,1.)));
   float fresnel=.022+.91*pow(1.-sat(dot(-ray,normal)),5.);
   float group=smoothstep(-.24,.36,n.w+.58*f.z+.18*sin(.027*p.x+.019*p.y));
   water+=vec3(.005,.009,.007)*(cos(phase)+.54*cos(phase*1.31+f.y+3.*n.x))*(1.-shadow)*(1.-resolved)*group*marine*shoal;
@@ -639,10 +644,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   // Test the reflected ray against the same polar profile. At each
   // range account for its offset from the observer after the bounce.
-  if(cam.z<80. && ray.z>-.35 && abs(refl.z)<.38){
+  if(cam.z<80. && ray.z>-.35 && abs(mirrorRay.z)<.38){
     float along=length(ray.xy)*dist;
     vec2 side=vec2(ray.y,-ray.x)/length(ray.xy);
-    float lateral=dot(refl.xy,side);
+    float lateral=dot(mirrorRay.xy,side);
     float startAngle=asin(clamp(ray.x/length(ray.xy),-1.,1.));
     float fade=smoothstep(-.35,-.18,ray.z)*(1.-smoothstep(42.,80.,cam.z));
     vec3 clearSky=radiance;
@@ -655,13 +660,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
         float u=.5+(startAngle+offset)/3.14159265;
         vec4 mirror=readBank(vec2(u,row/48.));
         float thickness=mirror.w*36.;
-        float height=abs(refl.z)*travel;
-        float blur=.21+travel*(.029+.052*(1.-glancing));
+        float height=abs(mirrorRay.z)*travel;
+        float blur=.23+travel*(.029+.067*meanWeight);
         float hit=smoothstep(.04,.66,thickness)*(1.-smoothstep(thickness-blur,thickness+blur,height));
         radiance=mix(radiance,mirror.xyz,hit*fade);
       }
     }
-    radiance=mix(radiance,clearSky,.1+.36*(1.-glancing));
+    radiance=mix(radiance,clearSky,.09+.26*meanWeight);
   }
   water=mix(water,radiance,fresnel);
   float cloud=cloudCover(p+sun.xy*1080./sun.z,t);

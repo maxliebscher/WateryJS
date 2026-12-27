@@ -853,6 +853,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	slope = mix( slope, slope * detailWeight, smoothstep( .0, .97, 1. + ray.z ) );
 	let normal: vec3f = normalize( vec3f( -slope, 1. ) );
 	let refl: vec3f = reflect( ray, normal );
+
+	// A grazing pixel spans many short ripples. Use the long wave
+	// slope for the bank lookup and retain short facets for glitter.
+
+	let meanWeight: f32 = smoothstep( .045, .76, span );
+	let meanSlope: vec2f = mix( slope, ( ( .36 * fetch ) * ( ( axis * swell.x ) + ( crosswind * swell.y ) ) ) * glancing, meanWeight );
+	let mirrorRay: vec3f = reflect( ray, normalize( vec3f( -meanSlope, 1. ) ) );
 	let fresnel: f32 = .022 + ( .91 * pow( 1. - sat( dot( -ray, normal ) ), 5. ) );
 	let group: f32 = smoothstep( -.24, .36, ( n.w + ( .58 * f.z ) ) + ( .18 * sin( ( .027 * p.x ) + ( .019 * p.y ) ) ) );
 	water += ( ( ( ( ( vec3f( .005, .009, .007 ) * ( cos( phase ) + ( .54 * cos( ( ( phase * 1.31 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - shadow ) ) * ( 1. - resolved ) ) * group ) * marine ) * shoal;
@@ -883,11 +890,11 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	// Test the reflected ray against the same polar profile. At each
 	// range account for its offset from the observer after the bounce.
 
-	if ( ( ( cam.z < 80. ) && ( ray.z > -.35 ) ) && ( abs( refl.z ) < .38 ) ) {
+	if ( ( ( cam.z < 80. ) && ( ray.z > -.35 ) ) && ( abs( mirrorRay.z ) < .38 ) ) {
 
 		let along: f32 = length( ray.xy ) * dist;
 		let side: vec2f = vec2f( ray.y, -ray.x ) / length( ray.xy );
-		let lateral: f32 = dot( refl.xy, side );
+		let lateral: f32 = dot( mirrorRay.xy, side );
 		let startAngle: f32 = asin( clamp( ray.x / length( ray.xy ), -1., 1. ) );
 		let fade: f32 = smoothstep( -.35, -.18, ray.z ) * ( 1. - smoothstep( 42., 80., cam.z ) );
 		let clearSky: vec3f = radiance;
@@ -904,8 +911,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 				let u: f32 = .5 + ( ( startAngle + offset ) / 3.14159265 );
 				let mirror: vec4f = readBank( vec2f( u, row / 48. ) );
 				let thickness: f32 = mirror.w * 36.;
-				let height: f32 = abs( refl.z ) * travel;
-				let blur: f32 = .21 + ( travel * ( .029 + ( .052 * ( 1. - glancing ) ) ) );
+				let height: f32 = abs( mirrorRay.z ) * travel;
+				let blur: f32 = .23 + ( travel * ( .029 + ( .067 * meanWeight ) ) );
 				let hit: f32 = smoothstep( .04, .66, thickness ) * ( 1. - smoothstep( thickness - blur, thickness + blur, height ) );
 				radiance = mix( radiance, mirror.xyz, hit * fade );
 
@@ -913,7 +920,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		}
 
-		radiance = mix( radiance, clearSky, .1 + ( .36 * ( 1. - glancing ) ) );
+		radiance = mix( radiance, clearSky, .09 + ( .26 * meanWeight ) );
 
 	}
 
