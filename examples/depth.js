@@ -23,17 +23,18 @@ export function depth(scene,camera,spring){
     rise=mineral(scene,camera)
   }else{
     scene.background=new T.Color(0x003780)
-    camera.position.set(1.25,4.7,2.1)
-    camera.lookAt(0,1.05,0)
+    camera.position.set(.78,6.65,3.15)
+    camera.lookAt(0,1.44,0)
     const source=new T.PointLight(0x5bddff,62)
     source.position.set(-1,-1,.3)
     scene.add(source,new T.AmbientLight(0x479cfe,.6))
     scene.fog=new T.FogExp2(0x004594,.142)
     const pipe=new T.CylinderGeometry(.082,.16,5.5,20)
     const dark=new T.MeshStandardMaterial({color:0x135599,metalness:.2})
+    chamber(scene,dark)
     for(let i=0;i<9;i++){
       const group=new T.Group()
-      group.position.set((i%3-1)*1.48,-.4+r()*.4,(Math.floor(i/3)-1)*1.36)
+      group.position.set((i%3-1)*1.48,-.19+r()*.13,(Math.floor(i/3)-1)*1.36)
       scene.add(group)
       const halo=new T.Sprite(new T.SpriteMaterial({map,opacity:.25,blending:T.AdditiveBlending,depthWrite:false,fog:false}))
       halo.scale.setScalar(4.7)
@@ -42,8 +43,8 @@ export function depth(scene,camera,spring){
       core.rotation.x=-Math.PI/2
       group.add(core)
       const rod=new T.Mesh(pipe,dark)
-      rod.position.set(.13,2.7,-.46)
-      rod.rotation.x=-.17
+      rod.position.set(0,2.7,0)
+      bundle(group,i,dark)
       group.add(rod)
       for(let j=0;j<18;j++){
         const angle=j*Math.PI/9
@@ -65,4 +66,49 @@ export function depth(scene,camera,spring){
     for(let i=0;i<p.count;i++) p.setZ(i,p.getZ(i)<-3?3:p.getZ(i)-dt*(.03+.00006*i))
     p.needsUpdate=true
   }}
+}
+
+// Concentric service rails and a slotted diffuser hold the light wells.
+function chamber(scene, dark) {
+  const block=new T.BoxGeometry()
+  const slab=(x,y,z,w,h,d,angle=0)=>{
+    const part=new T.Mesh(block,dark)
+    part.position.set(x,y,z)
+    part.scale.set(w,h,d)
+    part.rotation.y=angle
+    scene.add(part)
+  }
+  slab(0,-.7,0,13,.4,13)
+  for(let i=0;i<24;i++){
+    const a=2*Math.PI*i/24, x=Math.sin(a),z=Math.cos(a)
+    slab(4.5*x,2.1,4.5*z,1.22,6,.2,a)
+    slab(4.25*x,2.1,4.25*z,.1,6,.13,a)
+    for(let k=0;k<3;k++){
+      const radius=2.95+k*.17
+      slab(radius*x,.16+k*.06,radius*z,.82,.08,.08,a)
+    }
+    if(i%3===0) slab(3.43*x,-.05,3.43*z,.28,.26,2,a)
+  }
+  for(const x of [-2.18,-.74,.74,2.18]){
+    slab(x,-.1,0,.13,.52,4.5)
+    slab(0,-.1,x,4.5,.52,.13)
+  }
+}
+
+function bundle(group, index, dark) {
+  const pipe=new T.CylinderGeometry(.036,.054,5.9,10)
+  const frame=new T.Group()
+  frame.rotation.y=index*2.39
+  group.add(frame)
+  for(let j=0;j<3+index%4;j++){
+    const a=j*2.4
+    const tube=new T.Mesh(pipe,dark)
+    tube.position.set(.19*Math.cos(a),2.95,.19*Math.sin(a))
+    frame.add(tube)
+  }
+  for(let j=0;j<4;j++){
+    const plate=new T.Mesh(new T.CylinderGeometry(.26,.26,.085,12),dark)
+    plate.position.y=.12+1.16*j+index%3*.09
+    frame.add(plate)
+  }
 }
