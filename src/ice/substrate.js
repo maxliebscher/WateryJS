@@ -68,7 +68,7 @@ export function iceSubstrate(kind,green,quality,seed){
         for(let k=0;k<4;k++){
           const level=levels[k]
           const contour=m-level+.009*fissure+.003*grit+.011*Math.sin(27*x+3*k)+.036*a*k+.013*b+.005*c+.032*Math.sin(13*y+k+4*x)
-          const width=.006+.005*ramp(-.2,.3,b)
+          const width=.0028+.0025*ramp(-.2,.3,b)
           const strength=ramp(-.14,.18,c*.38+a+.18*Math.sin(k+y*24)+.055)
           lip+=strength*ramp(width,0,Math.abs(contour))
           // A draining cavity extends inwards until a tongue of mud
@@ -78,16 +78,16 @@ export function iceSubstrate(kind,green,quality,seed){
           const gap=Math.max(sealed,ramp(-Math.max(.012,span),-.008,contour))*ramp(.006,-.006,contour)
           const hollow=gap*ramp(-.23,.14,a+fissure+.36*c+.11)
           cavity=Math.max(cavity,hollow)
-          shadow+=strength*ramp(.014,0,Math.abs(contour-.009))*(.33+.67*pocket)
-          shadow+=.41*ramp(.009,0,Math.abs(contour+span))*(1-pocket)
+          shadow+=strength*ramp(.006,0,Math.abs(contour-.006))*(.33+.67*pocket)
+          shadow+=.23*ramp(.005,0,Math.abs(contour+span))*(1-pocket)
           lip+=.18*ramp(.69,.98,hollow)*ramp(.002,0,Math.abs(contour+span*.85))
-          lip+=.56*pocket*ramp(.004,0,Math.abs(contour+.019+.021*b))
-          relief+=.021*ramp(-.005,.005,contour)
+          lip+=.34*pocket*ramp(.003,0,Math.abs(contour+.019+.021*b))
+          relief+=.009*ramp(-.002,.003,contour)
         }
         // Adjacent terraces can seal the same pocket. Its ceiling
         // displaces once, independent of how many contours overlap.
         water=Math.max(water,.88*cavity)
-        relief+=.053*cavity*(.75+.41*c+.19*grit)
+        relief+=.008*cavity*(.75+.41*c+.19*grit)
         const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
         const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
         const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
@@ -188,16 +188,16 @@ export function iceSubstrate(kind,green,quality,seed){
   if(puddle){
     // Bake the lit bevel and contact occlusion of the cavity perimeter
     // using the undisturbed air channel on both sides of the shelf.
-    const reach=Math.round(n*.006)
+    const reach=Math.max(1,Math.round(n*.0014))
     for(let y=reach;y<n-reach;y++)for(let x=reach;x<n-reach;x++){
       const k=(y*n+x)*4
       if(map[k]<125)continue
       const step=4*(reach*n+Math.round(.25*reach))
       const face=(map[k+2]-map[k+2-step])/255
       const side=Math.abs(map[k+2+4*reach]-map[k+2-4*reach])/255
-      const light=face*66+side*22
+      const light=face*29+side*9
       for(let j=0;j<3;j++)data[k+j]+=light
-      map[k+3]+=Math.max(0,face)*9
+      map[k+3]+=Math.max(0,face)*2
     }
   }
   if(puddle&&typeof OffscreenCanvas!=='undefined')debris(n,data,map,rand)

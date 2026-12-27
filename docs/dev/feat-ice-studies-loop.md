@@ -317,3 +317,7 @@ Fresh 368 to 400 px low views and enlargements of all four cameras, including th
 All four views rendered at 1280 × 720 on software WebGL 2 high and 480 × 270 on software WebGPU light. In the 720p crops the lake discs hold against the white fronts. The central pieces stay separated at 0.81 and 1.25 seconds. The radial breakup still reads too regularly for a portfolio shot. The vessel macro reveals strings of evenly spaced gas beads.
 
 Synchronized 720p lake draws on SwiftShader with a small lateral camera step and one pixel readback, discarding the first of seven draws per profile. High took 2059, 2918, 2669, 3573, 4418 and 3503 ms (median 3210.5 ms). Light took 1624, 1980, 1940, 1941, 1891 and 1551 ms (median 1915.5 ms). The spread precludes a speedup claim. Hardware frame time remains unverified. All 453 tests passed.
+
+## Tenth review
+
+110. Puddle overview and close at 464 px. Broad bright tubes, thick black undercuts and a rounded basin lip. Reduced the height change on the upper skin, narrowed the sealing seam and sampled the air boundary at a shorter distance. The steps separate again. The innermost edge still looks smooth.
