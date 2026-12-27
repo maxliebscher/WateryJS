@@ -205,9 +205,9 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   vec4 top=noiseAt(shore/29.);
   float marsh=1.-smoothstep(.15,.83,abs(place-1.));
   float grove=smoothstep(-.19,.14,scrub.y+coarse.w+.44*top.z);
-  float crowns=(1.-marsh)*grove*(5.8+3.*coarse.x+3.1*scrub.w+3.4*top.w);
+  float crowns=(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(5.8+3.*coarse.x+3.1*scrub.w+3.4*top.w);
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
-  float bluff=min(ground*(1.-.43*salt),9.+coarse.y*6.)*(1.-.61*marsh);
+  float bluff=min(ground*(1.-.43*salt),6.+coarse.y*6.)*(1.-.61*marsh);
   float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+smoothstep(260.,661.,reach)*(5.+15.*coarse.w+7.*scrub.y));
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
@@ -249,6 +249,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
 
   float occlusionWeight=0.;
   vec3 bankColor=vec3(0.);
+  vec2 groundHit=vec2(0.);
   // Intersect consecutive height samples, rather than drawing a series
   // of vertical curtains. Stop at the first positive-height crossing.
   if(ray.z>-.54 && ray.z<.39 && cam.z<80.){
@@ -281,6 +282,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
         vec3 surfaceColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
         float visible=smoothstep(-.54,-.22,ray.z)*(1.-smoothstep(.24,.39,ray.z));
         float coverage=(1.-occlusionWeight)*(1.-smoothstep(-pixelWidth,pixelWidth,clearance))*smoothstep(.04,.38,height)*visible*(1.-smoothstep(42.,80.,cam.z));
+        groundHit+=point*coverage;
         bankColor+=surfaceColor*coverage;
         occlusionWeight+=coverage;
         if(occlusionWeight>.998){break;}
@@ -307,6 +309,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   float dist=cam.z/max(.0001,-ray.z);
   vec2 p=cam.xy+ray.xy*dist;
+  // Reproject oblique land rays to the profile intersection. Evaluate
+  // ground materials there, keeping vertical faces for silhouettes.
+  float roof=smoothstep(.031,.28,-ray.z)*smoothstep(3.,21.,cam.z);
+  p=mix(p,groundHit,roof*occlusionWeight);
   // Each catchment has its own wind bearing and available fetch.
   float marine=1.-smoothstep(.0,1.,place);
   float fetch=mix(.22+.23*sin(2.4*place)*sin(2.4*place),1.,marine);
@@ -658,6 +664,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
   vec3 illumination=mix(vec3(1.05,1.021,.975),vec3(.743,.822,.922),cloud);
   col*=mix(illumination,vec3(1.),fresnel*smoothstep(.0,.35,d));
+  float topView=roof*(1.-smoothstep(-.8,.14,d));
+  occlusionWeight*=1.-topView;
   return mix(mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.021,-ray.z))),bankColor,occlusionWeight);
 }
 `

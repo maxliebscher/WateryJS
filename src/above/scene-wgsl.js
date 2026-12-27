@@ -281,9 +281,9 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let top: vec4f = noiseAt( shore / 29. );
 	let marsh: f32 = 1. - smoothstep( .15, .83, abs( place - 1. ) );
 	let grove: f32 = smoothstep( -.19, .14, ( scrub.y + coarse.w ) + ( .44 * top.z ) );
-	let crowns: f32 = ( ( 1. - marsh ) * grove ) * ( ( ( 5.8 + ( 3. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 3.4 * top.w ) );
+	let crowns: f32 = ( ( ( 1. - marsh ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( ( 5.8 + ( 3. * coarse.x ) ) + ( 3.1 * scrub.w ) ) + ( 3.4 * top.w ) );
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
-	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 9. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
+	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 6. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
 	var height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( smoothstep( 260., 661., reach ) * ( ( 5. + ( 15. * coarse.w ) ) + ( 7. * scrub.y ) ) ) );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
@@ -344,6 +344,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
 	var occlusionWeight: f32 = 0.;
 	var bankColor: vec3f = vec3f( 0. );
+	var groundHit: vec2f = vec2f( 0. );
 
 	// Intersect consecutive height samples, rather than drawing a series
 	// of vertical curtains. Stop at the first positive-height crossing.
@@ -383,6 +384,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 				let surfaceColor: vec3f = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
 				let visible: f32 = smoothstep( -.54, -.22, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) );
 				let coverage: f32 = ( ( ( ( 1. - occlusionWeight ) * ( 1. - smoothstep( -pixelWidth, pixelWidth, clearance ) ) ) * smoothstep( .04, .38, height ) ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+				groundHit += point * coverage;
 				bankColor += surfaceColor * coverage;
 				occlusionWeight += coverage;
 
@@ -431,6 +433,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	let dist: f32 = cam.z / max( .0001, -ray.z );
 	var p: vec2f = cam.xy + ( ray.xy * dist );
+
+	// Reproject oblique land rays to the profile intersection. Evaluate
+	// ground materials there, keeping vertical faces for silhouettes.
+
+	let roof: f32 = smoothstep( .031, .28, -ray.z ) * smoothstep( 3., 21., cam.z );
+	p = mix( p, groundHit, roof * occlusionWeight );
 
 	// Each catchment has its own wind bearing and available fetch.
 
@@ -880,6 +888,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
 	let illumination: vec3f = mix( vec3f( 1.05, 1.021, .975 ), vec3f( .743, .822, .922 ), cloud );
 	col *= mix( illumination, vec3f( 1. ), fresnel * smoothstep( .0, .35, d ) );
+	let topView: f32 = roof * ( 1. - smoothstep( -.8, .14, d ) );
+	occlusionWeight *= 1. - topView;
 
 	return mix( mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .021, -ray.z ) ) ), bankColor, occlusionWeight );
 

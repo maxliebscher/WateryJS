@@ -139,3 +139,4 @@ Ranked defects
 10. Glare swamps the sloping coastal shelf during the descent.
 
 53. Bend survey, detail, eye and flight at 57 s, 384–416. Parallel legs, circular turn and symmetric scrolls. A shared deformation now pinches the neck and swings out the lower reach. Pulled back the outer bank after the first pass clipped the survey. The camera remains in the channel.
+54. All approaches at 57 or 62 seconds plus bend eye, 352. Stretched wall colour, missing surface texture and tall vegetation at water level. Projected the visible hit back into world coordinates for oblique material sampling and kept the distant silhouette. Bars and mud extend across sloped banks. Some thin dark fringes remain.
