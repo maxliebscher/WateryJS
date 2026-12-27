@@ -54,14 +54,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     // Preserve the full resolution seam only in the fragment stage.
     const drop=puddle?texture(fracture,local).level(light?4:3).b.smoothstep(.014,.22).mul(damage).mul(.019)
       .mul(texture(cover,uv).level(0).r):0
-    let anchor=meshUV().y
-    if(puddle){
-      const fixed=meshUV().x.smoothstep(3,3.8).mul(anchor.smoothstep(.5,.8))
-      const emergence=age.smoothstep(.16,.59)
-      const dislodged=local.sub(.5).length().smoothstep(.15,.23).oneMinus().mul(damage)
-      const sink=emergence.oneMinus().mul(.026).add(drop).add(dislodged.mul(.072))
-      anchor=anchor.sub(fixed.mul(sink.add(1))).mul(meshUV().x.smoothstep(5.2,5.5).oneMinus())
-    }
+    const anchor=meshUV().y.mul(meshUV().x.smoothstep(5.2,5.5).oneMinus())
     const ground=mix(height.sub(drop),anchor,meshUV().x.smoothstep(1.2,1.5))
     material.positionNode=vec3(positionLocal.xy,ground.add(positionLocal.z))
   }

@@ -35,24 +35,6 @@ export function iceMargin(cover,size,seed,light,puddle=false){
       :elevation(i+1,j+1)*(u+v-1)+left*(1-u)+right*(1-v)
   }
   if(puddle){
-    // A chipped shelf rides up over the inner lip. Reuse the optical
-    // coordinates of the impact plates for its top, bevel and sides.
-    const corners=[[-.023,.014],[-.008,.031],[.008,.028],[.015,.009],
-      [.026,-.003],[.017,-.021],[.005,-.026],[-.018,-.015]]
-    const cx=.268,cy=-.094
-    // A unit bias distinguishes fixed shelf vertices from impact pieces.
-    anchor=1+surface(cx/spacing,cy/spacing)
-    const cap=vertex(cx,cy,.008,2)
-    for(const [x,y] of corners){
-      const h=.008-.21*y+.08*x
-      vertex(cx+x*.93,cy+y*.93,h,2.77)
-      vertex(cx+x,cy+y,h-.0018,3)
-      vertex(cx+x,cy+y,h-.011,2.44)
-    }
-    for(let i=0;i<corners.length;i++){
-      const a=cap+1+3*i,b=cap+1+3*((i+1)%corners.length)
-      ids.push(cap,a,b,a,a+1,b,b,a+1,b+1,a+1,a+2,b+1,b+1,a+2,b+2)
-    }
     // Bent ribbons of winter grass and angular gravel on exposed mud.
     for(let i=0;i<(light?4400:12600);i++){
       const x=r()-.5,y=.59*(r()-.5)

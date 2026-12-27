@@ -321,3 +321,4 @@ Synchronized 720p lake draws on SwiftShader with a small lateral camera step and
 ## Tenth review
 
 110. Puddle overview and close at 464 px. Broad bright tubes, thick black undercuts and a rounded basin lip. Reduced the height change on the upper skin, narrowed the sealing seam and sampled the air boundary at a shorter distance. The steps separate again. The innermost edge still looks smooth.
+111. Lip macro before and after a load at 384 px. Floating polygon, disconnected underside and false stationary contact. Removed the isolated prism and its sink animation. Only the load now releases pieces along that shelf. The cleared area exposes a flat grey band.
