@@ -126,29 +126,33 @@ function hoppers(ground,low){
   geo.setAttribute('position',new T.Float32BufferAttribute(vertex,3))
   geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
   geo.setIndex(indices)
-  const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({vertexColors:true}),low?490:1850)
+  const mesh=new T.InstancedMesh(geo,new T.MeshBasicMaterial({vertexColors:true}),low?1000:3900)
   const rand=randomStream(788),t=new T.Object3D(), tint=new T.Color()
   const {position:p,normal,color:bed}=ground.geometry.attributes
   const up=new T.Vector3(0,1,0), axis=new T.Vector3()
   // Daughter crystals share the parent axis and grow down its flanks.
   const side=Math.sqrt(p.count), taken=new Uint8Array(p.count)
   let count=0
-  for(let k=0;k<20000 && count<mesh.count;k++){
+  for(let k=0;k<42000 && count<mesh.count;k++){
     const seed=Math.floor(rand()*p.count)
-    const angle=.54+rand()*.63+Math.sin(p.getZ(seed)*5)
-    const span=.012+.027*rand()**2
+    // Concentrate fan-shaped growth on the evaporating waterline.
+    const h=p.getY(seed)
+    if(h<-.004||h>.016) continue
+    const across=normal.getX(seed), along=normal.getZ(seed)
+    const angle=Math.atan2(along,across)+.15*(rand()-.5)
+    const span=.009+.022*rand()**2
     for(let j=0;j<7 && count<mesh.count;j++){
-      const a=angle+2.4*j, r=Math.sqrt(j)*span*side/6
+      const a=angle+Math.PI*.5+1.24*(rand()-.5), r=(j%2?-1:1)*j*span*side*(.053+.066*rand())
       const i=seed+Math.round(r*Math.sin(a))*side+Math.round(r*Math.cos(a))
       if(i<0||i>=p.count||taken[i]) continue
-      if(p.getY(i)<.008||Math.abs(p.getX(i))>2.66||Math.abs(p.getZ(i))>1.91) continue
-      if(normal.getY(i)<.72) continue
+      if(p.getY(i)<-.005||Math.abs(p.getX(i))>2.66||Math.abs(p.getZ(i))>1.91) continue
+      if(normal.getY(i)<.47) continue
       taken[i]=1
-      const radius=span/(1+.24*j)
+      const radius=span*(.57+.53*rand())/(1+.17*j)
       t.position.fromBufferAttribute(p,i)
       t.quaternion.setFromUnitVectors(up,axis.fromBufferAttribute(normal,i))
-      t.rotateY(angle+.18*rand())
-      t.scale.set(radius,radius*(.33+.47*rand()),radius)
+      t.rotateY(-angle+.37*rand())
+      t.scale.set(radius,radius*(.46+.56*rand()),radius)
       t.position.addScaledVector(axis,-radius*.13)
       const light=bed.getX(i)
       const shade=light*(1-.45*radius/.04)
