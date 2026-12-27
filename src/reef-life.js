@@ -107,7 +107,11 @@ function patch(coarse=false){
           }
           shade+=Math.min(1,peak*.65)
         }
-        const gain=.23+1.23*(1-shade/8)**1.62
+        // The canopy already casts directional shadows. Its high cells
+        // should not also block diffuse light from the open channel.
+        const inlet=Math.max(0,1-Math.abs(positions[i]-9.7)*.46)
+        const wet=Math.min(1,Math.max(0,(y-.56)*2.5))*inlet
+        const gain=.23+1.23*(1-shade/8)**1.62+wet*.38*shade/8
         const loss=shadow(i)
         colors[i]*=gain*(1-.79*loss)
         colors[i+1]*=gain*(1-.62*loss)
@@ -241,7 +245,10 @@ function tissue(time,lightLevel){
     const caustic=texture(map,floorUV.mul(.29).add(refracted.mul(.017)).add(time.mul(.012))).b
     const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(1.4).add(1))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
-    const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
+    const channel=w.x.sub(9.7).abs().smoothstep(.75,2.4).oneMinus()
+      const bounce=normal.dot(vec3(.26,.12,.95)).max(0).mul(channel)
+        .mul(w.y.smoothstep(.57,1.3)).mul(vec3(.66,.49,.39))
+      const rgb=attribute('pigment','vec3').mul(bounce.add(light)).mul(m).mul(vec3(.84,1.12,1.22))
     const edge=normal.dot(ray.normalize()).abs().oneMinus().pow(3)
     // Only the part below the surface attenuates a ray through Snell's
     // window. Outside the window, hide remote land behind open water.
