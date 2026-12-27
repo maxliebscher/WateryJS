@@ -55,8 +55,9 @@ export function runoff(height,n){
   return {water,air,wet,salt,wash,fill,step}
 }
 
-export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0}={}){
-  const low=quality==='low',n=low?161:321
+export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,segments=quality==='low'?160:320}={}){
+  if(!Number.isInteger(segments)||segments<2) throw new RangeError('Expected at least two foam segments')
+  const low=quality==='low',n=segments+1
   const ctx=paint(low?768:1536), noise=noiseField(seed), rand=randomStream(seed)
   pixels(ctx,(x,y,d,i)=>{
     // Round pores expand into their neighbours as the lamella thins.

@@ -15,7 +15,7 @@ export function tide(scene, height, low) {
     const l=154+53*b+32*rand()+white*160
     data[i]=l; data[i+1]=l; data[i+2]=l; data[i+3]=255
   })
-  const sea=surfaceLayer(texture.canvas,8,low?144:256,false)
+  const sea=surfaceLayer(texture.canvas,8,low?92:152,false)
   const geo=sea.mesh.geometry, p=geo.attributes.position, uv=geo.attributes.uv
   const colors=new BufferAttribute(new Float32Array(p.count*3),3)
   const shore=new Float32Array(p.count), foam=shore.slice(), phase=shore.slice()

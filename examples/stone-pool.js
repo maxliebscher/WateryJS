@@ -9,13 +9,19 @@ export function rock(scene,quality,dry){
   const ctx=paint(1024*detail), n=noiseField(49), rand=randomStream(48)
   function height(x,z){
     const fissure=.11*n(3*x,4*z)+.045*n(11*x,11*z)+.017*n(32*x,32*z)
-    const strata=.06*Math.tanh(7*Math.sin(5*x+8*z+n(x*3,z*3)*2))
-    const rock=.13*n(2*x,z)+fissure+.47*strata-.03*z
     if(dry) return .145+.064*n(x*.9,z)+.17*fissure+.009*n(54*x,54*z)
-    const u=x+.46*z+.45*n(x*2,z*2),v=z-.26*x+.31*n(x*3,z*2)
-    const ledge=Math.hypot(u*.51,v*.74)+.35*n(x*1.6,z*2)+.18*n(x*6,z*5)
-    const undercut=Math.tanh(9*(ledge-1.37))
-    return rock-.29*(1+undercut)
+    // An exposed bedding plane continues inland. Two joint sets break
+    // the seaward lip and feed narrow gullies between tilted blocks.
+    const warp=.19*(n(4*x,4*z)-.5)+.038*n(17*x,17*z)
+    const u=1.47*x+.62*z+warp, v=2.06*z-.78*x+warp
+    const a=u-Math.floor(u), b=v-Math.floor(v)
+    const joint=Math.min(a,1-a,b,1-b)
+    const block=n(Math.floor(u),Math.floor(v))
+    const edge=z+1.12-.29*x-.38*Math.abs(x)+.71*(n(2*x,z)-.5)+warp
+    const lip=Math.min(1,Math.max(0,edge*4+.52*block))
+    const hollow=Math.max(0,n(x*2.35,z*2.35)-.46)
+    return -.36+.46*lip+.076*block+.052*(a-b)+.057*z
+      -.105*Math.exp(-32*joint)-.18*hollow+.033*(n(x*12,z*15)-.5)+.012*n(x*46,z*46)
   }
   pixels(ctx,(u,v,d,i)=>{
     const x=6*u-3,z=6*v-3
@@ -73,7 +79,8 @@ export function rock(scene,quality,dry){
       }
     }
   }
-  const stone=surfaceLayer(ctx.canvas,6,quality==='low'?160:320,false)
+  const segments=dry?(quality==='low'?160:320):(quality==='low'?112:192)
+  const stone=surfaceLayer(ctx.canvas,6,segments,false)
   const p=stone.mesh.geometry.attributes.position
   for(let i=0;i<p.count;i++) p.setY(i,height(p.getX(i),p.getZ(i)))
   if(!dry){
@@ -88,7 +95,7 @@ export function rock(scene,quality,dry){
     scene.fog=new T.FogExp2(0xacc7cb,.072)
     water=tide(scene,height,quality==='low')
   }
-  const foam=createClingingFoam({quality,height})
+  const foam=createClingingFoam({quality,height,segments})
   if(dry) foam.wash(.194)
   else foam.surge(.169,2.4)
   if(dry){
@@ -124,8 +131,10 @@ function shelter(geometry){
     }
     const light=Math.max(0,.69*normal.getY(i)-.61*normal.getX(i)-.39*normal.getZ(i))
     const sun=Math.min(1,Math.max(0,(.98-horizon)*4))*light
+    const wet=Math.min(1,Math.max(0,(p.getY(i)-.015)*8))
     const sky=.19+.26*Math.max(0,normal.getY(i))
-    rgb.setXYZ(i,sky+1.94*sun,sky+1.7*sun,sky*1.35+1.34*sun)
+    const diffuse=(sky+1.7*sun)*(.24+.76*wet)
+    rgb.setXYZ(i,diffuse*1.13,diffuse,diffuse*(1.12-.22*wet))
   }
   geometry.setAttribute('color',rgb)
 }

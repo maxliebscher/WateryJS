@@ -171,3 +171,4 @@ The first suite run alongside rendering exceeded the swash warm-start threshold 
 ## Startup and shore review
 
 74. Pond at 1280 × 720, high. Blank startup, delayed carpet upload, missing banks in the first quick build. Direct pixel stamping did not improve full startup and was discarded. Presented the actual ferns, canopy, litter and a coarse carpet first. Replayed dents on the detailed layer. Navigation to first synchronous WebGL 2 pixel readback on SwiftShader dropped from 20.31 s to 5.49 s including ferns. The coarse carpet lacks the live reflection until detail arrives.
+75. Rock wide, close and eye. Floating outline, soft steps and heavy mesh updates. Extended a dipping bedding plane into the foreground and cut two joint families. Matched the runoff grid to the shore at 192 high and 112 low, and reduced the sea grid. The shore connects to land, but the joint spacing looks like paving.
