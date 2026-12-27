@@ -184,3 +184,4 @@ export function createWaterModule({ id = 'wateryjs', baseLevel = 0 } = {}) {
     },
   }
 }
+export {createLandscape} from './above/index.js';
