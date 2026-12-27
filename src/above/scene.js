@@ -700,7 +700,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float impactPhase=phase+peel+1.6*n.y+.54*f.w+.27*ledge+.57*sin(.093*arc+.007*p.x+t*.72);
     float age=fract(impactPhase*.159155);
     vec2 advance=normalize(cape+vec2(.001));
-    vec2 driftUV=p+advance*(age*8.)+vec2(-.36,1.48)*t-vec2(.87,.41)*t;
+    // Oscillatory runup and backwash meet continuously at phase zero.
+    vec2 driftUV=p-advance*(3.4*cos(impactPhase))+vec2(-1.23,1.07)*t;
     float lace=noiseAt((driftUV+5.*f.xy)/46.).w;
     float pores=noiseAt(driftUV/9.3).w;
     float breakerDepth=d-.84*packet.w-.48*f.y;
@@ -716,10 +717,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     // overlapping layers as coverage so the rock can show through.
     float backwash=noiseAt((driftUV+9.*f.xy)/vec2(23.,71.)).w;
     float drainage=smoothstep(-.19,.25,backwash+.41*pores);
-    float rockWash=stone*(wash+.32*breaking)*(.21+.69*aeration)*(1.-.42*age);
+    float rockWash=stone*(wash+.32*breaking)*(.21+.69*aeration)*(.79+.21*cos(impactPhase));
     float covered=1.-exp(-1.27*(foam+rockWash));
     float shelterRock=smoothstep(.03,.44,ledge)*(1.-smoothstep(.24,1.42,d));
     foam=mix(foam+rockWash,covered*(.83+.41*drainage)*(1.-.62*shelterRock),cliff);
+    // Subsurface bubbles outlive the crest. Carry their scattered
+    // light under the draining foam before compositing surface froth.
+    float bubbles=power*exp(-abs(breakerDepth-2.8)*.48)*(.49+.38*decay+.39*backwash);
+    water=mix(water,vec3(.39,.732,.704),sat(bubbles)*.58);
     // A reflected train meets the incident swell at the rock armour.
     float wallGap=mole(p)-9.;
     if(abs(wallGap)<42.){

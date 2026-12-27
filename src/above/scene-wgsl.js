@@ -962,7 +962,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let impactPhase: f32 = ( ( ( ( phase + peel ) + ( 1.6 * n.y ) ) + ( .54 * f.w ) ) + ( .27 * ledge ) ) + ( .57 * sin( ( ( .093 * arc ) + ( .007 * p.x ) ) + ( t * .72 ) ) );
 		let age: f32 = fract( impactPhase * .159155 );
 		let advance: vec2f = normalize( cape + vec2f( .001 ) );
-		let driftUV: vec2f = ( ( p + ( advance * ( age * 8. ) ) ) + ( vec2f( -.36, 1.48 ) * t ) ) - ( vec2f( .87, .41 ) * t );
+
+		// Oscillatory runup and backwash meet continuously at phase zero.
+
+		let driftUV: vec2f = ( p - ( advance * ( 3.4 * cos( impactPhase ) ) ) ) + ( vec2f( -1.23, 1.07 ) * t );
 		let lace: f32 = noiseAt( ( driftUV + ( 5. * f.xy ) ) / 46. ).w;
 		let pores: f32 = noiseAt( driftUV / 9.3 ).w;
 		let breakerDepth: f32 = ( d - ( .84 * packet.w ) ) - ( .48 * f.y );
@@ -980,10 +983,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		let backwash: f32 = noiseAt( ( driftUV + ( 9. * f.xy ) ) / vec2f( 23., 71. ) ).w;
 		let drainage: f32 = smoothstep( -.19, .25, backwash + ( .41 * pores ) );
-		let rockWash: f32 = ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( 1. - ( .42 * age ) );
+		let rockWash: f32 = ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( .79 + ( .21 * cos( impactPhase ) ) );
 		let covered: f32 = 1. - exp( -1.27 * ( foam + rockWash ) );
 		let shelterRock: f32 = smoothstep( .03, .44, ledge ) * ( 1. - smoothstep( .24, 1.42, d ) );
 		foam = mix( foam + rockWash, ( covered * ( .83 + ( .41 * drainage ) ) ) * ( 1. - ( .62 * shelterRock ) ), cliff );
+
+		// Subsurface bubbles outlive the crest. Carry their scattered
+		// light under the draining foam before compositing surface froth.
+
+		let bubbles: f32 = ( power * exp( -abs( breakerDepth - 2.8 ) * .48 ) ) * ( ( .49 + ( .38 * decay ) ) + ( .39 * backwash ) );
+		water = mix( water, vec3f( .39, .732, .704 ), sat( bubbles ) * .58 );
 
 		// A reflected train meets the incident swell at the rock armour.
 
