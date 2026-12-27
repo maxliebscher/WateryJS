@@ -8,6 +8,7 @@ export function iceSubstrate(kind,green,quality,seed){
   const n=quality==='light'?768:1536,noise=freezeNoise(seed^(green?5501:5682)),rand=randomStream(seed^5911)
   const data=new Uint8ClampedArray(n*n*4),map=new Uint8ClampedArray(data.length)
   const puddle=kind==='puddle',vessel=kind==='vessel'
+  const levels=[.416,.579,.647,.822]
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
     const x=i/n-.5,y=j/n-.5
     const a=noise(x*8,y*8),b=noise(x*37,y*37),c=noise(x*148,y*148),f=rand()-.5
@@ -32,17 +33,33 @@ export function iceSubstrate(kind,green,quality,seed){
         g+=moss*13-channel*11;r-=moss*14+channel*13;h-=channel*9
       }
       if(puddle){
-        const m=Math.hypot((x-.148+.032*Math.sin(y*26))*2.49,(y+.008)*5.85)
-          +a*.29+b*.068+c*.024+.052*Math.sin(16*x+y*9)
-        ice=ramp(1.05,.95,m+c*.13)
-        const band=m*4.65+.08*Math.sin(13*m)+.13*a+.18*Math.sin(x*17+y*12)
-        const lip=Math.abs(band-Math.round(band))
-        const hollow=ramp(.43,.92,m)
-        water=hollow
-        const l=83+grain*21+67*hollow+27*a+55*ramp(.82,1,m+c*.15)-39*ramp(.094,.014,lip)+76*ramp(.033,0,lip)+18*Math.floor(band)*.15
-        if(ice>.25){r=l;g=l+9;h=l+18}
-        const needles=Math.sin(Math.atan2(y,x-.15)*420+4*b)
-        rim=ramp(.78,1,m+c*.21)*(.45+.55*needles)
+        // A shallow bay drains towards the right. Successive shorelines
+        // retreat along the local grade, faster on the exposed mud flat.
+        const along=x-.32+.042*Math.sin(19*y+1)
+        const across=y+.024*Math.sin(6*x)+.017*a
+        const m=Math.hypot(along*1.94,across*4.77)+.12*a+.013*b
+        const rough=m+.16*b+.10*c+.058*grit
+        ice=ramp(1.026,.965,rough)
+        const basin=ramp(.43,.34,m+.07*b)
+        water=ramp(.38,.81,m+.21*b+.11*c)
+        let lip=0,shadow=0
+        for(let k=0;k<4;k++){
+          const level=levels[k]
+          const contour=m-level+.011*Math.sin(27*x+3*k)+.036*a*k+.008*b
+          const width=.006+.005*ramp(-.2,.3,b)
+          const strength=ramp(-.19,.08,c*.25+a+.14*Math.sin(k+y*24)+.1)
+          lip+=strength*ramp(width,0,Math.abs(contour))
+          shadow+=strength*ramp(.021,0,Math.abs(contour-.012))
+          relief+=.021*ramp(-.005,.005,contour)
+        }
+        const chalk=ramp(.79,1.04,rough+.16*c+.10*b)
+        const l=133+grain*21+24*a+29*water-53*shadow+91*lip+48*chalk
+        if(ice>.24){
+          const mud=basin*.86+.36*chalk
+          r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
+        }
+        const needles=Math.sin(Math.atan2(across,along)*420+4*b)
+        rim=chalk*(.46+.47*needles)+lip*.24
       }else if(d<1){
         water=1
         const edge=ramp(.81,1,d)
