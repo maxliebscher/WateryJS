@@ -1,8 +1,10 @@
-import * as T from 'three/webgpu'
-import {createSeasonalIce} from '../src/ice/seasonal.js'
-
 const params=new URLSearchParams(location.search),views=['Lake','Grazing','Puddle','Vessel']
 const view=views.find(name=>name.toLowerCase()===params.get('view'))?.toLowerCase()||'lake'
+if(params.has('view')&&params.get('view')!==view){
+  const canonical=new URL(location.href)
+  canonical.searchParams.delete('view')
+  history.replaceState(null,'',canonical)
+}
 const kind=view==='grazing'?'lake':view
 for(const name of views){
   const a=document.createElement('a'),url=new URL(location.href)
@@ -12,8 +14,24 @@ for(const name of views){
   if(view===name.toLowerCase())a.setAttribute('aria-current','page')
   document.querySelector('header').append(a)
 }
+// Display a frame from the same camera while the procedural material
+// compiles. Explicit asset URLs let the production build fingerprint them.
+const frames={
+  lake:new URL('./ice-frames/lake.webp',import.meta.url),
+  grazing:new URL('./ice-frames/grazing.webp',import.meta.url),
+  puddle:new URL('./ice-frames/puddle.webp',import.meta.url),
+  vessel:new URL('./ice-frames/vessel.webp',import.meta.url),
+  needles:new URL('./ice-frames/needles.webp',import.meta.url)
+}
+const first=document.getElementById('first')
+first.src=frames[view==='vessel'&&params.get('angle')==='close'?'needles':view].href
+const modules=Promise.all([import('three/webgpu'),import('../src/ice/seasonal.js')])
+// A missing frame must never prevent interactive rendering.
+await first.decode().catch(()=>{})
+await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+const [T,{createSeasonalIce}]=await modules
 const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:!params.has('light')})
-await renderer.init()
+const ready=renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),quality=params.has('light')?'light':'high'
 const tier=document.createElement('a'),link=new URL(location.href)
@@ -22,7 +40,7 @@ else link.searchParams.set('light','')
 tier.href=link
 tier.textContent=quality==='light'?'Use high quality':'Use light quality'
 document.querySelector('footer').append(tier)
-const ice=await createSeasonalIce({kind,quality})
+const [ice]=await Promise.all([createSeasonalIce({kind,quality}),ready])
 const s=ice.size,camera=new T.PerspectiveCamera(42,1,s*.001,s*100)
 const width=ice.segments>1?1.12*s:s*30
 const geometry=kind==='vessel'?new T.RingGeometry(0,width*.5,ice.segments,ice.segments/2)
@@ -123,4 +141,6 @@ input.oninput=age
 input.onchange=syncLinks
 window.onresize=()=>{sizeCanvas();draw()}
 syncLinks();sizeCanvas();age()
+first.remove()
+document.querySelector('header small').remove()
 document.body.dataset.ready='true'

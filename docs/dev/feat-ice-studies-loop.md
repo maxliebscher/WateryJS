@@ -357,3 +357,18 @@ Final lake timing on SwiftShader WebGL 2 at 1280 × 720, with a small camera ste
 133. Lake and grazing 536 px with crystal macro. Cut right edge, continuous white scrawl and little scale change. Reduced the right ridge footprint and grew a separate colony of smaller branched crystals at its tip. The edge breaks into individual rosettes at close range. Some tips merge on light.
 134. Puddle 488 px and enlarged leaf. Cyan fringe, even contour width and sharp beads. Broadened the blend using cell damage and blade curl and retained the underlying bed hue. The melt edge now fades into the film. The upper halo is faint in light mode.
 135. Puddle overview and bank macro 480 px. Uniform dry grade, no channel and homogeneous soil. Lowered a sinuous runoff path between clods and separated damp earth, clay and moss. The dry bank reads as distinct patches with the existing gravel and bank composition intact. The moss is prominent near the top edge.
+136. All four cameras plus needle close at 1280 × 720, followed by light WebGPU at 480 × 270. Empty first paint, slow module startup and obsolete view queries. Added camera-specific opening frames rendered by the study, loaded modules concurrently with image decoding and normalized unknown view URLs. The opening frame is a temporary image and is removed when the scene renders. It does not accelerate shader compilation.
+
+### Finishing checks
+
+Measured locally in Chromium with WebGL 2 high at 1280 × 720. Element Timing reports the opening image paint. The last column includes a synchronized GPU readback after the page ready signal and a 175 ms observation interval. These are individual software runs with variable host contention, including overlapping browser work on the first two views.
+
+| Camera | Opening image (ms) | Synchronized live check (ms) |
+| --- | ---: | ---: |
+| Lake | 3232 | 22200 |
+| Grazing | 2260 | 17233 |
+| Puddle | 1512 | 20727 |
+| Vessel | 536 | 6991 |
+| Needle detail | 752 | 7629 |
+
+The opening images meet the six second target locally. Full software rendering does not. No hardware timing is inferred.

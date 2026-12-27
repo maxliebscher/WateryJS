@@ -4,6 +4,8 @@ Open [Seasonal ice](../examples/ice-studies.html) with the development server ru
 
 Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Append `&angle=low` for a low sight line across a field or `&angle=close` for a fixed close crop. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
 
+During startup the page displays the selected study at its default age. These WebP images come from the same procedural scene. Custom ages and camera angles apply when the live canvas takes over. To refresh the images, start the development server and run `node tools/ice-frames.mjs` with the server URL as its optional argument. The library never samples these files.
+
 ## A horizontal patch
 
 ```js
