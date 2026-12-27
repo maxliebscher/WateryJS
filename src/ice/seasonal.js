@@ -1,3 +1,4 @@
+import {winterSkyline} from './treeline.js'
 import {impactPlates} from './plates.js'
 import {DataTexture,RGFormat,LinearFilter,LinearMipmapLinearFilter,RepeatWrapping} from 'three'
 import {createWaterGrain} from '../microstructure.js'
@@ -273,6 +274,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   // Use one environment on either side of the horizon. The reflected
   // solar disc and ridge are widened by the optical surface roughness.
+  let forest
+  if(lake||puddle){
+    const {data,width,height}=winterSkyline(seed,light?2048:4096)
+    forest=new DataTexture(data,width,height)
+    forest.wrapS=RepeatWrapping
+    forest.generateMipmaps=true
+    forest.minFilter=LinearMipmapLinearFilter
+    forest.magFilter=LinearFilter
+    forest.needsUpdate=true
+    owned.push(forest)
+  }
   function radiance(dir,polished){
     if(vessel){
       // Broad diffused backlight and a darker return from the worktop.
@@ -293,7 +305,16 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const haze=mix(vec3(.22,.269,.282),air,back)
     const line=dir.y.sub(ridge).sub(needles)
     const width=polished?.009:.0016
-    const sky=mix(vec3(.047,.079,.089),haze,line.smoothstep(-width,width))
+    let sky=mix(vec3(.047,.079,.089),haze,line.smoothstep(-width,width))
+    if(forest){
+      const theta=dir.x.atan(dir.z).mul(1/(2*Math.PI))
+      const band=texture(forest,vec2(theta,dir.y.mul(6.6))).bias(polished?.8:0)
+      sky=mix(air,vec3(.29,.343,.37),band.r)
+      sky=mix(sky,vec3(.133,.193,.198),band.g)
+      sky=mix(sky,vec3(.032,.067,.067),band.b)
+      const shore=dir.y.sub(relief(.26).mul(.014)).smoothstep(.002,.012)
+      sky=mix(vec3(.073,.092,.084).add(relief(.81).mul(.071)),sky,shore)
+    }
     const sun=dir.dot(vec3(-.25,.153,-.956).normalize()).clamp()
     return sky.add(vec3(1,.72,.41).mul(sun.pow(85).mul(.63).add(sun.pow(polished?1760:3200).mul(3.2))))
   }

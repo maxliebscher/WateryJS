@@ -199,3 +199,21 @@ Timed seven lake draws per tier in Chromium SwiftShader WebGL 2 at 1280 × 720, 
 | Light | 5326 | 1588, 1382, 1176, 1663, 1135, 1301 | 1341.5 |
 
 Software costs rose in both tiers. High now includes multisampling as well as added geometry and shader work. These are synchronized draw times, excluding setup. The current hardware budget is unverified.
+
+## Seventh review
+
+Reviewed the four page views again at low angles and in close detail, including a stepped puddle and the vessel overview. Withhold Grazing from a portfolio selection first. The skyline flattens the distance and the reflected sky hides the depth cues that make the overhead view work.
+
+1. The horizon forms a single jagged band with no gaps between trunks.
+2. A blank sky and its broad reflection erase the middle distance.
+3. Hoar petals appear detached from the surface at eye level.
+4. Crack walls show through near bubbles and cloud fronts.
+5. The impact opening has a stair step silhouette.
+6. Broken plates share the same pale, clean edges around a dark centre.
+7. Needle fans at the bank repeat the same comb shape.
+8. The embedded leaf looks like a symmetrical cutout with a straight spine.
+9. Needle branches break into dots in a vessel enlargement.
+10. The vessel wall has a fixed highlight independent of the window.
+
+### Render passes
+77. Grazing and low puddle 384 to 480 px. Jagged silhouette, no depth separation and vertically stretched trunks below the horizon. Generated three cylindrical crown masks with separate haze levels and a shoreline. Branch gaps now survive in the reflection and the bank hides extended trunks.
