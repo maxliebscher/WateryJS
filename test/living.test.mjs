@@ -146,3 +146,22 @@ test('vent waves radiate symmetrically, damp and respect fixed time steps',()=>{
   assert.ok(a.height.every(v=>Math.abs(v)<peak*.01))
   assert.throws(()=>ventWaves(100,1),RangeError)
 })
+
+test('point washes address the local bed and ignore out-of-patch wave samples',()=>{
+  const h=new Float32Array(25)
+  h[8]=.125
+  const state=runoff(h,5,4)
+  state.washAt(1.1,-.9,.25)
+  assert.equal(state.water[8],.125)
+  assert.equal(state.air[8],.125)
+  state.washAt(2,2,.5)
+  state.washAt(-2,-2,.25)
+  assert.equal(state.water[24],.5)
+  assert.equal(state.water[0],.25)
+  const before=state.water.slice()
+  state.washAt(2.01,2,1)
+  state.washAt(0,-2.01,1)
+  state.washAt(1,-1,NaN)
+  state.washAt(1,-1,.16)
+  assert.deepEqual(state.water,before)
+})

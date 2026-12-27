@@ -4,7 +4,7 @@ import { surfaceLayer } from './layers.js'
 import { paint, noiseField, randomStream, pixels } from './field.js'
 
 // Heights in metres, indexed from the negative Z edge.
-export function runoff(height,n){
+export function runoff(height,n,size=6){
   const water=new Float32Array(n*n), peak=water.slice(), flux=water.slice(), salt=water.slice(), wet=water.slice()
   // Gas is transported with the water flux but can collapse while the
   // supporting liquid remains trapped in a depression.
@@ -19,6 +19,15 @@ export function runoff(height,n){
     if(depth<=0) return
     peak[i]=water[i]=Math.max(water[i],depth)
     air[i]=water[i]
+  }
+  // External waves feed the same hydraulic state as a moving crest.
+  // Ignore samples outside the patch instead of flooding its last row.
+  function washAt(x,z,level){
+    if(!Number.isFinite(level)||!(Math.abs(x)<=size*.5 && Math.abs(z)<=size*.5)) return
+    const segments=n-1
+    const col=Math.round((x/size+.5)*segments)
+    const row=Math.round((z/size+.5)*segments)
+    fill(row*n+col,level)
   }
   function wash(level,first=0,end=n){
     for(let i=first*n;i<end*n;i++) fill(i,level)
@@ -52,7 +61,7 @@ export function runoff(height,n){
       }else wet[i]=Math.max(0,wet[i]-dt*.14)
     }
   }
-  return {water,air,wet,salt,wash,fill,step}
+  return {water,air,wet,salt,wash,washAt,fill,step}
 }
 
 export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,segments=quality==='low'?160:320}={}){
@@ -130,7 +139,7 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     const facing=.29*normal.getX(i)+.92*normal.getY(i)+.26*normal.getZ(i)
     sheen[i]=Math.max(0,facing)**54
   }
-  const state=runoff(h,n)
+  const state=runoff(h,n,size)
   const paths=crestPaths(h,n)
   let crest=0
   function surge(level,seconds){
@@ -161,13 +170,5 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     p.needsUpdate=true
     color.needsUpdate=true
   }
-  // External waves feed the same hydraulic state as a moving crest.
-  // Ignore samples outside the patch instead of flooding its last row.
-  function washAt(x,z,level){
-    if(Math.abs(x)>size*.5||Math.abs(z)>size*.5) return
-    const col=Math.round((x/size+.5)*segments)
-    const row=Math.round((z/size+.5)*segments)
-    state.fill(row*n+col,level)
-  }
-  return {...layer,update,washAt,dispose(){transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
+  return {...layer,update,washAt:state.washAt,dispose(){transfer.dispose();layer.dispose()},wash:level=>{paths.stop(); state.wash(level)},surge}
 }
