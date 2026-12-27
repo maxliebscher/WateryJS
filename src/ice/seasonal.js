@@ -17,7 +17,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
   const p=positionWorld.xz.div(size).add(.5),v=cameraPosition.sub(positionWorld).normalize()
   const noise=q=>texture(grain,q).b.sub(.5)
   const micro=texture(grain,p.mul(7)),wind=noise(p.mul(vec2(.6,4)))
-  const slope=micro.rg.sub(.5).mul(.043).add(wind.mul(.018))
+  const slope=micro.rg.sub(.5).mul(.061).add(wind.mul(.026))
   const normal=vec3(slope.x,1,slope.y).normalize()
   const ray=v.negate().refract(normal,1/1.31)
   const path=thickness.div(ray.y.negate().max(.5)),shift=ray.xz.mul(path.div(size))
@@ -38,8 +38,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
       if(lake){
         const w=q.add(vec2(i*.47,i*.137))
         const warp=texture(grain,w.mul(.83)).rg.sub(.5)
-        const cloud=noise(w.mul(.223).add(warp.mul(.026))).add(noise(w.mul(4)).mul(.36))
-          .add(noise(w.mul(19)).mul(.28)).smoothstep(.18,.51)
+        const cloud=noise(w.mul(.189).add(warp.mul(.026))).add(noise(w.mul(4)).mul(.36))
+          .add(noise(w.mul(19)).mul(.23)).smoothstep(.18,.51)
         col=mix(col,frost.mul(trans.pow(depth)),cloud.mul(age).mul(.65)).toVar()
       }
       const lens=texture(t,q).rg.mul(bubbles).mul(age.add(.42)).clamp()
@@ -47,8 +47,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
       col=col.add(frost.mul(lens.y).mul(vessel?1.08:.63)).toVar()
     }
   }
-  const drift=noise(p.mul(vec2(.56,1.3))).add(wind.mul(.37)).add(micro.b.sub(.5).mul(.3))
-  const white=drift.add(snow.mul(.69)).smoothstep(.55,.82).mul(age)
+  const drift=noise(p.mul(vec2(.56,1.3))).add(wind.mul(.32)).add(micro.b.sub(.5).mul(.3))
+  const white=drift.add(snow.mul(.81)).smoothstep(.54,.86).mul(age)
   // Intersect the refracted segment with upright healed planes.
   if(lake){
     for(const [x,y,d] of [[.62,1,.77],[-.44,1,.39],[1,.12,.43]]){
@@ -70,7 +70,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',be
   }
   const reflected=v.negate().reflect(normal)
   const glint=reflected.dot(vec3(-.25,.153,-.956).normalize()).clamp()
-  const sky=vec3(.14,.235,.29).add(vec3(1,.74,.46).mul(glint.pow(95).mul(.7).add(glint.pow(1800).mul(3))))
+  const sky=mix(vec3(.075,.111,.13),vec3(.14,.235,.29),reflected.y.smoothstep(.021,.055)).add(vec3(1,.74,.46).mul(glint.pow(95).mul(.7).add(glint.pow(1800).mul(3))))
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()

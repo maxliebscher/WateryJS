@@ -42,20 +42,28 @@ export function landscape(kind,view,quality){
         const lead=Math.abs(x-.036-y*.24-.003*b)
         const split=ramp(.001,.002,lead-.0035+y*.014)
         const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
-        const stream=y+.066-.98*x*x+.016*a+.003*c
+        const stream=y+.052-.69*x*x-.27*x+.045*a+.003*c
         const ribbon=Math.abs(Math.sin(stream*164+3*b+c))
         const packed=ramp(.54,1,d+.34*a+.14*c)
-        const wake=ramp(.009,.0004,Math.abs(stream))*(1-.83*ribbon)
+        const wake=ramp(.004,.0002,Math.abs(stream))*(.48+c+b)+.27*ramp(.043,0,Math.abs(stream))*ramp(.17,.015,ribbon)
         const brash=wake+packed*(.47+.41*ribbon+.55*grain)
-        ice=green?Math.min(1,brash):split*shelf
+        ice=green?Math.min(1,brash*(.8+1.3*grit+.7*c)+.6*edge**9):split*shelf
         const l=ice*(green?119+grain*62:187+grain*46+72*a+34*b)
         r=5+l;g=(green?43+18*a:11)+l;h=(green?27+19*a:10)+l
         rim=edge**6
         if(d>.73&&c+.6*grit>.19){
-          const x0=i/12,y0=j/12
-          const dx=x0%1-.5,dy=y0%1-.5
-          if(Math.abs(dx)+Math.abs(dy)*.73<.44+b*.6){
-            r=g=h=145+grain*68+dy*84
+          const x0=x*132+b*.31,y0=y*132+c*.11
+          let first=5,second=5,shade=0
+          for(let u=-1;u<=1;u++)for(let v=-1;v<=1;v++){
+            const ix=Math.floor(x0)+u,iy=Math.floor(y0)+v
+            const hash=Math.imul(ix,374761393)+Math.imul(iy,668265263)
+            const bits=Math.imul(hash^(hash>>>13),1274126177)
+            const dd=(x0-ix-(bits&255)/256)**2+(y0-iy-((bits>>>8)&255)/256)**2
+            if(dd<first){second=first;first=dd;shade=(bits>>>16)/65536}
+            else if(dd<second)second=dd
+          }
+          if(second-first>.064&&shade>.25){
+            r=g=h=54+grain*68+shade*102+51*ramp(.2,.064,second-first)
             ice=1
           }
         }
