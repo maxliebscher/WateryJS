@@ -74,3 +74,13 @@ test('canopy bake is stable and has openings and overlapping crowns',()=>{
   assert.ok(data.some((x,i)=>i%4===0&&x===0))
   assert.ok(data.some((x,i)=>i%4===0&&x>190))
 })
+
+import {drainage} from '../src/above/catchment.js'
+
+test('spill tree drains enclosed pits without losing discharge or wrapping rows',()=>{
+  const terrain=Float32Array.from({length:128*128},(_,i)=>Math.sin(i*21.4)+Math.cos(i*.007))
+  const {flux,parent,rank}=drainage(terrain,128,[64])
+  assert.equal(flux[64],terrain.length)
+  assert.ok(rank[64]>=5)
+  for(let i=0;i<parent.length;i++)assert.ok(Math.abs(i%128-parent[i]%128)<=1)
+})

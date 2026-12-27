@@ -14,15 +14,8 @@ float mole(vec2 p){
   return min(line(p,vec2(-636.,-338.),vec2(-418.,-186.)),
              line(p,vec2(-418.,-186.),vec2(-332.,-196.)));
 }
-// Tributaries taper from their junction and drain a strip on either side.
-float drain(vec2 q,float reach,float curl){
-  float along=q.x;
-  float crossbank=q.y-24.*sin(.019*along+curl)-.31*along;
-  float lateral=abs(crossbank);
-  float limit=smoothstep(.57*reach,reach,along)+smoothstep(0.,36.,-along);
-  float offshoot=abs(abs(crossbank+13.*sin(.036*along))-.61*(along-.26*reach));
-  float vein=abs(offshoot-abs(23.*sin(.031*crossbank+.024*along)));
-  return max(1.86-lateral*.062,max(1.11-offshoot*.105,.87-vein*.18))-1.91*limit;
+vec4 basin(vec2 p){
+  return basinAt(clamp(.5+p/2048.,vec2(.001),vec2(.999)));
 }
 // Deform the channel and all its deposits in one local coordinate system.
 // The upper reach pinches in toward the neck while the downstream leg
@@ -83,25 +76,12 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return min(min(beach+scour,head*.113),.52*(mole(p)-9.+3.*f.z));
   }
   if(place<1.5){
-    float stem=x+92.*sin(.009*y)+93.*n.z+farField*448.*region.w;
-    float creek=abs(stem);
-    vec2 channels=q+vec2(128.*n.w,168.*n.y)+18.*f.xz;
-    float west=drain(vec2(-channels.x+32.,channels.y+84.),856.,.7);
-    float east=drain(vec2(channels.x+32.,channels.y+124.),745.,2.8);
-    float high=drain(vec2(-channels.x-38.,channels.y-175.),620.,1.4);
-    float side=drain(vec2(channels.x+102.,channels.y-248.),829.,-2.);
-    float bank=max(max(east,west),max(high,side));
-    float tidalEdge=y+168.+.14*x+236.*n.z+26.*f.y+52.*sin(x*.005);
-    float inlet=abs(x-492.+.85*y+232.*n.y);
-    float tidal=max(-.44,max(bank,max(3.1-creek*.071,1.94-inlet*.047)));
-    float edge=tidal-.64+.54*n.w-.014*min(tidalEdge,0.);
-    float bench=1.-smoothstep(.0,.48,abs(edge+.17));
-    // Shallow salt pannes occupy the low parts of the interfluves.
-    vec4 hollow=noiseAt((q+57.*n.zw+8.*f.xy)/vec2(389.,261.));
-    float pond=smoothstep(.21,.46,hollow.x+.41*hollow.w+.62*n.z);
-    float levee=exp(-abs(edge+.47)*6.)*.29;
-    float interior=smoothstep(.38,.93,-edge);
-    return edge+bench*(.19*f.w+.104*sin(edge*19.+n.y*6.))-levee+interior*(1.42*pond+.47*hollow.y);
+    vec2 flood=p+182.*n.xy+13.*f.zw+vec2(53.*sin(.009*p.y),0.);
+    float creek=(255.*basin(flood).r-64.)/32.;
+    float level=-.54+.81*n.w+.26*f.x-.00034*flood.y;
+    float seaEdge=-.017*(flood.y+228.+65.*n.z);
+    float margin=smoothstep(847.,1020.,max(abs(flood.x),flood.y));
+    return max(seaEdge,max(level,creek-4.*margin));
   }
   if(place<2.5){
     // A widening gravel fan. Offset the individual threads independently

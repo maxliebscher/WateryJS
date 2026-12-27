@@ -1,3 +1,4 @@
+import {catchment} from './catchment.js'
 import {bankProfile} from './profile.js'
 import {scene} from './scene-wgsl.js'
 import {relief,crownField} from './fields.js'
@@ -10,6 +11,10 @@ struct Controls { camera:vec4f, settings:vec4f }
 @group(0) @binding(3) var sea:texture_2d_array<f32>;
 @group(0) @binding(4) var banks:texture_2d<f32>;
 @group(0) @binding(5) var crowns:texture_2d<f32>;
+@group(0) @binding(6) var basins:texture_2d<f32>;
+fn basinAt(uv:vec2f)->vec4f {
+  return textureSampleLevel(basins,linearRepeat,uv,0.);
+}
 fn crownAt(uv:vec2f)->vec4f {
   return textureSampleLevel(crowns,linearRepeat,uv,0.);
 }
@@ -62,6 +67,7 @@ export async function native(canvas,atlas,device){
     return texture
   }
   const sea=upload(atlas.size,2*atlas.frames,atlas.data)
+  const basins=upload(512,1,catchment())
   const crowns=upload(512,1,crownField())
   const field=upload(512,1,relief())
   const sampler=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',magFilter:'linear',minFilter:'linear'})
@@ -71,8 +77,8 @@ export async function native(canvas,atlas,device){
     usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})
   const view=banks.createView()
   const profilePass={colorAttachments:[{loadOp:'clear',storeOp:'store',view}]}
-  const inputs=[{buffer},sampler,field.createView(),sea.createView(),view,crowns.createView()].map((resource,binding)=>({binding,resource}))
-  const surveyGroup=device.createBindGroup({layout:survey.getBindGroupLayout(0),entries:[...inputs.slice(0,3),inputs[5]]})
+  const inputs=[{buffer},sampler,field.createView(),sea.createView(),view,crowns.createView(),basins.createView()].map((resource,binding)=>({binding,resource}))
+  const surveyGroup=device.createBindGroup({layout:survey.getBindGroupLayout(0),entries:[...inputs.slice(0,3),inputs[5],inputs[6]]})
   const group=device.createBindGroup({layout:pipeline.getBindGroupLayout(0),
     entries:inputs})
   const attachment={loadOp:'clear',storeOp:'store',view:null}
@@ -110,6 +116,7 @@ export async function native(canvas,atlas,device){
       context.unconfigure()
       banks.destroy()
       sea.destroy()
+      basins.destroy()
       crowns.destroy()
       field.destroy()
       buffer.destroy()

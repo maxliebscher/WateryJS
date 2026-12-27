@@ -35,18 +35,9 @@ fn mole( p: vec2f ) -> f32 {
 
 }
 
-// Tributaries taper from their junction and drain a strip on either side.
+fn basin( p: vec2f ) -> vec4f {
 
-fn drain( q: vec2f, reach: f32, curl: f32 ) -> f32 {
-
-	let along: f32 = q.x;
-	let crossbank: f32 = ( q.y - ( 24. * sin( ( .019 * along ) + curl ) ) ) - ( .31 * along );
-	let lateral: f32 = abs( crossbank );
-	let limit: f32 = smoothstep( .57 * reach, reach, along ) + smoothstep( 0., 36., -along );
-	let offshoot: f32 = abs( abs( crossbank + ( 13. * sin( .036 * along ) ) ) - ( .61 * ( along - ( .26 * reach ) ) ) );
-	let vein: f32 = abs( offshoot - abs( 23. * sin( ( .031 * crossbank ) + ( .024 * along ) ) ) );
-
-	return max( 1.86 - ( lateral * .062 ), max( 1.11 - ( offshoot * .105 ), .87 - ( vein * .18 ) ) ) - ( 1.91 * limit );
+	return basinAt( clamp( .5 + ( p / 2048. ), vec2f( .001 ), vec2f( .999 ) ) );
 
 }
 
@@ -126,28 +117,13 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 1.5 ) {
 
-		let stem: f32 = ( ( x + ( 92. * sin( .009 * y ) ) ) + ( 93. * n.z ) ) + ( ( farField * 448. ) * region.w );
-		let creek: f32 = abs( stem );
-		let channels: vec2f = ( q + vec2f( 128. * n.w, 168. * n.y ) ) + ( 18. * f.xz );
-		let west: f32 = drain( vec2f( -channels.x + 32., channels.y + 84. ), 856., .7 );
-		let east: f32 = drain( vec2f( channels.x + 32., channels.y + 124. ), 745., 2.8 );
-		let high: f32 = drain( vec2f( -channels.x - 38., channels.y - 175. ), 620., 1.4 );
-		let side: f32 = drain( vec2f( channels.x + 102., channels.y - 248. ), 829., -2. );
-		let bank: f32 = max( max( east, west ), max( high, side ) );
-		let tidalEdge: f32 = ( ( ( ( y + 168. ) + ( .14 * x ) ) + ( 236. * n.z ) ) + ( 26. * f.y ) ) + ( 52. * sin( x * .005 ) );
-		let inlet: f32 = abs( ( ( x - 492. ) + ( .85 * y ) ) + ( 232. * n.y ) );
-		let tidal: f32 = max( -.44, max( bank, max( 3.1 - ( creek * .071 ), 1.94 - ( inlet * .047 ) ) ) );
-		let edge: f32 = ( ( tidal - .64 ) + ( .54 * n.w ) ) - ( .014 * min( tidalEdge, 0. ) );
-		let bench: f32 = 1. - smoothstep( .0, .48, abs( edge + .17 ) );
+		let flood: vec2f = ( ( p + ( 182. * n.xy ) ) + ( 13. * f.zw ) ) + vec2f( 53. * sin( .009 * p.y ), 0. );
+		let creek: f32 = ( ( 255. * basin( flood ).r ) - 64. ) / 32.;
+		let level: f32 = ( ( -.54 + ( .81 * n.w ) ) + ( .26 * f.x ) ) - ( .00034 * flood.y );
+		let seaEdge: f32 = -.017 * ( ( flood.y + 228. ) + ( 65. * n.z ) );
+		let margin: f32 = smoothstep( 847., 1020., max( abs( flood.x ), flood.y ) );
 
-		// Shallow salt pannes occupy the low parts of the interfluves.
-
-		let hollow: vec4f = noiseAt( ( ( q + ( 57. * n.zw ) ) + ( 8. * f.xy ) ) / vec2f( 389., 261. ) );
-		let pond: f32 = smoothstep( .21, .46, ( hollow.x + ( .41 * hollow.w ) ) + ( .62 * n.z ) );
-		let levee: f32 = exp( -abs( edge + .47 ) * 6. ) * .29;
-		let interior: f32 = smoothstep( .38, .93, -edge );
-
-		return ( ( edge + ( bench * ( ( .19 * f.w ) + ( .104 * sin( ( edge * 19. ) + ( n.y * 6. ) ) ) ) ) ) - levee ) + ( interior * ( ( 1.42 * pond ) + ( .47 * hollow.y ) ) );
+		return max( seaEdge, max( level, creek - ( 4. * margin ) ) );
 
 	}
 

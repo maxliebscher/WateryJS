@@ -156,3 +156,4 @@ The bend stays off the portfolio shortlist. The bank detail improves the close v
 ## Catchment and coastal revision
 
 63. Four surveys at 8 s, 400 × 225. Compressed marsh values, lost bend banks and absent solar path. Shifted the sun sideways into the aerial reflection cone, broadened glints and added a bounded exposure curve. Banks separate from the water but the flat plain and pale delta seams are clearer too. Baseline 5/50/95 luminance percentiles in place order were 21/44/182, 39/60/82, 45/63/128 and 34/57/77.
+64. Tidal survey, detail, eye and shore at 576 with enlarged fork. Missing tributaries, constant width and disconnected hollows. Added a priority flood, three discharge erosion cycles and a shared packed bed for both passes. Tributaries now join deep trunks. The old eye position lands in reeds, some minor forks are parallel and the shoreline is too straight.
