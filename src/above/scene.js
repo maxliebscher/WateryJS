@@ -463,12 +463,23 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float stone=(1.-smoothstep(2.,6.,d))*(1.-smoothstep(-540.,-465.,p.x))*smoothstep(-.13,.14,f.y+.47*g.z);
   stone=max(stone,ledge);
   bottom=mix(bottom,vec3(.132,.178,.14),stone);
+  float opticalDepth=max(d,0.)/max(.68,-ray.z);
   if(place<.5){
     if(d>0. && d<15.){
       // Trace a refracted ray to the local bed and read the spectral
       // focusing channel at the sunward entry point.
       vec3 bent=refract(ray,normalize(vec3(-slope,1.)),.75);
       vec2 floorPoint=p+bent.xy*d/max(.32,-bent.z);
+      if(footprint<1.6){
+        // Refine the bottom hit once along the transmitted ray.
+        vec4 floorN=noiseAt(floorPoint/2540.+noiseAt(floorPoint/9256.).xy*.39);
+        vec4 floorF=noiseAt(floorPoint/174.);
+        float bedDepth=bed(floorPoint,place,floorN,floorF,footprint);
+        float weight=(1.-smoothstep(.32,1.6,footprint))*(1.-smoothstep(8.,15.,d));
+        float thickness=clamp(bedDepth,d*.67,d*1.35);
+        opticalDepth=mix(opticalDepth,thickness/max(.32,-bent.z),weight);
+        floorPoint=mix(floorPoint,p+bent.xy*opticalDepth,weight);
+      }
       vec4 bedPatch=noiseAt(floorPoint/46.);
       vec4 detail=noiseAt(floorPoint/vec2(4.,12.))*(1.-smoothstep(.07,.82,footprint));
       float ripple=sin(floorPoint.y*14.+floorPoint.x*2.7+6.*detail.y+4.*bedPatch.z);
@@ -481,6 +492,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       float meadow=smoothstep(.04,.28,meadowEdge+.23*bedPatch.w+.29*detail.y)*smoothstep(.88,3.8,d);
       float exposure=smoothstep(.0,.48,d)*(1.-smoothstep(8.,15.,d));
       bottom=mix(bottom,vec3(.112,.196,.137),.74*meadow*exposure);
+      vec4 dunes=noiseAt((floorPoint+bedPatch.xy*1.7)/vec2(16.,6.));
+      float relief=(1.-smoothstep(.04,.57,footprint))*(1.-grass);
+      bottom*=1.+relief*exposure*(.23*dunes.z+.11*dunes.w);
       bottom*=1.+exposure*(.13*bedPatch.x+.18*detail.w+focus+.048*ripple*(1.-smoothstep(.06,.32,footprint)));
     }
     float rubble=1.-smoothstep(10.,21.,mole(p)+3.*g.z+2.*f.w);
@@ -662,7 +676,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float lens=exp(-abs(d-chemocline)*1.47)*suspension;
     deep=mix(deep,mix(vec3(.259,.437,.159),vec3(.974,.638,.341),brine),.43*lens);
   }
-  vec3 water=mix(deep,bottom,exp(-absorb*max(d,0.)/max(.68,-ray.z)));
+  vec3 water=mix(deep,bottom,exp(-absorb*opticalDepth));
   vec4 gust=noiseAt((p-vec2(2.1,.71)*t)/426.);
   slope*=.91+.66*gust.x;
   vec4 ripples=noiseAt((windSpace-vec2(.34,.08)*t)/vec2(1.7,4.9));
