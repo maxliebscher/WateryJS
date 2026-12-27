@@ -27,7 +27,9 @@ fn mole( p: vec2f ) -> f32 {
 
 fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
-	let q: vec2f = ( p + ( 67. * n.xy ) ) + ( 5. * f.xy );
+	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
+	let farField: f32 = smoothstep( 530., 2650., length( p ) );
+	let q: vec2f = ( ( p + ( 67. * n.xy ) ) + ( 5. * f.xy ) ) + ( ( farField * region.xy ) * 1240. );
 	let x: f32 = q.x;
 	let y: f32 = q.y;
 
@@ -40,7 +42,7 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		head = ( max( head, ( x + 528. ) - ( .22 * ( y + 175. ) ) ) + ( 126. * n.z ) ) + ( 37. * f.z );
 		head += smoothstep( 740., 2250., length( q ) ) * ( ( 1150. * cape.w ) + ( 730. * cape.x ) );
 		let tongue: f32 = sin( ( ( ( .028 * r ) + ( .008 * x ) ) + ( 2.6 * n.y ) ) + ( .6 * f.z ) );
-		let bars: f32 = ( tongue * smoothstep( 8., 94., spit ) ) * ( .65 + ( 1.6 * n.w ) );
+		let bars: f32 = ( tongue * smoothstep( 8., 94., spit ) ) * ( .92 + ( 1.6 * n.w ) );
 
 		return min( min( ( ( spit * .036 ) + ( bars * 2.35 ) ) + ( .9 * f.y ), head * .113 ), .52 * ( ( mole( p ) - 9. ) + ( 3. * f.z ) ) );
 
@@ -48,9 +50,9 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 1.5 ) {
 
-		let stem: f32 = ( x + ( 92. * sin( .009 * y ) ) ) + ( 93. * n.z );
+		let stem: f32 = ( ( x + ( 92. * sin( .009 * y ) ) ) + ( 93. * n.z ) ) + ( ( farField * 448. ) * region.w );
 		let creek: f32 = abs( stem );
-		let fork: f32 = abs( abs( ( x + ( 157. * n.y ) ) + ( 68. * n.w ) ) - ( .74 * ( y + 240. ) ) );
+		let fork: f32 = abs( ( abs( ( x + ( 157. * n.y ) ) + ( 68. * n.w ) ) - ( .74 * ( y + 240. ) ) ) + ( ( farField * 770. ) * n.z ) );
 		let limb: f32 = abs( fork - abs( ( ( ( 87. * n.x ) + ( 58. * n.z ) ) + ( .24 * y ) ) + ( 16. * f.y ) ) );
 		let twig: f32 = abs( limb - abs( ( 65. * n.y ) + ( 22. * f.x ) ) );
 		let bank: f32 = max( 1.7 - ( fork * .064 ), max( 1.15 - ( limb * .103 ), .91 - ( twig * .149 ) ) );
@@ -72,7 +74,8 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 	if ( place < 3.5 ) {
 
 		let r: f32 = length( q * vec2f( .76, 1. ) );
-		let river: f32 = min( abs( r - 430. ) + ( max( 0., -x - 280. ) * .65 ), length( vec2f( max( x + 300., 0. ), abs( y ) - 365. ) ) );
+		let elbow: f32 = ( abs( y ) - 365. ) - ( ( farField * 235. ) * sin( ( x * .004 ) + ( .6 * n.x ) ) );
+		let river: f32 = min( abs( r - 430. ) + ( max( 0., -x - 280. ) * .65 ), length( vec2f( max( x + 300., 0. ), elbow ) ) );
 		let ring: f32 = length( ( q + vec2f( 160., 0. ) ) * vec2f( .65, 1. ) );
 		let scroll: f32 = ( sin( ( ( ( .081 * ring ) + ( .004 * x ) ) + ( 1.6 * n.w ) ) + f.y ) * smoothstep( 80., 225., ring ) ) * ( 1. - smoothstep( 350., 485., r ) );
 		let lake: f32 = abs( length( ( q + vec2f( 80., 0. ) ) * vec2f( 1., .72 ) ) - 116. ) + max( x + 46., 0. );
@@ -82,7 +85,8 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 	}
 
 	let basin: f32 = length( ( q + vec2f( 145. * n.y, 80. * n.z ) ) * vec2f( 1.32, .81 ) ) - 392.;
-	let pool: f32 = min( basin, length( q - vec2f( 514., 245. ) ) - 137. );
+	var pool: f32 = min( basin, length( q - vec2f( 514., 245. ) ) - 137. );
+	pool = min( pool, 530. - ( farField * ( ( ( 1450. * region.z ) + ( 420. * n.w ) ) + ( 660. * region.x ) ) ) );
 
 	return ( ( -.021 * pool ) + ( 3.4 * n.z ) ) + ( .48 * f.z );
 
@@ -109,7 +113,25 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let place: f32 = env.y;
 	let pitch: f32 = cam.w;
 	let ray: vec3f = normalize( vec3f( uv.x, cos( pitch ) + ( uv.y * sin( pitch ) ), -sin( pitch ) + ( uv.y * cos( pitch ) ) ) );
-	let sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
+	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
+
+	// Distant bank silhouette at grazing incidence. Sample the same bed
+	// along the horizontal bearing, away from the singular sea-plane ray.
+
+	if ( ray.z > -.12 ) {
+
+		let bearing: vec2f = normalize( ray.xy );
+		let shore: vec2f = cam.xy + ( bearing * 245. );
+		let farN: vec4f = noiseAt( ( shore / 2540. ) + ( noiseAt( shore / 9256. ).xy * .39 ) );
+		let bank: f32 = bed( shore, place, farN, noiseAt( shore / 174. ) );
+		let wooded: f32 = smoothstep( .04, 1.3, -bank );
+		let ridge: f32 = wooded * ( ( .028 + ( .045 * farN.w ) ) + ( .017 * noiseAt( shore / 58. ).w ) );
+		let veil: f32 = smoothstep( -.01, .003, ray.z + ( cam.z / 245. ) ) * ( 1. - smoothstep( 12., 35., cam.z ) );
+		sky = mix( sky, vec3f( .236, .312, .264 ) + ( .12 * farN.x ), ( wooded * veil ) * ( 1. - smoothstep( ridge - .005, ridge + .002, ray.z + ( cam.z / 245. ) ) ) );
+		let vapor: vec4f = noiseAt( ( bearing * vec2f( .51, .34 ) ) + vec2f( .0003 * t, ray.z * 1.36 ) );
+		sky += ( vec3f( .11, .095, .075 ) * smoothstep( .06, .32, vapor.y + ( .45 * vapor.w ) ) ) * smoothstep( .04, .21, ray.z );
+
+	}
 
 	if ( ray.z >= 0. ) {
 
@@ -128,7 +150,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
-	let n: vec4f = noiseAt( ( p / 2540. ) + ( noiseAt( p / 9256. ).xy * .093 ) );
+	let n: vec4f = noiseAt( ( p / 2540. ) + ( noiseAt( p / 9256. ).xy * .39 ) );
 	let f: vec4f = noiseAt( p / 174. );
 	let g: vec4f = noiseAt( vec2f( ( .82 * p.x ) + ( .57 * p.y ), ( .82 * p.y ) - ( .57 * p.x ) ) / 27.3 );
 	let d: f32 = bed( p, place, n, f ) + ( .038 * g.r );
@@ -154,15 +176,17 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var deep: vec3f = vec3f( .012, .095, .15 );
 	var absorb: vec3f = vec3f( .38, .16, .135 );
 	let drift: vec2f = vec2f( .32, -.61 ) * t;
-	let current: vec2f = ( ( p + vec2f( 318. * place, 0. ) ) - drift ) + ( vec2f( 57., 22. ) * n.xy );
+	let gyre: vec4f = noiseAt( ( ( p - drift ) / 7417. ) + vec2f( place * .256, .4 ) );
+	let current: vec2f = ( ( ( p + vec2f( 318. * place, 0. ) ) - drift ) + ( vec2f( 57., 22. ) * n.xy ) ) + ( gyre.xy * 312. );
+	current.x += p.y * ( .11 + ( .19 * gyre.z ) );
 	let eddy: vec4f = noiseAt( current / vec2f( 382., 805. ) );
 	let flow: vec4f = noiseAt( ( current + ( eddy.xy * 44. ) ) / vec2f( 720., 2150. ) );
-	let silt: f32 = smoothstep( -.16, .27, ( ( ( flow.x + ( .35 * flow.y ) ) + ( .19 * eddy.z ) ) - ( .00019 * p.y ) ) - .06 );
+	let silt: f32 = smoothstep( -.27, .34, ( ( ( ( flow.x + ( .35 * flow.y ) ) + ( .19 * eddy.z ) ) - ( .000085 * p.y ) ) - .06 ) + ( .48 * gyre.y ) );
 
 	if ( ( place > .5 ) && ( place < 3.5 ) ) {
 
 		bottom = vec3f( .42, .384, .29 );
-		deep = mix( vec3f( .053, .151, .142 ), vec3f( .52, .46, .32 ), ( silt * ( 1. - smoothstep( 2.1, 2.9, place ) ) ) * ( .19 + ( .57 * ( 1. - smoothstep( -530., -70., p.y ) ) ) ) );
+		deep = mix( vec3f( .053, .151, .142 ), vec3f( .52, .46, .32 ), ( ( silt * ( 1. - smoothstep( 650., 2550., -p.y + ( gyre.x * 1700. ) ) ) ) * ( 1. - smoothstep( 2.1, 2.9, place ) ) ) * ( .19 + ( .57 * ( 1. - smoothstep( -530., -70., p.y ) ) ) ) );
 		absorb = vec3f( 1.47, 1.05, 1.22 );
 
 	}
@@ -171,7 +195,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		let front: f32 = smoothstep( -.012, .012, ( ( flow.z + ( .19 * eddy.y ) ) + ( .14 * n.z ) ) - ( .0005 * p.x ) );
 		let bloom: f32 = smoothstep( .03, .38, ( eddy.w * .45 ) + flow.w ) * front;
-		deep = mix( deep, vec3f( .315, .41, .162 ), bloom * .62 );
+		deep = mix( deep, vec3f( .315, .41, .162 ), bloom * .41 );
 		deep *= .89 + ( .14 * front );
 
 	}
@@ -203,13 +227,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let crest: f32 = smoothstep( .35, .91, sin( phase + ( f.x * 1.8 ) ) );
 		let lace: f32 = noiseAt( ( p + ( vec2f( -.37, .79 ) * t ) ) / 34. ).w;
 		foam = ( wash * ( ( ( .19 + ( .45 * crest ) ) + ( lace * .54 ) ) + ( f.y * .32 ) ) ) * ( .35 + ( .65 * sat( exposed ) ) );
-		let breaker: f32 = sin( phase + ( 2. * f.z ) );
+		let breaker: f32 = sin( ( ( phase + ( 1.35 * f.z ) ) + ( 2.6 * n.y ) ) + ( 1.3 * flow.x ) );
 		let trail: f32 = exp( -max( 0., d ) * .37 ) * ( ( .48 + lace ) + ( .27 * sin( phase - 1.6 ) ) );
 		let age: f32 = fract( ( -phase + f.y ) * .159155 );
 		let residue: f32 = noiseAt( ( ( p - ( vec2f( .31, 1.22 ) * t ) ) + ( f.xy * 4. ) ) / 53. ).w;
 		foam += stone * ( ( wash * ( ( .45 + ( .35 * crest ) ) + lace ) ) + ( trail * .71 ) );
 		foam += ( ( ( ( stone * smoothstep( 0., .11, age ) ) * ( 1. - smoothstep( .76, 1., age ) ) ) * exp( -age * 3.1 ) ) * smoothstep( -.24, .15, residue ) ) * ( 1. - smoothstep( 1., 6., d ) );
-		foam += ( ( ( ( 1. - ( .84 * shadow ) ) * smoothstep( .55, .93, breaker ) ) * smoothstep( .7, 1.5, d ) ) * ( 1. - smoothstep( 1.5, 4., d ) ) ) * ( .23 + ( lace * .25 ) );
+		foam += ( ( ( ( ( 1. - ( .84 * shadow ) ) * smoothstep( .55, .93, breaker ) ) * smoothstep( .7, 1.5, d ) ) * ( 1. - smoothstep( 1.5, 4., d ) ) ) * ( .16 + ( lace * .23 ) ) ) * smoothstep( -.19, .25, ( n.w + ( .64 * f.z ) ) + .16 );
 		foam += wake( p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. ), g.w );
 		foam += wake( vec2f( 1., -1. ) * ( vec2f( 690. - mod_float_float( t * 4.1, 2400. ), 525. ) - p ), g.w );
 
@@ -245,11 +269,14 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
+	let climate: vec4f = noiseAt( ( p / 9820. ) + vec2f( .132 * place, .46 ) );
+	let climateWeight: f32 = smoothstep( 530., 1750., length( p ) );
+	land *= 1. + ( climateWeight * ( ( .46 * climate.y ) + ( .24 * climate.z ) ) );
 	let leaf: vec4f = noiseAt( p / vec2f( 23., 26. ) );
 	let sunward: vec4f = noiseAt( ( p + vec2f( .73, 1.15 ) ) / vec2f( 23., 26. ) );
 	let crown: f32 = smoothstep( -.19, .17, leaf.w + ( .32 * g.y ) );
 	let occlusion: f32 = smoothstep( -.13, .14, sunward.w + ( .32 * g.y ) );
-	let canopy: f32 = ( ( 1. + ( .39 * crown ) ) - ( .44 * occlusion ) ) + ( .22 * leaf.z );
+	let canopy: f32 = 1. + ( ( ( ( .39 * crown ) - ( .44 * occlusion ) ) + ( .22 * leaf.z ) ) * ( 1. - smoothstep( 1., 8., footprint ) ) );
 	land *= ( ( 1. + ( .15 * g.w ) ) + ( .17 * f.x ) ) + ( .16 * n.y );
 
 	if ( place < .5 ) {

@@ -10,7 +10,9 @@ float mole(vec2 p){
              line(p,vec2(-418.,-186.),vec2(-332.,-196.)));
 }
 float bed(vec2 p,float place,vec4 n,vec4 f){
-  vec2 q=p+67.*n.xy+5.*f.xy;
+  vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
+  float farField=smoothstep(530.,2650.,length(p));
+  vec2 q=p+67.*n.xy+5.*f.xy+farField*region.xy*1240.;
   float x=q.x;
   float y=q.y;
   if(place<.5){
@@ -21,13 +23,13 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     head=max(head,x+528.-.22*(y+175.))+126.*n.z+37.*f.z;
     head+=smoothstep(740.,2250.,length(q))*(1150.*cape.w+730.*cape.x);
     float tongue=sin(.028*r+.008*x+2.6*n.y+.6*f.z);
-    float bars=tongue*smoothstep(8.,94.,spit)*(.65+1.6*n.w);
+    float bars=tongue*smoothstep(8.,94.,spit)*(.92+1.6*n.w);
     return min(min(spit*.036+bars*2.35+.9*f.y,head*.113),.52*(mole(p)-9.+3.*f.z));
   }
   if(place<1.5){
-    float stem=x+92.*sin(.009*y)+93.*n.z;
+    float stem=x+92.*sin(.009*y)+93.*n.z+farField*448.*region.w;
     float creek=abs(stem);
-    float fork=abs(abs(x+157.*n.y+68.*n.w)-.74*(y+240.));
+    float fork=abs(abs(x+157.*n.y+68.*n.w)-.74*(y+240.)+farField*770.*n.z);
     float limb=abs(fork-abs(87.*n.x+58.*n.z+.24*y+16.*f.y));
     float twig=abs(limb-abs(65.*n.y+22.*f.x));
     float bank=max(1.7-fork*.064,max(1.15-limb*.103,.91-twig*.149));
@@ -41,7 +43,8 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
   }
   if(place<3.5){
     float r=length(q*vec2(.76,1.));
-    float river=min(abs(r-430.)+max(0.,-x-280.)*.65,length(vec2(max(x+300.,0.),abs(y)-365.)));
+    float elbow=abs(y)-365.-farField*235.*sin(x*.004+.6*n.x);
+    float river=min(abs(r-430.)+max(0.,-x-280.)*.65,length(vec2(max(x+300.,0.),elbow)));
     float ring=length((q+vec2(160.,0.))*vec2(.65,1.));
     float scroll=sin(.081*ring+.004*x+1.6*n.w+f.y)*smoothstep(80.,225.,ring)*(1.-smoothstep(350.,485.,r));
     float lake=abs(length((q+vec2(80.,0.))*vec2(1.,.72))-116.)+max(x+46.,0.);
@@ -49,6 +52,7 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
   }
   float basin=length((q+vec2(145.*n.y,80.*n.z))*vec2(1.32,.81))-392.;
   float pool=min(basin,length(q-vec2(514.,245.))-137.);
+  pool=min(pool,530.-farField*(1450.*region.z+420.*n.w+660.*region.x));
   return -.021*pool+3.4*n.z+.48*f.z;
 }
 // A translating planing hull, divergent wave trains and fading prop wash.
@@ -67,6 +71,20 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float pitch=cam.w;
   vec3 ray=normalize(vec3(uv.x,cos(pitch)+uv.y*sin(pitch),-sin(pitch)+uv.y*cos(pitch)));
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
+  // Distant bank silhouette at grazing incidence. Sample the same bed
+  // along the horizontal bearing, away from the singular sea-plane ray.
+  if(ray.z>-.12){
+    vec2 bearing=normalize(ray.xy);
+    vec2 shore=cam.xy+bearing*245.;
+    vec4 farN=noiseAt(shore/2540.+noiseAt(shore/9256.).xy*.39);
+    float bank=bed(shore,place,farN,noiseAt(shore/174.));
+    float wooded=smoothstep(.04,1.3,-bank);
+    float ridge=wooded*(.028+.045*farN.w+.017*noiseAt(shore/58.).w);
+    float veil=smoothstep(-.01,.003,ray.z+cam.z/245.)*(1.-smoothstep(12.,35.,cam.z));
+    sky=mix(sky,vec3(.236,.312,.264)+.12*farN.x,wooded*veil*(1.-smoothstep(ridge-.005,ridge+.002,ray.z+cam.z/245.)));
+    vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
+    sky+=vec3(.11,.095,.075)*smoothstep(.06,.32,vapor.y+.45*vapor.w)*smoothstep(.04,.21,ray.z);
+  }
   if(ray.z>=0.){return sky;}
   float dist=cam.z/max(.0001,-ray.z);
   vec2 p=cam.xy+ray.xy*dist;
@@ -75,7 +93,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float lift=wave(p/26.4,t/6.4,0.).z*.49;
     p+=ray.xy*close*lift/min(-.1,ray.z);
   }
-  vec4 n=noiseAt(p/2540.+noiseAt(p/9256.).xy*.093);
+  vec4 n=noiseAt(p/2540.+noiseAt(p/9256.).xy*.39);
   vec4 f=noiseAt(p/174.);
   vec4 g=noiseAt(vec2(.82*p.x+.57*p.y,.82*p.y-.57*p.x)/27.3);
   float d=bed(p,place,n,f)+.038*g.r;
@@ -101,19 +119,21 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 deep=vec3(.012,.095,.15);
   vec3 absorb=vec3(.38,.16,.135);
   vec2 drift=vec2(.32,-.61)*t;
-  vec2 current=p+vec2(318.*place,0.)-drift+vec2(57.,22.)*n.xy;
+  vec4 gyre=noiseAt((p-drift)/7417.+vec2(place*.256,.4));
+  vec2 current=p+vec2(318.*place,0.)-drift+vec2(57.,22.)*n.xy+gyre.xy*312.;
+  current.x+=p.y*(.11+.19*gyre.z);
   vec4 eddy=noiseAt(current/vec2(382.,805.));
   vec4 flow=noiseAt((current+eddy.xy*44.)/vec2(720.,2150.));
-  float silt=smoothstep(-.16,.27,flow.x+.35*flow.y+.19*eddy.z-.00019*p.y-.06);
+  float silt=smoothstep(-.27,.34,flow.x+.35*flow.y+.19*eddy.z-.000085*p.y-.06+.48*gyre.y);
   if(place>.5 && place<3.5){
     bottom=vec3(.42,.384,.29);
-    deep=mix(vec3(.053,.151,.142),vec3(.52,.46,.32),silt*(1.-smoothstep(2.1,2.9,place))*(.19+.57*(1.-smoothstep(-530.,-70.,p.y))));
+    deep=mix(vec3(.053,.151,.142),vec3(.52,.46,.32),silt*(1.-smoothstep(650.,2550.,-p.y+gyre.x*1700.))*(1.-smoothstep(2.1,2.9,place))*(.19+.57*(1.-smoothstep(-530.,-70.,p.y))));
     absorb=vec3(1.47,1.05,1.22);
   }
   if(place>.5 && place<2.5){
     float front=smoothstep(-.012,.012,flow.z+.19*eddy.y+.14*n.z-.0005*p.x);
     float bloom=smoothstep(.03,.38,eddy.w*.45+flow.w)*front;
-    deep=mix(deep,vec3(.315,.41,.162),bloom*.62);
+    deep=mix(deep,vec3(.315,.41,.162),bloom*.41);
     deep*=.89+.14*front;
   }
   if(place>3.5){
@@ -138,13 +158,13 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float crest=smoothstep(.35,.91,sin(phase+f.x*1.8));
     float lace=noiseAt((p+vec2(-.37,.79)*t)/34.).w;
     foam=wash*(.19+.45*crest+lace*.54+f.y*.32)*(.35+.65*sat(exposed));
-    float breaker=sin(phase+2.*f.z);
+    float breaker=sin(phase+1.35*f.z+2.6*n.y+1.3*flow.x);
     float trail=exp(-max(0.,d)*.37)*(.48+lace+.27*sin(phase-1.6));
     float age=fract((-phase+f.y)*.159155);
     float residue=noiseAt((p-vec2(.31,1.22)*t+f.xy*4.)/53.).w;
     foam+=stone*(wash*(.45+.35*crest+lace)+trail*.71);
     foam+=stone*smoothstep(0.,.11,age)*(1.-smoothstep(.76,1.,age))*exp(-age*3.1)*smoothstep(-.24,.15,residue)*(1.-smoothstep(1.,6.,d));
-    foam+=(1.-.84*shadow)*smoothstep(.55,.93,breaker)*smoothstep(.7,1.5,d)*(1.-smoothstep(1.5,4.,d))*(.23+lace*.25);
+    foam+=(1.-.84*shadow)*smoothstep(.55,.93,breaker)*smoothstep(.7,1.5,d)*(1.-smoothstep(1.5,4.,d))*(.16+lace*.23)*smoothstep(-.19,.25,n.w+.64*f.z+.16);
     foam+=wake(p-vec2(mod(t*5.2+296.,2600.)-480.,-274.),g.w);
     foam+=wake(vec2(1.,-1.)*(vec2(690.-mod(t*4.1,2400.),525.)-p),g.w);
   }
@@ -168,11 +188,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float wall=mole(p);
     land=mix(land,mix(vec3(.274,.268,.258),vec3(.69,.66,.59),1.-smoothstep(3.,4.,wall)),1.-smoothstep(8.,11.,wall));
   }
+  vec4 climate=noiseAt(p/9820.+vec2(.132*place,.46));
+  float climateWeight=smoothstep(530.,1750.,length(p));
+  land*=1.+climateWeight*(.46*climate.y+.24*climate.z);
   vec4 leaf=noiseAt(p/vec2(23.,26.));
   vec4 sunward=noiseAt((p+vec2(.73,1.15))/vec2(23.,26.));
   float crown=smoothstep(-.19,.17,leaf.w+.32*g.y);
   float occlusion=smoothstep(-.13,.14,sunward.w+.32*g.y);
-  float canopy=1.+.39*crown-.44*occlusion+.22*leaf.z;
+  float canopy=1.+(.39*crown-.44*occlusion+.22*leaf.z)*(1.-smoothstep(1.,8.,footprint));
   land*=1.+.15*g.w+.17*f.x+.16*n.y;
   if(place<.5){land*=mix(1.,canopy,max(trees,stone));}
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam)),smoothstep(-.05,.05,d));
