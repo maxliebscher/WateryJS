@@ -150,3 +150,4 @@ Fresh 1280 × 720 WebGL 2 renders of all eight views at the fixed camera, 13° d
 
 63. Rock wide, close and eye. Straight walls, even pore sizes, continuous white blanket. Capped each pore with its own radius and limited contact at the bisector. Rounded groups emerge. They are still too large and separate.
 64. Rock wide, eye and detail. Oversize pores, isolated windows, broad white fill. Increased pore frequency, warped their boundaries and removed shared walls in thin patches. Low shows torn edges but loses much of the internal detail.
+65. Spring low, wide, eye and detail. Angular skyline, radial channels, featureless rim. Shifted erosion into world space and concentrated relief near the waterline. The outline softens but dark isolated grains remain.

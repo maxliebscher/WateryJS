@@ -6,13 +6,19 @@ import { surfaceLayer } from '../src/living/layers.js'
 // mineral laminations and texture spacing follow the height of the ledge.
 export function travertine(noise, random, low){
   function outline(c,s){
-    return 1+.43*(noise(2*c,2*s)-.5)+.19*(noise(8*c,8*s)-.5)+.061*noise(31*c,31*s)
+    return 1+.43*(noise(2*c,2*s)-.5)+.12*(noise(5*c,5*s)-.5)+.035*noise(11*c,11*s)
   }
   function deposit(x,z,b){
-    const wall=Math.tanh((b-1)*3.7)
+    // Local erosion must cross contour lines instead of stretching
+    // every chip from the waterline all the way up the slope.
+    const fault=noise(2*x+z,3*z-x)-.5
+    const cut=.16*fault+.055*(noise(7*x,7*z)-.5)
+    const wall=Math.tanh((b-1+cut)*3.7)
     const shelf=.013*Math.sin(29*wall+2*noise(4*x,4*z))
     const mound=Math.max(0,wall)*(.42*noise(x,z)+.1*noise(5*x,5*z))
-    return -.32+.64*wall+shelf+mound+.09*noise(x*11,z*11)+.038*noise(x*39,z*39)
+    const lip=Math.exp(-44*(wall-.43)**2)
+    const crust=noise(x*16+wall*5,z*13)+.52*noise(x*36,z*32)
+    return -.32+.64*wall+shelf+mound+.073*noise(x*9,z*9)+(.018+.043*lip)*crust
   }
   function elevation(x,z){
     const a=Math.atan2((z-.28)*.59,x*.42)
