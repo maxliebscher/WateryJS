@@ -57,7 +57,7 @@ vec2 tidalUV(vec2 p,vec4 n,vec4 f,vec4 region){
 vec2 fanPoint(vec2 p,vec4 n,vec4 f){
   return p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x)+5.*f.xy;
 }
-float bed(vec2 p,float place,vec4 n,vec4 f){
+float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
   vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
   float farField=smoothstep(530.,2650.,length(p));
   vec2 q=p+67.*n.xy+5.*f.xy+farField*region.xy*1240.;
@@ -88,13 +88,28 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return min(min(beach+scour,head*.113),.52*(mole(p)-9.+3.*f.z));
   }
   if(place<1.5){
-    vec2 catchUV=tidalUV(p,n,f,region);
+    float localDetail=1.-smoothstep(2.,11.,pixel);
+    vec2 catchUV=tidalUV(p,n,f*localDetail,region);
     float north=catchUV.y;
-    float creek=(255.*basin(vec2(catchUV.x,1024.-abs(north-1024.))).r-64.)/32.;
-    float level=-.46+.98*n.w+.26*f.x-.00034*north;
+    vec2 samplePoint=vec2(catchUV.x,1024.-abs(north-1024.));
+    float creek=(255.*basin(samplePoint).r-64.)/32.;
+    float level=-.46+.98*n.w+.26*f.x*localDetail-.00034*north;
     float seaEdge=-.017*(north+206.+155.*n.z+66.*sin(p.x*.006));
     float margin=smoothstep(1120.,1840.,north+589.*region.x);
-    return max(seaEdge,max(level,creek-4.*margin));
+    float base=max(level,creek-4.*margin);
+    if(pixel>1.3 && seaEdge<1.){
+      // Integrate in the warped basin once. Clamp each dry sample at
+      // the local meadow so upland relief cannot bury narrow creeks.
+      float radius=min(pixel*.47,12.);
+      vec2 a=radius*vec2(.89,.46);
+      vec2 b=radius*vec2(-.46,.89);
+      float threshold=(level+4.*margin)*32.+64.;
+      float sum=max(threshold,255.*basin(samplePoint+a).r)+max(threshold,255.*basin(samplePoint-a).r);
+      sum+=max(threshold,255.*basin(samplePoint+b).r)+max(threshold,255.*basin(samplePoint-b).r);
+      float mean=(sum*.25-64.)/32.-4.*margin;
+      base=mix(base,mean,.73*smoothstep(1.3,6.,pixel));
+    }
+    return max(seaEdge,base);
   }
   if(place<2.5){
     vec2 fanUV=fanPoint(p,n,f);
@@ -196,7 +211,7 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   vec2 shore=origin+bearing*reach;
   vec4 coarse=noiseAt(shore/2540.+noiseAt(shore/9256.).xy*.39);
   vec4 scrub=noiseAt(shore/174.);
-  float ground=-bed(shore,place,coarse,scrub);
+  float ground=-bed(shore,place,coarse,scrub,0.);
   float exposed=smoothstep(.02,.85,ground);
   float salt=smoothstep(3.,4.,place);
   float forest=smoothstep(.45,1.52,ground)*(1.-salt);
@@ -343,16 +358,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec4 n=noiseAt(p/2540.+noiseAt(p/9256.).xy*.39);
   vec4 f=noiseAt(p/174.);
   vec4 g=noiseAt(vec2(.82*p.x+.57*p.y,.82*p.y-.57*p.x)/27.3);
-  float d=bed(p,place,n,f)+.038*g.r;
-  // Beyond survey scale a single pixel covers several creek banks.
-  // Filter signed relief before deciding whether the pixel is flooded.
   float groundSpan=dist*1.12/env.w;
-  if(place>.5 && place<1.5 && groundSpan>3.){
-    vec2 shiftUV=vec2(groundSpan*.49,0.);
-    float wide=bed(p+shiftUV,place,n,f)+bed(p-shiftUV,place,n,f);
-    wide+=bed(p+shiftUV.yx,place,n,f)+bed(p-shiftUV.yx,place,n,f);
-    d=mix(d,(wide+d)*.2,smoothstep(3.,9.,groundSpan));
-  }
+  float d=bed(p,place,n,f,groundSpan)+.038*g.r;
   // Tilted strata break into ledges and isolated stacks at the waterline.
   float cliff=marine*(1.-smoothstep(-592.,-487.,p.x));
   vec2 strataUV=vec2(.81*p.x+.58*p.y,.81*p.y-.58*p.x);
@@ -478,7 +485,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
       }
     }
     float ebbLoad=sat(delivery*.49+.21*eddy.w+.16*flow.w)*exp(-travel*(.0011+.002*shallowFan));
-    float boundary=smoothstep(.36,.41,ebbLoad+.18*shelfFlow.z);
+    float boundary=smoothstep(.36-.14*sat(footprint*.13),.41+.14*sat(footprint*.13),ebbLoad+.18*shelfFlow.z);
     ebbLoad=mix(ebbLoad,boundary,.24*coastal);
     vec3 tidalSea=mix(vec3(.041,.177,.176),vec3(.598,.487,.302),ebbLoad);
     deep=mix(deep,tidalSea,.87*smoothstep(.0,92.,travel));
@@ -878,7 +885,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     vec2 lit=p+normalize(sun.xy)*strideM;
     vec4 litN=noiseAt(lit/2540.+noiseAt(lit/9256.).xy*.39);
     vec4 litF=noiseAt(lit/174.);
-    float rise=-bed(lit,place,litN,litF);
+    float rise=-bed(lit,place,litN,litF,footprint);
     float wood=1.-smoothstep(3.,4.,place);
     float leafHeight=wood*mix(1.65,7.8,marine);
     float here=max(0.,-d)+leafHeight*smoothstep(.43,1.56,-d+.51*f.x)*(.83+f.w);

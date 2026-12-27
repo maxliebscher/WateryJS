@@ -98,7 +98,7 @@ fn fanPoint( p: vec2f, n: vec4f, f: vec4f ) -> vec2f {
 
 }
 
-fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
+fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 
 	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
 	let farField: f32 = smoothstep( 530., 2650., length( p ) );
@@ -136,14 +136,33 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 1.5 ) {
 
-		let catchUV: vec2f = tidalUV( p, n, f, region );
+		let localDetail: f32 = 1. - smoothstep( 2., 11., pixel );
+		let catchUV: vec2f = tidalUV( p, n, f * localDetail, region );
 		let north: f32 = catchUV.y;
-		let creek: f32 = ( ( 255. * basin( vec2f( catchUV.x, 1024. - abs( north - 1024. ) ) ).r ) - 64. ) / 32.;
-		let level: f32 = ( ( -.46 + ( .98 * n.w ) ) + ( .26 * f.x ) ) - ( .00034 * north );
+		let samplePoint: vec2f = vec2f( catchUV.x, 1024. - abs( north - 1024. ) );
+		let creek: f32 = ( ( 255. * basin( samplePoint ).r ) - 64. ) / 32.;
+		let level: f32 = ( ( -.46 + ( .98 * n.w ) ) + ( ( .26 * f.x ) * localDetail ) ) - ( .00034 * north );
 		let seaEdge: f32 = -.017 * ( ( ( north + 206. ) + ( 155. * n.z ) ) + ( 66. * sin( p.x * .006 ) ) );
 		let margin: f32 = smoothstep( 1120., 1840., north + ( 589. * region.x ) );
+		var base: f32 = max( level, creek - ( 4. * margin ) );
 
-		return max( seaEdge, max( level, creek - ( 4. * margin ) ) );
+		if ( ( pixel > 1.3 ) && ( seaEdge < 1. ) ) {
+
+			// Integrate in the warped basin once. Clamp each dry sample at
+			// the local meadow so upland relief cannot bury narrow creeks.
+
+			let radius: f32 = min( pixel * .47, 12. );
+			let a: vec2f = radius * vec2f( .89, .46 );
+			let b: vec2f = radius * vec2f( -.46, .89 );
+			let threshold: f32 = ( ( level + ( 4. * margin ) ) * 32. ) + 64.;
+			var sum: f32 = max( threshold, 255. * basin( samplePoint + a ).r ) + max( threshold, 255. * basin( samplePoint - a ).r );
+			sum += max( threshold, 255. * basin( samplePoint + b ).r ) + max( threshold, 255. * basin( samplePoint - b ).r );
+			let mean: f32 = ( ( ( sum * .25 ) - 64. ) / 32. ) - ( 4. * margin );
+			base = mix( base, mean, .73 * smoothstep( 1.3, 6., pixel ) );
+
+		}
+
+		return max( seaEdge, base );
 
 	}
 
@@ -299,7 +318,7 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let shore: vec2f = origin + ( bearing * reach );
 	let coarse: vec4f = noiseAt( ( shore / 2540. ) + ( noiseAt( shore / 9256. ).xy * .39 ) );
 	let scrub: vec4f = noiseAt( shore / 174. );
-	let ground: f32 = -bed( shore, place, coarse, scrub );
+	let ground: f32 = -bed( shore, place, coarse, scrub, 0. );
 	let exposed: f32 = smoothstep( .02, .85, ground );
 	let salt: f32 = smoothstep( 3., 4., place );
 	let forest: f32 = smoothstep( .45, 1.52, ground ) * ( 1. - salt );
@@ -504,21 +523,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let n: vec4f = noiseAt( ( p / 2540. ) + ( noiseAt( p / 9256. ).xy * .39 ) );
 	let f: vec4f = noiseAt( p / 174. );
 	let g: vec4f = noiseAt( vec2f( ( .82 * p.x ) + ( .57 * p.y ), ( .82 * p.y ) - ( .57 * p.x ) ) / 27.3 );
-	var d: f32 = bed( p, place, n, f ) + ( .038 * g.r );
-
-	// Beyond survey scale a single pixel covers several creek banks.
-	// Filter signed relief before deciding whether the pixel is flooded.
-
 	let groundSpan: f32 = ( dist * 1.12 ) / env.w;
-
-	if ( ( ( place > .5 ) && ( place < 1.5 ) ) && ( groundSpan > 3. ) ) {
-
-		let shiftUV: vec2f = vec2f( groundSpan * .49, 0. );
-		var wide: f32 = bed( p + shiftUV, place, n, f ) + bed( p - shiftUV, place, n, f );
-		wide += bed( p + shiftUV.yx, place, n, f ) + bed( p - shiftUV.yx, place, n, f );
-		d = mix( d, ( wide + d ) * .2, smoothstep( 3., 9., groundSpan ) );
-
-	}
+	var d: f32 = bed( p, place, n, f, groundSpan ) + ( .038 * g.r );
 
 	// Tilted strata break into ledges and isolated stacks at the waterline.
 
@@ -684,7 +690,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		}
 
 		var ebbLoad: f32 = sat( ( ( delivery * .49 ) + ( .21 * eddy.w ) ) + ( .16 * flow.w ) ) * exp( -travel * ( .0011 + ( .002 * shallowFan ) ) );
-		let boundary: f32 = smoothstep( .36, .41, ebbLoad + ( .18 * shelfFlow.z ) );
+		let boundary: f32 = smoothstep( .36 - ( .14 * sat( footprint * .13 ) ), .41 + ( .14 * sat( footprint * .13 ) ), ebbLoad + ( .18 * shelfFlow.z ) );
 		ebbLoad = mix( ebbLoad, boundary, .24 * coastal );
 		let tidalSea: vec3f = mix( vec3f( .041, .177, .176 ), vec3f( .598, .487, .302 ), ebbLoad );
 		deep = mix( deep, tidalSea, .87 * smoothstep( .0, 92., travel ) );
@@ -1187,7 +1193,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let lit: vec2f = p + ( normalize( sun.xy ) * strideM );
 		let litN: vec4f = noiseAt( ( lit / 2540. ) + ( noiseAt( lit / 9256. ).xy * .39 ) );
 		let litF: vec4f = noiseAt( lit / 174. );
-		let rise: f32 = -bed( lit, place, litN, litF );
+		let rise: f32 = -bed( lit, place, litN, litF, footprint );
 		let wood: f32 = 1. - smoothstep( 3., 4., place );
 		let leafHeight: f32 = wood * mix( 1.65, 7.8, marine );
 		let here: f32 = max( 0., -d ) + ( ( leafHeight * smoothstep( .43, 1.56, -d + ( .51 * f.x ) ) ) * ( .83 + f.w ) );
