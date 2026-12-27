@@ -136,3 +136,42 @@ test('school spacing persists over a bank at the narrow end of a turn',()=>{
     }
   }
 })
+
+test('opening habitat survives worker transfer and cache replay at full local density',()=>{
+  const local=createReefLife({light:true,focus:5})
+  const full=createReefLife({light:true})
+  const data=local.detail()
+  const complete=full.detail()
+  assert.equal(data.focus,5)
+  assert.equal(data.swimSeed,complete.swimSeed)
+  assert.deepEqual(data.leaves,complete.leaves)
+  assert.deepEqual(data.shelters,complete.shelters)
+  // The cut removes remote grids only. The brain, brackets and garden
+  // plates in the centre retain the exact planting order and positions.
+  function foreground(detail){
+    const p=detail.attributes.position.array
+    const points=[]
+    for(let i=0;i<p.length;i+=3){
+      if(Math.abs(p[i]-5)<.63&&Math.abs(p[i+2])<.76&&p[i+1]>.32)points.push(p[i],p[i+1],p[i+2])
+    }
+    return new Float32Array(points)
+  }
+  assert.ok(data.sections.length<complete.sections.length)
+  const garden=foreground(data)
+  assert.ok(garden.length>10000)
+  assert.deepEqual(garden,foreground(complete))
+  const transfer=Object.values(data.attributes).map(a=>a.array.buffer)
+  for(const s of data.sections)transfer.push(s.indices.buffer)
+  transfer.push(data.lightField.buffer,data.leaves.buffer)
+  const saved=structuredClone(data)
+  const first=createReefLife({light:true,initial:structuredClone(data,{transfer})})
+  const replay=createReefLife({light:true,initial:saved})
+  const schools=reef=>reef.group.children.filter(m=>m.isInstancedMesh)
+  for(const reef of [first,replay]){
+    reef.update(1.37)
+    assert.deepEqual(foreground(reef.detail()),garden)
+  }
+  const expected=schools(first)
+  schools(replay).forEach((m,i)=>assert.deepEqual(m.instanceMatrix.array,expected[i].instanceMatrix.array))
+  for(const reef of [first,replay,local,full])reef.dispose()
+})
