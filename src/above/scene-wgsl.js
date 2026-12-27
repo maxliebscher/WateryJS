@@ -462,8 +462,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let shadow: f32 = ( ( 1. - smoothstep( -52., 39., tip.x ) ) * smoothstep( 0., 55., tip.y ) ) * ( 1. - smoothstep( 0., 350., -tip.x ) );
 	let diffract: f32 = ( shadow * ( 1. - smoothstep( -70., 55., tip.x ) ) ) * ( 1. - smoothstep( 102., 332., length( tip ) ) );
 	let path: f32 = mix( tip.y + ( .12 * tip.x ), length( tip ), diffract );
-	let phase: f32 = ( .175 * ( ( path + ( 14. * n.x ) ) + ( shoal * 10. ) ) ) - ( t * 1.05 );
-	slope += ( ( ( marine * .032 ) * cos( phase ) ) * mix( vec2f( .12, 1. ), normalize( tip + vec2f( .01 ) ), diffract ) ) * ( 1. - ( .7 * shadow ) );
+
+	// Incoming swell bends from oblique deep-water fronts toward the
+	// normal of the shoal. A shorter packet fans out past the mole.
+
+	let cape: vec2f = ( p - vec2f( -190., -550. ) ) * vec2f( .73, 1. );
+	let arc: f32 = length( cape ) + ( .087 * p.x );
+	let reach: f32 = ( arc + ( 29. * n.x ) ) + ( 7. * sin( ( .024 * p.x ) + ( .01 * p.y ) ) );
+	let phase: f32 = ( .134 * ( ( ( reach + ( 14. * n.x ) ) + ( 7. * n.z ) ) + ( shoal * 6. ) ) ) + ( t * 1.08 );
+	let incoming: f32 = mix( cos( phase ) * ( .19 + ( .67 * shoal ) ), cos( ( .175 * path ) - ( t * 1.05 ) ), diffract );
+	slope += ( ( ( marine * .023 ) * incoming ) * mix( vec2f( .12, 1. ), normalize( tip + vec2f( .01 ) ), diffract ) ) * ( 1. - ( .7 * shadow ) );
 	let grass: f32 = smoothstep( .06, .32, ( n.z + ( .25 * f.w ) ) + ( ( .18 * g.x ) * ( 1. - smoothstep( .23, 2., footprint ) ) ) ) * smoothstep( 1., 4., d );
 	let sand: vec3f = vec3f( .87, .815, .69 );
 	var bottom: vec3f = mix( sand, vec3f( .135, .23, .145 ), grass );
@@ -655,7 +663,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let normal: vec3f = normalize( vec3f( -slope, 1. ) );
 	let refl: vec3f = reflect( ray, normal );
 	let fresnel: f32 = .022 + ( .91 * pow( 1. - sat( dot( -ray, normal ) ), 5. ) );
-	water += ( ( ( ( vec3f( .013, .022, .021 ) * ( cos( phase ) + ( .42 * cos( ( ( phase * 1.38 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - ( .6 * shadow ) ) ) * ( 1. - ( .84 * resolved ) ) ) * ( ( .14 + ( .72 * shoal ) ) + ( .7 * exp( -length( tip ) * .006 ) ) ) ) * marine;
+	let group: f32 = smoothstep( -.24, .36, ( n.w + ( .58 * f.z ) ) + ( .18 * sin( ( .027 * p.x ) + ( .019 * p.y ) ) ) );
+	water += ( ( ( ( vec3f( .008, .015, .013 ) * ( cos( phase ) + ( .54 * cos( ( ( phase * 1.31 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - shadow ) ) * ( 1. - resolved ) ) * group ) * marine;
 
 	if ( place < .5 ) {
 
@@ -664,9 +673,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let radius: f32 = length( tip );
 		let around: f32 = ( ( ( .183 * radius ) - ( t * 1.05 ) ) + ( 1.23 * n.w ) ) + ( .37 * f.y );
 		let envelope: f32 = exp( -radius * .009 ) * ( 1. - smoothstep( 10., 86., -tip.y ) );
-		let incoming: f32 = cos( phase ) * ( 1. - shadow );
+		let primary: f32 = cos( phase ) * ( 1. - shadow );
 		let scattered: f32 = cos( around ) * ( .38 + ( .62 * shadow ) );
-		water += ( vec3f( .043, .061, .055 ) * envelope ) * ( incoming + scattered );
+		water += ( vec3f( .043, .061, .055 ) * envelope ) * ( primary + scattered );
 
 	}
 
@@ -728,21 +737,20 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( place < .5 ) {
 
 		let wash: f32 = 1. - smoothstep( .1, 2.25, d );
-		let crest: f32 = smoothstep( .35, .91, sin( phase + ( f.x * 1.8 ) ) );
-		let lace: f32 = noiseAt( ( p + ( vec2f( -.37, .79 ) * t ) ) / 34. ).w;
-		foam = ( wash * ( ( ( .19 + ( .45 * crest ) ) + ( lace * .54 ) ) + ( f.y * .32 ) ) ) * ( .35 + ( .65 * sat( exposed ) ) );
-		let breaker: f32 = sin( ( ( phase + ( 1.35 * f.z ) ) + ( 2.6 * n.y ) ) + ( 1.3 * flow.x ) );
-		let trail: f32 = exp( -max( 0., d ) * .37 ) * ( ( .48 + lace ) + ( .27 * sin( phase - 1.6 ) ) );
-		let age: f32 = fract( ( -phase + f.y ) * .159155 );
-		let residue: f32 = noiseAt( ( ( p - ( vec2f( .31, 1.22 ) * t ) ) + ( f.xy * 4. ) ) / 53. ).w;
-		let pores: f32 = noiseAt( ( p - ( vec2f( .55, .41 ) * t ) ) / 6.7 ).w;
-		let curl: f32 = sin( ( phase + ( .83 * f.w ) ) + ( 1.48 * ledge ) );
-		let impact: f32 = smoothstep( .04, .94, curl );
-		let froth: f32 = mix( .19, .92, impact ) * smoothstep( -.37, .18, pores + ( .65 * lace ) );
-		foam += stone * ( ( wash * ( .13 + froth ) ) + ( trail * .41 ) );
-		foam += ( ( cliff * smoothstep( 1.05, 2.38, d ) ) * ( 1. - smoothstep( 2.38, 4., d ) ) ) * froth;
-		foam += ( ( ( ( stone * smoothstep( 0., .11, age ) ) * ( 1. - smoothstep( .76, 1., age ) ) ) * exp( -age * 3.1 ) ) * smoothstep( -.24, .15, residue ) ) * ( 1. - smoothstep( 1., 6., d ) );
-		foam += ( ( ( ( ( 1. - ( .84 * shadow ) ) * smoothstep( .55, .93, breaker ) ) * smoothstep( .7, 1.5, d ) ) * ( 1. - smoothstep( 1.5, 4., d ) ) ) * ( .16 + ( lace * .23 ) ) ) * smoothstep( -.19, .25, ( n.w + ( .64 * f.z ) ) + .16 );
+		let impactPhase: f32 = ( ( ( phase + ( 1.6 * n.y ) ) + ( .54 * f.w ) ) + ( .27 * ledge ) ) + ( .57 * sin( ( ( .093 * arc ) + ( .007 * p.x ) ) + ( t * .72 ) ) );
+		let age: f32 = fract( impactPhase * .159155 );
+		let advance: vec2f = normalize( cape + vec2f( .001 ) );
+		let driftUV: vec2f = ( p + ( advance * ( ( t * 1.85 ) + ( age * 7. ) ) ) ) - ( vec2f( .87, .41 ) * t );
+		let lace: f32 = noiseAt( ( driftUV + ( 5. * f.xy ) ) / 46. ).w;
+		let pores: f32 = noiseAt( driftUV / 9.3 ).w;
+		let breaking: f32 = smoothstep( .15, .83, d ) * ( 1. - smoothstep( 2.4, 6.8, d ) );
+		let crest: f32 = 1. - smoothstep( .018, .089, abs( age - .11 ) );
+		let decay: f32 = ( smoothstep( .07, .16, age ) * exp( -4.1 * max( 0., age - .16 ) ) ) * ( 1. - smoothstep( .69, .99, age ) );
+		let aeration: f32 = smoothstep( -.23, .25, ( lace + ( .53 * pores ) ) + ( .24 * f.w ) );
+		let power: f32 = ( ( mix( .095, .93, cliff ) * ( .57 + ( .51 * group ) ) ) * sat( exposed ) ) * ( 1. - ( .94 * shadow ) );
+		foam = ( power * breaking ) * ( ( crest * ( .71 + ( .38 * aeration ) ) ) + ( ( decay * aeration ) * 1.25 ) );
+		foam += ( wash * ( ( .19 + ( .57 * aeration ) ) + ( .12 * pores ) ) ) * ( .14 + ( .86 * sat( exposed ) ) );
+		foam += ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( 1. - ( .42 * age ) );
 		foam += wake( p - vec2f( mod_float_float( ( t * 5.2 ) + 296., 2600. ) - 480., -274. ), g.w );
 		foam += wake( vec2f( 1., -1. ) * ( vec2f( 690. - mod_float_float( t * 4.1, 2400. ), 525. ) - p ), g.w );
 
