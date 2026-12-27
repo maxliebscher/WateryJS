@@ -134,7 +134,14 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     col=mix(col.add(frost.mul(seam)),water,opening).add(frost.mul(edge))
   }
   const result=mix(ground,col,mask.r)
-  material.colorNode=kind==='aerial'?mix(result,vec3(.002,.021,.014),mask.b.mul(age.smoothstep(.03,.72).oneMinus())):result
+  material.colorNode=result
+  if(kind==='aerial'){
+    const open=mask.r.oneMinus().mul(mask.b)
+    const water=mix(ground,sky,fresnel.mul(open))
+    const winter=mix(result,water,open)
+    const melt=mix(vec3(.002,.021,.014),sky,fresnel)
+    material.colorNode=mix(winter,melt,mask.b.mul(age.smoothstep(.03,.72).oneMinus()))
+  }
   if(vessel){
     const radial=p.sub(.5)
     const d=radial.length()

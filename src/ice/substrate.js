@@ -72,14 +72,20 @@ export function iceSubstrate(kind,green,quality,seed){
         const split=ramp(.001,.002,lead-.0035+y*.014)
         const shelf=ramp(.93,.87,d+a*.46+.15*b+.08*c)
         const stream=y+.052-.69*x*x-.27*x+.056*a+.003*c
-        const tongue=y-.15+.48*x-.16*Math.sin(x*5+.47)+.023*b
-        const ribbon=Math.abs(Math.sin(stream*164+3*b+c))
-        const packed=ramp(.54,1,d+.34*a+.14*c)
-        const wake=ramp(.004,.0002,Math.abs(stream))*(.48+c+b)+.27*ramp(.043,0,Math.abs(stream))*ramp(.17,.015,ribbon)
-        const strand=ramp(.032,.002,Math.abs(tongue))*(.21+grain*.44)
-        const brash=wake+strand+packed*(.47+.41*ribbon+.55*grain)
-        ice=green?Math.min(1,brash*(.8+1.3*grit+.7*c)+.6*edge**9):split*shelf
-        const l=ice*(green?119+grain*62:184+grain*46+72*a+34*b+15*ramp(.015,.003,Math.abs(stream+.08)))
+        // A windrow splits at the headland. Transverse filaments stretch
+        // downwind while a compressed skirt accumulates at the strandline.
+        const arc=y-.113+1.27*(x+.10)**2+.027*a+.003*c
+        const fork=arc+Math.max(0,x+.24)**2*1.61-.008*b
+        const fan=x-.24*y+.22*y*y+.024*b
+        const drag=noise(102*fan,6*y)+.51*noise(261*fan,18*y)
+        const packed=ramp(.54,1,d+.32*a+.16*c+drag*.51)
+        const ribbon=noise(4*x,arc*261)+.32*noise(32*x,arc*714)
+        const streamers=ramp(.055,0,Math.abs(arc))*(.48+ribbon)
+        const wake=ramp(.0037,.0002,Math.abs(arc))*(.85+c+b)
+          +ramp(.0029,0,Math.abs(fork))*(.83+a)
+        const brash=wake+streamers+packed*(.78+.64*drag+.32*grain)
+        ice=green?Math.max(0,Math.min(1,brash*(.8+1.3*grit+.7*c)+.6*edge**9)):split*shelf
+        const l=ice*(green?157+grain*62:184+grain*46+72*a+34*b+15*ramp(.015,.003,Math.abs(stream+.08)))
         r=5+l;g=(green?43+18*a:11)+l;h=(green?27+19*a:10)+l
         rim=edge**6
         if(d>.73&&c+.6*grit>.19){
