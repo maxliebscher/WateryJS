@@ -970,6 +970,22 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       // A fleshy whorl curls back under itself. Sample the margin
       // from both sides so the rim has a finite width in silhouette.
       const tilt=.14+.25*sin(phase)
+      // Crowded whorls turn upwards in interlocking scrolls. A thin
+      // inner wall follows the same folds as the colony margin.
+      if(r>.132&&cos(phase*3)>.43){
+        const edge=c.clone().lerp(new Color(0xffedc1),.68)
+        for(let j=0;j<2;j++)grid(light?32:56,light?10:16,c,(u,v)=>{
+          const a=tau*u,t=sin(PI*v)
+          const b=phase+4*a+.67*sin(3*a+phase)+j+t
+          const fold=sin(b)+.41*sin(2*b+phase)
+          const w=t*(.77-.37*j+.19*fold*t+.08*cos(3*a+t))+.042*t*cos(PI*v)
+          const height=t*(.92+.19*j+.23*fold+.16*sin(a+phase))
+          const q=o.clone().add(radial(a,r*w,r*height))
+          q.x+=r*t*.21*sin(phase)
+          return [q,(.34+.87*t+.14*cos(34*t+b))*(v>.5?.77:1),0,.91,t>.974?edge:c]
+        })
+        return
+      }
       const small=r<.119
       grid(small?26:light?34:48,small?6:light?8:10,c,(u,v)=>{
         const a=tau*u,t=sin(PI*v)
