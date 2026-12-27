@@ -311,3 +311,9 @@ Fresh 368 to 400 px low views and enlargements of all four cameras, including th
 107. Lake 480 px overview and close, grazing and three 400 px orbit frames. Diagonal haze, smooth density peaks and missing internal gaps. Carved channels along the folded gas fronts and accumulated pores along the borders. Broke up the first sharp edge. Relative motion now reveals gaps between layers. Light retains a stronger central streak.
 108. Vessel overall and tip at 464 px, with a second seed sequence. Uniform fans, dense transitions and few clear spaces. Coupled lengths and gas supply across rows and tapered the growth near opposing fronts. The right fan separates clearly, though individual branches still look angular.
 109. Vessel 448 and 464 px, overhead, oblique and film level. Uniform contact highlight, evenly bright wall and frost leaking outside in the first version. Pinned a broken wet line to the inner wall with angular deposits, varying stain height and reflected light. The exterior is clear again. A broad return remains on the film near the front.
+
+### Ninth review checks
+
+All four views rendered at 1280 × 720 on software WebGL 2 high and 480 × 270 on software WebGPU light. In the 720p crops the lake discs hold against the white fronts. The central pieces stay separated at 0.81 and 1.25 seconds. The radial breakup still reads too regularly for a portfolio shot. The vessel macro reveals strings of evenly spaced gas beads.
+
+Synchronized 720p lake draws on SwiftShader with a small lateral camera step and one pixel readback, discarding the first of seven draws per profile. High took 2059, 2918, 2669, 3573, 4418 and 3503 ms (median 3210.5 ms). Light took 1624, 1980, 1940, 1941, 1891 and 1551 ms (median 1915.5 ms). The spread precludes a speedup claim. Hardware frame time remains unverified. All 453 tests passed.
