@@ -55,7 +55,7 @@ export function iceSubstrate(kind,green,quality,seed){
         const basin=ramp(.43,.34,m+.07*b)
         const pocket=ramp(-.18,.19,b+c*.56+fissure*.63)
         water=ramp(.4,.91,m+.27*b+.14*c)*(.32+.68*pocket)
-        let lip=0,shadow=0
+        let lip=0,shadow=0,cavity=0
         for(let k=0;k<4;k++){
           const level=levels[k]
           const contour=m-level+.009*fissure+.003*grit+.011*Math.sin(27*x+3*k)+.036*a*k+.013*b+.005*c+.032*Math.sin(13*y+k+4*x)
@@ -65,20 +65,24 @@ export function iceSubstrate(kind,green,quality,seed){
           // A draining cavity extends inwards until a tongue of mud
           // reconnects the shelf to the bed. The next level seals it.
           const span=.016+.071*pocket+.023*b
-          const gap=ramp(-span,-.008,contour)*ramp(.006,-.006,contour)
+          const sealed=ramp(.009,.007,span)*ramp(-.49,-.29,contour)
+          const gap=Math.max(sealed,ramp(-Math.max(.012,span),-.008,contour))*ramp(.006,-.006,contour)
           const hollow=gap*ramp(-.23,.14,a+fissure+.36*c+.11)
-          water=Math.max(water,.94*hollow)
-          relief+=.015*hollow
+          cavity=Math.max(cavity,hollow)
           shadow+=strength*ramp(.014,0,Math.abs(contour-.009))*(.33+.67*pocket)
           shadow+=.41*ramp(.009,0,Math.abs(contour+span))*(1-pocket)
-          lip+=.22*hollow
+          lip+=.18*ramp(.69,.98,hollow)*ramp(.002,0,Math.abs(contour+span*.85))
           lip+=.56*pocket*ramp(.004,0,Math.abs(contour+.019+.021*b))
           relief+=.021*ramp(-.005,.005,contour)
         }
+        // Adjacent terraces can seal the same pocket. Its ceiling
+        // displaces once, independent of how many contours overlap.
+        water=Math.max(water,.88*cavity)
+        relief+=.053*cavity*(.75+.41*c+.19*grit)
         const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
         const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
         const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
-        const l=111+grain*28+24*a+47*water-53*shadow+91*lip+48*chalk
+        const l=111+grain*28+24*a+32*water-53*shadow+91*Math.min(1,lip)+48*chalk
         if(ice>.24){
           const mud=Math.min(1,basin*.86+ingress*.91+.18*grit+.18*c)
           r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
@@ -170,6 +174,21 @@ export function iceSubstrate(kind,green,quality,seed){
     }
     data[k]=r;data[k+1]=g;data[k+2]=h;data[k+3]=255
     map[k]=255*ice;map[k+1]=255*rim;map[k+2]=255*water;map[k+3]=255*relief
+  }
+  if(puddle){
+    // Bake the lit bevel and contact occlusion of the cavity perimeter
+    // using the undisturbed air channel on both sides of the shelf.
+    const reach=Math.round(n*.006)
+    for(let y=reach;y<n-reach;y++)for(let x=reach;x<n-reach;x++){
+      const k=(y*n+x)*4
+      if(map[k]<125)continue
+      const step=4*(reach*n+Math.round(.25*reach))
+      const face=(map[k+2]-map[k+2-step])/255
+      const side=Math.abs(map[k+2+4*reach]-map[k+2-4*reach])/255
+      const light=face*66+side*22
+      for(let j=0;j<3;j++)data[k+j]+=light
+      map[k+3]+=Math.max(0,face)*9
+    }
   }
   if(puddle&&typeof OffscreenCanvas!=='undefined')debris(n,data,map,rand)
   function tile(bytes,srgb){

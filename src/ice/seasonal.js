@@ -169,6 +169,14 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   if(puddle){
     // Air trapped below a receding shelf reflects light back through the slab.
     const air=texture(cover,p.add(shift)).b
+    if(relief){
+      const ceiling=mask.b
+      const displaced=texture(cover,p.sub(vec2(.25,.956).mul(thickness.div(size)))).b
+      const shade=displaced.sub(ceiling).max(0)
+      const side=ceiling.sub(air).abs()
+      col=col.mul(shade.mul(.52).oneMinus())
+        .add(frost.mul(side).mul(micro.b.add(.2)).mul(.38).mul(age))
+    }
     col=mix(col.mul(vec3(.39,.34,.28)),col,age.smoothstep(.02,.59))
     const bounce=ray.y.negate().oneMinus().pow(5).mul(.982).add(.018)
     col=mix(col,vec3(.85,.89,.92),air.mul(bounce.mul(3).add(micro.b.mul(.18))).mul(age))
