@@ -31,30 +31,34 @@ function patch(coarse=false){
   function finish(material,shadeBed=true,tiles=null){
     // Sample the canopy in eight directions for crevice occlusion.
     if(shadeBed){
-    const size=1200,top=new Float32Array(size*420).fill(-2)
-    function cell(i){
-      return Math.floor((positions[i]+5)*50)+size*Math.floor((positions[i+2]+6.3)*50)
-    }
-    for(let i=0;i<positions.length;i+=3){
-      const k=cell(i)
-      top[k]=Math.max(top[k],positions[i+1])
-    }
-    for(let i=0;i<positions.length;i+=3){
-      const k=cell(i),y=positions[i+1]
-      if(k<12*size||k>=408*size)continue
-      let shade=0
+      const size=1400,top=new Float32Array(size*700).fill(-2)
+      const offsets=[]
       for(let j=0;j<8;j++){
         const a=j*PI/4
-        let peak=0
-        for(let l=1;l<=11;l+=2){
-          const h=top[k+Math.round(cos(a)*l)+size*Math.round(sin(a)*l)]-y
-          peak=Math.max(peak,h/(.02*l))
-        }
-        shade+=Math.min(1,peak*.65)
+        for(let l=1;l<=11;l+=2)offsets.push(Math.round(cos(a)*l)+size*Math.round(sin(a)*l))
       }
-      const gain=.09+1.05*(1-shade/8)**2
-      for(let j=i;j<i+3;j++)colors[j]*=gain
-    }
+      function cell(i){
+        return Math.floor((positions[i]+7)*50)+size*Math.floor((positions[i+2]+11)*50)
+      }
+      for(let i=0;i<positions.length;i+=3){
+        const k=cell(i)
+        top[k]=Math.max(top[k],positions[i+1])
+      }
+      for(let i=0;i<positions.length;i+=3){
+        const k=cell(i),y=positions[i+1]
+        if(k<12*size||k>=688*size)continue
+        let shade=0
+        for(let j=0;j<8;j++){
+          let offset=j*6,peak=0
+          for(let l=1;l<=11;l+=2){
+            const h=top[k+offsets[offset++]]-y
+            peak=Math.max(peak,h/(.02*l))
+          }
+          shade+=Math.min(1,peak*.65)
+        }
+        const gain=.09+1.05*(1-shade/8)**2
+        for(let j=i;j<i+3;j++)colors[j]*=gain
+      }
     }
     const geo=new BufferGeometry()
     geo.setIndex(index)
@@ -115,8 +119,8 @@ function tissue(time){
     const w=positionWorld, ray=w.sub(cameraPosition), d=ray.length()
     const light=normalWorld.dot(vec3(.32,.89,.31)).max(0).mul(.86).add(.24)
     const uv=p.xz.add(p.y.mul(vec3(.35,0,.81).xz))
-    const grain=texture(map,uv.mul(1.7)).add(texture(map,w.xy.sub(w.z.mul(.56)).mul(1.15))).mul(.5)
-    const fleck=texture(map,w.zy.add(w.x.mul(.34)).mul(.23)).r
+    const grain=texture(map,uv.mul(1.7)).add(texture(map,p.xy.sub(p.z.mul(.56)).mul(1.15))).mul(.5)
+    const fleck=texture(map,p.zy.add(p.x.mul(.34)).mul(.23)).r
     const ribs=texture(map,uv.mul(3)).g
     const caustic=texture(map,w.xz.add(w.y.mul(.3)).mul(.27).add(time.mul(.035))).b
     const m=grain.r.mul(.98).add(fleck.mul(.74)).add(ribs.mul(.97)).sub(.14).max(.08).mul(caustic.mul(1.4).add(1))
@@ -146,6 +150,7 @@ export function createReefLife({seed=423,light=false}={}){
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
   const {grid,finish}=patch(light)
+  const colonies=[]
   function mound(p,r,h,c,n=10){
     const s=rand()*6
     grid(n,n/2,c,(u,t)=>{
@@ -183,8 +188,12 @@ export function createReefLife({seed=423,light=false}={}){
         const d=sqrt(rand()),b=a+rand()*.32
         const base=hub.clone().add(radial(b,r*d*.93,r*.17*d))
         const tip=base.clone().add(radial(b,.032,r*(.22+.16*rand()-.06*d)))
-        rod(base,tip,.022,.014,c,6,1.3)
-        mound(tip,.016,.023,c.clone().lerp(new Color(0xfffac1),.6),6)
+        const core=base.clone().addScaledVector(up,-.026)
+        grid(8,7,c,(u,t)=>{
+          const w=(.022-.008*t)*(1+.12*sin(tau*u*4+7*t+j))
+          return [core.clone().lerp(tip,t).add(radial(tau*u,w)),.26+1.4*t*t]
+        })
+        mound(tip,.016,.019,c.clone().lerp(new Color(0xfffac1),.6),10)
       }
     }
   }
@@ -221,7 +230,11 @@ export function createReefLife({seed=423,light=false}={}){
     if(i%4===0)plates(p,r,c)
     else if(i%5===0&&z>-2)antler(p,r,c)
     else if(i%7===0&&z>-2)brain(p,r,c)
-    else mound(p,r,r*.75,pick(earth),16)
+    else {
+      const base=pick(earth)
+      mound(p,r,r*.75,base,16)
+      if(z>-1.8&&r>.18)colonies.push({p,r,base})
+    }
   }
   table(V(-.44,.15,-.65),.62,new Color(0xbacd69))
   table(V(5.42,.73,-.24),.46,new Color(0xffc28d))
@@ -291,10 +304,15 @@ export function createReefLife({seed=423,light=false}={}){
     rod(o,o.clone().add(V(.3,2,0)),.22,.14,new Color(0x413425))
     for(let j=0;j<13;j++)root(o,j*2.4,.46+rand()*1.17)
   }
-  for(let i=0;i<640;i++){
-    const a=rand()*tau,p=V(10+rand()*11-5.5,3.3+rand()*1.75,rand()*8-5)
-    grid(6,3,pick([0x427b24,0x899e35,0x254920]),(u,t)=>[
-      p.clone().add(radial(a,u*.48,.18*u)).add(radial(a+1.57,.23*(t-.5)*sin(PI*u))),1.2+t],false)
+  for(let i=0;i<120;i++){
+    const j=i%4, trunk=V(10+2.4*sin(j*1.63),2.82+rand()*.63,-.87-j*.72)
+    const tip=trunk.clone().add(radial(rand()*tau,1+rand()*2.2,rand()*.85))
+    rod(trunk,tip,.042,.009,new Color(0x524432))
+    for(let k=0;k<16;k++){
+      const a=rand()*tau,p=trunk.clone().lerp(tip,.43+.57*rand())
+      grid(6,3,pick([0x427b24,0x899e35,0x254920]),(u,t)=>[
+        p.clone().add(radial(a,u*.48,.18*u)).add(radial(a+1.57,.23*(t-.5)*sin(PI*u))),1.2+t],false)
+    }
   }
   for(let i=0;i<165;i++){
     const x=8.1+rand()*3.8,z=rand()*2.2-1.6
@@ -312,8 +330,8 @@ export function createReefLife({seed=423,light=false}={}){
   const ripple=positionWorld.z.mul(48).add(positionWorld.x.mul(18)).add(time)
     .add(positionWorld.x.mul(19).sub(time).sin().mul(2)).add(positionWorld.z.mul(23).sin())
   const glance=positionWorld.sub(cameraPosition).normalize().y.add(slope.mul(.62)).add(ripple.sin().mul(.116))
-  film.colorNode=mix(vec3(.002,.085,.115),vec3(.43,.94,.92),glance.smoothstep(.11,.76))
-  film.opacityNode=glance.smoothstep(.04,.31).mul(-.87).add(.94)
+  film.colorNode=mix(vec3(.004,.126,.159),vec3(.43,.94,.92),glance.smoothstep(.11,.76))
+  film.opacityNode=glance.smoothstep(.02,.32).mul(-.64).add(.75).mul(positionWorld.sub(cameraPosition).length().smoothstep(5,9).oneMinus())
   group.add(surface.finish(film,false))
   for(let i=0;i<(light?580:1250);i++){
     const x=12.8+rand()*6,z=rand()*6-5
@@ -326,7 +344,7 @@ export function createReefLife({seed=423,light=false}={}){
       grid(1,7,c,(u,t)=>{
         const q=o.clone().add(radial(a,l*t*t*.65,l*sin(t*(1.3+w*15))))
         q.add(radial(a+1.57+t,w*(u-.5)*(1-t**6)))
-        return [q,.15+1.16*t,l*t*t*.3]
+        return [q,.15+1.16*t,l*t*t*.26]
       },false)
     }
   }
@@ -397,7 +415,7 @@ export function createReefLife({seed=423,light=false}={}){
     }
   }
   function crown(o,r){
-    const skin=new Color(0x475465),spine=new Color(0x254751)
+    const skin=new Color(0x52667c),spine=new Color(0x376273)
     mound(o,r*.54,r*.28,skin,32)
     for(let i=0;i<16;i++){
       const a=i*tau/16,l=r*(.82+.26*rand())
@@ -409,7 +427,7 @@ export function createReefLife({seed=423,light=false}={}){
         for(let k=-2;k<=2;k++){
           const base=q.clone().add(radial(a+1.57,k*w*.44,w*.67))
           const tip=base.clone().add(radial(a+.47*k,r*(.04+rand()*.09),r*(.11+.17*rand()-.026*Math.abs(k))))
-          rod(base,tip,.008,.0004,k===0?new Color(0xb05232):spine,5,1.9)
+          rod(base,tip,.007,.0004,k===0?new Color(0xcf603a):spine,5,3.3)
         }
         p=q
       }
@@ -418,18 +436,33 @@ export function createReefLife({seed=423,light=false}={}){
   mound(V(0,.02,.22),.64,.26,pick(earth),32)
   crown(V(.02,.31,.25),.46)
   crown(V(-.69,.36,-.17),.37)
+  // Budding corallites follow the dome rather than the horizontal bed.
+  for(const {p,r,base} of colonies){
+    const c=base.clone().lerp(pick(rose),.31)
+    const n=light?38:94
+    for(let i=0;i<n;i++){
+      const a=i*2.39996+.11*sin(i*3.1),u=(i+.5)/n,b=1.42*sqrt(u)
+      const l=r*(.06+.13*rand()),w=r*(.057+.058*rand())
+      const axis=radial(a,sin(b),cos(b))
+      const q=p.clone().add(radial(a,r*sin(b),r*.75*cos(b)))
+      const tip=q.clone().addScaledVector(axis,l)
+      rod(q.addScaledVector(axis,-r*.12),tip,w,.68*w,c,5,1.35)
+      mound(tip,w*.75,w*.9,c.clone().lerp(new Color(0xffedb5),.31*rand()),6)
+    }
+  }
   finish(mat,true,group)
   const plankton=patch()
   for(let i=0;i<(light?850:2400);i++){
     const o=V(rand()*21-3,rand()*2.2,rand()*6-4)
-    const r=.001+rand()*.0036
+    const r=.0008+rand()*.0025
     plankton.grid(1,1,new Color(),(u,t)=>[o.clone().add(V(r*u,r*t,0))],false)
   }
   const motes=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
   motes.positionNode=p.add(vec3(p.z.mul(5).add(time.mul(.6)).sin().mul(.17),
     p.x.mul(4).add(time.mul(.86)).cos().mul(.056),time.mul(.53).sin().mul(.08)))
   motes.colorNode=vec3(.69,.97,1)
-  motes.opacityNode=positionWorld.sub(cameraPosition).length().mul(-.51).exp().mul(.72)
+  const range=positionWorld.sub(cameraPosition).length()
+  motes.opacityNode=range.mul(-.51).exp().mul(.62).mul(range.smoothstep(.22,.68))
   group.add(plankton.finish(motes,false))
   const schools=[]
   const scales=new MeshBasicNodeMaterial({side:DoubleSide})
