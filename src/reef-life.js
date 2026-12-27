@@ -281,15 +281,18 @@ export function createReefLife({seed=423,light=false}={}){
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
   const {grid,finish}=patch(light)
   const colonies=[],boulders=[],reefFaces=[]
+  function rockPoint(p,r,h,s,a,b){
+    const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
+    return p.clone().add(radial(a,r*f*cos(b),h*f*sin(b)))
+  }
   function mound(p,r,h,c,n=10){
     const s=rand()*6
-    if(p.z>.5&&p.z<1.6&&Math.abs(p.x-5)<1.55&&r>.12&&n<=16)boulders.push({p,r,h,s})
+    if(p.z>-.25&&p.z<1.6&&Math.abs(p.x-5)<1.6&&r>.079&&n<=16)boulders.push({p,r,h,s})
     if(r>.115&&p.z>-.47&&p.z<1.58&&Math.abs(p.x-10)<1.9)reefFaces.push({p,r,h,s})
     const sides=r<.035?Math.min(n,6):p.z < -2?Math.min(10,n):n
     grid(sides,sides/2,c,(u,t)=>{
       const a=u*tau,b=(t-.5)*PI
-      const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
-      return [p.clone().add(radial(a,r*f*cos(b),h*f*sin(b))),.27+t*t]
+      return [rockPoint(p,r,h,s,a,b),.27+t*t]
     })
   }
   // Erosion leaves shallow ledges with a broken, undercut lip. Keep
@@ -678,8 +681,7 @@ export function createReefLife({seed=423,light=false}={}){
     for(let i=0;i<(light?22:57);i++){
       const d=sqrt(i/(light?22:57))
       const a=bearing+1.15*d*cos(2.4*i),b=.64+.68*d*sin(2.4*i)
-      const w=r*(1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b)))
-      const q=p.clone().add(radial(a,w*cos(b),h*(w/r)*sin(b)))
+      const q=rockPoint(p,r,h,s,a,b)
       if(shelf){
         const t=.52+.31*b
         const reach=r*(1+.19*sin(3*a+s)+.12*sin(7*a-s)+.07*cos(13*t+4*a))
@@ -1134,10 +1136,9 @@ export function createReefLife({seed=423,light=false}={}){
     const c=pick([0x957444,0x985446,0x848538,0xb67e69])
     for(let i=0;i<(light?22:64);i++){
       const a=rand()*PI,b=rand()*1.5
-      const f=1+cos(b)*(.13*sin(4*a+s+b)*cos(b*3)+.08*cos(7*a-4*b))
-      const q=p.clone().add(radial(a,r*f*cos(b),h*f*sin(b)))
+      const q=rockPoint(p,r,h,s,a,b)
       const w=.007+rand()*.026
-      if(i%8===0)lettuce(q,w*2,c)
+      if(i%4===0)lettuce(q,w*2.35,c)
       else mound(q,w,w*.87,c,6)
     }
   }
