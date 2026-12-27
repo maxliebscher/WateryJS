@@ -35,3 +35,29 @@ test('seasonal presets reject invalid setup',async()=>{
   for(const options of [{seed:NaN},{kind:'other'},{quality:'ultra'}])
     await assert.rejects(createSeasonalIce(options),RangeError)
 })
+
+test('impact wedges retain a stationary perimeter and split at the contact',async()=>{
+  const {impactField}=await import('../src/ice/freeze.js')
+  const n=96,field=impactField(913,n)
+  assert.deepEqual(field,impactField(913,n))
+  assert.notDeepEqual(field,impactField(914,n))
+  const centre=(n/2*n+n/2)*4
+  assert.ok(field[centre]>0)
+  assert.equal(field[centre+1],255)
+  for(let i=0;i<n;i++){
+    for(const j of [i,n*n-1-i,i*n,(i+1)*n-1]){
+      assert.equal(field[j*4],0)
+      assert.equal(field[j*4+1],0)
+    }
+  }
+})
+
+test('vessel growth retains elongated scattering features across layers',()=>{
+  const layers=gasLayers(6138,512,3,true)
+  for(const field of layers){
+    let paired=0
+    for(let i=1;i<field.length-2;i+=2)
+      if(field[i]>60&&field[i+2]>60)paired++
+    assert.ok(paired>100)
+  }
+})

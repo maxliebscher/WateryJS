@@ -31,7 +31,8 @@ const sheet=new T.Mesh(geometry,ice.material)
 sheet.rotation.x=-Math.PI/2
 scene.add(sheet)
 scene.background=new T.Color(.48,.62,.7)
-const grazing=view==='grazing',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.515:.68
+const angle=params.get('angle')
+const grazing=view==='grazing'||angle==='low',height=grazing?.057:kind==='lake'?.43:kind==='vessel'?.515:.68
 if(grazing){
   const dir=positionWorldDirection.normalize(),x=dir.x
   const sun=dir.dot(vec3(-.25,.153,-.956).normalize()).clamp()
@@ -44,6 +45,8 @@ if(grazing){
     .add(vec3(1,.71,.39).mul(sun.pow(85).mul(.64).add(sun.pow(2900).mul(4))))
 }
 camera.position.set(0,height*s,(grazing?.53:kind==='lake'?.13:.001)*s)
+if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='aerial'?.13:kind==='vessel'?.30:.20)*s)
+if(angle==='close')camera.position.set(0,.188*s,.065*s)
 camera.lookAt(0,0,0)
 function draw(){renderer.render(scene,camera)}
 function sizeCanvas(){
@@ -80,7 +83,7 @@ if(kind==='puddle'){
   }
   renderer.domElement.onclick=e=>{
     ray.setFromCamera(new T.Vector2(2*e.clientX/innerWidth-1,1-2*e.clientY/innerHeight),camera)
-    ray.ray.intersectPlane(plane,point)
+    if(!ray.ray.intersectPlane(plane,point))return
     cancelAnimationFrame(frame)
     ice.step(point.x,point.z)
     start=performance.now()

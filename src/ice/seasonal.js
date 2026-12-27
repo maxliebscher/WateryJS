@@ -51,7 +51,19 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   const p=positionWorld.xz.div(size).add(.5),v=cameraPosition.sub(positionWorld).normalize()
   const noise=q=>texture(grain,q).b.sub(.5)
   const micro=texture(grain,p.mul(7)),wind=noise(p.mul(vec2(.6,4)))
-  const slope=micro.rg.sub(.5).mul(.061).add(wind.mul(.026))
+  let slope=micro.rg.sub(.5).mul(.061).add(wind.mul(.026))
+  let solar
+  if(relief){
+    // Use the physical height scale of the vertex field. A wider footprint
+    // than one texel avoids sharp specular flashes at shale-sized steps.
+    const delta=light?1/192:1/448
+    const height=(x,z)=>texture(cover,p.add(vec2(x*delta,z*delta))).a
+    const gradient=vec2(height(-1,0).sub(height(1,0)),height(0,-1).sub(height(0,1)))
+      .mul((puddle?.042:.059)/delta*.5)
+    const facing=gradient.dot(vec2(-.25,-.956))
+    solar=facing.mul(.42).clamp(-.44,.47).add(1)
+    slope=slope.add(gradient.clamp(-.38,.38).mul(.58))
+  }
   const normal=vec3(slope.x,1,slope.y).normalize()
   const ray=v.negate().refract(normal,1/1.31)
   const path=thickness.div(ray.y.negate().max(.5)),shift=ray.xz.mul(path.div(size))
@@ -161,6 +173,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const rim=mix(metal,vec3(.89,.84,.76),d.smoothstep(.381,.403))
     material.colorNode=mix(col,rim,d.smoothstep(.354,.357))
   }
+  if(relief)material.colorNode=material.colorNode.mul(solar)
   let release=Infinity
   function reset(){damage.value=0;release=Infinity}
   function step(x,z){

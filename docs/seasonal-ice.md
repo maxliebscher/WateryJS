@@ -2,7 +2,7 @@
 
 Open [Seasonal ice](../examples/ice-studies.html) with the development server running. Select Lake or Grazing for a close view of the same slab, Puddle for a point load, Vessel for backlit ice, and Aerial or Brash for a frozen basin. Drag the age slider to change the thickness and surface weathering together. Click the puddle to apply a load. Moving the slider resets the break.
 
-Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
+Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Append `&angle=low` for a low sight line across a field or `&angle=close` for a fixed close crop. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
 
 ## A horizontal patch
 
@@ -11,7 +11,7 @@ import * as T from 'three/webgpu'
 import {createSeasonalIce} from 'wateryjs/ice'
 
 const ice = await createSeasonalIce({kind: 'lake', seed: 6138, quality: 'high'})
-const geometry = new T.PlaneGeometry(ice.size, ice.size)
+const geometry = new T.PlaneGeometry(ice.size, ice.size, ice.segments, ice.segments)
 const mesh = new T.Mesh(geometry, ice.material)
 mesh.rotation.x = -Math.PI / 2
 scene.add(mesh)
@@ -34,7 +34,7 @@ Thickness is positive and in metres. Age, bubble density, crack visibility and s
 
 ## Optical model and cost
 
-A refracted ray at index 1.31 samples parallel gas layers, with density fields in the lake and spectral absorption along the path. Healed planes use signed distance along the segment. Surface reflection uses a low sun and an approximate sky. The bed is a generated colour field. Terraces, rafted floes and the local break are shaded relief without separate collision geometry. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
+A refracted ray at index 1.31 samples parallel gas layers, with density fields in the lake and spectral absorption along the path. Healed planes use signed distance along the segment. Surface reflection uses a low sun and an approximate sky. The bed is a generated colour field. The generated banks and terrace steps displace a subdivided grid. At impact, sectors pivot down around the fractured perimeter on that same grid. The opening is shaded water and individual floes have no collision geometry. Use the returned segment count for relief. For the vessel, use a RingGeometry with inner radius 0, outer radius 0.56 times the field width, ice.segments angular divisions and half as many radial divisions. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
 
 Optional host-owned `bed` and `cover` textures replace the generated pair. Map world XZ divided by the field width plus 0.5 to UV. Use an sRGB bed and linear cover with red for ice, green for rim and blue for trapped air or basin extent. Puddle debris uses OffscreenCanvas where available.
 
