@@ -1269,6 +1269,22 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         q.y-=u*.042
         return [q,(1.98-1.77*u)*(.81+.19*cos(103*t))]
       },false)
+      // Marginal ossicles form paired chains. Sample the footprint on
+      // the ray itself so every plate follows the gravel beneath it.
+      for(let row=-1;row<=1;row++){
+        const count=row?28:16
+        const hue=row?margin:new Color(0xf19a49)
+        for(let j=0;j<count;j++){
+          const t=(j+.63)/count
+          grid(light?6:9,4,hue,(u,v)=>{
+            const a=tau*u,d=sin(PI*v)
+            const s=.83*row+(row?.14:.18)*cos(a)*d
+            const q=sample(s,t+.44*d*sin(a)/count)
+            q.y+=r*(row?.014:.027)*(1-.68*t)*(cos(PI*v)+.25)
+            return [q,.57+.88*(1-v)+.23*d,0,.61]
+          },true,true)
+        }
+      }
       for(let j=0;j<175;j++){
         const t=rand()**1.17*.97,s=rand()*2-1
         const q=sample(s,t)
