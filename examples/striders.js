@@ -8,6 +8,16 @@ export function striders(scene){
   const legs=new T.InstancedMesh(new T.CylinderGeometry(.00049,.00083,1,5),material,count*12)
   const marks=new T.InstancedMesh(new T.RingGeometry(.58,1,12),
     new T.MeshBasicMaterial({color:0xe8f7c9,side:T.DoubleSide,transparent:true,opacity:.46,depthWrite:false}),count*6)
+  // The rowing feet leave two expanding depressions at each stroke.
+  const wake=new T.InstancedMesh(new T.RingGeometry(.94,1,36),
+    new T.MeshBasicMaterial({color:0xb8e6db,side:T.DoubleSide,transparent:true,opacity:.39,blending:T.AdditiveBlending,depthWrite:false}),count*2)
+  const back=new T.InstancedMesh(new T.SphereGeometry(1,8,5),
+    new T.MeshBasicMaterial({color:0x90794b}),count)
+  const age=new Float32Array(count).fill(2), initial=new Float32Array(count)
+  const foot=new Float32Array(count*4), tint=new T.Color()
+  wake.frustumCulled=back.frustumCulled=false
+  wake.renderOrder=4
+  scene.add(wake,back)
   body.frustumCulled=legs.frustumCulled=marks.frustumCulled=false
   marks.renderOrder=4
   scene.add(body,legs,marks)
@@ -27,10 +37,18 @@ export function striders(scene){
       const phase=time*(1.12+.27*i)+i*4.3
       const stroke=Math.tanh(5*Math.sin(phase))
       const x=-.66+.16*i+.038*Math.cos(phase*.47), z=1.09+.12*(i%2)+.052*stroke
+      age[i]+=dt
+      if(initial[i]*stroke<=0) age[i]=0
+      initial[i]=stroke
+      t.position.set(x-.001,.007,z+.005)
+      t.rotation.set(0,0,0)
+      t.scale.set(.0016,.00085,.008)
+      t.updateMatrix()
+      back.setMatrixAt(i,t.matrix)
       for(let j=0;j<3;j++){
         t.position.set(x,.004,z+(j-1)*.008)
         t.rotation.set(0,0,0)
-        t.scale.set(.0029,.0026,j===2?.009:.004)
+        t.scale.set(.0037,.0032,j===2?.009:.004)
         t.updateMatrix()
         body.setMatrixAt(i*3+j,t.matrix)
       }
@@ -46,8 +64,23 @@ export function striders(scene){
         t.scale.set(.003,.005,1)
         t.updateMatrix()
         marks.setMatrixAt(id,t.matrix)
+        if(pair===1){
+          const k=2*i+(j%2)
+          if(age[i]===0){
+            foot[2*k]=x+reach
+            foot[2*k+1]=end
+          }
+          const life=Math.min(1,age[i]*1.3)
+          const radius=life<1?.007+.062*life:0
+          t.position.set(foot[2*k],-.0164,foot[2*k+1])
+          t.scale.set(radius,radius*.92,1)
+          t.updateMatrix()
+          wake.setMatrixAt(k,t.matrix)
+          wake.setColorAt(k,tint.setScalar((1-life)**3))
+        }
       }
     }
+    wake.instanceMatrix.needsUpdate=wake.instanceColor.needsUpdate=back.instanceMatrix.needsUpdate=true
     body.instanceMatrix.needsUpdate=legs.instanceMatrix.needsUpdate=marks.instanceMatrix.needsUpdate=true
   }
 }
