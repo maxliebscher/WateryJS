@@ -482,11 +482,10 @@ export function createReefLife({seed=423,light=false}={}){
   const reflection=eye.reflect(n)
   const facing=eye.dot(n).abs()
   const window=facing.smoothstep(.22,.72)
-  const pattern=reflection.x.mul(19).add(reflection.z.mul(31)).add(reflection.y.mul(8).sin().mul(5))
-  const breakup=w.x.mul(92).sub(w.z.mul(127)).add(time.mul(4)).sin()
-    .mul(w.z.mul(153).add(w.x.mul(77)).cos())
-  const glint=pattern.add(breakup.mul(3)).sin().mul(.5).add(.5).pow(8)
-    .mul(reflection.y.abs()).mul(facing.smoothstep(.04,.32))
+  // A broad sky reflection and a narrow solar lobe avoid periodic lines
+  // when the eye passes just beneath a crest.
+  const glint=reflection.dot(vec3(-.29,.35,-.89)).max(0).pow(46)
+    .add(reflection.dot(vec3(.48,.26,-.83)).max(0).pow(12).mul(.29))
   const tint=mix(vec3(.002,.045,.073),vec3(.035,.36,.41),reflection.y.add(.33).clamp())
   film.colorNode=tint.add(vec3(.66,.91,.85).mul(glint.mul(.39).add(window.mul(.48))))
   film.opacityNode=facing.mul(-.69).add(.75).mul(w.sub(cameraPosition).length().smoothstep(4,9).oneMinus())
