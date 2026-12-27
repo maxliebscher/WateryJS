@@ -92,27 +92,35 @@ test('fractured prisms are replayable, reuse buffers and stay hidden for dry loa
   assert.equal(plates.drawRange.count,0)
 })
 
-test('brash follows repeatable current paths with clear gaps',async()=>{
-  const {driftField}=await import('../src/ice/drift.js')
-  const field=driftField(128,6138)
-  assert.deepEqual(field,driftField(128,6138))
-  assert.notDeepEqual(field,driftField(128,99))
-  assert.ok(field.every(x=>Number.isFinite(x)&&x>=0))
-  assert.ok(field.some(x=>x===0))
-  assert.ok(field.some(x=>x>.1))
+test('lake vents leave a disc core at every sampled depth',()=>{
+  const n=1024
+  for(const layer of gasLayers(6138,n,5,false)){
+    for(const [x,y] of [[.426,.517],[.602,.413],[.392,.459],[.517,.572]]){
+      const offset=2*(Math.floor(x*n)+n*Math.floor(y*n))
+      // Include the lateral wander of the vent over the freeze cycle.
+      let core=0
+      for(let j=-1;j<=2;j++)for(let i=-1;i<=2;i++)
+        core=Math.max(core,layer[offset+2*(j*n+i)])
+      assert.ok(core>128)
+    }
+  }
 })
 
-test('rafted ice follows the wet host plane through the atlas boundary',async()=>{
-  const {iceMargin}=await import('../src/ice/margin.js')
-  const width=16,data=new Uint8Array(width*width*4)
-  for(let i=0;i<width*width;i++)data.set([i%width?0:128,0,255,i%width===width-1?64:164],i*4)
-  const geometry=iceMargin({image:{width,data}},3000,6138,true)
-  const {position,uv}=geometry.attributes
-  assert.ok(uv.count>0)
-  assert.equal(uv.count,position.count)
-  const expected=100/255*.003*3000
-  for(let i=0;i<uv.count;i++)assert.ok(Math.abs(uv.getY(i)-expected)<1e-5)
-  geometry.dispose()
+test('snow crests have a sunward slope and a projected shadow',async t=>{
+  const ice=await createSeasonalIce({kind:'lake',quality:'light'})
+  t.after(()=>ice.dispose())
+  const {position,uv}=ice.margin.attributes
+  let sections=0
+  for(let i=0;i<position.count;i+=5){
+    if(uv.getX(i)<4)continue
+    sections++
+    const crest=i+2,shadow=i+9,h=position.getZ(crest)
+    assert.ok(h>=position.getZ(i+1))
+    assert.ok(Math.abs(position.getX(shadow)-position.getX(crest)-1.6*h)<1e-6)
+    assert.ok(Math.abs(position.getY(shadow)-position.getY(crest)+6.2*h)<1e-6)
+    assert.equal(uv.getY(shadow),uv.getY(crest))
+  }
+  assert.ok(sections>0)
 })
 
 test('lake hoar grows above the plane with stable colony thresholds',async t=>{
