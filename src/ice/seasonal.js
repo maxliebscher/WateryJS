@@ -576,9 +576,21 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const cut=texture(fracture,rest.div(.72).add(.5)).g
     const broken=mix(u.add(chips.mul(.19)).smoothstep(4.78,4.99),cut,rigid)
     const rim=broken.mul(micro.b.mul(.47).add(.16)).mul(chips.mul(1.7).add(.71))
-    const fractured=frost.mul(side.mul(.37).add(rim).add(.062)).mul(micro.b.add(.33))
+    // A rough dry cap grades into a clear, wet bevel. Resolve bands
+    // along the exposed wall in metres rather than planar sheet UVs.
+    const level=positionWorld.y.add(chips.mul(.0018))
+    const dry=level.smoothstep(-.0015,.003)
+    const meniscus=level.abs().smoothstep(.0001,.0011).oneMinus()
+    const flutes=noise(materialUV.mul(14).add(level.mul(3)))
+    const facing=facet.dot(vec3(-.25,.153,-.956)).mul(.38).add(.58)
+    const internal=vec3(.23,.44,.49).mul(flutes.mul(.61).add(.61))
+      .mul(facing).mul(dry.mul(.74).add(.26))
+    const lip=frost.mul(meniscus.mul(.25).add(dry.mul(.084)))
+    const cap=frost.mul(rim.add(.062)).mul(micro.b.add(.33))
+    const fractured=mix(cap,internal.add(lip),side)
     const under=texture(bed,materialUV.add(shift).add(facet.xz.mul(thickness.div(size)))).rgb
-    const face=mix(vec3(.006,.021,.022),mix(under.mul(.66).add(fractured),
+    const submerged=vec3(.006,.021,.022).add(under.mul(.12)).add(internal.mul(.23))
+    const face=mix(submerged,mix(under.mul(side.mul(-.48).add(.66)).add(fractured),
       specular,grazing.mul(.81).add(.12)),pass)
     material.colorNode=mix(material.colorNode,face,u.smoothstep(3,3.8))
   }
