@@ -5,7 +5,12 @@ const {sin,cos,PI,sqrt,exp}=Math, tau=2*PI
 const V=(x,y,z)=>new Vector3(x,y,z)
 const up=V(0,1,0)
 const radial=(a,r,h=0)=>V(r*cos(a),h,r*sin(a))
-const bed=(x,z)=>-.18+.09*sin(3*x+z)*cos(z*2)+.052*sin(6*z-x*3)
+function bank(x,z){
+  const offshore=Math.min(1,Math.max(0,(-z-1.6)*.52))
+  const ridge=.5+.5*sin(1.43*x+.62*z+1.4*cos(z*1.78))
+  return offshore*offshore*(.97*ridge**1.7+.19*cos(2.4*x-z)-.37)
+}
+const bed=(x,z)=>bank(x,z)-.18+.09*sin(3*x+z)*cos(z*2)+.052*sin(6*z-x*3)
   +.75*exp(-((x-5)**2+z*z)*.55)+1.02*exp(-((x-9.78)**2)/4.3-(z+.08)**2*.67)
   +.25*exp(-((x-10.85)**2)/1.8-(z-.83)**2*2.7)
 
@@ -412,6 +417,7 @@ export function createReefLife({seed=423,light=false}={}){
     const scale=x>13?.33:1
     const r=(.08+rand()*.26)*scale,h=(.06+rand()*.15)*scale,c=pick(earth)
     if(x<13&&z>-.8&&z<1.6&&r>.12)ledge(p,r,h,c)
+    else if(z<-2&&r>.18)ledge(p,r,h,c)
     else mound(p,r,h,c,8)
   }
   for(let i=0;i<435;i++){
@@ -423,7 +429,8 @@ export function createReefLife({seed=423,light=false}={}){
     else if(i%7===0&&z>-2)brain(p,r,c)
     else {
       const base=pick(earth)
-      mound(p,r,r*.75,base,16)
+      if(z<-1.8)ledge(p,r*1.13,r*.81,base)
+      else mound(p,r,r*.75,base,16)
       if(z>-1.8&&r>.18)colonies.push({p,r,base})
     }
   }
@@ -432,7 +439,9 @@ export function createReefLife({seed=423,light=false}={}){
   brain(V(4.78,.57,.45),.37,new Color(0xc9a373))
   for(let i=0;i<200;i++){
     const x=rand()*27-6,z=-5-rand()*5
-    mound(V(x,-.45,z),1.3,.35+rand()*(.65+sin(x*1.6)*.38),new Color(0x13444a),24)
+    const h=.29+rand()*(.66+sin(x*1.6)*.38)
+    const center=V(x,bank(x,z)-.49,z)
+    ledge(center,.82+.39*sin(x+z),h,new Color(0x245357))
   }
   function sponge(p,r,c){
     for(let i=0;i<8;i++){
