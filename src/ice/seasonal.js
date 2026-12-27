@@ -234,15 +234,30 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   if(plates){
     const u=meshUV().x
-    const face=mix(base,frost.mul(u.sub(4).max(0)),.48)
+    // Geometric derivatives follow each rigid face through its turn.
+    const facet=positionWorld.dFdx().cross(positionWorld.dFdy()).normalize()
+    const specular=radiance(v.negate().reflect(facet),true)
+    const grazing=facet.dot(v).abs().clamp().oneMinus().pow(5)
+    const side=facet.y.abs().smoothstep(.42,.64).oneMinus()
+    const waterDepth=positionWorld.y.negate().add(.002).max(0)
+    const pass=waterDepth.mul(-67).exp()
+    const fractured=frost.mul(side.mul(.5).add(.08)).mul(micro.b.add(.33))
+    const under=texture(bed,p.add(shift).add(facet.xz.mul(thickness.div(size)))).rgb
+    const face=mix(vec3(.006,.021,.022),mix(under.mul(.66).add(fractured),
+      specular,grazing.mul(.81).add(.12)),pass)
     material.colorNode=mix(material.colorNode,face,u.smoothstep(3,3.8))
   }
   let split=Infinity,release=Infinity
   function reset(){plates?.pose(0,0,0,0);damage.value=0;advance.value=0;split=release=Infinity}
   function step(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))throw RangeError('Invalid load position')
-    hit.value.set(x,z)
     reset()
+    if(plates){
+      const {width,data}=cover.image
+      const i=Math.floor((x/size+.5)*width),j=Math.floor((z/size+.5)*width)
+      if(i<0||j<0||i>=width||j>=width||data[4*(j*width+i)]<128)return Infinity
+    }
+    hit.value.set(x,z)
     const response=edgeResponse(0,{thickness:thickness.value,heel:0,toe:.28,detach:Infinity})
     split=response.split
     release=response.release

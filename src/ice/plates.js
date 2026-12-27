@@ -38,8 +38,8 @@ export function impactPlates(seed){
     for(let i=0;i<pieces.length;i++){
       const p=pieces[i],w=p.weight,span=Math.hypot(p.x,p.z)
       const u=p.x/span,v=p.z/span
-      const angle=t*(.23+.98*w),c=Math.cos(angle),s=Math.sin(angle)
-      const drop=t*(.003+w*w*.041)
+      const angle=t*(.12+.84*w),c=Math.cos(angle),s=Math.sin(angle)
+      const drop=t*(.005+w*w*.045)+.005*Math.sin(t*5)*w
       for(let j=p.start;j<p.end;j++){
         const a=xyz[3*j],b=xyz[3*j+2],y=xyz[3*j+1]*h
         const radial=a*u+b*v

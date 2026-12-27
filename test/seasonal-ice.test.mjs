@@ -67,3 +67,25 @@ test('vessel growth retains elongated scattering features across layers',()=>{
     assert.ok(paired>100)
   }
 })
+
+test('fractured prisms are replayable, reuse buffers and stay hidden for dry loads',async t=>{
+  const ice=await createSeasonalIce({kind:'puddle',quality:'light'})
+  t.after(()=>ice.dispose())
+  const {plates}=ice,positions=plates.attributes.position
+  assert.equal(plates.drawRange.count,0)
+  assert.equal(ice.step(-.65,.2),Infinity)
+  assert.equal(ice.update(1),0)
+  ice.step(0,0)
+  ice.update(.65)
+  const frame=positions.array.slice()
+  assert.ok(frame.every(Number.isFinite))
+  assert.equal(plates.drawRange.count,plates.index.count)
+  assert.ok(plates.index.array.every(i=>i<positions.count))
+  ice.update(1)
+  assert.notDeepEqual(positions.array,frame)
+  ice.update(.65)
+  assert.equal(positions,plates.attributes.position)
+  assert.deepEqual(frame,positions.array)
+  ice.reset()
+  assert.equal(plates.drawRange.count,0)
+})
