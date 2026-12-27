@@ -1,5 +1,5 @@
 import { crestPaths } from './crest.js'
-import { BufferAttribute, CanvasTexture, SRGBColorSpace, NoColorSpace, LinearFilter } from 'three'
+import { BufferAttribute, CanvasTexture, SRGBColorSpace, NoColorSpace } from 'three'
 import { surfaceLayer } from './layers.js'
 import { paint, noiseField, randomStream, pixels } from './field.js'
 
@@ -82,8 +82,9 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     const aperture=radius+.49-thickness+2.7*rupture
     const edge=Math.max(Math.sqrt(nearest)-aperture,.046-1.6*rupture-(second-nearest))
     const rim=Math.exp(-370*edge*edge)
-    const g=183+42*rim+35*rand()+17*thickness
-    d[i+1]=g*Math.min(1,Math.max(0,.5+13*edge,5*(thickness-.84)))
+    const g=213+27*rim+26*rand()+18*thickness
+    // Keep the mask monochrome across WebGL and WebGPU channel selection.
+    d[i]=d[i+1]=d[i+2]=g*Math.min(1,Math.max(0,.5+13*edge,5*(thickness-.84)))
     d[i+3]=255
   })
   const layer=surfaceLayer(ctx.canvas,size,n-1), geo=layer.mesh.geometry
@@ -94,15 +95,16 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
   // transition at the gas front leaves a translucent wet layer behind it.
   const ramp=paint(128)
   pixels(ramp,(x,y,d,i)=>{
-    const cap=Math.max(0,Math.min(1,(x-.29)*4.7))
+    // Vary the collapse threshold along the front. The second axis
+    // follows the substrate, keeping small lobes fixed as the water drains.
+    const pin=.33*(noise(6*x,18*y)-.5)+.18*(noise(17*x,47*y)-.5)
+    const cap=Math.max(0,Math.min(1,(x-.285+pin)*4.6))
     d[i]=d[i+1]=d[i+2]=29+218*cap
     d[i+3]=94+161*cap
   })
   const transfer=new CanvasTexture(ramp.canvas)
   transfer.channel=1
   transfer.colorSpace=SRGBColorSpace
-  transfer.generateMipmaps=false
-  transfer.minFilter=LinearFilter
   const coverage=new BufferAttribute(new Float32Array(h.length*2),2)
   geo.setAttribute('uv1',coverage)
   const material=layer.mesh.material
@@ -115,6 +117,7 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
     h[i]=height(x,z)
     p.setY(i,h[i]+.004)
     pore[i]=noise(x*6,z*6)*.024+rand()*.009
+    coverage.setY(i,noise(x*22,z*21))
   }
   geo.computeVertexNormals()
   const normal=geo.attributes.normal
@@ -150,9 +153,9 @@ export function createClingingFoam({size=6,quality='high',seed=6,height=()=>0,se
       p.setY(i,h[i]+.003+Math.min(.066,d)*.88*retention)
       const raft=Math.min(1,f+s)
       const glint=w*sheen[i]*(1-raft)
-      coverage.setXY(i,raft,.5)
-      const value=.82+pore[i]*7
-      color.setXYZW(i,value+8*glint,value+10*glint,value+11*glint,Math.min(1,w+raft*3))
+      coverage.setX(i,raft)
+      const value=.71+pore[i]*7
+      color.setXYZW(i,value+1.6*glint,value+2.2*glint,value+2.6*glint,Math.min(1,w+raft*3))
     }
     coverage.needsUpdate=true
     p.needsUpdate=true
