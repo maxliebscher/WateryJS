@@ -504,6 +504,24 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
           vec3 shaded=mix(vec3(.076,.109,.064),vec3(.273,.241,.163),gaps);
           face=mix(face,mix(shaded,vec3(.107,.081,.047),bole),.83*baseShade);
         }
+        if(place>2.5 && place<3.5 && distanceHit<230.){
+          // A steep scarp exposes layered silt under a thin root mat.
+          // Anchor vertical detail at the bank rather than projecting
+          // it onto a receding water plane.
+          vec2 toe=cam.xy+bearing*reach;
+          float wall=dot(toe,vec2(.94,.342));
+          vec4 fissure=noiseAt(vec2(wall+.18*height,height)/vec2(12.,37.));
+          float root=1.-smoothstep(.012,.065,abs(fissure.x+.31*fleck.z));
+          float level=height+.12*fissure.w+.19*fleck.z;
+          float seam=smoothstep(.04,.16,abs(level-.48));
+          vec3 bankSoil=mix(vec3(.129,.092,.057),vec3(.474,.321,.191),smoothstep(.08,.84,level));
+          bankSoil*=.75+.28*seam+.39*fissure.y+.28*fleck.x;
+          bankSoil=mix(bankSoil,vec3(.164,.109,.068),root*smoothstep(.27,.85,level));
+          float leaves=smoothstep(.95,1.43,level+.36*fissure.y);
+          vec3 foliage=mix(vec3(.062,.121,.056),vec3(.239,.335,.106),sat(.41+fleck.w+fissure.y));
+          foliage*=.59+.47*smoothstep(1.37,3.8,level);
+          face=mix(face,mix(bankSoil,foliage,leaves),1.-smoothstep(68.,230.,distanceHit));
+        }
         float reliefLight=(previous.w*previous.w*36.-relief)/max(1.,reach-last);
         vec3 surfaceColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
         float visible=smoothstep(-.54,-.22,ray.z)*(1.-smoothstep(.24,.39,ray.z));

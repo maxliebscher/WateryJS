@@ -709,6 +709,28 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 				}
 
+				if ( ( ( place > 2.5 ) && ( place < 3.5 ) ) && ( distanceHit < 230. ) ) {
+
+					// A steep scarp exposes layered silt under a thin root mat.
+					// Anchor vertical detail at the bank rather than projecting
+					// it onto a receding water plane.
+
+					let toe: vec2f = cam.xy + ( bearing * reach );
+					let wall: f32 = dot( toe, vec2f( .94, .342 ) );
+					let fissure: vec4f = noiseAt( vec2f( wall + ( .18 * height ), height ) / vec2f( 12., 37. ) );
+					let root: f32 = 1. - smoothstep( .012, .065, abs( fissure.x + ( .31 * fleck.z ) ) );
+					let level: f32 = ( height + ( .12 * fissure.w ) ) + ( .19 * fleck.z );
+					let seam: f32 = smoothstep( .04, .16, abs( level - .48 ) );
+					var bankSoil: vec3f = mix( vec3f( .129, .092, .057 ), vec3f( .474, .321, .191 ), smoothstep( .08, .84, level ) );
+					bankSoil *= ( ( .75 + ( .28 * seam ) ) + ( .39 * fissure.y ) ) + ( .28 * fleck.x );
+					bankSoil = mix( bankSoil, vec3f( .164, .109, .068 ), root * smoothstep( .27, .85, level ) );
+					let leaves: f32 = smoothstep( .95, 1.43, level + ( .36 * fissure.y ) );
+					var foliage: vec3f = mix( vec3f( .062, .121, .056 ), vec3f( .239, .335, .106 ), sat( ( .41 + fleck.w ) + fissure.y ) );
+					foliage *= .59 + ( .47 * smoothstep( 1.37, 3.8, level ) );
+					face = mix( face, mix( bankSoil, foliage, leaves ), 1. - smoothstep( 68., 230., distanceHit ) );
+
+				}
+
 				let reliefLight: f32 = ( ( ( previous.w * previous.w ) * 36. ) - relief ) / max( 1., reach - last );
 				var surfaceColor: vec3f = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
 				let visible: f32 = smoothstep( -.54, -.22, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) );
