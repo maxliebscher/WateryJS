@@ -122,6 +122,17 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
     float flood=smoothstep(113.,548.,-p.y+139.*n.z);
     float edge=-.012*(p.y+298.+221.*n.z+99.*n.w+32.*f.y+52.*sin(.009*p.x)+81.*exp(-abs(fanUV.x)*.005));
     float terrace=-.66-.000011*fanUV.x*fanUV.x+.43*n.w+.13*f.x;
+    // Older braid belts are mostly filled. Compaction leaves damp
+    // gravel swales on the flanks and ponds in former deep runs.
+    float flank=smoothstep(235.,495.,abs(fanUV.x));
+    if(flank>0.){
+      float abandoned=fanUV.x-sign(fanUV.x)*(513.+.22*p.y+147.*n.z);
+      vec2 course=vec2(abandoned+.28*p.y+74.*sin(p.y*.008),p.y+167.*n.w);
+      float remnant=basin(course).g;
+      float fill=-1.52+1.79*remnant+.48*n.w+.21*f.z;
+      float limit=1.-smoothstep(825.,1110.,abs(p.y));
+      terrace=mix(terrace,max(terrace,fill),flank*limit);
+    }
     return max(edge,max(terrace,braid+.12*f.y+.39*flood));
   }
   if(place<3.5){
@@ -811,6 +822,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec3 dry=vec3(.594,.493,.351)*(1.+.32*ridge);
     vec3 pebbles=mix(vec3(.294,.284,.256),dry,smoothstep(.04,.64,-d+.34*ridge));
     pebbles*=1.-.26*litter*(1.-smoothstep(.15,.83,footprint));
+    float damp=smoothstep(265.,529.,abs(wash.x))*(1.-smoothstep(.72,1.54,-d));
+    vec3 willow=mix(vec3(.214,.297,.133),vec3(.417,.35,.209),sat(.42+n.z+f.x));
+    land=mix(land,willow,damp);
     land=mix(land,pebbles,gravel);
   }
   if(place>2.5 && place<3.5){

@@ -179,7 +179,23 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 		let braid: f32 = ( ( 255. * basin( fanUV ).g ) - 64. ) / 32.;
 		let flood: f32 = smoothstep( 113., 548., -p.y + ( 139. * n.z ) );
 		let edge: f32 = -.012 * ( ( ( ( ( ( p.y + 298. ) + ( 221. * n.z ) ) + ( 99. * n.w ) ) + ( 32. * f.y ) ) + ( 52. * sin( .009 * p.x ) ) ) + ( 81. * exp( -abs( fanUV.x ) * .005 ) ) );
-		let terrace: f32 = ( ( -.66 - ( ( .000011 * fanUV.x ) * fanUV.x ) ) + ( .43 * n.w ) ) + ( .13 * f.x );
+		var terrace: f32 = ( ( -.66 - ( ( .000011 * fanUV.x ) * fanUV.x ) ) + ( .43 * n.w ) ) + ( .13 * f.x );
+
+		// Older braid belts are mostly filled. Compaction leaves damp
+		// gravel swales on the flanks and ponds in former deep runs.
+
+		let flank: f32 = smoothstep( 235., 495., abs( fanUV.x ) );
+
+		if ( flank > 0. ) {
+
+			let abandoned: f32 = fanUV.x - ( sign( fanUV.x ) * ( ( 513. + ( .22 * p.y ) ) + ( 147. * n.z ) ) );
+			let course: vec2f = vec2f( ( abandoned + ( .28 * p.y ) ) + ( 74. * sin( p.y * .008 ) ), p.y + ( 167. * n.w ) );
+			let remnant: f32 = basin( course ).g;
+			let fill: f32 = ( ( -1.52 + ( 1.79 * remnant ) ) + ( .48 * n.w ) ) + ( .21 * f.z );
+			let limit: f32 = 1. - smoothstep( 825., 1110., abs( p.y ) );
+			terrace = mix( terrace, max( terrace, fill ), flank * limit );
+
+		}
 
 		return max( edge, max( terrace, ( braid + ( .12 * f.y ) ) + ( .39 * flood ) ) );
 
@@ -1099,6 +1115,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let dry: vec3f = vec3f( .594, .493, .351 ) * ( 1. + ( .32 * ridge ) );
 		var pebbles: vec3f = mix( vec3f( .294, .284, .256 ), dry, smoothstep( .04, .64, -d + ( .34 * ridge ) ) );
 		pebbles *= 1. - ( ( .26 * litter ) * ( 1. - smoothstep( .15, .83, footprint ) ) );
+		let damp: f32 = smoothstep( 265., 529., abs( wash.x ) ) * ( 1. - smoothstep( .72, 1.54, -d ) );
+		let willow: vec3f = mix( vec3f( .214, .297, .133 ), vec3f( .417, .35, .209 ), sat( ( .42 + n.z ) + f.x ) );
+		land = mix( land, willow, damp );
 		land = mix( land, pebbles, gravel );
 
 	}
