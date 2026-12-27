@@ -451,9 +451,9 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
           rod(base,fork,.018,.012,c,6)
           for(let k=0;k<(light?1:2);k++){
             const l=r*(.168+.141*rand()-.071*d+.052*cos(2*a))
-            const b=a+s*(1+k)
-            const w=r*(.029+.021*rand())
-            const tip=fork.clone().add(radial(b,.42*l,l))
+            const b=a+s*(1+k)+.34*sin(i+j*3+k)
+            const w=r*(.024+.018*rand())
+            const tip=fork.clone().add(radial(b,(.29+.36*d)*l,l*(.91+.14*sin(j*4+b))))
             if(j>=5&&s===1&&!k&&sin(a)>0)shelters.push({tip,a,w})
             grid(7,6,c,(u,t)=>{
               const width=w*(1-.37*t+.09*sin(u*19+5*t))
@@ -461,11 +461,30 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
               q.add(radial(b,.074*r*t*(1-t)))
               return [q,.56+.94*t,0,1]
             })
-            mound(tip,w*.75,w*.94,c.clone().lerp(new Color(0xfffbc3),.58),8)
+            // The axial calice rises out of a narrower neck. Crowded
+            // interior branches stay single while exposed ends bifurcate.
+            const phase=tau*rand()
+            const ivory=c.clone().lerp(new Color(0xfffbc3),.49)
+            function calice(o,direction,scale){
+              grid(10,6,ivory,(u,t)=>{
+                const flute=.07*cos(5*tau*u+phase)
+                const width=w*scale*(.69-.37*t*t+flute)*(t===1?.12:1)
+                const height=w*scale*(t===1?.49:1.26*sin(1.69*t)-.28)
+                const q=o.clone().add(radial(direction,.32*height,height))
+                return [q.add(radial(tau*u,width)),t===1?.18:.87+.61*t,0,.9]
+              })
+            }
+            calice(tip,b,1)
+            if(d>.45&&sin(phase)>.26){
+              const stem=fork.clone().lerp(tip,.53)
+              const shoot=stem.clone().add(radial(b+1.81,w*1.95,l*.36))
+              rod(stem,shoot,w*.69,w*.39,c,7)
+              calice(shoot,b+1.81,.69)
+            }
             // Radial corallites bud along the outer face below the axial tip.
-            if(!light&&!preview)for(let m=0;m<4;m++){
+            if(!light&&!preview)for(let m=0;m<6;m++){
               const azimuth=b+2.4*m
-              const origin=fork.clone().lerp(tip,.29+.155*m)
+              const origin=fork.clone().lerp(tip,.26+.123*m)
               grid(6,4,c,(u,t)=>{
                 const lip=w*(.44-.11*t)*(t===1?.44:1)
                 const q=origin.clone().add(radial(azimuth,w*(.5+.61*t),w*(t===1?.48:t)))
