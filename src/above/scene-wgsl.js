@@ -327,7 +327,7 @@ fn woodland( site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
 
 fn tussocks( p: vec2f, f: vec4f ) -> f32 {
 
-	let tuft: vec4f = crownAt( ( p + ( 2.7 * f.xy ) ) / vec2f( 48., 71. ) );
+	let tuft: vec4f = crownAt( ( p + ( 2.7 * f.xy ) ) / vec2f( 32., 43. ) );
 
 	return smoothstep( .08, .72, tuft.x ) * smoothstep( -.28, .25, f.z + ( .24 * tuft.w ) );
 
@@ -552,7 +552,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	let roof: f32 = smoothstep( .031, .28, -ray.z ) * smoothstep( 3., 21., cam.z );
 	let shift: vec2f = groundHit - p;
 	let trust: f32 = 1. - smoothstep( 6., 21., length( shift ) );
-	p += ( ( shift * roof ) * occlusionWeight ) * trust;
+	let lowReeds: f32 = 1. - smoothstep( .0, .5, abs( place - 1. ) );
+	p += ( ( ( shift * roof ) * occlusionWeight ) * trust ) * ( 1. - ( .84 * lowReeds ) );
 
 	// Each catchment has its own wind bearing and available fetch.
 
@@ -1114,9 +1115,25 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let dormant: f32 = smoothstep( -.17, .29, ( patchwork.x + ( .49 * n.z ) ) + ( .17 * g.z ) );
 		let canopyTone: vec3f = mix( vec3f( .148, .251, .139 ), vec3f( .361, .352, .22 ), dormant );
 		land = mix( land, canopyTone * ( ( .92 + ( .48 * patchwork.w ) ) + ( .32 * tuft.w ) ), .63 * lush );
-		let resolvedTuft: f32 = 1. - smoothstep( .17, 1.8, footprint );
+		let resolvedTuft: f32 = 1. - smoothstep( .17, 1.8, mix( footprint, min( span, 3. ), .53 ) );
 		let clump: f32 = tussocks( p, f ) * resolvedTuft;
 		let lee: f32 = tussocks( p + ( sun.xy * 1.7 ), f ) * resolvedTuft;
+
+		// A clump can obscure the ground behind it. Project the top
+		// and middle of the rush bed along the local viewing direction.
+
+		var overhang: f32 = 0.;
+
+		if ( ( ( d < .32 ) && ( resolvedTuft > .0 ) ) && ( ray.z > -.92 ) ) {
+
+			let parallax: vec2f = ray.xy * ( .83 / max( .21, -ray.z ) );
+			let upper: f32 = tussocks( p - parallax, f );
+			let middle: f32 = tussocks( p - ( .49 * parallax ), f );
+			overhang = max( smoothstep( .57, .98, upper ), smoothstep( .36, .84, middle ) );
+			overhang *= resolvedTuft * ( 1. - smoothstep( .03, .32, d ) );
+
+		}
+
 		let highWater: f32 = ( ( -d + ( .12 * f.y ) ) + ( .09 * tuft.w ) ) + ( .14 * clump );
 		let wrack: f32 = 1. - smoothstep( .018, .056, abs( highWater - .13 ) );
 		let reeds: f32 = smoothstep( -.19, .13, ( tuft.y + f.w ) + ( .67 * n.x ) );
@@ -1133,6 +1150,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		land = mix( land, stems * ( .79 + ( .55 * clump ) ), fringe * clump ) * ( 1. - ( .51 * shade ) );
 		land = mix( land, canopyTone * ( .97 + ( .39 * patchwork.w ) ), smoothstep( 4., 13., footprint ) * .88 );
 		water = mix( water, stems, clump * ( 1. - smoothstep( .0, .17, d ) ) ) * ( 1. - ( .46 * shade ) );
+		let blades: vec3f = stems * ( ( .79 + ( .41 * tuft.x ) ) + ( .24 * overhang ) );
+		land = mix( land, blades, overhang * .69 );
+		water = mix( water, blades, overhang * .63 );
 
 	}
 

@@ -218,7 +218,7 @@ float woodland(float site,float rise,vec4 n,vec4 shrub){
 // Tussocks break up the contact line at metre scale. The same patches
 // affect the skyline, the rush canopy and the water in their lee.
 float tussocks(vec2 p,vec4 f){
-  vec4 tuft=crownAt((p+2.7*f.xy)/vec2(48.,71.));
+  vec4 tuft=crownAt((p+2.7*f.xy)/vec2(32.,43.));
   return smoothstep(.08,.72,tuft.x)*smoothstep(-.28,.25,f.z+.24*tuft.w);
 }
 // Angular height and radiance of one depth layer. Reuse its horizon
@@ -377,7 +377,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float roof=smoothstep(.031,.28,-ray.z)*smoothstep(3.,21.,cam.z);
   vec2 shift=groundHit-p;
   float trust=1.-smoothstep(6.,21.,length(shift));
-  p+=shift*roof*occlusionWeight*trust;
+  float lowReeds=1.-smoothstep(.0,.5,abs(place-1.));
+  p+=shift*roof*occlusionWeight*trust*(1.-.84*lowReeds);
   // Each catchment has its own wind bearing and available fetch.
   float marine=1.-smoothstep(.0,1.,place);
   float fetch=mix(.22+.23*sin(2.4*place)*sin(2.4*place),1.,marine);
@@ -810,9 +811,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float dormant=smoothstep(-.17,.29,patchwork.x+.49*n.z+.17*g.z);
     vec3 canopyTone=mix(vec3(.148,.251,.139),vec3(.361,.352,.22),dormant);
     land=mix(land,canopyTone*(.92+.48*patchwork.w+.32*tuft.w),.63*lush);
-    float resolvedTuft=1.-smoothstep(.17,1.8,footprint);
+    float resolvedTuft=1.-smoothstep(.17,1.8,mix(footprint,min(span,3.),.53));
     float clump=tussocks(p,f)*resolvedTuft;
     float lee=tussocks(p+sun.xy*1.7,f)*resolvedTuft;
+    // A clump can obscure the ground behind it. Project the top
+    // and middle of the rush bed along the local viewing direction.
+    float overhang=0.;
+    if(d<.32 && resolvedTuft>.0 && ray.z>-.92){
+      vec2 parallax=ray.xy*(.83/max(.21,-ray.z));
+      float upper=tussocks(p-parallax,f);
+      float middle=tussocks(p-.49*parallax,f);
+      overhang=max(smoothstep(.57,.98,upper),smoothstep(.36,.84,middle));
+      overhang*=resolvedTuft*(1.-smoothstep(.03,.32,d));
+    }
     float highWater=-d+.12*f.y+.09*tuft.w+.14*clump;
     float wrack=1.-smoothstep(.018,.056,abs(highWater-.13));
 
@@ -830,6 +841,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     land=mix(land,stems*(.79+.55*clump),fringe*clump)*(1.-.51*shade);
     land=mix(land,canopyTone*(.97+.39*patchwork.w),smoothstep(4.,13.,footprint)*.88);
     water=mix(water,stems,clump*(1.-smoothstep(.0,.17,d)))*(1.-.46*shade);
+    vec3 blades=stems*(.79+.41*tuft.x+.24*overhang);
+    land=mix(land,blades,overhang*.69);
+    water=mix(water,blades,overhang*.63);
   }
   if(place>1.5 && place<2.5){
 
