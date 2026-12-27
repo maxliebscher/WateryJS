@@ -73,12 +73,12 @@ export function impact(scene,mesh,res,seed,bursts=false){
                 dx+spread*nz,launch*flight,dz-spread*nx,radius,0]
               if(mesh.at(d[0],d[1],d[2])>radius&&density(d[0],d[1],d[2])<75)drops.push(d)
             }
-            continue
+          }else{
+            const kick=(.21+.53*random())*impulse/scale
+            const d=[u,v+h,w,.56*speed[0]+kick*a*inv,(.37+random()*.61)*impulse/scale,
+              -.56*speed[1]+kick*c*inv,(.0004+.00148*random()**2)/scale,0]
+            if(mesh.at(d[0],d[1],d[2])>d[6]&&density(d[0],d[1],d[2])<75)drops.push(d)
           }
-          const kick=(.21+.53*random())*impulse/scale
-          const d=[u,v+h,w,.56*speed[0]+kick*a*inv,(.37+random()*.61)*impulse/scale,
-            -.56*speed[1]+kick*c*inv,(.0004+.00148*random()**2)/scale,0]
-          if(mesh.at(d[0],d[1],d[2])>d[6]&&density(d[0],d[1],d[2])<75)drops.push(d)
         }
       }
       const flux=down[i]<0?0:mass*(.16+.48*mass)

@@ -77,7 +77,8 @@ test('impact fans shed 2–12 mm drops and expire in the absence of water',()=>{
   for(let i=0;i<density.length;i++)if(Math.floor(i/n)%(res+2)<=9)density[i]=120
   let sheets=0,large=0
   for(let i=0;i<12;i++){
-    const {fans,drops}=step({density},speed)
+    const {fans,drops,film}=step({density},speed)
+    assert.ok(film[0]>0)
     for(const fan of fans){
       assert.equal(fan.length,9)
       assert.ok(fan.every(Number.isFinite))
