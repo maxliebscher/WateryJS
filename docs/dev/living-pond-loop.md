@@ -252,3 +252,13 @@ Re-rendered all eight views in WebGL 2 high at 416 × 234 from the fixed camera,
 104. Chamber wide, close and eye. Blocked detail, overlapping pipes and hidden light. Tried opening each well alone. Lowered both service caps and routed twin feeds around the opening. The rear diffuser now shows between the risers, though the front coupling is still heavy at eye level.
 105. Pond wide, eye and macro. Regular folds, pristine outlines and uniform ochre. Followed decay through tissue, edges and shadow triangles, varying the vein intervals. Visible gaps and darkened margins now carry across folds. Long blades still sit quite straight.
 106. Glasshouse wide, eye and detail. Flat wall, evenly spaced fronds and weak reflected structure. Instanced the rails and braces behind the planted bank and varied rosette height with depth. Uprights now cross the reflected canopy and frame distinct gaps. Thin fronds still alias.
+
+### Checks after pass 106
+
+All eight low views selected WebGPU on SwiftShader at 320 × 180. Inspected enlarged centres of four frames 50 ms apart after a touch. The pond opens and the film bands continue moving. The rock remains the cut. The wet face still blurs under the foam, and fern tips break into pixels. Hold new studies.
+
+WebGL 2 on Chromium SwiftShader, local server. A single high 1280 × 720 pond navigation with centre pixel readback gave a first canopy at 4.92 s and ready at 22.32 s. The preview meets eight seconds. Interaction misses it.
+
+High layer update only, median of 80 after 20 warmups at 320 × 180 in ms, excluding reflection callbacks and draws. Rock 5.7, salt 2.3, spring 5.0, film 4.8, pollen 4.8, chamber 0.1. Low 512 × 288 full frame including synchronized readback, median of ten after four warmups in ms. Rock 353.7, spring 264.8, salt 149.5. These software measurements cannot establish the laptop GPU frame rate.
+
+Shader check and 451 tests passed in isolation.
