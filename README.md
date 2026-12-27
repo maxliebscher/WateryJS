@@ -70,7 +70,7 @@ In [Beach](https://maxliebscher.github.io/WateryJS/?study=swash&view=reef), watc
   <a href="https://maxliebscher.github.io/WateryJS/?study=freeze&amp;view=step"><img src="docs/media/ice.webp" width="49%" alt="The rim of a frozen lake breaks into floating plates beneath a boot"></a>
 </p>
 
-**[Explore seasonal ice](https://maxliebscher.github.io/WateryJS/examples/ice-studies.html)** in WebGPU or WebGL 2. Drag to tilt the lake, follow the [low sun](https://maxliebscher.github.io/WateryJS/examples/ice-studies.html?view=grazing), step on a [frozen puddle](https://maxliebscher.github.io/WateryJS/examples/ice-studies.html?view=puddle) or inspect [needle ice](https://maxliebscher.github.io/WateryJS/examples/ice-studies.html?view=vessel). The age slider takes each surface from first skin to old ice. [Integration guide](docs/seasonal-ice.md)
+**[Seasonal ice](docs/seasonal-ice.md)** in WebGPU or WebGL 2. Start the development server and open `examples/ice-studies.html`: tilt the lake, look into the low sun, step on a frozen puddle or inspect needle ice. The age slider takes each surface from first skin to old ice.
 
 **[Explore the breaking wave](https://maxliebscher.github.io/WateryJS/examples/barrel.html)** in WebGL 2. Drag to orbit, switch between Outside and Tube, or slow the break to quarter speed. [Lite mode](https://maxliebscher.github.io/WateryJS/examples/barrel.html?quality=lite) reduces the load on integrated graphics. [Local setup](docs/barrel.md)
 
