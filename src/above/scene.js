@@ -136,7 +136,7 @@ float wake(vec2 q,float detail){
 }
 // Warp a periodic crown field with the same displacement on both passes.
 vec4 stand(vec2 p,vec4 terrain){
-  return crownAt((p+31.*terrain.zw)/192.);
+  return crownAt((p+43.*terrain.zw)/283.);
 }
 float woodland(float site,float rise,vec4 n,vec4 shrub){
   float wooded=1.-smoothstep(3.,4.,site);
@@ -328,7 +328,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float phase=.134*(reach+14.*n.x+7.*n.z+shoal*6.)+t*1.08;
   float incoming=mix(cos(phase)*(.19+.67*shoal),cos(.175*path-t*1.05),diffract);
   slope+=marine*.023*incoming*mix(vec2(.12,1.),normalize(tip+vec2(.01)),diffract)*(1.-.7*shadow);
-  float grass=smoothstep(.06,.32,n.z+.25*f.w+.18*g.x*(1.-smoothstep(.23,2.,footprint)))*smoothstep(1.,4.,d);
+  // Rotate and bend the bed coordinates before thresholding, so broad
+  // meadow margins and individual patches do not share lattice axes.
+  vec2 bedUV=vec2(.798*p.x+.603*p.y,.798*p.y-.603*p.x);
+  vec4 shoalPatch=noiseAt((bedUV+f.xy*14.+n.zw*57.)/vec2(379.,226.));
+  float meadowEdge=n.z+.31*shoalPatch.y+.16*f.w+.11*g.x*(1.-smoothstep(.23,2.,footprint));
+  float grass=smoothstep(.04,.31,meadowEdge)*smoothstep(1.,4.,d);
   vec3 sand=vec3(.87,.815,.69);
   vec3 bottom=mix(sand,vec3(.135,.23,.145),grass);
   float stone=(1.-smoothstep(2.,6.,d))*(1.-smoothstep(-540.,-465.,p.x))*smoothstep(-.13,.14,f.y+.47*g.z);
@@ -349,7 +354,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
         float gain=(346.*wave(entry/26.4,t/6.4,0.).w+128.)/52.;
         focus=(gain-1.)*.26*(1.-smoothstep(.06,.68,footprint));
       }
-      float meadow=smoothstep(.04,.28,n.z+.36*bedPatch.w+.29*detail.y)*smoothstep(.88,3.8,d);
+      float meadow=smoothstep(.04,.28,meadowEdge+.23*bedPatch.w+.29*detail.y)*smoothstep(.88,3.8,d);
       float exposure=smoothstep(.0,.48,d)*(1.-smoothstep(8.,15.,d));
       bottom=mix(bottom,vec3(.112,.196,.137),.74*meadow*exposure);
       bottom*=1.+exposure*(.13*bedPatch.x+.18*detail.w+focus+.048*ripple*(1.-smoothstep(.06,.32,footprint)));
@@ -480,7 +485,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 refl=reflect(ray,normal);
   float fresnel=.022+.91*pow(1.-sat(dot(-ray,normal)),5.);
   float group=smoothstep(-.24,.36,n.w+.58*f.z+.18*sin(.027*p.x+.019*p.y));
-  water+=vec3(.008,.015,.013)*(cos(phase)+.54*cos(phase*1.31+f.y+3.*n.x))*(1.-shadow)*(1.-resolved)*group*marine;
+  water+=vec3(.005,.009,.007)*(cos(phase)+.54*cos(phase*1.31+f.y+3.*n.x))*(1.-shadow)*(1.-resolved)*group*marine*shoal;
   if(place<.5){
     // Outgoing cylindrical wave from the end of the breakwater.
     float radius=length(tip);
@@ -670,16 +675,19 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   if(d<-.25 && place<3.5){
     vec4 tree=stand(p,n);
     float cover=woodland(place,-d,n,f)*(1.-bare);
-    float visibleTree=1.-smoothstep(.41,2.4,footprint);
+    if(place<.5){cover*=smoothstep(10.,17.,mole(p));}
+    float visibleTree=1.-smoothstep(1.7,4.6,footprint);
     float mask=cover*mix(.58,smoothstep(.06,.32,tree.x),visibleTree);
     vec3 crownNormal=normalize(vec3(2.*tree.yz-vec2(1.),.67));
     float diffuse=sat(dot(crownNormal,sun));
     vec3 foliage=mix(vec3(.065,.139,.085),vec3(.275,.366,.138),mix(.5,tree.w,visibleTree));
-    float filtered=1.-smoothstep(.52,3.8,footprint);
+    float filtered=1.-smoothstep(1.5,4.1,footprint);
     foliage*=mix(1.,.56+diffuse+.39*g.w,filtered);
     vec4 caster=stand(p+sun.xy*5.4,n);
-    float shade=cover*visibleTree*smoothstep(.14,.41,caster.x-tree.x);
-    land=mix(land,foliage,mask)* (1.-.41*shade);
+    vec4 upper=stand(p+sun.xy*10.8,n);
+    float obstruction=max(caster.x-.15,upper.x-.39)-tree.x;
+    float shade=cover*visibleTree*smoothstep(-.06,.31,obstruction);
+    land=mix(land,foliage,mask)*mix(vec3(1.),vec3(.39,.48,.61),shade);
   }
   // Compare occupied height with the sun ray at a footprint-sized step.
   // This includes bare banks, low reed beds and the tops of tree crowns.

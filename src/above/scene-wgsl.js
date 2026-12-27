@@ -206,7 +206,7 @@ fn wake( q: vec2f, detail: f32 ) -> f32 {
 
 fn stand( p: vec2f, terrain: vec4f ) -> vec4f {
 
-	return crownAt( ( p + ( 31. * terrain.zw ) ) / 192. );
+	return crownAt( ( p + ( 43. * terrain.zw ) ) / 283. );
 
 }
 
@@ -472,7 +472,14 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let phase: f32 = ( .134 * ( ( ( reach + ( 14. * n.x ) ) + ( 7. * n.z ) ) + ( shoal * 6. ) ) ) + ( t * 1.08 );
 	let incoming: f32 = mix( cos( phase ) * ( .19 + ( .67 * shoal ) ), cos( ( .175 * path ) - ( t * 1.05 ) ), diffract );
 	slope += ( ( ( marine * .023 ) * incoming ) * mix( vec2f( .12, 1. ), normalize( tip + vec2f( .01 ) ), diffract ) ) * ( 1. - ( .7 * shadow ) );
-	let grass: f32 = smoothstep( .06, .32, ( n.z + ( .25 * f.w ) ) + ( ( .18 * g.x ) * ( 1. - smoothstep( .23, 2., footprint ) ) ) ) * smoothstep( 1., 4., d );
+
+	// Rotate and bend the bed coordinates before thresholding, so broad
+	// meadow margins and individual patches do not share lattice axes.
+
+	let bedUV: vec2f = vec2f( ( .798 * p.x ) + ( .603 * p.y ), ( .798 * p.y ) - ( .603 * p.x ) );
+	let shoalPatch: vec4f = noiseAt( ( ( bedUV + ( f.xy * 14. ) ) + ( n.zw * 57. ) ) / vec2f( 379., 226. ) );
+	let meadowEdge: f32 = ( ( n.z + ( .31 * shoalPatch.y ) ) + ( .16 * f.w ) ) + ( ( .11 * g.x ) * ( 1. - smoothstep( .23, 2., footprint ) ) );
+	let grass: f32 = smoothstep( .04, .31, meadowEdge ) * smoothstep( 1., 4., d );
 	let sand: vec3f = vec3f( .87, .815, .69 );
 	var bottom: vec3f = mix( sand, vec3f( .135, .23, .145 ), grass );
 	var stone: f32 = ( ( 1. - smoothstep( 2., 6., d ) ) * ( 1. - smoothstep( -540., -465., p.x ) ) ) * smoothstep( -.13, .14, f.y + ( .47 * g.z ) );
@@ -501,7 +508,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 			}
 
-			let meadow: f32 = smoothstep( .04, .28, ( n.z + ( .36 * bedPatch.w ) ) + ( .29 * detail.y ) ) * smoothstep( .88, 3.8, d );
+			let meadow: f32 = smoothstep( .04, .28, ( meadowEdge + ( .23 * bedPatch.w ) ) + ( .29 * detail.y ) ) * smoothstep( .88, 3.8, d );
 			let exposure: f32 = smoothstep( .0, .48, d ) * ( 1. - smoothstep( 8., 15., d ) );
 			bottom = mix( bottom, vec3f( .112, .196, .137 ), ( .74 * meadow ) * exposure );
 			bottom *= 1. + ( exposure * ( ( ( ( .13 * bedPatch.x ) + ( .18 * detail.w ) ) + focus ) + ( ( .048 * ripple ) * ( 1. - smoothstep( .06, .32, footprint ) ) ) ) );
@@ -664,7 +671,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let refl: vec3f = reflect( ray, normal );
 	let fresnel: f32 = .022 + ( .91 * pow( 1. - sat( dot( -ray, normal ) ), 5. ) );
 	let group: f32 = smoothstep( -.24, .36, ( n.w + ( .58 * f.z ) ) + ( .18 * sin( ( .027 * p.x ) + ( .019 * p.y ) ) ) );
-	water += ( ( ( ( vec3f( .008, .015, .013 ) * ( cos( phase ) + ( .54 * cos( ( ( phase * 1.31 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - shadow ) ) * ( 1. - resolved ) ) * group ) * marine;
+	water += ( ( ( ( ( vec3f( .005, .009, .007 ) * ( cos( phase ) + ( .54 * cos( ( ( phase * 1.31 ) + f.y ) + ( 3. * n.x ) ) ) ) ) * ( 1. - shadow ) ) * ( 1. - resolved ) ) * group ) * marine ) * shoal;
 
 	if ( place < .5 ) {
 
@@ -903,17 +910,26 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( ( d < -.25 ) && ( place < 3.5 ) ) {
 
 		let tree: vec4f = stand( p, n );
-		let cover: f32 = woodland( place, -d, n, f ) * ( 1. - bare );
-		let visibleTree: f32 = 1. - smoothstep( .41, 2.4, footprint );
+		var cover: f32 = woodland( place, -d, n, f ) * ( 1. - bare );
+
+		if ( place < .5 ) {
+
+			cover *= smoothstep( 10., 17., mole( p ) );
+
+		}
+
+		let visibleTree: f32 = 1. - smoothstep( 1.7, 4.6, footprint );
 		let mask: f32 = cover * mix( .58, smoothstep( .06, .32, tree.x ), visibleTree );
 		let crownNormal: vec3f = normalize( vec3f( ( 2. * tree.yz ) - vec2f( 1. ), .67 ) );
 		let diffuse: f32 = sat( dot( crownNormal, sun ) );
 		var foliage: vec3f = mix( vec3f( .065, .139, .085 ), vec3f( .275, .366, .138 ), mix( .5, tree.w, visibleTree ) );
-		let filtered: f32 = 1. - smoothstep( .52, 3.8, footprint );
+		let filtered: f32 = 1. - smoothstep( 1.5, 4.1, footprint );
 		foliage *= mix( 1., ( .56 + diffuse ) + ( .39 * g.w ), filtered );
 		let caster: vec4f = stand( p + ( sun.xy * 5.4 ), n );
-		let shade: f32 = ( cover * visibleTree ) * smoothstep( .14, .41, caster.x - tree.x );
-		land = mix( land, foliage, mask ) * ( 1. - ( .41 * shade ) );
+		let upper: vec4f = stand( p + ( sun.xy * 10.8 ), n );
+		let obstruction: f32 = max( caster.x - .15, upper.x - .39 ) - tree.x;
+		let shade: f32 = ( cover * visibleTree ) * smoothstep( -.06, .31, obstruction );
+		land = mix( land, foliage, mask ) * mix( vec3f( 1. ), vec3f( .39, .48, .61 ), shade );
 
 	}
 
