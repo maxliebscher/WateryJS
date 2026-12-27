@@ -17,7 +17,7 @@ export function plan([view='tube',first='50',last=first,samples='96',mode='rende
       [process.execPath,'tools/film/impact.mjs',peel,impact,'32','79','8000000'])
   }
   steps.push(['blender','-b','--factory-startup','--python-exit-code','1','--python',
-    'tools/film/wave.py','--',film,view,first,last,root+'/png18/'+view,samples])
+    'tools/film/wave.py','--',film,view,first,last,root+'/png19/'+view,samples])
   return {steps,impact}
 }
 

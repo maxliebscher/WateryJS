@@ -16,17 +16,18 @@ The arguments are view, first frame, last frame (inclusive), Cycles samples and 
 | --- | --- | --- |
 | build | GPU solve through frame 80 in g14 | Raw checkpoints and all steps below |
 | export | Existing g14 frames 24–80 | peel15, film15 and impact16-stable for frames 32–79, then PNGs |
-| render (default) | Existing film15 and impact16-stable, plus peel15 for tube | png18/VIEW/NNNNN.png |
+| render (default) | Existing film15 and impact16-stable, plus peel15 for tube | png19/VIEW/NNNNN.png |
 
 The current revisions need only rendering. For phased tube shots keep peel15/config.json and the raw files for the shot plus 50.raw. Set WATERY_PEEL to override the default sibling path. If these were discarded, regenerate only the phased markers from the matching g14 solve with `node tools/film/peel.mjs .barrel-cache/g14 .barrel-cache/peel15`. The two exterior shots use only the film and impact caches. To update the affected ranges run
 
 ```sh
-node tools/film/render.mjs headland 32 39 96
-node tools/film/render.mjs headland 72 79 96
-node tools/film/render.mjs tube 48 53 96
+node tools/film/render.mjs headland 32 41 96
+node tools/film/render.mjs headland 70 79 96
 ```
 
-The inner wall uses the marker positions at frame 50 as a three-dimensional chart. The renderer streams corresponding rows from the current frame and anchor, filters displacement and interpolates it to the surface. This avoids changing the chart origin when rendering a subset. Expect increasing stretch far from the anchor. Rim jets use the strip in tank coordinates and a staggered clock. The opening shot filters connected surface neighbours and fades optical coverage at the boundary. The closing shot estimates touchdown from descending vertices, adds a ballistic spray crown and tints the foam at its base. This secondary spray is a rendering approximation.
+The inner wall uses the marker positions at frame 50 as a three-dimensional chart. The renderer streams corresponding rows from the current frame and anchor, filters displacement and interpolates it to the surface. This avoids changing the chart origin when rendering a subset. Expect increasing stretch far from the anchor. Rim jets use the strip in tank coordinates and a staggered clock. The opening shot filters connected surface neighbours and fades optical coverage at the boundary. Headland reuses the full film15 mesh sequence. Even a single closing frame reads history starting at frame 64. Keep these WWF files in place. The renderer does not rewrite either export.
+
+The closing shot searches 25 cm lanes in tank coordinates. In each lane a downward-moving surface sample must connect along short mesh edges to low water. An air gap fails this check even when both sheets enter the same height band. Each lane retains its first bridge, launch point and velocity. Drop IDs are the lane and birth slot. The crown develops over about eight frames and falls back under gravity. The opening and closing corrections blend to zero at frames 42 and 69 respectively. The bridge criterion is a surface proxy. A low-resolution mesh can join early or miss a narrow connection. The secondary spray is a rendering approximation.
 
 To render the entire exterior track and an outside still run
 
@@ -62,7 +63,7 @@ node tools/film/wave-export.mjs .barrel-cache/peel15 .barrel-cache/film15 32 79
 node tools/film/impact.mjs .barrel-cache/peel15 .barrel-cache/impact16-stable 32 79 8000000
 export WATERY_IMPACT=.barrel-cache/impact16-stable
 python3 tools/film/track_check.py .barrel-cache/film15 "$WATERY_IMPACT" 32 79
-blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film15 headland 32 79 .barrel-cache/png18/headland 96
+blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film15 headland 32 79 .barrel-cache/png19/headland 96
 ```
 
 The phase export reuses material order and fixed transverse labels from frame 24. A delay of 2.12 frames per metre changes the progression of contact while the source clock runs at unit speed away from the cache ends. Cubic Hermite interpolation uses bracketing velocities. A translating frame compensates for forward propagation, and the velocity includes its derivative. Soft limits compress time near frames 24 and 80. This is a cinematic reconstruction. It does not solve pressure again or enforce the original bed after the shift. Do not resume a solver from these frames. The exporter atomically replaces each frame and skips complete files on restart.

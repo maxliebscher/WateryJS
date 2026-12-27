@@ -450,6 +450,16 @@ def ocean():
     air = node(tree, "Attribute", attribute_name="air").outputs["Fac"]
     frothy = ramp(tree, air, .18, .98, (0,)*3, (1,)*3)
     white = calc(tree, "MAXIMUM", frothy, calc(tree, "MAXIMUM", core, streak))
+    if view == "headland":
+        opening_mask = node(tree,"Attribute",attribute_name="shoulder_blend").outputs["Fac"]
+        closing = node(tree,"Attribute",attribute_name="closing").outputs["Fac"]
+        impact = node(tree,"Attribute",attribute_name="impact_front").outputs["Fac"]
+        boundary = calc(tree,"MAXIMUM",opening_mask,closing)
+        fibres = ramp(tree, fine,.43,.64,(.05,)*3,(1,)*3)
+        broken_sheet = calc(tree,"MULTIPLY",boundary,calc(tree,"SUBTRACT",1,fibres))
+        white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,broken_sheet))
+        white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",closing,.76)))
+        white = calc(tree,"MAXIMUM",white,calc(tree,"MULTIPLY",impact,fibres))
     # Wide-angle return of backlight in the aerated overhang. Suppress
     # ballistic sky transmission along the inside of the falling lip.
     underside = calc(tree, "MAXIMUM", ceiling, ramp(tree, normal.outputs[0], -.83, -.18, (1,)*3, (0,)*3))
@@ -464,6 +474,11 @@ def ocean():
     pigment.inputs[2].default_value = (.91,.95,.98,1)
     mix = node(tree, "MixShader")
     tint = calc(tree, "MULTIPLY", roof, .58)
+    if view == "headland":
+        # The coarse shoulder normals cross the underside threshold.
+        # Blend toward a height-based scattered return at that seam.
+        diffuse_band = calc(tree,"MULTIPLY",opening_mask,.53)
+        tint = calc(tree,"MAXIMUM",diffuse_band,calc(tree,"MULTIPLY",tint,calc(tree,"SUBTRACT",1,boundary)))
     plug(tree, calc(tree, "MAXIMUM", white, tint), mix.inputs[0])
     plug(tree, glass.outputs[0], mix.inputs[1])
     plug(tree, diffuse(tree, pigment.outputs[0]), mix.inputs[2])
@@ -479,13 +494,11 @@ def ocean():
         tip = node(tree, "Attribute", attribute_name="tip").outputs["Fac"]
         tears = ramp(tree, strands, .49, .65, (0,)*3, (1,)*3)
         transparent = calc(tree, "MAXIMUM", transparent, calc(tree, "MULTIPLY", tip, tears))
-        impact = node(tree,"Attribute",attribute_name="impact_front").outputs["Fac"]
-        transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,impact))
-        pigment.inputs[2].default_value = (.91,.95,.98,1)
+        transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,boundary))
         foam_tint = node(tree,"MixRGB")
-        plug(tree,impact,foam_tint.inputs[0])
+        plug(tree,boundary,foam_tint.inputs[0])
         foam_tint.inputs[1].default_value = (.91,.95,.98,1)
-        foam_tint.inputs[2].default_value = (.72,1,.96,1)
+        foam_tint.inputs[2].default_value = (.78,1,.94,1)
         plug(tree,foam_tint.outputs[0],pigment.inputs[2])
     shadow = node(tree, "LightPath").outputs["Is Shadow Ray"]
     # Keep a continuous interface underneath the foam. A cutout here
@@ -954,7 +967,8 @@ def place(index, eye, origin, lateral, vertices, triangles):
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from transport import material as parcel_chart, jets, opening, touchdown
+from transport import material as parcel_chart, jets, opening
+from landing import contacts, crown, footprint, smooth, shot_weights
 from hollow import corridor, fair_fringe
 if meta.get("track"):
     from foam_drops import track_pose
@@ -990,15 +1004,19 @@ else:
     _, vapor_nodes = droplets(fine=True)
     drop_mat, drop_nodes = droplets(only_points=True)
 
+events = {}
+if view == "headland" and shot_weights(int(last))[1]>0:
+    events = contacts(directory,max(meta["first"],64),int(last))
+
 for index in range(int(first), int(last)+1):
     vertices, triangles, spray, eye, origin, lateral = read_frame(index)
     fair_fringe(vertices, triangles, view, meta["r"])
     place(index, eye, origin, lateral, vertices, triangles)
-    early = view == "headland" and index < 40
-    late = view == "headland" and index > 71
+    # Smooth overlap at the boundaries of the preserved middle shot.
+    early,late = shot_weights(index) if view == "headland" else (0,0)
     if early:
         stretch = curtain(vertices)
-        gate = opening(vertices, triangles, index, stretch)
+        gate = opening(vertices, triangles, early, stretch)
     liquid = geometry("Wave", vertices[:,:3], triangles, water)
     objects = [liquid]
     contact = landing(vertices)
@@ -1033,17 +1051,30 @@ for index in range(int(first), int(last)+1):
             # Taper the boundary of the optical grid instead of exposing
             # zero-valued guard cells through a fully transparent cutout.
             edge = np.clip((vertices[:,1]+12)*1.3,0,1)
-            air *= 1-gate*(1-.46*edge)
+            # A logarithmic mass can exceed one. Multiplying it by a
+            # fade alone still saturates the white and transparency ramps.
+            air += gate*(.42*edge*np.tanh(air)-air)
             sheet *= 1-gate*(1-.55*edge)
+            attribute(liquid.data,"shoulder_blend",gate)
         if late:
-            front, crown = touchdown(vertices,contact,index,meta["seed"])
-            air *= 1-front
-            sheet = np.maximum(sheet*(1-.65*front),front*.78)
+            front = late*footprint(vertices,events,index,origin,lateral)
+            x,y,z = vertices[:,:3].T
+            curtain_mask = late*smooth((3.45-z)*2)*smooth((z-2.03)*4)*smooth((x-1.6)*2)
+            curtain_mask *= smooth((5.5-x)*2)*smooth(4-abs(y+contact))
+            air *= 1-curtain_mask
+            sheet = np.maximum(sheet*(1-.89*curtain_mask),front)
             attribute(liquid.data,"impact_front",front)
-            if len(crown):
-                body = crown if body is None else np.concatenate((body,crown))
-                mist = crown[::12]
-                layers.append((mist[:,:3],mist[:,3]*7,vapor_nodes))
+            attribute(liquid.data,"closing",curtain_mask)
+            drops, labels = crown(events,index,origin,lateral,meta["seed"])
+            if len(drops):
+                drops[:,3] *= late
+                shower = geometry("Landing",drops[:,:3],None,foam)
+                attribute(shower.data,"radius_m",drops[:,3])
+                blur(shower,drops[:,:3],drops[:,4:7]*2.6)
+                shower.modifiers.new("Jets","NODES").node_group = foam_nodes
+                objects.append(shower)
+                veil = drops[(labels%11==0)&(drops[:,2]>2.52)]
+                layers.append((veil[:,:3],np.minimum(.059,veil[:,3]*6),vapor_nodes))
         impact = True
         attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)
