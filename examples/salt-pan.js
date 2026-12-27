@@ -53,8 +53,21 @@ export function saltPan(scene,low,camera){
     deposit(p.getX(i),p.getZ(i))
     p.setY(i,height)
   }
-  geo.computeVertexNormals()
   const side=Math.sqrt(p.count)
+  // The finest crystals belong to the optical grain. Reconstruct the
+  // supporting ridge over a finite footprint so a lone high sample
+  // cannot form a peak between two submerged cells.
+  const raw=new Float32Array(p.count)
+  for(let i=0;i<p.count;i++) raw[i]=p.getY(i)
+  for(let row=1;row<side-1;row++) for(let col=1;col<side-1;col++){
+    const i=row*side+col
+    const cross=raw[i-1]+raw[i+1]+raw[i-side]+raw[i+side]
+    const corners=raw[i-side-1]+raw[i-side+1]+raw[i+side-1]+raw[i+side+1]
+    const mean=(2*cross+corners)/12
+    const keep=.26+.5*Math.exp(-220*Math.abs(raw[i]-mean))
+    p.setY(i,mean+(raw[i]-mean)*keep)
+  }
+  geo.computeVertexNormals()
   const normal=geo.attributes.normal, rgb=new BufferAttribute(new Float32Array(p.count*3),3)
   for(let i=0;i<p.count;i++){
     // Trace short rays into the ridge facing the light. The submerged
