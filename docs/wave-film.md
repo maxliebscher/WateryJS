@@ -63,6 +63,8 @@ The inclusive range produces nine files numbered 224 through 232. Factors 2, 4 a
 
 Pass 6 keeps the WWA4 binary layout, with ID32 at byte 48 and AGE1 at byte 52. The birth frame is the integer quotient of the label and the population cap. A smoothstep gates optical weight over four frames at birth, the last sixth of a second and the continuous window margin. A fixed hash threshold selects explicit parents over the whole run. Children use the parent label and sibling rank. A fixed ratio to the configured parent capacity sets the sibling count, with deterministic fractional rounding per label. WATERY_DROPS is a nominal budget. The visible count varies and an unchanged parent keeps its sample offsets through compaction. When a parent submerges it stops emitting visible spray. Old unlabelled exports do not provide identity guarantees.
 
+Headland groups labelled drops by their local 3D density and emits short ballistic fans from rising impact parcels. The renderer estimates lip thickness from the front sheet chord. Both use the existing caches. Keep the default shutter and drop budget.
+
 To measure flicker, render the same consecutive crop with WATERY_RENDER_SEED=135 and 271 in separate folders. This changes only the Cycles path sampling seed. Convert each crop to an 8-bit binary grayscale PGM with the same numbered filename in each folder, for example with `convert 00052.png -strip -depth 8 -colorspace Gray 00052.pgm`. Run `python3 tools/film/flicker.py first-folder second-folder`. Use matching sample counts and disable denoising with WATERY_DENOISE=0. The checker estimates symmetric motion from adjacent frames alone by matching 32 px tiles over ±16 px in 4 px steps. It subtracts the average of the aligned neighbours from the centre frame in 8 px blocks. The cross moment of two independent residuals estimates signal variance, while the half variance of their difference estimates noise. Occlusion, guide errors and non-linear motion can still contribute.
 
 ## Two-second headland track
@@ -135,6 +137,7 @@ Run the repository suite and the NumPy checks from the root.
 ```sh
 npm test
 python3 -B tools/film/foam_check.py
+python3 -B tools/film/plume_check.py
 python3 -B tools/film/hollow_check.py
 python3 -B tools/film/transport_check.py
 ```

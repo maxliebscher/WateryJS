@@ -487,6 +487,14 @@ def ocean():
     net = calc(tree, "MULTIPLY", edge, calc(tree, "MULTIPLY", drawn, foot))
     streak = calc(tree, "MAXIMUM", streak, calc(tree, "MULTIPLY", net, tear))
     wash = node(tree, "Attribute", attribute_name="wash").outputs["Fac"]
+    if view=="headland":
+        # Stretch the offshore edge of existing wash along the current.
+        # Erode only the tail, leaving the impact and open water alone.
+        wake_lines = noise(tree,stream,5,(.46,4.2,.92),4)
+        feather = ramp(tree,wake_lines,.33,.62,(0,)*3,(1,)*3)
+        travel = ramp(tree,height.outputs[0],4.6,7.3,(0,)*3,(1,)*3)
+        loss = calc(tree,"MULTIPLY",travel,calc(tree,"SUBTRACT",1,feather))
+        wash = calc(tree,"MULTIPLY",wash,calc(tree,"SUBTRACT",1,loss))
     reticulation = ramp(tree, lace, .39, .59, (.04,)*3, (1,)*3)
     spreading = calc(tree, "MULTIPLY", wash, calc(tree, "MAXIMUM", reticulation, edge))
     if particle_body:
@@ -535,13 +543,33 @@ def ocean():
         white = calc(tree,"MULTIPLY",white,calc(tree,"SUBTRACT",1,calc(tree,"MULTIPLY",closing,.76)))
         white = calc(tree,"MAXIMUM",white,calc(tree,"MULTIPLY",node(tree,"Attribute",attribute_name="veins").outputs["Fac"],net))
         white = calc(tree,"MAXIMUM",white,calc(tree,"MULTIPLY",impact,fibres))
+        # Read the chord only on the plunging surface. Let transmitted
+        # light carry thin edges and microbubbles scatter inside folds.
+        fall = node(tree,"Attribute",attribute_name="fall").outputs["Fac"]
+        chord = node(tree,"Attribute",attribute_name="chord").outputs["Fac"]
+        light = calc(tree,"POWER",math.e,calc(tree,"MULTIPLY",chord,-5.7))
+        flutes = noise(tree,stream,17,(.26,4.8,.14),4)
+        channels = ramp(tree,flutes,.38,.64,(0,)*3,(1,)*3)
+        lines = calc(tree,"MULTIPLY",fall,channels)
+        entrained = calc(tree,"MULTIPLY",lines,ramp(tree,air,.03,.43,(0,)*3,(.74,)*3))
+        white = calc(tree,"MAXIMUM",white,entrained)
+        root = node(tree,"Attribute",attribute_name="boil").outputs["Fac"]
+        tails = node(tree,"Attribute",attribute_name="tails").outputs["Fac"]
+        splash = node(tree,"Attribute",attribute_name="splash").outputs["Fac"]
         # Entrained bubbles on the spent side of the break.
         churn = node(tree,"Attribute",attribute_name="churn").outputs["Fac"]
         bubbles = noise(tree,stream,16,(1.8,2.2,1.4),3)
         flecks = ramp(tree,bubbles,.51,.68,(0,)*3,(.86,)*3)
         strands_cap = calc(tree,"MULTIPLY",edge,tear)
         cap = calc(tree,"MULTIPLY",churn,calc(tree,"MAXIMUM",strands_cap,flecks))
+        islands = calc(tree,"MULTIPLY",tails,calc(tree,"MAXIMUM",strands_cap,flecks))
+        ragged = calc(tree,"MULTIPLY",root,calc(tree,"ADD",.59,calc(tree,"MULTIPLY",bubbles,.82)))
+        root = ramp(tree,ragged,.07,.87,(0,)*3,(1,)*3)
+        white = calc(tree,"MAXIMUM",white,calc(tree,"MAXIMUM",root,islands))
         white = calc(tree,"MAXIMUM",white,cap)
+        chop_front = calc(tree,"MULTIPLY",splash,noise(tree,current,11,(1.8,2.4,.64),3))
+        breakup = calc(tree,"ADD",calc(tree,"MULTIPLY",lines,.29),chop_front)
+        plug(tree,calc(tree,"ADD",surface_height,breakup),bump.inputs["Height"])
         relief_foam = node(tree,"Bump")
         relief_foam.inputs["Distance"].default_value = .003
         plug(tree,cap,relief_foam.inputs["Height"])
@@ -579,7 +607,7 @@ def ocean():
         # Shade bubbles even where whitewater fully replaces the glass.
         foam_normal = node(tree,"Bump")
         foam_normal.inputs["Distance"].default_value = .005
-        plug(tree,churn,foam_normal.inputs["Strength"])
+        plug(tree,calc(tree,"MAXIMUM",churn,root),foam_normal.inputs["Strength"])
         plug(tree,bubbles,foam_normal.inputs["Height"])
         plug(tree,foam_normal.outputs[0],froth_shader.node.inputs["Normal"])
     plug(tree,froth_shader,mix.inputs[2])
@@ -604,6 +632,14 @@ def ocean():
         jet = node(tree,"Attribute",attribute_name="jet").outputs["Fac"]
         void = ramp(tree,noise(tree,current,3,(1.6,2.4,.61)),.37,.57,(.02,)*3,(1,)*3)
         transparent = calc(tree,"MAXIMUM",transparent,calc(tree,"MULTIPLY",jet,void))
+        # Small gaps between wet fingers. Preserve an opaque aerated root.
+        fingers = ramp(tree,flutes,.57,.72,(0,)*3,(1,)*3)
+        cuts = calc(tree,"MULTIPLY",fingers,calc(tree,"MULTIPLY",fall,light))
+        # Continuous glass between the air-filled fingers. Only actual
+        # perforations and the detached beads open onto the background.
+        transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,fall))
+        transparent = calc(tree,"MAXIMUM",transparent,cuts)
+        transparent = calc(tree,"MULTIPLY",transparent,calc(tree,"SUBTRACT",1,root))
         foam_tint = node(tree,"MixRGB")
         plug(tree,boundary,foam_tint.inputs[0])
         foam_tint.inputs[1].default_value = (.91,.95,.98,1)
@@ -627,6 +663,14 @@ def ocean():
     plug(tree, ramp(tree, height.outputs[2], 2.85, 4.12,
                     (.0003,.0015,.003), (.004,.14,.132)), return_color.inputs[1])
     plug(tree, ramp(tree, small, .28, .74, (.003,.018,.028), (.022,.091,.109)), return_color.inputs[2])
+    if view=="headland":
+        through = node(tree,"MixRGB")
+        plug(tree,fall,through.inputs[0])
+        plug(tree,return_color.inputs[1].links[0].from_socket,through.inputs[1])
+        modulation = calc(tree,"ADD",.66,calc(tree,"MULTIPLY",channels,.51))
+        transmitted = calc(tree,"MULTIPLY",light,modulation)
+        plug(tree,ramp(tree,transmitted,0,1,(.0006,.026,.037),(.064,.39,.32)),through.inputs[2])
+        plug(tree,through.outputs[0],return_color.inputs[1])
     reflected = node(tree, "MixRGB")
     plug(tree, calc(tree, "MULTIPLY", upward, calc(tree, "MULTIPLY", spreading if particle_body else wash, .19)), reflected.inputs[0])
     plug(tree, return_color.outputs[0], reflected.inputs[1])
@@ -654,7 +698,8 @@ def ocean():
         ripple.inputs["Distance"].default_value = .003
         tank = node(tree,"VectorMath",operation="ADD",name="Wind coordinates")
         plug(tree,position,tank.inputs[0])
-        plug(tree,noise(tree,tank.outputs[0],21,(.87,1.8,.5),3),ripple.inputs["Height"])
+        wind = noise(tree,tank.outputs[0],21,(.87,1.8,.5),3)
+        plug(tree,calc(tree,"ADD",wind,calc(tree,"MULTIPLY",chop_front,2)),ripple.inputs["Height"])
         plug(tree,base_normal.outputs[0],ripple.inputs["Normal"])
         transition = node(tree,"MixRGB")
         plug(tree,calc(tree,"MULTIPLY",shear,upward),transition.inputs[0])
@@ -721,11 +766,17 @@ def foam_material():
     through.inputs[0].default_value = (.99,1,1,1)
     scatter = node(tree, "MixShader")
     scatter.inputs[0].default_value = .39
+    if view=="headland":
+        # Cycles traces the sun through individual spheres. A translucent
+        # edge receives warm direct light, while occluded drops see sky.
+        facing = node(tree,"LayerWeight").outputs["Facing"]
+        plug(tree,ramp(tree,facing,.08,.91,(.29,)*3,(.86,)*3),scatter.inputs[0])
+        through.inputs[0].default_value = (1,.91,.79,1)
     plug(tree, diffuse(tree, (.98,1,1,1)), scatter.inputs[1])
     plug(tree, through.outputs[0], scatter.inputs[2])
     fill = node(tree, "Emission")
     fill.inputs[0].default_value = (.62,.91,1,1)
-    fill.inputs[1].default_value = .012
+    fill.inputs[1].default_value = .002 if view=="headland" else .012
     body = node(tree, "AddShader")
     plug(tree, scatter.outputs[0],body.inputs[0])
     plug(tree, fill.outputs[0],body.inputs[1])
@@ -1100,7 +1151,7 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
     labels = None
     if particle_body and shell:
         from foam_drops import populate
-        labelled = view=="headland" and shot_weights(index)[0]>0 and ids is not None
+        labelled = view=="headland" and ids is not None
         body = populate(spray,local,camera.location,seed,int(os.getenv("WATERY_DROPS","8000000")),
                         ids,(origin+3-.355*index,-lateral,0),limit,with_ids=labelled)
         if labelled:
@@ -1134,11 +1185,18 @@ def whitewater(index, vertices, origin, lateral, stretch, contact):
                 # Projected area falls quadratically with radius.
                 rim = smooth((np.abs(lane)-.12)/.53)
                 block[:,3] *= 1-fan*(1-(.008+.62*lanes*rim)*(.58+.42*rising))
+        if labelled:
+            from plume import fans
+            packets,packet_ids = fans(spray,ids,limit,contact)
+            if len(packets):
+                body = np.concatenate((body,packets))
+                labels = np.concatenate((labels,packet_ids))
         # The mist carries only low frequency depth behind the drops.
         airborne *= .19*np.clip((xyz[:,2]-2.12)*2,0,1)
         airborne += .021*mass
         if view == "headland":
-            airborne *= 1-.93*shot_weights(index)[0]
+            # Offshore mist trails behind ejecta towards decreasing X.
+            airborne *= .16*smooth((3.72-xyz[:,0])/.9)*smooth((xyz[:,2]-2.68)/.85)
     if shell and (not particle_body or ids is None):
         spray[:,3] *= np.clip((2.55 if particle_body else 1.95)-local, 0, 1)
     for amount, scale, cap, group in ((mass, .036, .081, density_nodes),
@@ -1365,6 +1423,12 @@ for number,time in ticks(int(first),int(last),factor):
             jet *= smooth((x-2.6)/1.1)*smooth((-y-contact+1.25)/.87)
             attribute(liquid.data,"jet",jet)
         if late:
+            from plume import lip
+            chord,fall,beads = lip(vertices,lateral,index,contact)
+            attribute(liquid.data,"chord",chord)
+            attribute(liquid.data,"fall",arrival*fall)
+            beads[:,3] *= arrival
+            spray = np.concatenate((spray,beads))
             front = late*footprint(vertices,events,index,origin,lateral)
             x,y,z = vertices[:,:3].T
             curtain_mask = late*smooth((3.45-z)*2)*smooth((z-2.03)*4)*smooth((x-1.6)*2)
@@ -1391,11 +1455,16 @@ for number,time in ticks(int(first),int(last),factor):
                 drops[:,3] *= late
                 shower = geometry("Landing",drops[:,:3],None,foam)
                 attribute(shower.data,"radius_m",drops[:,3])
-                blur(shower,drops[:,:3],drops[:,4:7]*2.6)
+                blur(shower,drops[:,:3],drops[:,4:7])
                 shower.modifiers.new("Jets","NODES").node_group = foam_nodes
                 objects.append(shower)
-                veil = drops[(labels%11==0)&(drops[:,2]>2.52)]
-                layers.append((veil[:,:3],np.minimum(.059,veil[:,3]*6),vapor_nodes))
+
+        if view=="headland":
+            from plume import runup
+            boil,tails,splash = runup(vertices,contact,sheet,air,front if late else 0)
+            attribute(liquid.data,"boil",boil)
+            attribute(liquid.data,"tails",tails)
+            attribute(liquid.data,"splash",splash)
         impact = True
         attribute(liquid.data, "wash", sheet)
         attribute(liquid.data, "air", air)
@@ -1425,9 +1494,13 @@ for number,time in ticks(int(first),int(last),factor):
         # Measure both populations after all radius clamps. Appended
         # spindrift and lip filaments do not belong to the impact.
         from jet import tear
-        bpy.context.view_layer.update()
-        tear(((body,child_ids),(spray[:len(ids)],ids)),
-             np.array(camera.matrix_world,dtype="f"),early,index/24)
+        from plume import cluster
+        groups = ((body,child_ids),(spray[:len(ids)],ids))
+        if early:
+            bpy.context.view_layer.update()
+            tear(groups,np.array(camera.matrix_world,dtype="f"),early,index/24)
+        cluster(groups,origin,lateral,index)
+        del groups
     if len(spray):
         print("Visible drops", len(spray))
         cloud = geometry("Spray", spray[:,:3], None, drop_mat if impact is not None else mist)
