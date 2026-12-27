@@ -4,25 +4,27 @@ Run from the repository root with Node 24 and Blender. The target is Blender 5.2
 
 ## Reusing an existing impact pass
 
-For WWF1 and matching WWA4 files, skip both exporters. Keep `wave.py` and `foam_core.py` together. The core mesh is built in memory at render time. No additional cache files are required.
+For WWF1 and matching WWA4 files, skip both exporters. Keep `wave.py` and `foam_drops.py` together. The sphere population is built in memory at render time. No additional cache files are required.
 
 ```sh
 export WATERY_IMPACT=.barrel-cache/impact14-v4
-blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 49 50 .barrel-cache/r12/outside 96
+blender -b --factory-startup --python-exit-code 1 --python tools/film/wave.py -- .barrel-cache/film14 outside 49 50 .barrel-cache/r13/outside 96
 ```
 
-Outside the tube, the core uses a rotated 3 cm lattice and a cubic B-spline filter. Jittered pairs conserve each transport bin's centroid. Five stratified samples integrate along each selected drop velocity with gravity. Rising drops at the waterline have a longer forward interval to form the splash crown. A dual surface closes the density threshold. Cycles shades it with a rough, near-white subsurface material and a normal-dependent approximation to diffuse skylight. This fill is an artistic approximation. Only the thin mist retains a volume shader, with cubic interpolation and a 0.45 step rate. Individual drops retain velocity blur. The tube keeps the earlier volumetric treatment.
+Outside the tube the whitewater body consists of Cycles sphere points without a mesh skin. WWA4 provides parent positions, velocities, local optical mass and transported erosion. The renderer resamples those parcels into short ballistic fans, weighting the selection by entrainment. The extra samples are visual subdivisions of simulated parcels. The lower fringe spreads more near rising water. Sphere radii follow a truncated inverse-cube law from 4 to 25 mm. A diffuse and translucent material includes a cyan fill approximation for unresolved scattering. The remaining mist uses unit scatter colour, cubic interpolation and five volume bounces.
+
+`WATERY_DROPS` controls the body budget separately from the simulator cap and fine spray. It defaults to 8000000 and supports up to 20000000. Counts ramp up during impact. Lower it for CPU previews, which will look thinner. The motion interval is 1/48 second at 24 fps with linear velocity keys. The liquid retains a short effective exposure. The tube retains its original shutter and volumetric treatment with subcell offsets on the descending side.
 
 ### Foam diagnostics
 
-Run `python3 tools/film/foam_check.py` with NumPy for checks of winding, closure on a known field, repeatability, velocity stretch and spectral detection. With WATERY_CROP the renderer prints estimated pixel periods for the reconstruction and transport cells from the front depth of the core. Pick a crop containing foam and pass those two values to the check. For example, with ImageMagick available for conversion and the printed periods in P1 and P2, run
+Run `python3 tools/film/foam_check.py` with NumPy to test repeatability, radii, velocity stretch, contrast and spectral detection. For an 8-bit PGM crop it reports the luma histogram in ten equal bins and RMS deviation from a local box mean at 2, 8 and 32 pixels, in percent of full scale. Use identical crop positions, resolutions, sample counts and denoising options for comparisons. With ImageMagick available for conversion, run
 
 ```sh
 convert .barrel-cache/crop14/00049.png -strip -depth 8 -colorspace Gray /tmp/foam.pgm
-python3 tools/film/foam_check.py /tmp/foam.pgm "$P1" "$P2"
+python3 tools/film/foam_check.py /tmp/foam.pgm
 ```
 
-The check windows the crop, suppresses the radial power falloff and flags directional peaks at least 32 times the local median power. It requires four cycles in the shorter side. Depth variation changes the projected period. A silhouette crossing the crop can also produce a directional peak, so inspect the image along with the score.
+Append one or more periods in pixels to check for grid artifacts. The check windows the crop, suppresses the radial power falloff and flags directional peaks at least 32 times the local median power. It requires four cycles in the shorter side. Depth variation changes the projected period. A silhouette crossing the crop can also produce a directional peak, so inspect the image along with the score.
 
 ## Existing runs
 
@@ -73,7 +75,7 @@ unset WATERY_IMPACT
 
 Repeat the same command after interruption. The pass replaces impact.state atomically every eight frames and at the end. Use a separate export directory for a different configuration, raw history or particle limit. Set WATERY_IMPACT to the matching directory for each render. A missing sidecar there is an error. When unset, Blender searches alongside WWF1 and falls back to the older spray path. WWA1 files can only approximate the phase split by mass. Do not mix sidecar coverage within a shot.
 
-The final number limits live particles to at most 20 million. Births depend on local energy, compression of air pockets, curvature and falling velocity. The pass integrates drag, gravity and phase changes at 24 Hz. It uses one-way coupling. The plume does not exert pressure on the primary mesh. Spray radii follow a truncated inverse-square distribution from 0.3 to 15 mm. The dense part uses all in-window particles, while only up to four million airborne samples become separate moving points. The air mask estimates optical coverage, not a measured gas fraction. Sheet openings are shader transparency based on falling speed, estimated front depth and advected noise. They do not change mesh topology.
+The final number limits live particles to at most 20 million. Births depend on local energy, compression of air pockets, curvature and falling velocity. The pass integrates drag, gravity and phase changes at 24 Hz. It uses one-way coupling. The plume does not exert pressure on the primary mesh. Spray radii follow a truncated inverse-square distribution from 0.3 to 15 mm. The export includes all in-window particles in its mass field and stores up to four million airborne parents individually. The air mask estimates optical coverage, not a measured gas fraction. Sheet openings are shader transparency based on falling speed, estimated front depth and advected noise. They do not change mesh topology.
 
 Particles deposit mass along a 1/48 second segment of their trajectory. Three noise bands (40, 12 and 4 cm) sampled at birth travel with the particles and erode the fringe. In the tube, Cycles rasterizes the dense and airborne populations separately. The dense grid uses 2.5 cm voxels with additional particle samples in the shell. Its ramp reaches 51 per metre (about 0.6% unscattered transmission through 10 cm), with scatter colour 0.99, anisotropy 0.18 and ten volume bounces. Mist raster density is 0.03833. WWA3 files still render, but lack per-drop erosion. Older checkpoints cannot resume the new pass. Rerun the impact pass in a fresh directory to resolve the shell.
 
@@ -191,4 +193,4 @@ scene.json carries the source configuration, fps and range. Each five-digit .wwf
 - Each triangle stores three zero-based uint32 indices with outward winding.
 - Points store eight float32 values for XYZ, radius, XYZ velocity and category (0 spray or detached drop, 1 foam).
 
-Centered shape keys use the local velocity over a short shutter. The same points feed a sparse mist grid. The material combines refraction, volume absorption and an approximate ambient return. The main limitations are coarse spray sampling, noisy indirect paths, possible camera corrections near closure and the extrapolated shoulders. The renderer does not solve coupled air dynamics.
+Centered shape keys use the local velocity. The impact mass bins feed a sparse mist grid. The material combines refraction, volume absorption and an approximate ambient return. The main limitations are coarse spray sampling, noisy indirect paths, possible camera corrections near closure and the extrapolated shoulders. The renderer does not solve coupled air dynamics.
