@@ -33,9 +33,25 @@ def refine(land, seed):
     # Inclined strata cross the fall line. Tributaries converge into
     # channels where successive rows drain toward the lake.
     warp = noise(6,9)
+    # Keep the skyline fixed. Broaden the lake-facing ribs below the
+    # crest, then offset bedding across oblique joints in the cliff.
+    divide = 162+7*np.sin(.052*X)+4*np.cos(.115*X)
+    face = high*np.clip((divide-Y-6)/17,0,1)
+    broad = z.copy()
+    for offset in (3,6,9,13,16):
+        broad = .5*broad+.25*(np.roll(broad,offset,1)+np.roll(broad,-offset,1))
     strata = z+.29*X+.09*Y+.42*warp
-    z += high*(.37*np.tanh(2.4*np.sin(strata*1.7))+.59*noise(1.7,4.2)
-               +.34*noise(.62,1.37)+.14*noise(.29,.48))
+    old = .37*np.tanh(2.4*np.sin(strata*1.7))
+    ribs = noise(1.7,4.2)
+    detail = .34*noise(.62,1.37)+.14*noise(.29,.48)
+    z += high*(old+.59*ribs+detail)
+    u = X+.39*(Y-130)+2.4*warp
+    bedding = broad-.61*X+.17*Y+1.9*warp
+    joint = noise(12,18)
+    couloir = np.exp(-((u+6*joint-20)/3.1)**2)+np.exp(-((u+3*joint-40)/2.3)**2)
+    bench = .69*np.tanh(2*(np.sin(.71*bedding)+.63*joint))
+    buttress = 3.8*joint+1.54*np.abs(noise(5,11))-3.5*couloir
+    z += face*(broad+buttress+bench+.56*detail+.24*ribs-z)
     flow = np.ones_like(z)
     for j in range(len(y)-2,296,-1):
         next_row = z[j-1]
@@ -61,6 +77,36 @@ def refine(land, seed):
     dy,dx = np.gradient(z,y,x)
     up = 1/np.sqrt(1+dx*dx+dy*dy)
     snow = up+.104*ravine+.0041*z+.061*noise(2.4,2.1)-.983
+    snow += face*(.28*couloir+.05*joint)
     snow = (1-high)*.42+high*snow
     z += high*.24*np.clip(snow*5,0,1)
     return X,Y,z,snow
+
+
+def fracture(xyz, faces, rng, levels):
+    """Split shared edges and recess a few warped joints into a granite block."""
+    for _ in range(levels):
+        edges = np.stack((faces,np.roll(faces,-1,axis=1)),axis=2).reshape(-1,2)
+        edges,idx = np.unique(np.sort(edges,axis=1),axis=0,return_inverse=True)
+        a,b,c = faces.T
+        ab,bc,ca = (idx.reshape(-1,3)+len(xyz)).T
+        faces = np.vstack([np.column_stack(t) for t in
+                           ((a,ab,ca),(ab,b,bc),(ca,bc,c),(ab,bc,ca))])
+        xyz = np.vstack((xyz,xyz[edges].mean(axis=1)))
+    # Oblique break planes truncate shoulders, leaving chipped arrises.
+    for i in range(6):
+        n = rng.normal(size=3)
+        n /= np.linalg.norm(n)
+        distance = xyz@n
+        scale = np.minimum(1,rng.uniform(.36,.49)/np.maximum(.01,distance))
+        xyz *= scale[:,None]
+    x,y,z = xyz.T
+    scale = np.ones(len(x))
+    for angle,offset in ((.73,.11),(-.42,-.19),(1.6,.24)):
+        across = x*np.cos(angle)+y*np.sin(angle)+.48*z
+        along = y*np.cos(angle)-x*np.sin(angle)
+        d = across-offset+.017*np.sin(29*along+11*z)+.004*np.cos(81*along)
+        # One shoulder is undercut. Both the groove and the lip cast shadows.
+        scale -= .048*np.exp(-(d/.013)**2)+.018*np.tanh(d/.012)
+    scale += rng.normal(0,.004,len(x))
+    return xyz*np.minimum(1,scale[:,None]),faces

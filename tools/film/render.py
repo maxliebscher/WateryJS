@@ -303,7 +303,12 @@ connect(ice, glaze.outputs[0], layers.inputs[2])
 facing = node(ice, "LayerWeight")
 gloss = node(ice, "BsdfGlossy")
 gloss.inputs["Roughness"].default_value = .024 if own else .046
-connect(ice, ripple.outputs[0], gloss.inputs["Normal"])
+# Long, shallow wind undulations affect the reflected lobe only.
+undulation = node(ice,"Bump")
+undulation.inputs["Distance"].default_value = .009 if own else 0
+connect(ice,field(ice,node(ice,"NewGeometry").outputs["Position"],.42,2),undulation.inputs["Height"])
+connect(ice,ripple.outputs[0],undulation.inputs["Normal"])
+connect(ice,undulation.outputs[0],gloss.inputs["Normal"])
 mirror = node(ice, "MixShader")
 connect(ice, remap(ice,facing.outputs["Facing"],(.39 if own else .65),1,0,.82 if own else .19), mirror.inputs[0])
 connect(ice,layers.outputs[0],mirror.inputs[1])
@@ -737,22 +742,21 @@ emission = np.empty((len(data), len(xyz)), dtype=np.float32)
 
 
 def gas_lenses(rows):
-    # Latitude rings provide a smooth silhouette even for shallow discs.
-    # Per-vertex radial position confines frost to the rolled edge.
-    bubble, air, out = shader("Air","Glass",(1,1,1),.072)
+    # The upper skin traps frost. The underside transmits the forest.
+    bubble, air, out = shader("Air","Glass",(1,1,1),.093)
     air.inputs["IOR"].default_value = 1/1.31
-    radius = node(bubble,"Attribute")
-    radius.attribute_name = "radial"
+    skin = node(bubble,"Attribute")
+    skin.attribute_name = "film"
     frost = node(bubble,"BsdfDiffuse")
     frost.inputs[0].default_value = (.86,.96,1,1)
     edge = node(bubble,"MixShader")
-    connect(bubble,remap(bubble,radius.outputs["Fac"],.925,.995,.045,.58),edge.inputs[0])
+    connect(bubble,remap(bubble,skin.outputs["Fac"],0,.9,.03,.87),edge.inputs[0])
     connect(bubble,air.outputs[0],edge.inputs[1])
     connect(bubble,frost.outputs[0],edge.inputs[2])
-    frostiness = field(bubble,node(bubble,"NewGeometry").outputs["Position"],57)
-    value = product(bubble,remap(bubble,frostiness,.28,.7,.43,1),
-                    remap(bubble,radius.outputs["Fac"],.91,1,.145,.49))
-    veil(bubble,out,edge,value)
+    grain = field(bubble,node(bubble,"NewGeometry").outputs["Position"],122)
+    opacity = product(bubble,remap(bubble,grain,.22,.73,.68,1),
+                      remap(bubble,skin.outputs["Fac"],0,1,.045,1))
+    veil(bubble,out,edge,opacity)
     for large,sides in ((False,16),(True,96)):
         cloud = np.array([a for a in rows if (a[3]>=.005)==large])
         if not len(cloud):
@@ -784,9 +788,25 @@ def gas_lenses(rows):
         ids = np.array(faces)[None]+np.arange(len(cloud))[:,None,None]*stride
         ob = geometry("Lenses",pts.reshape(-1,3),ids.reshape(-1,3),bubble)
         ob.visible_shadow = False
-        radial = np.r_[0,np.repeat(radii,sides),0]
-        attr = ob.data.attributes.new("radial","FLOAT","POINT")
-        attr.data.foreach_set("value",np.tile(radial,len(cloud)).astype(np.float32))
+        # Concentrate the crescent just inside the sunward edge. Use
+        # physical latitude for the cap rather than a view-space rim.
+        light = sun.location.normalized()
+        facing = np.maximum(0,light.x*np.cos(angle)+light.y*np.sin(angle))
+        crescent = np.exp(-((radii-.865)/.135)**2)[:,None]*facing**3
+        milk = .09+.79*rng.random((len(cloud),1,1))**2.5
+        milk[::5] = .94
+        milk[1::5] = .17
+        # Thick pockets trap a cloudy lid, with clear ice between layers.
+        pockets = np.flatnonzero(cloud[:,4] > .0024)
+        milk[pockets,0,0] = np.where(cloud[pockets,1] > -.04,.72,
+                                      np.where(cloud[pockets,1] < -.11,.45,.24))
+        film = np.zeros((len(cloud),stride),dtype=np.float32)
+        band = film[:,1:-1].reshape(len(cloud),-1,sides)
+        mask = np.clip(np.sin(latitude)*2.5+.09,0,1)
+        band[:] = (milk+.91*crescent)*mask[:,None]
+        film[:,-1] = milk[:,0,0]
+        attr = ob.data.attributes.new("film","FLOAT","POINT")
+        attr.data.foreach_set("value",film.ravel())
 
 
 gas_lenses(meta["marks"]["air"])
@@ -808,6 +828,33 @@ if meta.get("crust"):
             u,v = x+size*(a+.42*b), -z+size*b*.54
             r = size*wind.uniform(.009,.058)*max(.23,1-rho*.61)
             flakes.append((u,v,.00008,u+r*(1.9+rho),v+r*.47,r*.62,r))
+    if own:
+        # Wind picks up powder from the sheltered side of each hummock.
+        wind = stream(0,252)
+        for x,y,length in ((-4,10,1.9),(5,14,2.8),(-7,17,3.8),(1.6,21,3.2),(-2.6,27,4.1),(8,31,2.7)):
+            for _ in range(620):
+                t = wind.random()**1.18
+                u,v = x+t*length,y+.19*t*length+.12*math.sin(9*t+x)+wind.normal(0,.08+.26*t)
+                r = wind.uniform(.002,.015)*(1-.61*t)
+                flakes.append((u,v,.0002,u+r*3,v+r*.47,r*.48,r))
+        # Branching frost flowers grow in patches near the cold margin.
+        flowers = []
+        for i in range(34):
+            x = wind.uniform(-21,21)
+            y = 39-17*np.exp(-((x+19)**2)/105)-11*np.exp(-((x-26)**2)/143)
+            y += 1.4*math.sin(x*.48)-wind.uniform(1.7,6)
+            for _ in range(12):
+                u,v = wind.normal((x,y),(.48,.23))
+                size = wind.uniform(.026,.116)
+                phase = wind.uniform(0,math.tau)
+                for j in range(6):
+                    a = phase+math.tau*j/6
+                    dx,dy = math.cos(a)*size,math.sin(a)*size
+                    flowers.append((u,v,.001,u+dx,v+dy,size*.34,.006))
+                    for sign in (-1,1):
+                        flowers.append((u+dx*.53,v+dy*.53,size*.18,
+                                        u+dx*.79+sign*dy*.26,v+dy*.79-sign*dx*.26,size*.38,.004))
+        rod("Frost flowers",flowers,3,powder,.1)
     if flakes:
         rod("Snow dust", flakes, 4, powder, .31)
 
@@ -908,7 +955,7 @@ if own:
     # The bay terrain is sampled in the bake, including planting elevations.
     land = meta["land"]
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-    from relief import refine
+    from relief import refine, fracture
     sys.path.pop(0)
     xs,ys,heights,cover = refine(land,meta["seed"])
     grid = np.arange(xs.size).reshape(xs.shape)[:-1,:-1].ravel()
@@ -959,18 +1006,19 @@ if own:
     # Metre-space cracks and mineral grains stay isotropic on scaled blocks.
     position = node(stone,"NewGeometry").outputs["Position"]
     minerals = field(stone,position,144,3)
-    seams = node(stone,"TexVoronoi")
-    seams.feature = "DISTANCE_TO_EDGE"
-    seams.inputs["Scale"].default_value = 1.02
-    drift = node(stone,"VectorMath")
-    drift.operation = "ADD"
-    connect(stone,position,drift.inputs[0])
-    connect(stone,remap(stone,field(stone,position,6),.2,.8,-.028,.028),drift.inputs[1])
-    connect(stone,drift.outputs[0],seams.inputs[0])
-    joint = remap(stone,seams.outputs["Distance"],.0005,.004,.52,1)
+    height = node(stone,"SeparateXYZ")
+    connect(stone,position,height.inputs[0])
+    line = node(stone,"Math")
+    line.operation = "ADD"
+    connect(stone,height.outputs[2],line.inputs[0])
+    connect(stone,remap(stone,field(stone,position,14),.3,.7,-.018,.018),line.inputs[1])
+    wet = node(stone,"Math")
+    wet.operation = "ABSOLUTE"
+    connect(stone,line.outputs[0],wet.inputs[0])
+    connect(stone,remap(stone,wet.outputs[0],.024,.095,.21,.81),rock.inputs["Roughness"])
     relief = node(stone,"Bump")
     relief.inputs["Distance"].default_value = .0026
-    connect(stone,product(stone,joint,minerals),relief.inputs["Height"])
+    connect(stone,minerals,relief.inputs["Height"])
     connect(stone,relief.outputs[0],rock.inputs["Normal"])
     granite = node(stone,"MixRGB")
     granite.inputs[1].default_value = (.071,.074,.082,1)
@@ -983,30 +1031,52 @@ if own:
     tone = node(stone,"VectorMath")
     tone.operation = "SCALE"
     connect(stone,lichen.outputs[0],tone.inputs[0])
-    connect(stone,joint,tone.inputs["Scale"])
+    connect(stone,remap(stone,wet.outputs[0],.043,.089,.29,1),tone.inputs["Scale"])
     connect(stone,tone.outputs[0],rock.inputs[0])
     crust, packed, _ = shader("Packed snow","Principled",(.86,.95,1),.83)
     grain(crust,packed,64,.009)
-    blocks,caps = [],[]
-    for shape in meta["rocks"]:
+    blocks,caps,fringes = [],[],[]
+    for idx,shape in enumerate(meta["rocks"]):
         xyz = np.array(shape["positions"]).reshape(-1,3)[:,[0,2,1]]*[1,-1,1]
         tri = np.array(shape["indices"]).reshape(-1,3)
+        xyz,tri = fracture(xyz,tri,stream(idx,46),1)
         blocks.append(geometry("Block",xyz,tri,stone))
-        # Sink the margins into the rock and build up sheltered upper faces.
+        if idx==0:
+            # Refine the closest submerged rock independently of the shore LOD.
+            near = np.array(shape["positions"]).reshape(-1,3)[:,[0,2,1]]*[1,-1,1]
+            near,ids = fracture(near,np.array(shape["indices"]).reshape(-1,3),stream(idx,46),3)
+            hero = geometry("Submerged granite",near,ids,stone)
         cap = xyz.copy()
-        # A narrower skirt avoids coincident walls on vertical joints.
-        cap[:,:2] *= .91
-        cap[:,2] += .15*np.clip((xyz[:,2]-.12)*3,0,1)-.065
-        cap[:,2] += .013*np.sin(12*xyz[:,0]+4*xyz[:,1])
-        caps.append(geometry("Snow cap",cap,tri[xyz[tri,2].min(axis=1)>.024],crust))
-    for k,x,z,y,w,hgt,d,yaw in meta["blocks"]:
-        ob = obj("Talus",blocks[k].data)
+        cx,cy,cz = xyz.T
+        exposure = .16+.065*np.sin(8*cx+3*idx)+.043*np.cos(15*cy-7*cx)
+        melt = cz-exposure+.019*np.sin(37*cx+29*cy)
+        cap[:,:2] *= .97
+        cap[:,2] += np.clip(melt*.56,-.11,.072)+.012*np.cos(13*cx-17*cy)
+        caps.append(geometry("Snow cap",cap,tri[melt[tri].max(axis=1)>-.04],crust))
+        fringes.append(cap[(melt>.018)&(melt<.065)])
+    drops = []
+    for index,(k,x,z,y,w,hgt,d,yaw) in enumerate(meta["blocks"]):
+        source = hero if index==0 else blocks[k]
+        ob = obj("Talus",source.data)
         ob.location = (x,-z,y)
         ob.scale = (w,d,hgt)
         ob.rotation_euler.z = yaw
         if y>=0:
             cover = obj("Drift",caps[k].data)
             cover.location,cover.scale,cover.rotation_euler = ob.location,ob.scale,ob.rotation_euler
+            if w>1 and len(fringes[k]):
+                frost_rng = stream(index,71)
+                for u,v,t in frost_rng.choice(fringes[k],int(6*w)):
+                    ox = x+w*u*math.cos(yaw)-d*v*math.sin(yaw)
+                    oy = -z+w*u*math.sin(yaw)+d*v*math.cos(yaw)
+                    oz = y+t*hgt
+                    drops.append((ox,oy,oz,ox,oy,max(.001,oz-frost_rng.uniform(.052,.274)),
+                                  frost_rng.uniform(.008,.028)))
+    if drops:
+        clear, pendant, _ = shader("Icicles","Glass",(.91,.97,1),.093)
+        pendant.inputs["IOR"].default_value = 1.31
+        rod("Drips",drops,6,clear,.09)
+    bpy.data.objects.remove(hero,do_unlink=True)
     for ob in caps:
         bpy.data.objects.remove(ob,do_unlink=True)
     for ob in blocks:
