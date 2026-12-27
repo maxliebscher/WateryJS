@@ -651,6 +651,22 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   flower(V(4.62,.45,.64),.19,new Color(0xff9f50),false)
   flower(V(5.077,.54,.866),.181,new Color(0xffdc98),true)
   // Descending prop roots flare at the substrate and host filter feeders.
+  // Oyster valves overlap along wet timber. The hinge is embedded in
+  // the bark and the shell widens towards a scalloped growing edge.
+  function oyster(q,out,span,phase,c){
+    const across=out.clone().cross(up).normalize()
+    const rise=across.clone().cross(out)
+    const rim=c.clone().lerp(new Color(0xe4ccaa),.48)
+    grid(14,8,c,(u,t)=>{
+      const a=tau*u
+      const ribs=.065*cos(a*7+phase)+.1*sin(3*a+phase)
+      const w=span*(.14+.62*sqrt(t))*(1+ribs)*sin(PI*t)**.46
+      const p=q.clone().addScaledVector(rise,span*(1.63*t-.27)+ribs*t*span)
+      p.addScaledVector(across,w*cos(a)+span*.28*t*sin(phase))
+      p.addScaledVector(out,w*.55*sin(a)+span*(.67*t-.12))
+      return [p,.44+.72*t+.16*cos(33*t+phase+sin(a*4)),0,.62,t>.79?rim:c]
+    })
+  }
   function root(o,a,l){
     const c=pick([0x533e32,0x44332f,0x694e37])
     const toe=o.clone().add(radial(a,l))
@@ -690,6 +706,16 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
           .add(radial(a-.43,arc*(.154*sin(phase)+.064*sin(9*t+phase))))
       }
       limb(fork,.037+.009*sin(phase),16)
+      if(o.z> -1){
+        const hue=new Color(0x9e7660)
+        for(let j=0;j<(light?9:24);j++){
+          const t=.42+.53*j/(light?9:24)
+          const b=phase+1.23*sin(12*t)+j*2.4
+          const out=radial(b,1)
+          const p=fork(t).addScaledVector(out,.019)
+          oyster(p,out,.026+.012*cos(4*j),j,hue)
+        }
+      }
       // Sinker roots split off above the last bend and brace the toe.
       if(o.z> -1&&cos(phase)>.04){
         const ankle=fork(.52)
@@ -740,19 +766,24 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       }
       // Barnacles recruit next to an adult. Each shell shares the
       // host tangent, with a fluted wall and a recessed opening.
-      for(let j=0;j<(light?12:28);j++){
+      for(let j=0;j<(light?11:24);j++){
         const angle=j*2.4+phase,height=.17+.59*rand()
+        const recruits=light||preview?4:5+Math.floor(8*rand())
         const shell=pick([0xbe8f65,0xb5957c,0xd1b391,0x896457])
         const lip=shell.clone().lerp(new Color(0xffdfb8),.54)
-        for(let k=0;k<(light||preview?4:11);k++){
-          const b=angle+.41*sqrt(k/10)*cos(k*2.4)
-          const v=height+.075*sqrt(k/10)*sin(k*2.4)
+        for(let k=0;k<recruits;k++){
+          const b=angle+.48*sqrt(k/recruits)*cos(k*2.4+phase)+.14*sin(3*j+k)
+          const v=height+.083*sqrt(k/recruits)*sin(k*2.4+phase)
           const q=crust(b,v)
           const normal=q.clone().sub(at(start+(.985-start)*v)).normalize()
           const side=normal.clone().cross(up).normalize()
           const along=side.clone().cross(normal)
           const w=(.012+.009*rand())*(1-.042*k)
-          grid(10,6,shell,(u,t)=>{
+          if(j%4===0){
+            oyster(q,normal,w*1.83,b,shell)
+            continue
+          }
+          grid(9,5,shell,(u,t)=>{
             const a=tau*u
             const radius=w*(1-.57*t+.11*sin(5*a+1.9*t))*(t===1?.36:1)
             const p=q.clone().addScaledVector(normal,w*(t===1?.15:1.75*t-.36))
