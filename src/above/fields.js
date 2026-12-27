@@ -11,12 +11,12 @@ export function relief(seed = 7321, size = 512) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
         grid[i] = seed / 4294967296 - .5
       }
-      const weight = 175 * (8/n)**.61
+      const weight = 175 * (8/n)**(channel === 3 ? .61 : 1.15)
       for (let y = 0; y < size; y++) {
-        const v = y*n/size, j = Math.floor(v), b = v-j
+        const v = y*n/size, j = Math.floor(v), b = (v-j)**2*(3-2*(v-j))
         const row = j*n, next = ((j+1)%n)*n
         for (let x = 0; x < size; x++) {
-          const u = x*n/size, i = Math.floor(u), a = u-i, k = (i+1)%n
+          const u = x*n/size, i = Math.floor(u), a = (u-i)**2*(3-2*(u-i)), k = (i+1)%n
           values[(y*size+x)*4+channel] += weight * (
             (grid[row+i]*(1-a)+grid[row+k]*a)*(1-b) +
             (grid[next+i]*(1-a)+grid[next+k]*a)*b)
