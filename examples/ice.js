@@ -22,10 +22,11 @@ const scene=new T.Scene(),camera=new T.PerspectiveCamera(51,1,.02,380)
 scene.background=new T.Color(.17,.36,.78)
 const meta=await (await fetch(url?url+'/scene.json':new URL('./ice/scene.json',import.meta.url))).json()
 const light=new Uint8Array(await (await fetch(url?url+'/light.bin':new URL('./ice/light.bin',import.meta.url))).arrayBuffer())
+if(!meta.views[view])throw RangeError('View unavailable in this cache')
 const start=performance.now()
 const ice=await createClearIce({...meta,light})
 scene.add(ice.object)
-const sun=new T.DirectionalLight(0xffd798,3)
+const sun=new T.DirectionalLight(meta.land?0xffab71:0xffd798,3)
 sun.position.set(-4,2,2)
 scene.add(sun,new T.HemisphereLight(0xc9faff,0x245560,1.6))
 const bark=new T.MeshStandardNodeMaterial({color:0xb6c666})
@@ -68,7 +69,7 @@ if(meta.land){
     const i=positions.length/3,h=cm[i]*.01
     positions.push(x,h,z)
     const steep=i>=w&&Math.abs(cm[i]-cm[i-w])>90
-    colors.push(...(steep&&h>4?[.13,.1,.095]:[.86,.92,1]))
+    colors.push(...(h<0?[.002,.08,.102]:steep&&h>4?[.13,.1,.095]:[.86,.92,1]))
     if(i>=w&&i%w)indices.push(i-w-1,i-w,i-1,i-1,i-w,i)
   }
   const terrain=new T.BufferGeometry()

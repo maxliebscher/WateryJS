@@ -99,7 +99,19 @@ if own:
     aim(sun,(0,0,0))
     sun.data.energy = 11
     sun.data.color = (1,.56,.27)
-    background.inputs[0].default_value = (.17,.36,.78,1)
+    sky = scene.world.node_tree
+    direction = sky.nodes.new("ShaderNodeTexCoord")
+    altitude = sky.nodes.new("ShaderNodeSeparateXYZ")
+    sky.links.new(direction.outputs["Normal"],altitude.inputs[0])
+    gradient = sky.nodes.new("ShaderNodeMapRange")
+    gradient.inputs[1].default_value = -.08
+    gradient.inputs[2].default_value = -.56
+    sky.links.new(altitude.outputs[2],gradient.inputs[0])
+    horizon = sky.nodes.new("ShaderNodeMixRGB")
+    horizon.inputs[1].default_value = (.95,.48,.26,1)
+    horizon.inputs[2].default_value = (.031,.18,.72,1)
+    sky.links.new(gradient.outputs[0],horizon.inputs[0])
+    sky.links.new(horizon.outputs[0],background.inputs[0])
 
 # Limit the halo to overexposed ice chips. Blender 5 uses a compositor
 # node group and exposes glare controls as sockets.
@@ -660,10 +672,10 @@ frost = node(bubble, "BsdfDiffuse")
 frost.inputs["Color"].default_value = (.78, .96, 1, 1)
 edge = node(bubble, "MixShader")
 gas = field(bubble, node(bubble, "NewGeometry").outputs["Position"], 46)
-connect(bubble, remap(bubble, gas, .28,.67,.08,.51), edge.inputs[0])
+connect(bubble, remap(bubble, gas, .28,.67,.045,.30), edge.inputs[0])
 connect(bubble, air.outputs[0], edge.inputs[1])
 connect(bubble, frost.outputs[0], edge.inputs[2])
-connect(bubble, edge.outputs[0], out.inputs[0])
+veil(bubble,out,edge,.57)
 detail = stream(0,4)
 for mat, data in ((white, meta["marks"]["chips"]), (bubble, meta["marks"]["air"])):
     if mat == white:
@@ -799,7 +811,14 @@ face = remap(fault, geom.outputs["Backfacing"], 0, 1, .14, 1)
 fresnel = node(fault, "Fresnel")
 fresnel.inputs["IOR"].default_value = 1/1.31
 strength = remap(fault, fresnel.outputs[0], 0, 1, .24, 1)
-veil(fault, out, facet, product(fault, product(fault, face, open_area), strength))
+# Large trapped-air windows catch a soft, directional reflection.
+milky = node(fault,"BsdfDiffuse")
+milky.inputs[0].default_value = (.62,.85,.96,1)
+fracture = node(fault,"MixShader")
+connect(fault,remap(fault,pockets,.56,.68,0,.39),fracture.inputs[0])
+connect(fault,facet.outputs[0],fracture.inputs[1])
+connect(fault,milky.outputs[0],fracture.inputs[2])
+veil(fault, out, fracture, product(fault, product(fault, face, open_area), strength))
 verts, faces, seams = [], [], []
 def lip(x, z):
     return .006+.018*(1+math.sin(11*x+20*z))+.006*math.cos(58*x-21*z)
@@ -844,12 +863,18 @@ if own:
     mix = node(snow,"MixRGB")
     mix.inputs[1].default_value = (.052,.048,.067,1)
     mix.inputs[2].default_value = (.94,.96,1,1)
-    connect(snow,remap(snow,limit.outputs[0],1.09,1.25,0,1),mix.inputs[0])
+    connect(snow,remap(snow,limit.outputs[0],1.04,1.24,0,1),mix.inputs[0])
     connect(snow,mix.outputs[0],snow_bs.inputs[0])
     geometry("Cirque",np.stack((xs,ys,heights),axis=2).reshape(-1,3),
              faces.reshape(-1,3),snow,False)
     stone, rock, _ = shader("Granite","Principled",(.14,.126,.112),.86)
     grain(stone,rock,38,.012)
+    strata = field(stone,node(stone,"NewGeometry").outputs["Position"],5.4,5)
+    granite = node(stone,"MixRGB")
+    granite.inputs[1].default_value = (.046,.04,.038,1)
+    granite.inputs[2].default_value = (.36,.32,.26,1)
+    connect(stone,remap(stone,strata,.34,.69,0,1),granite.inputs[0])
+    connect(stone,granite.outputs[0],rock.inputs[0])
     blocks = []
     for shape in meta["rocks"]:
         xyz = np.array(shape["positions"]).reshape(-1,3)[:,[0,2,1]]*[1,-1,1]
@@ -1026,10 +1051,13 @@ haze.node_tree.nodes.clear()
 haze_out = node(haze, "OutputMaterial")
 aerosol = node(haze, "VolumeScatter")
 aerosol.inputs["Color"].default_value = (.61,.76,1,1)
-aerosol.inputs["Density"].default_value = .003 if own else .0017
+aerosol.inputs["Density"].default_value = .00185 if own else .0017
 aerosol.inputs["Anisotropy"].default_value = .32
 connect(haze, aerosol.outputs[0], haze_out.inputs["Volume"])
-box("Hillside air", (0,87,25.5), (250,92,50), haze)
+if own:
+    box("Hillside air", (0,131,55.5), (450,180,110), haze)
+else:
+    box("Hillside air", (0,87,25.5), (250,92,50), haze)
 for source in sources:
     bpy.data.objects.remove(source, do_unlink=True)
 
