@@ -112,3 +112,18 @@ test('rafted ice follows the wet host plane through the atlas boundary',async()=
   for(let i=0;i<uv.count;i++)assert.ok(Math.abs(uv.getY(i)-expected)<1e-5)
   geometry.dispose()
 })
+
+test('lake hoar grows above the plane with stable colony thresholds',async t=>{
+  const ice=await createSeasonalIce({kind:'lake',quality:'light'})
+  t.after(()=>ice.dispose())
+  const {position,uv}=ice.margin.attributes
+  assert.ok(position.count>0)
+  assert.equal(uv.count,position.count)
+  assert.ok(ice.margin.index.array.every(i=>i<position.count))
+  for(let i=0;i<position.count;i+=5){
+    assert.equal(position.getZ(i),0)
+    assert.ok(position.getZ(i+4)>0)
+    assert.equal(uv.getY(i),uv.getY(i+4))
+    assert.ok(uv.getY(i)>0&&uv.getY(i)<1)
+  }
+})

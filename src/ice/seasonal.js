@@ -328,8 +328,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const pores=clods.mul(1.63).add(sand.b.sub(.5).mul(1.21)).add(1).max(.16)
     const wet=mask.a.smoothstep(.33,.56).oneMinus()
     const fleck=sand.a.oneMinus().mul(sand.b.smoothstep(.61,.86))
+    const deposit=clods.add(sand.b.sub(.49)).add(noise(p.mul(1.43)))
+      .smoothstep(.26,.65).mul(wet).mul(age)
     soil=ground.mul(pores).mul(wet.mul(.34).oneMinus())
       .add(sky.mul(fleck).mul(wet).mul(.42))
+    soil=mix(soil,frost.mul(sand.b),deposit)
   }
   const result=mix(soil,col,mask.r)
   material.colorNode=result
@@ -379,7 +382,12 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     let lit=facet
     if(puddle){
       const needle=frost.mul(u.sub(1.48).mul(1.75)).mul(micro.b.add(.42))
-      lit=mix(needle,facet,u.smoothstep(1.94,2))
+      // Crumb apexes and grass tips catch rime above the wet soil.
+      const crest=u.smoothstep(2.12,2.38)
+      const rime=noise(p.mul(6)).add(micro.b).smoothstep(.36,.79)
+        .mul(mask.a.smoothstep(.31,.63).oneMinus()).mul(age).mul(crest)
+      const grit=mix(facet,frost.mul(micro.b.add(.18)),rime)
+      lit=mix(mix(material.colorNode,needle,age.smoothstep(.1,.58)),grit,u.smoothstep(1.94,2))
     }
     if(!puddle){
       const face=positionWorld.dFdx().cross(positionWorld.dFdy()).normalize()
