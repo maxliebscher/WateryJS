@@ -193,3 +193,4 @@ the wet timber forks. Keep the existing framing and overall palette.
 
 ### Render passes
 81. Roots, enlarged centre fork. Solid cones, coincident bulges, buried wood. Varied crust coverage in height and angle with narrow exposed channels. Blue gaps now open between the forks. The round deposits stand out even more.
+82. Roots, enlarged close sleeve. Beads, uniform spacing, no feeding openings. Replaced round deposits with clustered fluted barnacles that narrow into recessed apertures. The small clusters follow the bark, though subpixel lips can glint.

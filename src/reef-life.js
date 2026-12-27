@@ -695,10 +695,28 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
           return [p,.44+1.64*t**4,0,.72]
         })
       }
-      for(let j=0;j<(light?48:155);j++){
-        const q=crust(j*2.4,.08+.75*rand())
-        const w=.007+.013*rand()
-        mound(q,w,w*1.14,pick([0x8c5841,0xc6a481,0xe2ceb3,0xba9069]),6)
+      // Barnacles recruit next to an adult. Each shell shares the
+      // host tangent, with a fluted wall and a recessed opening.
+      for(let j=0;j<(light?12:28);j++){
+        const angle=j*2.4+phase,height=.17+.59*rand()
+        const shell=pick([0xbe8f65,0xb5957c,0xd1b391,0x896457])
+        const lip=shell.clone().lerp(new Color(0xffdfb8),.54)
+        for(let k=0;k<(light||preview?4:11);k++){
+          const b=angle+.41*sqrt(k/10)*cos(k*2.4)
+          const v=height+.075*sqrt(k/10)*sin(k*2.4)
+          const q=crust(b,v)
+          const normal=q.clone().sub(at(start+(.985-start)*v)).normalize()
+          const side=normal.clone().cross(up).normalize()
+          const along=side.clone().cross(normal)
+          const w=(.012+.009*rand())*(1-.042*k)
+          grid(10,6,shell,(u,t)=>{
+            const a=tau*u
+            const radius=w*(1-.57*t+.11*sin(5*a+1.9*t))*(t===1?.36:1)
+            const p=q.clone().addScaledVector(normal,w*(t===1?.15:1.75*t-.36))
+            p.addScaledVector(side,radius*cos(a)).addScaledVector(along,radius*sin(a))
+            return [p,t===1?.076:.5+.96*t,0,-.46,t>.73?lip:shell]
+          })
+        }
       }
       seed=saved
     }
@@ -708,7 +726,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       else if(i===5)sponge(q,.052,pick(earth))
       else {
         const w=.009+rand()*.026
-        mound(q,w,w*.89,pick([0x876b56,0xb49274,0x806059,0xd1bea6]),6)
+        mound(q,w*.78,w*.44,pick([0x876b56,0xb49274,0x806059,0xd1bea6]),6)
       }
     }
     return at
