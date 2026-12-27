@@ -563,9 +563,16 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 				}
 
 				let reliefLight: f32 = ( ( ( previous.w * previous.w ) * 36. ) - relief ) / max( 1., reach - last );
-				let surfaceColor: vec3f = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
+				var surfaceColor: vec3f = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
 				let visible: f32 = smoothstep( -.54, -.22, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) );
-				let coverage: f32 = ( ( ( ( 1. - occlusionWeight ) * ( 1. - smoothstep( -pixelWidth, pixelWidth, clearance ) ) ) * smoothstep( .04, .38, height ) ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+
+				// The coverage ramp must not repeatedly accumulate the
+				// translucent tip of a gravel bar along the same sight line.
+
+				let lowBar: f32 = ( 1. - smoothstep( .0, .5, abs( place - 2. ) ) ) * ( 1. - smoothstep( 68., 114., distanceHit ) );
+				let opacity: f32 = mix( smoothstep( .04, .38, height ), smoothstep( .003, .084, height ), lowBar );
+				surfaceColor = mix( surfaceColor, tone * ( .93 + ( .26 * fleck.y ) ), lowBar * .76 );
+				let coverage: f32 = ( ( ( ( 1. - occlusionWeight ) * ( 1. - smoothstep( -pixelWidth, pixelWidth, clearance ) ) ) * opacity ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
 				groundHit += point * coverage;
 				bankColor += surfaceColor * coverage;
 				occlusionWeight += coverage;
@@ -660,10 +667,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	// Reproject oblique land rays to the profile intersection. Evaluate
 	// ground materials there, keeping vertical faces for silhouettes.
 
-	let roof: f32 = smoothstep( .031, .28, -ray.z ) * smoothstep( 3., 21., cam.z );
+	var roof: f32 = smoothstep( .031, .28, -ray.z ) * smoothstep( 3., 21., cam.z );
 	let shift: vec2f = groundHit - p;
 	let trust: f32 = 1. - smoothstep( 6., 21., length( shift ) );
 	let lowReeds: f32 = 1. - smoothstep( .0, .5, abs( place - 1. ) );
+	let gravelView: f32 = ( 1. - smoothstep( .0, .5, abs( place - 2. ) ) ) * ( 1. - smoothstep( 72., 112., dist ) );
+	let gravelRoof: f32 = gravelView * smoothstep( .085, .29, -ray.z );
+	roof = max( roof, gravelRoof );
 	p += ( ( ( shift * roof ) * occlusionWeight ) * trust ) * ( 1. - ( .84 * lowReeds ) );
 
 	// Each catchment has its own wind bearing and available fetch.
@@ -1663,7 +1673,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	let gain: f32 = mix( 1.19, 1.83, smoothstep( .0, 1., place ) * ( 1. - smoothstep( 3., 4., place ) ) );
 	col = ( col * gain ) / ( vec3f( 1. ) + ( max( col, vec3f( 0. ) ) * ( gain - 1. ) ) );
 	let topView: f32 = roof * ( 1. - smoothstep( -.8, .14, d ) );
-	occlusionWeight *= 1. - topView;
+	occlusionWeight *= 1. - max( topView, gravelRoof * trust );
 
 	return mix( mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .021, -ray.z ) ) ), bankColor, occlusionWeight );
 

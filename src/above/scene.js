@@ -398,7 +398,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
         float reliefLight=(previous.w*previous.w*36.-relief)/max(1.,reach-last);
         vec3 surfaceColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
         float visible=smoothstep(-.54,-.22,ray.z)*(1.-smoothstep(.24,.39,ray.z));
-        float coverage=(1.-occlusionWeight)*(1.-smoothstep(-pixelWidth,pixelWidth,clearance))*smoothstep(.04,.38,height)*visible*(1.-smoothstep(42.,80.,cam.z));
+        // The coverage ramp must not repeatedly accumulate the
+        // translucent tip of a gravel bar along the same sight line.
+        float lowBar=(1.-smoothstep(.0,.5,abs(place-2.)))*(1.-smoothstep(68.,114.,distanceHit));
+        float opacity=mix(smoothstep(.04,.38,height),smoothstep(.003,.084,height),lowBar);
+        surfaceColor=mix(surfaceColor,tone*(.93+.26*fleck.y),lowBar*.76);
+        float coverage=(1.-occlusionWeight)*(1.-smoothstep(-pixelWidth,pixelWidth,clearance))*opacity*visible*(1.-smoothstep(42.,80.,cam.z));
         groundHit+=point*coverage;
         bankColor+=surfaceColor*coverage;
         occlusionWeight+=coverage;
@@ -462,6 +467,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   vec2 shift=groundHit-p;
   float trust=1.-smoothstep(6.,21.,length(shift));
   float lowReeds=1.-smoothstep(.0,.5,abs(place-1.));
+  float gravelView=(1.-smoothstep(.0,.5,abs(place-2.)))*(1.-smoothstep(72.,112.,dist));
+  float gravelRoof=gravelView*smoothstep(.085,.29,-ray.z);
+  roof=max(roof,gravelRoof);
   p+=shift*roof*occlusionWeight*trust*(1.-.84*lowReeds);
   // Each catchment has its own wind bearing and available fetch.
   float marine=1.-smoothstep(.0,1.,place);
@@ -1234,7 +1242,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float gain=mix(1.19,1.83,smoothstep(.0,1.,place)*(1.-smoothstep(3.,4.,place)));
   col=col*gain/(vec3(1.)+max(col,vec3(0.))*(gain-1.));
   float topView=roof*(1.-smoothstep(-.8,.14,d));
-  occlusionWeight*=1.-topView;
+  occlusionWeight*=1.-max(topView,gravelRoof*trust);
   return mix(mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.021,-ray.z))),bankColor,occlusionWeight);
 }
 `
