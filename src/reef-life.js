@@ -794,6 +794,28 @@ export function createReefLife({seed=423,light=false}={}){
     const x=12.8+rand()*6,z=rand()*6-5
     if(Math.hypot(x-15,z-.25)<.45&&rand()<.88)continue
     const o=V(x,bed(x,z)+.04,z)
+    // Older shoots trail a short rhizome. Successive nodes alternate
+    // left and right with progressively shorter juvenile blade pairs.
+    if(z> -1.7&&i%2===0){
+      let base=o
+      const heading=1.2*sin(x*5+z*2)+i*2.4
+      for(let j=1;j<=4;j++){
+        const a=heading+.4*sin(j+i),side=j%2?1:-1
+        const tip=base.clone().add(radial(a,.066))
+        tip.y=pavement(tip.x,tip.z)+.004
+        rod(base,tip,.008,.006,new Color(0x887433),5)
+        for(let k=0;k<2;k++){
+          const b=a+side*(.8+1.6*k)
+          const l=(.29-.046*j)*(.78+.18*sin(i+j+k))
+          grid(2,6,new Color(k?0x8e9d32:0x708825),(u,t)=>{
+            const q=tip.clone().add(radial(b,l*.66*t*t,l*sin(2*t)*.67))
+            q.add(radial(b+1.57,(u-.5)*.021*(1-t**6),u===.5?.002:0))
+            return [q,.34+1.16*t,l*.23*t*t]
+          },false)
+        }
+        base=tip
+      }
+    }
     const patchiness=.5+.5*sin(4*x+z*2)*cos(3*z+sin(7*x))
     const length=.085+(.15+rand()*.49)*patchiness
     for(let j=0;j<7;j++){
