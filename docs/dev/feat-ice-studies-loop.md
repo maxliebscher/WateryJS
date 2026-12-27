@@ -86,3 +86,19 @@ Fresh low and enlarged views of all four fields including both basins, 400 px. C
 All fields rendered again at 1280 × 720, with a three-frame grazing strip and a separate software WebGPU low-angle check of each preset. The green basin still has an overly regular arc. The hinged break uses a continuous displaced mesh.
 
 Lake overhead in Chromium software WebGL 2 at 1280 × 720 after the full test process finished. A small lateral camera step, render and synchronous one-pixel readback per sample. Dropped the first frame of each run (3387 and 1812 ms). High took 1287, 1387, 1781, 1049, 1461 and 1361 ms, median 1374 ms. Light took 884, 563, 766, 1841, 1568 and 1051 ms, median 967.5 ms. Six samples show substantial variation. No hardware throughput estimate.
+
+## Fourth review
+
+Fresh 384 px low and enlarged views of every field, including both basins. Cut the green lake. The smooth central line, dark discs and featureless water make it hard to judge the size or motion of the ice.
+
+1. The green lake still has two geometric arcs with no fine streamlines.
+2. Rafts look like dark tokens against the brighter water.
+3. The puddle opening is painted on a grid, with no free edges between pieces.
+4. Submerged fragments lose their depth cues when the opening darkens.
+5. The mud wall is an abrupt step with a stretched white vertical edge.
+6. The white basin has a straight black incision without thin shelves along it.
+7. Needle growth forms a set of hard isolated dashes.
+8. The vessel wall is an unbroken grey ribbon at low angles.
+9. Cloud banks give way to isolated white specks without a fine transitional layer.
+10. The healed planes are broad grey stripes when enlarged.
+40. Brash 512 px overhead and enlarged, then two 480 px checks. Replaced smooth arcs, uniform deposition and a rigid fork with current-driven particle trails. The first seven sources made parallel stripes. Grouped the sources and increased shear until the secondary train separated from the main drift.

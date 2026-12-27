@@ -1,3 +1,4 @@
+import {driftField} from './drift.js'
 import * as T from 'three'
 import {freezeNoise} from './freeze.js'
 import {ramp,randomStream} from './fracture.js'
@@ -8,6 +9,7 @@ export function iceSubstrate(kind,green,quality,seed){
   const n=quality==='light'?768:1536,noise=freezeNoise(seed^(green?5501:5682)),rand=randomStream(seed^5911)
   const data=new Uint8ClampedArray(n*n*4),map=new Uint8ClampedArray(data.length)
   const puddle=kind==='puddle',vessel=kind==='vessel'
+  const trains=green&&kind==='aerial'?driftField(n,seed):null
   const levels=[.416,.579,.647,.822]
   for(let j=0,k=0;j<n;j++)for(let i=0;i<n;i++,k+=4){
     const x=i/n-.5,y=j/n-.5
@@ -98,23 +100,12 @@ export function iceSubstrate(kind,green,quality,seed){
           l=ice*(187+grain*43+58*a+27*b+seam*38+pressure*46+crust*33-old*59-scour*46-lee*23)
           relief+=ice*(seam*.018+pressure*.049)
         }else{
-          // A windrow splits at the headland. Transverse filaments stretch
-          // downwind while a compressed skirt accumulates at the strandline.
-          // A curving convergence zone collects drifting fragments.
-          // Vary the normal width independently from the along-flow density.
-          const arc=y-.105+1.17*(x+.102)**2+.046*a+.011*b+.003*c
-          const fork=arc+Math.max(0,x+.244)**1.85*1.52-.021*b
           const fan=x-.24*y+.22*y*y+.024*b
           const drag=noise(102*fan,6*y)+.51*noise(261*fan,18*y)
-          const packed=ramp(.48,.99,d+.33*a+.14*c+drag*.65)
-          const ribbon=noise(8*x,arc*198)+.52*noise(52*x,arc*614)
-          const narrow=noise(x*12,fork*342)
-          const streamers=ramp(.069,0,Math.abs(arc))*(.44+1.4*ribbon)
-          const forkWidth=.004+.018*ramp(-.26,.24,b+a)
-          const wake=ramp(.009,.001,Math.abs(arc))*(.6+c+b)
-            +ramp(forkWidth,0,Math.abs(fork))*(.54+narrow*1.55+.58*b)
+          const packed=ramp(.43,.99,d+.33*a+.14*c+drag*.65)
           const streak=noise(x*144+y*24,7*y+3*a)
-          const brash=wake+streamers+packed*(.68+.98*drag+streak+.32*grain)
+          const wake=1-Math.exp(-trains[k/4]*.31)
+          const brash=wake+packed*(.68+.98*drag+streak+.32*grain)
           ice=Math.max(0,Math.min(1,brash*(.8+1.4*grit+.7*c)+.6*edge**9))
           l=ice*(157+grain*62)+Math.max(0,streak+drag*.5)*13
         }
