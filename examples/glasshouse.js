@@ -175,41 +175,54 @@ export function glasshouse(scene,quality) {
 
 import * as T from 'three'
 export function litter(scene,layer){
-  const r=randomStream(48)
+  const r=randomStream(48), marks=randomStream(83)
+  const points=[], colors=[], shade=[], alpha=[], faces=[]
   for(let i=0;i<78;i++){
     const length=.085+.46*r()**2, width=length*(.05+.23*r())
     const base=new T.Color(['#935212','#cc922c','#46321b','#72712c','#392d1d'][i%5])
-    const marks=randomStream(83+i)
-    const geo=new T.PlaneGeometry(length,width,28,8)
-    const p=geo.attributes.position, color=new T.BufferAttribute(new Float32Array(p.count*3),3)
-    const curl=r()*.22, bend=(r()-.5)*.37
-    for(let j=0;j<p.count;j++){
-      const u=p.getX(j)/length+.5, v=2*p.getY(j)/width
-      const taper=Math.abs(Math.sin(u*Math.PI))**.8
-      const height=.001+width*(.23*v*v*taper+curl*Math.cos(u*6.28)+.08*Math.sin(u*11)*v)
-      p.setXYZ(j,u*length,height+width*curl,width*v*taper*.5*(.84+.16*r())+length*bend*u*u)
-      const vein=Math.max(0,Math.cos(105*u-5*Math.abs(v)))**10
-      const rim=Math.abs(v)===1?.4+marks()**3*1.7:1
-      const l=rim*(1+.43*vein)*(v===0?1.8:v<0?.46:1.04)*(.74+.5*r())*(1.55+p.getX(j))
-      color.setXYZ(j,base.r*l,base.g*l,base.b*l)
+    const x=r()*5-2.5,z=r()*4-2.6,angle=r()*Math.PI*2
+    const a=Math.cos(angle), b=Math.sin(angle)
+    const curl=r()**2*.65, bend=(r()-.5)*.51, fold=.15+.38*r()
+    const offset=points.length/3, tip=i%3
+    for(let row=0;row<=48;row++){
+      const u=row/48
+      const taper=Math.sin(Math.PI*u)**(tip===1?.43:.82)*(tip===2?1.52-u:1)
+      const spine=width*curl*(Math.abs(u-.43)*1.6)**3
+      for(let j=0;j<=10;j++){
+        const s=(j-5)/5, edge=Math.abs(s)
+        const scar=1-marks()**9*edge*.29
+        const v=width*s*taper*.5*scar+length*bend*u*u
+        const px=x+a*u*length+b*v,pz=z-b*u*length+a*v
+        const h=.0006+spine+width*taper*(fold*s*s+.1*s*Math.sin(13*u+i))
+        points.push(px,h,pz)
+        const vein=Math.max(0,Math.cos(81*u-6*edge))**8
+        const wet=edge===1 && h<.017?marks()**4*.22:0
+        const l=(1+.37*vein)*(j===5?1.8:s<0?.45:1.04)*(.62+.73*marks())*(1.4+u*.36)
+        colors.push(base.r*l+wet,base.g*l+wet,base.b*l+wet*.82)
+        shade.push(px+.38*h+.003,.0003,pz+.31*h)
+        alpha.push(.007,.009,.002,(.74-.34*edge)*Math.exp(-24*h))
+        if(row && j){
+          const k=offset+row*11+j
+          faces.push(k-12,k-11,k,k-12,k,k-1)
+        }
+      }
     }
-    geo.setAttribute('color',color)
-    const leaf=new T.Mesh(geo,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}))
-    leaf.position.set(r()*5-2.5,0,r()*4-2.6)
-    leaf.rotation.y=r()*6.28
-    scene.add(leaf)
-    layer.dent(leaf.position.x+length*.5*Math.cos(leaf.rotation.y),leaf.position.z-length*.5*Math.sin(leaf.rotation.y),.08+width,.012)
-    const shadow=new T.Mesh(geo,new T.MeshBasicMaterial({color:0x100900,transparent:true,opacity:.68,side:T.DoubleSide}))
-    shadow.position.copy(leaf.position)
-    shadow.position.x+=.018
-    shadow.position.y=.002
-    shadow.rotation.copy(leaf.rotation)
-    shadow.scale.set(1,.01,1.3)
-    shadow.renderOrder=2
-    scene.add(shadow)
+    layer.dent(x+length*(.43*a+.18*b*bend),z+length*(-.43*b+.18*a*bend),.044+width,.006)
   }
+  function batch(vertices,rgba,shadow){
+    const geometry=new T.BufferGeometry()
+    geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+    geometry.setAttribute('color',new T.Float32BufferAttribute(rgba,shadow?4:3))
+    geometry.setIndex(faces)
+    const material=new T.MeshBasicMaterial({vertexColors:true,transparent:shadow,depthWrite:!shadow,side:T.DoubleSide})
+    material.forceSinglePass=true
+    const mesh=new T.Mesh(geometry,material)
+    if(shadow) mesh.renderOrder=2
+    scene.add(mesh)
+  }
+  batch(points,colors,false)
+  batch(shade,alpha,true)
 }
-
 // A rosette sends arching fronds out of the bank. Fold the two halves of
 // each pinna separately to catch the broad light from the roof.
 function ferns(scene, low) {
