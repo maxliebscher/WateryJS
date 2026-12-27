@@ -384,6 +384,33 @@ float cloudCover(vec2 point,float seconds,float place){
   float arid=smoothstep(3.,4.,place);
   return smoothstep(.015,.315,moisture-.19*arid);
 }
+vec3 farBanks(vec3 background,vec3 origin,vec3 ray,float place,float offset,float blur){
+  // Terrace silhouettes beyond the polar strip. Sample each range
+  // in world space so the ridges retain parallax through the approach.
+  vec3 colour=background;
+  if(ray.z>=0. && ray.z<.15 && origin.z<190.){
+    vec2 bearing=normalize(ray.xy);
+    float salt=smoothstep(3.,4.,place);
+    float relief=.27+.73*salt;
+    for(int k=0;k<3;k++){
+      float layer=float(k);
+      float range=4700.-1470.*layer;
+      float travel=max(1.,range-offset);
+      vec2 ridgeUV=origin.xy+bearing*travel;
+      vec4 massif=noiseAt(ridgeUV/5847.+vec2(.17*place,.23*layer));
+      vec4 scree=noiseAt((ridgeUV+82.*massif.zw)/1024.);
+      float height=range*relief*(.047-.011*layer+.059*massif.x+.023*massif.z+.012*scree.w);
+      float angle=(height-origin.z)/travel;
+      float aa=blur;
+      float cover=1.-smoothstep(angle-aa,angle+aa,ray.z);
+      vec3 strata=mix(vec3(.182,.231,.202),vec3(.513,.382,.279),salt);
+      strata*=.89+.48*massif.w+.17*scree.x;
+      float clarity=(.21+.115*layer)*(1.-smoothstep(42.,190.,origin.z))*(1.-smoothstep(.72*range,range,offset));
+      colour=mix(colour,strata,cover*clarity);
+    }
+  }
+  return colour;
+}
 vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float t=env.x;
   float place=env.y;
@@ -475,28 +502,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     sky=mix(sky,cloudLight+.15*vapor.z,.82*cover);
     sky+=vec3(.11,.095,.075)*smoothstep(.06,.32,vapor.y+.45*vapor.w)*smoothstep(.04,.21,ray.z);
   }
-  // Terrace silhouettes beyond the polar strip. Sample each range
-  // in world space so the ridges retain parallax through the approach.
-  if(ray.z>=0. && ray.z<.15 && cam.z<190.){
-    vec2 bearing=normalize(ray.xy);
-    float salt=smoothstep(3.,4.,place);
-    float relief=.27+.73*salt;
-    for(int k=0;k<3;k++){
-      float layer=float(k);
-      float range=4700.-1470.*layer;
-      vec2 ridgeUV=cam.xy+bearing*range;
-      vec4 massif=noiseAt(ridgeUV/5847.+vec2(.17*place,.23*layer));
-      vec4 scree=noiseAt((ridgeUV+82.*massif.zw)/1024.);
-      float height=range*relief*(.047-.011*layer+.059*massif.x+.023*massif.z+.012*scree.w);
-      float angle=(height-cam.z)/range;
-      float aa=.00087+1./env.w;
-      float cover=1.-smoothstep(angle-aa,angle+aa,ray.z);
-      vec3 strata=mix(vec3(.182,.231,.202),vec3(.513,.382,.279),salt);
-      strata*=.89+.48*massif.w+.17*scree.x;
-      float clarity=(.21+.115*layer)*(1.-smoothstep(42.,190.,cam.z));
-      sky=mix(sky,strata,cover*clarity);
-    }
-  }
+  sky=farBanks(sky,cam.xyz,ray,place,0.,.00087+1./env.w);
   if(ray.z>=0.){
     float facing=sat(dot(ray,sun));
     float transmission=1.-.78*cloudCover(cam.xy+sun.xy*max(.0,1080.-cam.z)/sun.z,t,place);
@@ -904,6 +910,11 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float lateral=dot(mirrorRay.xy,side);
     float startAngle=asin(clamp(localRay.x/length(localRay.xy),-1.,1.));
     float fade=smoothstep(-.35,-.18,ray.z)*(1.-smoothstep(42.,80.,cam.z));
+    // Subtract the horizontal distance to the bounce from each
+    // terrain range before tracing the outgoing, roughened ray.
+    vec3 reflected=vec3(mirrorRay.xy,abs(mirrorRay.z));
+    vec3 distant=farBanks(radiance,vec3(p,0.),reflected,place,along,.008+.021*meanWeight);
+    radiance=mix(radiance,distant,fade);
     vec3 clearSky=radiance;
     for(int k=47;k>=0;k-=2){
       float row=float(k)+.5;
