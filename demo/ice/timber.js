@@ -55,7 +55,7 @@ export function timber(seed){
       const a=i*.021-1.22+(cx>0?Math.PI:0),c=Math.cos(a),s=Math.sin(a)
       const u=cx+c*radius,v=cz+s*radius
       if(i){
-        const load=.48+.38*Math.sin(a*9)+.25*Math.cos(a*17)+.79*Math.exp(-((i-73)**2)/14)
+        const load=.48+.43*Math.sin(a*9)+.31*Math.cos(a*17)+.82*Math.exp(-((i-73)**2)/14)
         scoreIce(marks,r,x,z,u,v,i/120,load,cx<0,cx>0||cz< -5)
       }
       x=u;z=v
@@ -67,7 +67,7 @@ export function timber(seed){
     marks.chips.push([x,z,.00022+.0012*dust()**3,dust()*6.28])
   }
   for(const [x,z,radius] of [[.54,.21,.036],[1.4,-3.3,.15],[-1.3,-7,.082]]){
-    for(let j=0;j<4;j++)marks.air.push([x+.007*j,-.024-j*.032,z,radius*(1-.17*j),.003])
+    for(let j=0;j<4;j++)marks.air.push([x+radius*.16*Math.sin(2*j),-.024-j*.023,z+radius*.12*j,radius*(1-.22*j),.003])
   }
   // Braking throws a short fan to the outside of each loaded edge.
   const spray=randomStream(seed^714)
@@ -75,7 +75,7 @@ export function timber(seed){
     const c=Math.cos(angle),s=Math.sin(angle)
     for(let i=0;i<310;i++){
       const along=(spray()+spray()-1)*.142,side=spray()**2*.145
-      const size=(.0011+.012*spray()**3)*Math.exp(-side*13-Math.abs(along)*9)
+      const size=(.0006+.009*spray()**4)*Math.exp(-side*13-Math.abs(along)*9)
       marks.chips.push([x+c*along-s*side,z+s*along+c*side,size,angle+spray()*.85])
     }
   }

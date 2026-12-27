@@ -48,7 +48,11 @@ function glints(seed,chips){
     for(let i=0;i<chips.length;i++){
       const dx=x-chips[i][0],dz=z-chips[i][1]
       const cosine=(rays[i*3]*dx+rays[i*3+1]*y+rays[i*3+2]*dz)/Math.sqrt(dx*dx+y*y+dz*dz)
-      if(cosine>.999)hits.push(i,Math.round((cosine-.999)*255000))
+      if(cosine>.998){
+        const t=Math.min(1,(cosine-.998)*500)
+        const energy=Math.round(255*t*t*(3-2*t))
+        if(energy)hits.push(i,energy)
+      }
     }
     return hits
   }
@@ -62,7 +66,7 @@ if(!isMainThread){
   const n=Number(values.res??256),seed=Number(values.seed??6138),out=values.out??'test-results/ice'
   if(!Number.isInteger(seed)||![128,256,512,1024,2048].includes(n))throw RangeError('Invalid bake')
   mkdirSync(out,{recursive:true})
-  const start=performance.now(),key='WIC2i-'+seed+'-'+n
+  const start=performance.now(),key='WIC2j-'+seed+'-'+n
   function save(path,data){
     writeFileSync(path+'.tmp',data)
     renameSync(path+'.tmp',path)
