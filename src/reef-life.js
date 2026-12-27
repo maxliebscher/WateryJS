@@ -977,7 +977,8 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
       const c=pick([0x78972b,0x557c1f,0x96a83b,0x33572a])
       // Integrate the midrib by arc length. Older outer blades turn
       // down under their own weight while young inner ones stay upright.
-      const segments=light?6:11,mid=[o]
+      const close=!preview&&!light&&z>-.82&&Math.abs(x-15)<1.9
+      const segments=close?18:light?6:11,mid=[o]
       const age=j/6,twist=sin(a*14+z*2)
       for(let k=1;k<=segments;k++){
         const t=(k-.5)/segments,tilt=.12+age*.47+t*t*(.81+1.55*age)+.17*twist
@@ -986,13 +987,19 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         q.x+=l/segments*t*(.31+.14*cos(z*6))
         mid.push(q)
       }
-      grid(2,segments,c,(u,t)=>{
+      const worn=age>.56&&twist>.02
+      const dry=worn?c.clone().lerp(new Color(0xae7938),.66):c
+      grid(close?6:2,segments,c,(u,t)=>{
         const q=mid[Math.round(t*segments)].clone()
-        const width=w*(.71+.38*sin(PI*t))*(1-.83*t**14)
+        const split=worn?Math.max(0,1-Math.abs(t-.89)*14)*u*u:0
+        const width=w*(.71+.38*sin(PI*t))*(1-(worn?.48:.98)*t**10)
+        if(t===1&&worn)q.lerp(mid[segments-1],.54*(.5+.5*cos(13*u+a)))
         const axis=a+PI/2+twist*t*1.6
-        q.add(radial(axis,width*(u-.5),width*((u-.5)*twist*t+(u===.5?.14:0))))
+        const ridge=(1-Math.abs(2*u-1))**4
+        const camber=(u-.5)*twist*t+.105*ridge+.08*cos(2*PI*u)
+        q.add(radial(axis,width*(u-.5-.32*split),width*camber))
         const flecks=1+.1*sin(t*48+a)+.09*cos(t*26+z)
-        return [q,(.19+1.42*t+(u===.5?.25:0))*flecks,l*t*t*.26]
+        return [q,(.19+1.36*t+.29*ridge+.07*cos(6*PI*u))*flecks,l*t*t*.26,0,t>.86+.06*sin(7*u+a)?dry:c]
       },false)
     }
   }
