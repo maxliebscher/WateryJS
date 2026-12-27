@@ -95,15 +95,26 @@ export function iceMargin(cover,size,seed,light,puddle=false){
       const axis=Math.atan2(dy,dx)
       const span=.003+.019*r()**2
       anchor=surface(x/spacing,y/spacing)
-      for(let j=0;j<7;j++){
-        const angle=axis+(j-3)*.116+.09*r()
+      const count=2+Math.floor(10*r()**1.4)
+      const spread=.18+r()*.96
+      const tilt=(r()-.5)*.49
+      for(let j=0;j<count;j++){
+        const angle=axis+tilt+(j/count-.5)*spread+.12*r()
         const c=Math.cos(angle),s=Math.sin(angle)
         const w=.00022+r()*.00061,l=span*(.32+.81*r())
         const root=vertex(x+s*w,y-c*w,-.0002,-.44)
         vertex(x-s*w,y+c*w,.0001,-.38)
-        vertex(x+c*l*.58,y+s*l*.58,.001+.14*l,-.14)
-        vertex(x+c*l,y+s*l,.002+.001*r(),-.07)
+        const h=.0004+l*(.05+.19*r())
+        const bx=x+c*l*.58,by=y+s*l*.58
+        vertex(bx,by,h,-.14)
+        vertex(x+c*l,y+s*l,h*(.45+r()),-.07)
         ids.push(root,root+1,root+2,root+2,root+1,root+3)
+        if(l>.007&&r()<.52){
+          const fork=angle+(r()<.5?1:-1)*(.22+.59*r())
+          const base=vertex(bx+s*w,by-c*w,h*.82,-.34)
+          vertex(bx+Math.cos(fork)*l*.48,by+Math.sin(fork)*l*.48,h*1.52,-.09)
+          ids.push(base,root+2,base+1,base+1,root+2,base)
+        }
       }
     }
   }else for(let i=0;i<(light?24000:62000);i++){
