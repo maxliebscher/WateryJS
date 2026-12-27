@@ -51,6 +51,23 @@ export function gasLayers(seed,n,count,vessel){
       lens(k,x+k*.3,y+k*.14,size,size*(vessel?.89:.82),r()*6)
     }
   }
+  if(!vessel){
+    // Intermittent vents shed small satellites along a slanted column.
+    // Successive discs lose volume and wander with the current.
+    for(let i=0;i<92;i++){
+      let x=r()*n,y=r()*n,a=n*(.002+.005*r())
+      const angle=r()*6.28,dx=Math.cos(angle),dy=Math.sin(angle)
+      for(let k=count-1;k>=0;k--){
+        x+=dx*a*.64;y+=dy*a*.64
+        lens(k,x,y,a,a*(.61+.28*r()),angle)
+        for(let j=0;j<7;j++){
+          const side=(r()-.5)*a*2.7,d=a*(1+3*r()),b=a*(.07+.24*r())
+          lens(k,x+dx*d-dy*side,y+dy*d+dx*side,b,b*.81,angle+r())
+        }
+        a*=.52+.39*r()
+      }
+    }
+  }
   // Needles advance in rows from competing fronts. A grain boundary
   // terminates one family and admits the next at a different angle.
   if(vessel){
