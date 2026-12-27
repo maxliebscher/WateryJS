@@ -90,5 +90,6 @@ if(query.has('time')){
       for(const button of buttons)button.disabled=false
     }
   }
-  draw((now-start)*.001)
+  // Start Garden with the passing banner fish clear of the upper edge.
+  draw((now-start)*.001+(mode===1?2.7:0))
 })
