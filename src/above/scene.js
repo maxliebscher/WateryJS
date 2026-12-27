@@ -56,7 +56,9 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     float tidalEdge=y+168.+.14*x+236.*n.z+26.*f.y+52.*sin(x*.005);
     float inlet=abs(x-492.+.85*y+232.*n.y);
     float tidal=max(-.44,max(bank,max(3.1-creek*.071,1.94-inlet*.047)));
-    return tidal-.64+.54*n.w-.014*min(tidalEdge,0.);
+    float edge=tidal-.64+.54*n.w-.014*min(tidalEdge,0.);
+    float bench=1.-smoothstep(.0,.48,abs(edge+.17));
+    return edge+bench*(.19*f.w+.104*sin(edge*19.+n.y*6.));
   }
   if(place<2.5){
     // A widening gravel fan. Offset the individual threads independently
@@ -394,6 +396,20 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(vec3(.32,.288,.234),reed,marsh);
     land=mix(land,mix(vec3(.455,.432,.362),vec3(.195,.29,.198),mud),.43*(1.-smoothstep(2.,2.8,place)));
     land*=1.+.18*noiseAt(p/6.4).w*(1.-smoothstep(.4,3.,footprint));
+  }
+  if(place>.5 && place<1.5){
+    vec4 tuft=noiseAt((p+f.xy*1.6)/vec2(12.,17.));
+    tuft*=1.-smoothstep(.15,2.4,footprint);
+    float highWater=-d+.12*f.y+.09*tuft.w;
+    float wrack=1.-smoothstep(.018,.056,abs(highWater-.13));
+    float marshEdge=smoothstep(.04,.31,highWater);
+    float reeds=smoothstep(-.19,.13,tuft.y+f.w+.67*n.x);
+    vec3 stems=mix(vec3(.217,.25,.124),vec3(.398,.374,.219),reeds);
+    stems*=.84+.71*tuft.w+.32*g.z;
+    vec3 mud=mix(vec3(.202,.181,.144),vec3(.433,.397,.328),smoothstep(.0,.26,highWater));
+    land=mix(mix(mud,stems,marshEdge),land,sat(smoothstep(.23,.89,highWater)+.44*smoothstep(.32,3.,footprint)));
+    land*=1.-.25*wrack*(1.-smoothstep(.45,3.,footprint));
+    water=mix(water,mud,.63*(1.-smoothstep(.04,.54,d)));
   }
   if(place>1.5 && place<2.5){
     float gravel=1.-smoothstep(.15,1.32,-d+1.5*n.z+.37*f.w);

@@ -83,8 +83,10 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 		let tidalEdge: f32 = ( ( ( ( y + 168. ) + ( .14 * x ) ) + ( 236. * n.z ) ) + ( 26. * f.y ) ) + ( 52. * sin( x * .005 ) );
 		let inlet: f32 = abs( ( ( x - 492. ) + ( .85 * y ) ) + ( 232. * n.y ) );
 		let tidal: f32 = max( -.44, max( bank, max( 3.1 - ( creek * .071 ), 1.94 - ( inlet * .047 ) ) ) );
+		let edge: f32 = ( ( tidal - .64 ) + ( .54 * n.w ) ) - ( .014 * min( tidalEdge, 0. ) );
+		let bench: f32 = 1. - smoothstep( .0, .48, abs( edge + .17 ) );
 
-		return ( ( tidal - .64 ) + ( .54 * n.w ) ) - ( .014 * min( tidalEdge, 0. ) );
+		return edge + ( bench * ( ( .19 * f.w ) + ( .104 * sin( ( edge * 19. ) + ( n.y * 6. ) ) ) ) );
 
 	}
 
@@ -523,6 +525,23 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		land = mix( vec3f( .32, .288, .234 ), reed, marsh );
 		land = mix( land, mix( vec3f( .455, .432, .362 ), vec3f( .195, .29, .198 ), mud ), .43 * ( 1. - smoothstep( 2., 2.8, place ) ) );
 		land *= 1. + ( ( .18 * noiseAt( p / 6.4 ).w ) * ( 1. - smoothstep( .4, 3., footprint ) ) );
+
+	}
+
+	if ( ( place > .5 ) && ( place < 1.5 ) ) {
+
+		var tuft: vec4f = noiseAt( ( p + ( f.xy * 1.6 ) ) / vec2f( 12., 17. ) );
+		tuft *= 1. - smoothstep( .15, 2.4, footprint );
+		let highWater: f32 = ( -d + ( .12 * f.y ) ) + ( .09 * tuft.w );
+		let wrack: f32 = 1. - smoothstep( .018, .056, abs( highWater - .13 ) );
+		let marshEdge: f32 = smoothstep( .04, .31, highWater );
+		let reeds: f32 = smoothstep( -.19, .13, ( tuft.y + f.w ) + ( .67 * n.x ) );
+		var stems: vec3f = mix( vec3f( .217, .25, .124 ), vec3f( .398, .374, .219 ), reeds );
+		stems *= ( .84 + ( .71 * tuft.w ) ) + ( .32 * g.z );
+		let mud: vec3f = mix( vec3f( .202, .181, .144 ), vec3f( .433, .397, .328 ), smoothstep( .0, .26, highWater ) );
+		land = mix( mix( mud, stems, marshEdge ), land, sat( smoothstep( .23, .89, highWater ) + ( .44 * smoothstep( .32, 3., footprint ) ) ) );
+		land *= 1. - ( ( .25 * wrack ) * ( 1. - smoothstep( .45, 3., footprint ) ) );
+		water = mix( water, mud, .63 * ( 1. - smoothstep( .04, .54, d ) ) );
 
 	}
 
