@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {relief,seaAtlas} from '../src/above/fields.js'
+import {bankProfile} from '../src/above/profile.js'
 import {drawFlight} from '../examples/above-flight.js'
 
 test('relief is repeatable and has independent channels',()=>{
@@ -36,13 +37,14 @@ test('flight is seekable and descends monotonically to eye height at every site'
       previous=frame
     }
     assert.deepEqual(at(50),mid)
+    const eye=drawFlight(renderer,100,place,3)
+    assert.ok(Math.abs(at(65)[2]-eye[2])>5)
+    assert.ok(Math.hypot(at(100)[2]-eye[2],at(100)[3]-eye[3])<1e-6)
     for(const view of [0,2,3,4,5]){
       assert.deepEqual(drawFlight(renderer,2,place,view).slice(1),drawFlight(renderer,16,place,view).slice(1))
     }
   }
 })
-
-import {bankProfile} from '../src/above/profile.js'
 
 test('radial profiles follow the origin and ignore pitch, time and height changes',()=>{
   const p=bankProfile(false)

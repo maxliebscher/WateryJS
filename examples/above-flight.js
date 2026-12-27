@@ -1,3 +1,6 @@
+const eastTravel=[-115,26,-32,122,46]
+const northTravel=[43,-14,19,-9,73]
+
 // Absolute seconds. Both height and horizontal travel ease at the turnaround.
 export function drawFlight(landscape,time,place,view){
   const north=place===3?434:place===0?161:0
@@ -10,5 +13,12 @@ export function drawFlight(landscape,time,place,view){
   const pitch=.115+(Math.PI/2-.115)*u*(2-u)
   const east=place===1?18:0
   const pass=place===0&&view===1?Math.exp(-1.6*Math.log(height/376)**2):0
-  return landscape.render(time,place,east*(1-k)+393*pass,north*(1-k)-305*pass-height/Math.tan(pitch),height,pitch)
+  // Follow each local channel for the last approach. The envelope vanishes
+  // smoothly at both ends, preserving the fixed eye and survey framing.
+  const approach=view===1?Math.sin(Math.PI*descent)**2*Math.exp(-.145*Math.log(height/16)**2):0
+  const dx=eastTravel[place]
+  const dy=northTravel[place]
+  const x=east*(1-k)+393*pass+dx*approach
+  const y=north*(1-k)-305*pass+dy*approach
+  return landscape.render(time,place,x,y-height/Math.tan(pitch),height,pitch)
 }

@@ -242,12 +242,18 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var occlusionWeight: f32 = 0.;
 	var bankColor: vec3f = sky;
 
-	if ( ( ( ray.z > -.35 ) && ( ray.z < .39 ) ) && ( cam.z < 80. ) ) {
+	if ( ( ( ray.z > -.19 ) && ( ray.z < .39 ) ) && ( cam.z < 80. ) ) {
 
 		let angle: f32 = ray.z / length( ray.xy );
 		let bearing: vec2f = normalize( ray.xy );
 		let column: f32 = .5 + ( asin( clamp( ray.x / length( ray.xy ), -1., 1. ) ) / 3.14159265 );
-		let visibility: f32 = ( smoothstep( -.35, -.18, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) ) ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+
+		// Where a projected range step exceeds the bank height, return to
+		// continuous bed shading before individual profile rows become visible.
+
+		let spacingFade: f32 = smoothstep( 3., 16., cam.z );
+		let grazing: f32 = mix( .19, .035, spacingFade );
+		let visibility: f32 = ( smoothstep( -grazing, -.012, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) ) ) * ( 1. - smoothstep( 42., 80., cam.z ) );
 
 		for ( var j: i32 = 47; j >= 0; j = j - 1 ) {
 
@@ -689,7 +695,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	let col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
 
-	return mix( mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .052, -ray.z ) ) ), bankColor, occlusionWeight );
+	return mix( mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .021, -ray.z ) ) ), bankColor, occlusionWeight );
 
 }
 `

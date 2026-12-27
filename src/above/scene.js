@@ -178,11 +178,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
 
   float occlusionWeight=0.;
   vec3 bankColor=sky;
-  if(ray.z>-.35 && ray.z<.39 && cam.z<80.){
+  if(ray.z>-.19 && ray.z<.39 && cam.z<80.){
     float angle=ray.z/length(ray.xy);
     vec2 bearing=normalize(ray.xy);
     float column=.5+asin(clamp(ray.x/length(ray.xy),-1.,1.))/3.14159265;
-    float visibility=smoothstep(-.35,-.18,ray.z)*(1.-smoothstep(.24,.39,ray.z))*(1.-smoothstep(42.,80.,cam.z));
+    // Where a projected range step exceeds the bank height, return to
+    // continuous bed shading before individual profile rows become visible.
+    float spacingFade=smoothstep(3.,16.,cam.z);
+    float grazing=mix(.19,.035,spacingFade);
+    float visibility=smoothstep(-grazing,-.012,ray.z)*(1.-smoothstep(.24,.39,ray.z))*(1.-smoothstep(42.,80.,cam.z));
     for(int j=47;j>=0;j--){
       float row=float(j)+.5;
       float reach=bankRange(row);
@@ -520,6 +524,6 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
   }
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
-  return mix(mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.052,-ray.z))),bankColor,occlusionWeight);
+  return mix(mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.021,-ray.z))),bankColor,occlusionWeight);
 }
 `
