@@ -19,16 +19,22 @@ export function travertine(noise, random, low){
     const b=Math.hypot(x*.42,(z-.28)*.59)/outline(Math.cos(a),Math.sin(a))
     return deposit(x,z,b)
   }
+  function radial(v){return 1+1.26*(v-.5)+2.96*(v-.5)**3}
   const strata=paint(low?768:1536)
   pixels(strata,(u,v,d,i)=>{
     const a=-u*Math.PI*2,c=Math.cos(a),s=Math.sin(a)
-    const h=(.5-v)*5
-    const l=156+63*noise(c*42+h*6,s*42+h*5)+28*random()
-    const seam=22*Math.sin(94*h+3*noise(23*c,23*s))
-    const grit=43*(noise(124*c+h*48,124*s-h*39)-.5)
-    d[i]=l+seam+grit+8
-    d[i+1]=l+seam+grit+5
-    d[i+2]=l+seam+grit
+    const b=radial(v),r=b*outline(c,s),x=r*c/.42,z=.28+r*s/.59
+    const h=deposit(x,z,b)
+    // Bake world-space mineral grain into the one-to-one radial atlas.
+    // The azimuth is undefined at the centre, where the bottom is silt.
+    const grain=noise(x*22+h*9,z*22-h*15)+noise(x*75-z*15,h*69+z*28)
+    const seam=19*Math.sin(99*h+4*noise(4*x,4*z))
+    const rock=124+grain*53+seam+37*random()
+    const silt=167+49*noise(x*2,z*2)
+    const l=silt+(rock-silt)*Math.min(1,Math.max(0,2*(h+.63)))
+    d[i]=l+8
+    d[i+1]=l+5
+    d[i+2]=l
     d[i+3]=255
   })
   const steps=low?196:400
@@ -38,11 +44,10 @@ export function travertine(noise, random, low){
   for(let i=0;i<p.count;i++){
     const u=uv.getX(i),v=1-uv.getY(i)
     const a=-u*Math.PI*2,c=Math.cos(a),s=Math.sin(a)
-    const b=1+1.26*(v-.5)+2.96*(v-.5)**3
+    const b=radial(v)
     const r=b*outline(c,s),x=r*c/.42,z=.28+r*s/.59
     const h=deposit(x,z,b)
     p.setXYZ(i,x,h,z)
-    uv.setXY(i,u,.5+.18*h+.15*(v-.5))
   }
   geo.computeVertexNormals()
   const normal=geo.attributes.normal
@@ -50,7 +55,7 @@ export function travertine(noise, random, low){
     const h=p.getY(i),z=p.getZ(i)
     const sun=Math.max(0,.66*normal.getY(i)-.6*normal.getZ(i)-.45*normal.getX(i))
     const rim=Math.exp(-Math.abs(h-.05)*5.7)
-    const light=(.13+.92*sun)*(.115+2.18*rim)*Math.max(.09,.89-.44*z)
+    const light=(.28+.74*sun)*(.098+1.92*rim)*Math.max(.09,.89-.44*z)
     const transmit=Math.exp(5.8*Math.min(h,0))
     color.setXYZ(i,light*transmit,light*transmit+.059*(1-transmit),light*transmit+.073*(1-transmit))
   }
