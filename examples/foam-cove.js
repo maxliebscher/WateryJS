@@ -40,8 +40,8 @@ export function coveCamera(camera,view,index,scale=1){
     camera.position.set(-.073,.345,.33-.072*push)
     camera.lookAt(.21,.102,.117)
   }else{
-    camera.position.set(-.052,.395,1.39-.13*push)
-    camera.lookAt(.043,.155,.42)
+    camera.position.set(-.052,.465,1.448-.13*push)
+    camera.lookAt(.043,.105,.42)
   }
 }
 

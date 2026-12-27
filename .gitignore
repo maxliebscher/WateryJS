@@ -14,4 +14,3 @@ __pycache__/
 *.wbc
 *.wbc.part
 !test/fixtures/barrel.wbc
-

@@ -1,3 +1,4 @@
+import {player} from './foam-player.js'
 import {texture,screenUV} from 'three/tsl'
 import {reconstruct} from '../src/foam-surface.js'
 import {inletLight} from './inlet-light.js'
@@ -5,19 +6,33 @@ import * as T from 'three/webgpu'
 import {readFoamFrame} from '../src/foam-cache.js'
 import {fbm} from '../src/swash/beach.js'
 import {coveGeometry,coveCamera} from './foam-cove.js'
+import {contacts,contactSpray} from './foam-spray.js'
 import {face} from './inlet.js'
 
 const cove=document.body.hasAttribute('data-cove')
 const params=new URLSearchParams(location.search),view=params.get('view')||(cove?'gap':'rock')
-const base=params.get('cache')||(view==='bay'?'/test-results/bay/r40':cove?'/test-results/cove/r40':new URL('../wet-foam',location.href).href)
-const indexResponse=await fetch(base+'/index.json')
-if(cove&&!indexResponse.headers.get('content-type')?.includes('json')){
-  document.body.style.color='white'
-  document.body.textContent='Bake the cove first. See docs/foam-film.md for commands.'
-  throw Error('Missing cove cache')
+const sample=new URL('../wet-foam',location.href).href
+let base=params.get('cache')||(view==='bay'?'/test-results/bay/r40':cove?'/test-results/cove/r40':sample)
+let indexResponse=await fetch(base+'/index.json')
+if(!indexResponse.ok||!indexResponse.headers.get('content-type')?.includes('json')){
+  if(params.has('cache')||params.has('frame')||base===sample){
+    document.body.textContent='Missing foam cache at '+base+'. See docs/foam-film.md for bake commands.'
+    throw Error('Missing foam cache')
+  }
+  const note=document.createElement('aside')
+  note.className='notice'
+  note.textContent='Showing the inlet sample. Local mesh bake unavailable.'
+  document.body.append(note)
+  base=sample
+  indexResponse=await fetch(base+'/index.json')
 }
 const meta=await indexResponse.json()
-const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:true})
+const lite=params.get('quality')==='lite'
+// Some software WebGPU devices accept the scene then lose the device
+// on the first submit. Keep hardware adapters on the native path.
+const adapter=params.has('gl')?null:await navigator.gpu?.requestAdapter().catch(()=>null)
+const forceWebGL=!adapter||adapter.info?.isFallbackAdapter===true
+const renderer=new T.WebGPURenderer({forceWebGL,antialias:!lite})
 await renderer.init()
 document.body.append(renderer.domElement)
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(29,1,.02,30)
@@ -33,14 +48,16 @@ if(view==='raft-close'||params.has('close')){
 function resize(){
   camera.aspect=innerWidth/innerHeight
   camera.updateProjectionMatrix()
-  renderer.setSize(innerWidth,innerHeight)
+  const scale=lite?Math.min(1,960/innerWidth,640/innerHeight):1
+  renderer.setSize(Math.round(innerWidth*scale),Math.round(innerHeight*scale),false)
+  renderer.domElement.style.cssText='width:100%;height:100vh'
 }
 resize()
 addEventListener('resize',resize)
 const sun=new T.DirectionalLight(0xfff5e1,2.4)
 sun.position.set(-.83,.37,.1)
 scene.add(sun,new T.HemisphereLight(0xcce8ff,0x697077,.75))
-const rock=meta.mesh?await coveGeometry(base):new T.PlaneGeometry(3,2,420,240),rp=rock.attributes.position
+const rock=meta.mesh?await coveGeometry(base):new T.PlaneGeometry(3,2,lite?210:420,lite?120:240),rp=rock.attributes.position
 if(!meta.mesh)for(let i=0;i<rp.count;i++){
   const x=rp.getX(i),y=rp.getY(i),z=face(x,y)
   const chip=fbm(44,x*19+z*13,y*21-z*8,3)
@@ -64,14 +81,17 @@ g.setIndex(new T.BufferAttribute(net.indices,1))
 const ocean=new T.Mesh(g,new T.MeshStandardMaterial({color:0xababab,roughness:.26,side:T.DoubleSide}))
 ocean.frustumCulled=false
 scene.add(ocean)
-const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,1),new T.MeshStandardMaterial({color:0xb9d7df,roughness:.12}),4096)
+const spray=new T.InstancedMesh(new T.IcosahedronGeometry(1,lite?0:1),new T.MeshStandardMaterial({color:0xb9d7df,roughness:.12}),4096)
 spray.frustumCulled=false
 spray.visible=view!=="foam-only"
 scene.add(spray)
 const mask=view==='foam-only'
 scene.background=new T.Color(mask?0:0x06161a)
-const shade=view==='clay'?null:inletLight({cliff,ocean,meta,film,mask,net})
+const shade=view==='clay'?null:inletLight({cliff,ocean,meta,film,mask,net,lite})
 const matrix=new T.Matrix4()
+const sources=contacts(rock,meta.res)
+const cast=mask||view==='clay'?null:contactSpray(scene,meta.metresPerUnit||1,lite)
+const fans=[]
 async function load(i){
   const response=await fetch(base+'/'+String(i).padStart(5,'0')+'.wfc')
   if(!response.ok)throw Error('Missing frame '+i)
@@ -89,6 +109,7 @@ function draw(frame){
   }
   g.setDrawRange(0,net.build(frame,meta.volume))
   shade?.(frame,renderer,camera)
+  cast?.(fans,camera,frame.frame)
   spray.count=net.dropCount
   for(let i=0;i<spray.count;i++){
     const p=i*4,d=net.drops,r=Math.min(d[p+3],.00115/(meta.metresPerUnit||1))
@@ -114,34 +135,33 @@ function read(i){
   if(!pending.has(i))pending.set(i,load(i))
   return pending.get(i)
 }
+async function show(i){
+  if(cast)for(let j=Math.max(0,i-5);j<i;j++)read(j)
+  const frame=await read(i)
+  fans.length=0
+  if(cast){
+    for(let j=i;j>Math.max(0,i-5);j--){
+      const current=await read(j)
+      current.contacts??=sources(current,await read(j-1))
+      fans.push(current.contacts)
+    }
+  }
+  draw(frame)
+  for(const key of pending.keys())if(key<i-5||key>i+8)pending.delete(key)
+}
 window.renderAt=async t=>{
   const i=Math.max(0,Math.min(meta.frames-1,Math.floor(t*24+.0001)))
-  draw(await read(i))
-  pending.delete(i)
+  await show(i)
 }
 await window.renderAt(Number(params.get('frame')||0))
 window.ready=true
 console.log(renderer.backend.isWebGPUBackend?'webgpu':'webgl2',renderer.info.render.drawCalls,renderer.info.render.triangles)
 if(!params.has('frame')){
   const lookahead=meta.res>60?3:8
-  let next=1
-  function buffer(){
-    while(next<meta.frames&&pending.size<lookahead)read(next++)
+  function buffer(i){
+    for(let j=i+1;j<=i+lookahead&&j<meta.frames;j++)read(j)
   }
-  buffer()
+  buffer(0)
   await Promise.all(pending.values())
-  const start=performance.now()
-  let last=0
-  async function play(){
-    const i=Math.min(meta.frames-1,Math.floor((performance.now()-start)*.024))
-    if(i>last){
-      draw(await read(i))
-      for(let j=last+1;j<=i;j++)pending.delete(j)
-      last=i
-      next=Math.max(next,i+1)
-      buffer()
-    }
-    if(i<meta.frames-1)requestAnimationFrame(play)
-  }
-  requestAnimationFrame(play)
+  player(meta.frames,show,buffer,lite)
 }

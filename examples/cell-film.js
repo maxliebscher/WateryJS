@@ -5,6 +5,7 @@ import {DataTexture,LinearFilter,Matrix4} from 'three/webgpu'
 export function cellFilm(size){
   const pixels=new Uint8Array(size*size*4),map=new DataTexture(pixels,size,size)
   map.magFilter=map.minFilter=LinearFilter
+  const wash=new Float32Array(size*size)
   const nearest=new Float32Array(size*size),second=new Float32Array(size*size)
   const layers=new Float32Array(size*size),depth=new Float32Array(size*size)
   const transform=new Matrix4()
@@ -13,7 +14,7 @@ export function cellFilm(size){
     camera.updateMatrixWorld()
     const m=transform.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).elements
     const focal=camera.projectionMatrix.elements[5]*size*.5
-    layers.fill(0);nearest.fill(2);second.fill(2);depth.fill(100)
+    wash.fill(0);layers.fill(0);nearest.fill(2);second.fill(2);depth.fill(100)
     pixels.fill(0)
     for(let i=0;i<data.length;i+=4){
       let x=data[i]/32767.5-1,y=data[i+1]/65535-.4,z=data[i+2]/32767.5-.5
@@ -72,32 +73,40 @@ export function cellFilm(size){
       // scattering fades first, leaving the resolved air cell and gaps.
       const birth=frame.frame-(frame.airMotion?.[i+3]??frame.frame)
       let state=Math.imul(birth,0x535f)^Math.imul(data[i+3]&1023,0x7331)
-      const grains=Math.ceil(22*fresh)
-      const rise=frame.airMotion?Math.min(1,frame.airMotion[i+3]/4)**2:1
+      const grains=size<512?3:5
+      const rise=frame.airMotion?Math.min(1,frame.airMotion[i+3]/8)**2:1
       if(!rise)continue
-      for(let t=0;t<=grains;t++){
+      for(let t=-1;t<=grains;t++){
         state=(Math.imul(state,1664525)+1013904223)>>>0
         const angle=state*1.46291808e-9
-        const reachFilm=t?(.008+.015*fresh)*focal/d*Math.sqrt((state&65535)/65536):0
-        const cx=u+reachFilm*Math.sin(angle)/camera.aspect
-        const cy=v+reachFilm*Math.cos(angle)
-        const projected=t?(.00055+.00175*((state>>16)&255)/255)*focal/d:reach
-        const width=Math.max(.62,projected/camera.aspect),height=Math.max(.62,projected)
-        const density=rise*(t?fresh*Math.min(1,projected*projected):fresh)
+        const reachFilm=t>0?(.005+.009*fresh)*focal/d*Math.sqrt((state&65535)/65536):0
+        const ax=Math.sin(angle),ay=Math.cos(angle)
+        const cx=u+reachFilm*ax/camera.aspect
+        const cy=v+reachFilm*ay
+        const projected=t<0?(.007+.011*fresh)*focal/d:t?(.001+.004*((state>>16)&255)/255)*focal/d:reach+.005*focal/d
+        const width=Math.max(.62,projected*1.1/camera.aspect),height=Math.max(.62,projected*1.1)
+        const density=rise*fresh*(t>0?Math.min(1,projected*projected):1)
         if(density<.03)continue
-        for(let j=Math.max(0,Math.ceil(cy-height));j<=cy+height&&j<size;j++){
-          for(let k=Math.max(0,Math.ceil(cx-width));k<=cx+width&&k<size;k++){
+        for(let j=Math.max(0,Math.ceil(cy-height*1.19));j<=cy+height*1.19&&j<size;j++){
+          for(let k=Math.max(0,Math.ceil(cx-width*1.19));k<=cx+width*1.19&&k<size;k++){
             const du=(k-cx)/width,dv=(j-cy)/height
-            const q=du*du+dv*dv+tilt*(du*sx+dv*sy)**2
+            const stretch=du*ax+dv*ay
+            const q=du*du+dv*dv+tilt*(du*sx+dv*sy)**2-.29*stretch**2
             if(q>=1)continue
             const index=k+j*size
             if(depth[index]<d-.045)continue
             if(depth[index]>d+.045){
-              layers[index]=0
+              wash[index]=layers[index]=0
               nearest[index]=second[index]=2
             }
             depth[index]=Math.min(depth[index],d)
-            layers[index]+=(1-q)*density*(t?1.5:.53)
+            if(t<0){
+              wash[index]+=density*(1-q)**2
+              continue
+            }
+            // A draining parent leaves a hollow bounded by its film.
+            const wall=Math.max(0,1-Math.abs(q-.36)*3.9)*Math.max(0,.62+stretch)
+            layers[index]+=density*(t?(1-q)**2:.95*wall+.55*fresh*(1-q)**2)
             if(q<nearest[index]){second[index]=nearest[index];nearest[index]=q}
             else if(q<second[index])second[index]=q
           }
@@ -106,10 +115,14 @@ export function cellFilm(size){
     }
     for(let i=0;i<nearest.length;i++){
       const d=nearest[i]
-      if(d>1&&layers[i]<.04)continue
-      const coverage=Math.min(1,Math.max((1-d)*4,layers[i]*1.3))
+      if(d>1&&wash[i]<.92)continue
+      // Smooth union of overlapping parcels. Only a group can sustain
+      // the thin film between individual bubble walls.
+      const body=Math.min(1,Math.max(0,(wash[i]-.58)*.6))
+      layers[i]+=body*(d>1?.34:.17)
+      const coverage=Math.min(1,Math.max(0,(layers[i]-.16)*2.8))
       pixels[i*4]=Math.round(coverage*255)
-      pixels[i*4+1]=d>1?0:255*Math.max(0,1-4*Math.min(1-d,second[i]-d))
+      pixels[i*4+1]=d>1?0:140*Math.max(0,1-3*Math.min(1-d,second[i]-d))
       pixels[i*4+2]=255*(1-Math.exp(-layers[i]))
       pixels[i*4+3]=Math.min(255,Math.round(depth[i]*32*coverage))
     }
