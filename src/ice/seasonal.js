@@ -108,8 +108,11 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
         const fold=noise(w.mul(vec2(.27-.13*depth,.068+.12*depth)))
         const silk=noise(w.mul(vec2(7.5-6*depth,1.31)))
         const pores=light?micro.b.sub(.5):noise(w.mul(21-13*depth))
-        const cloud=fold.mul(.84).add(silk.mul(.27)).add(pores.mul(.26))
-          .add(sheet.mul(.74)).smoothstep(.19-.057*depth,.49+.085*depth)
+        const concentration=fold.mul(.84).add(silk.mul(.27)).add(pores.mul(.26))
+          .add(sheet.mul(.74))
+        const fringe=concentration.smoothstep(.018,.28).mul(pores.add(.46).max(0))
+        const cloud=concentration.smoothstep(.19-.057*depth,.49+.085*depth)
+          .add(fringe.mul(.16)).clamp()
         const scatter=cloud.mul(age).mul((light?1.19:1)*(.87-.46*depth))
         col=mix(col,frost.mul(trans.pow(depth*2.7)),scatter).toVar()
       }
@@ -137,9 +140,15 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const span=shift.dot(axis).add(.004)
       const z=side.negate().mul(span).div(span.mul(span).add(.0000001)).clamp()
       const distance=side.add(span.mul(z)).abs()
-      const striae=noise(vec2(p.x.add(p.y).mul(3),z.mul(.15)))
-      const veil=distance.smoothstep(.0001,.001).oneMinus().mul(striae.add(.22).max(0)).mul(.27).mul(noise(p.mul(1.7)).add(.43))
-      col=col.add(frost.mul(veil).mul(cracks)).toVar()
+      const along=p.add(shift.mul(z)).dot(vec2(-y,x))
+      const fibres=noise(vec2(along.mul(5),z.mul(.12)))
+      const pockets=noise(vec2(along.mul(.49),z.mul(.75)))
+      const clear=pockets.add(fibres.mul(.53)).smoothstep(-.21,.38)
+      const depthLoss=trans.pow(z.mul(2))
+      const edge=side.abs().smoothstep(.0001,.00085).oneMinus()
+      const veil=distance.smoothstep(.00012,.00078).oneMinus()
+        .mul(clear.mul(clear)).mul(.27).add(edge.mul(.054))
+      col=col.add(frost.mul(depthLoss).mul(veil).mul(cracks)).toVar()
     }
     // Blade contact trails off at either end of a stroke. Resolve
     // both scored edges and the bright burr on the trailing side.
