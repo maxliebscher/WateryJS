@@ -1398,6 +1398,32 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     mound(q,.14,.065,c,10)
     if(i>10&&q.z>.12)antler(q,.12+rand()*.106,c.clone().lerp(new Color(0xa6e1d3),.39))
   }
+  // Advancing feeding front. Newly exposed skeleton has short
+  // broken cups, with patches of living tissue on the distal fingers.
+  for(let i=0;i<42;i++){
+    const a=1.55+1.21*cos(i*2.4)
+    const radius=.46+.32*rand()
+    const pale=pick([0xc3e6dc,0xd3ddd3,0xaccacc])
+    const living=pick([0x5b9983,0x8c8549,0x926056])
+    const extent=.07+.14*rand()
+    for(let j=0;j<(light?5:10);j++){
+      const b=j*2.4+i,spread=sqrt(j/10)
+      const length=extent*(1-.41*spread)*(.68+.49*rand())
+      const w=.009+.012*rand()
+      const origin=spur((a+.12*spread*cos(b))/tau,radius+.071*spread*sin(b))
+      origin.y-=.019
+      const dead=Math.hypot(origin.x-.02,origin.y-.31,origin.z-.25)<.575+.05*sin(i)
+      const end=origin.clone().add(radial(b,length*spread*.83,length))
+      grid(7,7,living,(u,t)=>{
+        const cup=t===1
+        const reach=cup?.76:t
+        const q=origin.clone().lerp(end,reach)
+        q.y+=.018*sin(t*PI)
+        const r=w*(cup?.33:1-.23*t+.12*cos(5*tau*u+4*t))
+        return [q.add(radial(tau*u,r)),cup?.31:.51+.54*t,0,.65,dead||t>.84?pale:living]
+      })
+    }
+  }
   seed=feedingSite
   mound(V(0,.02,.22),.36,.23,pick(earth),32)
   crown(V(.02,.31,.25),.46)
