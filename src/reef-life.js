@@ -1262,10 +1262,11 @@ function growHabitat(seed,light,preview,focus,group,mat){
         q.x+=l/segments*t*(.47+.22*cos(z*6))
         mid.push(q)
       }
-      const worn=age>.56&&twist>.02
-      const dry=worn?c.clone().lerp(new Color(0xae7938),.66):c
-      grid(close?6:2,segments,c,(u,t)=>{
-        const q=mid[Math.round(t*segments)].clone()
+      const worn=age>.4&&twist>-.29
+      const dry=worn?c.clone().lerp(new Color(0xad5821),.85):c
+      const blade=(u,t)=>{
+        const k=Math.min(segments-1,Math.floor(t*segments))
+        const q=mid[k].clone().lerp(mid[k+1],t*segments-k)
         const split=worn?Math.max(0,1-Math.abs(t-.89)*14)*u*u:0
         const width=w*(.71+.38*sin(PI*t))*(1-(worn?.48:.98)*t**10)
         if(t===1&&worn)q.lerp(mid[segments-1],.54*(.5+.5*cos(13*u+a)))
@@ -1274,8 +1275,26 @@ function growHabitat(seed,light,preview,focus,group,mat){
         const camber=(u-.5)*twist*t+.105*ridge+.08*cos(2*PI*u)
         q.add(radial(axis,width*(u-.5-.32*split),width*camber))
         const flecks=1+.1*sin(t*48+a)+.09*cos(t*26+z)
-        return [q,(.19+1.36*t+.29*ridge+.07*cos(6*PI*u))*flecks,l*t*t*(.19+.062*age),0,t>.86+.06*sin(7*u+a)?dry:c]
-      },false)
+        return [q,(.19+1.36*t+.29*ridge+.07*cos(6*PI*u))*flecks,l*t*t*(.19+.062*age),0,t>.79+.092*sin(7*u+a)?dry:c]
+      }
+      grid(close?6:2,segments,c,blade,false)
+      // Older leaves carry small calcareous discs. Sample the same
+      // curved surface and displacement field as the living ribbon.
+      if(age>.42&&l>.26&&sin(a*16+z)>.08&&!preview){
+        const shell=new Color(0xdac99a)
+        const count=light?3:8
+        for(let k=0;k<count;k++){
+          const along=.64+.18*sin(5*a+k*2.35)
+          const across=.5+.24*cos(k*4+a)
+          const span=.11+.087*sin(k*7.9+z)
+          grid(7,3,shell,(s,v)=>{
+            const b=tau*s
+            const [q,,bend]=blade(across+span*cos(b)*v,along+span*w/l*sin(b)*v)
+            q.y+=.0006+w*.12*(1-v*v)
+            return [q,.68+.46*sin(v*PI),bend,.72]
+          })
+        }
+      }
     }
   }
   const afterGrass=seed
