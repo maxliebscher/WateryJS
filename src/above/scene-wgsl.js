@@ -997,7 +997,29 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
-	var col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
+	var margin: f32 = .05;
+
+	if ( ( place > .5 ) && ( place < 1.5 ) ) {
+
+		// Integrate muddy edges over the visible width of a pixel.
+
+		margin += min( .31, .126 * footprint );
+		let wet: f32 = smoothstep( -.35, .04, d );
+		land = mix( land, vec3f( .296, .269, .198 ), wet * smoothstep( .72, 2.4, footprint ) );
+
+	}
+
+	var col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -margin, margin, d ) );
+
+	if ( ( place > .5 ) && ( place < 1.5 ) ) {
+
+		let distant: f32 = smoothstep( 3., 11., footprint ) * smoothstep( -295., 26., p.y );
+		let inundation: f32 = smoothstep( -.36, 1.77, d );
+		let canopyMean: vec3f = mix( vec3f( .169, .234, .148 ), vec3f( .31, .279, .184 ), sat( ( .42 + n.x ) + n.w ) );
+		col = mix( col, mix( canopyMean, water, inundation ), distant * .84 );
+
+	}
+
 	let illumination: vec3f = mix( vec3f( 1.05, 1.021, .975 ), vec3f( .743, .822, .922 ), cloud );
 	col *= mix( illumination, vec3f( 1. ), fresnel * smoothstep( .0, .35, d ) );
 

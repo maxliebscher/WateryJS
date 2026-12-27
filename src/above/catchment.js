@@ -100,7 +100,17 @@ function tidal(map,noise){
       }
     }
   }
-  for(let i=0;i<depth.length;i++)map[4*i]=encode(depth[i])
+  // Feather the banks into a low mud bench. Preserve the deepest
+  // sample through each narrow runnel instead of blurring its bed.
+  for(let i=0;i<depth.length;i++){
+    if(i<N || i>=depth.length-N || i%N===0 || i%N===N-1){
+      map[4*i]=encode(depth[i])
+      continue
+    }
+    const near=Math.max(depth[i-N],depth[i+N],depth[i-1],depth[i+1])
+    const bench=Math.min(-.24,near-.58)
+    map[4*i]=encode(Math.max(depth[i],bench))
+  }
 }
 
 export function catchment(){

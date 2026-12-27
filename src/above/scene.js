@@ -741,7 +741,20 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     land=mix(land,land*vec3(.54,.65,.76),shadeAmount);
     water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
   }
-  vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
+  float margin=.05;
+  if(place>.5 && place<1.5){
+    // Integrate muddy edges over the visible width of a pixel.
+    margin+=min(.31,.126*footprint);
+    float wet=smoothstep(-.35,.04,d);
+    land=mix(land,vec3(.296,.269,.198),wet*smoothstep(.72,2.4,footprint));
+  }
+  vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-margin,margin,d));
+  if(place>.5 && place<1.5){
+    float distant=smoothstep(3.,11.,footprint)*smoothstep(-295.,26.,p.y);
+    float inundation=smoothstep(-.36,1.77,d);
+    vec3 canopyMean=mix(vec3(.169,.234,.148),vec3(.31,.279,.184),sat(.42+n.x+n.w));
+    col=mix(col,mix(canopyMean,water,inundation),distant*.84);
+  }
   vec3 illumination=mix(vec3(1.05,1.021,.975),vec3(.743,.822,.922),cloud);
   col*=mix(illumination,vec3(1.),fresnel*smoothstep(.0,.35,d));
   // Lift midtones with a shoulder that retains bright surf and salt.
