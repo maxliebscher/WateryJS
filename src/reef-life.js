@@ -1829,7 +1829,11 @@ export function createReefLife({seed=423,light=false,preview=false,initial=null,
   const tail=attribute('lateral','vec3')
   const wave=positionGeometry.x.mul(6).add(time.mul(attribute('cadence','float'))).add(attribute('phase','float')).sin()
   scales.positionNode=positionLocal.add(tail.mul(wave).mul(attribute('bend','float')))
-  const sheen=normalWorld.dot(vec3(.39,.8,.44)).max(0).pow(6)
+  // Scale flashes track the sun/view bisector as the fish banks.
+  const sight=cameraPosition.sub(positionWorld).normalize()
+  const halfLight=sight.add(vec3(.32,.89,.31).normalize()).normalize()
+  const glint=normalWorld.dot(halfLight).max(0)
+  const sheen=glint.pow(8).mul(.34).add(glint.pow(38).mul(1.58))
   const silver=attribute('pigment','vec3').mul(attribute('tint','vec3')).mul(normalWorld.y.mul(.36).add(.71))
     .add(vec3(.54,.77,.91).mul(sheen))
   const sunUV=positionWorld.xz.sub(vec2(.36,.35).mul(positionWorld.y))
