@@ -373,14 +373,7 @@ function tissue(time,lightLevel,origin,reveal){
   return mat
 }
 
-export function createReefLife({seed=423,light=false,preview=false,focus=null}={}){
-  const group=new Group(),time=uniform(0),reveal=uniform(focus===null?1:0)
-  const mat=tissue(time,light,uniform(focus??0),reveal)
-  const sky=new MeshBasicNodeMaterial({side:BackSide})
-  const skyRay=positionWorld.sub(cameraPosition)
-  sky.colorNode=waterColour(skyRay)
-    .add(scatter(skyRay,time))
-  group.add(new Mesh(new SphereGeometry(32,32,16),sky))
+function growHabitat(seed,light,preview,focus,group,mat){
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
   const pick=list=>new Color(list[Math.floor(rand()*list.length)])
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
@@ -1041,56 +1034,6 @@ export function createReefLife({seed=423,light=false,preview=false,focus=null}={
     }
   }
   seed=afterSlope
-  const foliage=new DataTexture(leaves,canopySize,canopySize)
-  foliage.magFilter=LinearFilter
-  foliage.minFilter=LinearMipmapLinearFilter
-  foliage.generateMipmaps=true
-  foliage.needsUpdate=true
-  const surface=patch()
-  surface.grid(light?152:320,light?108:220,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
-  const film=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
-  const p=positionLocal
-  // Match the near eye to the long wave. Suppress unresolved slopes
-  // before projection, where a small angular error spans many pixels.
-  const swellAt=q=>q.x.mul(2.7).add(q.z.mul(1.9)).add(time.mul(.93))
-  const chopAt=q=>q.z.mul(8.6).sub(q.x.mul(4.2)).sub(time.mul(1.47))
-  film.positionNode=p.add(vec3(0,swellAt(p).sin().mul(.022).add(chopAt(p).sin().mul(.004)),0))
-  const w=positionWorld,eye=w.sub(cameraPosition).normalize()
-  const footprint=dFdx(w).length().max(dFdy(w).length())
-  const swell=swellAt(w).cos().mul(.022).mul(footprint.smoothstep(.08,.38).oneMinus())
-  const chop=chopAt(w).cos().mul(.004).mul(footprint.smoothstep(.016,.14).oneMinus())
-  const slopeX=swell.mul(2.7).sub(chop.mul(4.2))
-  const slopeZ=swell.mul(1.9).add(chop.mul(8.6))
-  const n=vec3(slopeX.negate(),1,slopeZ.negate()).normalize()
-  const reflection=eye.reflect(n)
-  const facing=eye.dot(n).abs()
-  const escape=eye.refract(n.negate(),1.333)
-  const crossing=w.xz.add(escape.xz.mul(w.y.negate().add(3.46)).div(escape.y.max(.14)))
-  const canopy=texture(foliage,crossing.sub(vec2(3,-8)).div(12.8))
-  const daylight=mix(vec3(1.45,2,2.1),vec3(.11,.38,.068).mul(canopy.g.add(.31)),canopy.r)
-  // Fresnel reflectance for unpolarised light leaving water. Beyond
-  // the critical angle the transmitted cosine vanishes.
-  const transmitted=facing.mul(facing).sub(1).mul(1.333**2).add(1).max(0).sqrt()
-  const rs=facing.mul(1.333).sub(transmitted).div(facing.mul(1.333).add(transmitted).max(.001))
-  const rp=facing.sub(transmitted.mul(1.333)).div(facing.add(transmitted.mul(1.333)).max(.001))
-  const window=rs.mul(rs).add(rp.mul(rp)).mul(.5).oneMinus()
-    .mul(facing.smoothstep(Math.sqrt(1-1/1.333**2),.695))
-  const tint=mix(vec3(.002,.045,.073),vec3(.035,.36,.41),reflection.y.add(.33).clamp())
-  // Project the reflected ray into the already drawn reef. Fall back to
-  // open water where it leaves the viewport or points behind the diver.
-  const projected=cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(reflection,0)))
-  const ndc=projected.xy.div(projected.w.max(.001))
-  const valid=ndc.abs().x.max(ndc.abs().y).smoothstep(.76,1).oneMinus()
-    .mul(projected.w.smoothstep(.04,.25))
-  const coords=ndc.mul(vec2(.5,-.5)).add(.5).clamp()
-  const pixels=coords.mul(screenSize)
-  const lod=dFdx(pixels).length().max(dFdy(pixels).length()).max(2).log2().add(.65)
-  const reflected=viewportMipTexture(coords,lod).rgb
-  const mirror=mix(tint,reflected.mul(vec3(.39,.57,.67)),valid)
-  film.colorNode=mix(mirror,daylight,window)
-  film.forceSinglePass=true
-  film.opacityNode=w.sub(cameraPosition).length().smoothstep(4,9).oneMinus()
-  group.add(surface.finish(film,false))
   // A continuous carbonate pavement supports both the small chips and
   // the exposed root runners. Use the same height field for animal contact.
   const sand=(x,z)=>Math.min(1,scour(x,z)*(.89+.25*cos(11*x+7*z)+.27*sin(23*z-4*x)))
@@ -1759,6 +1702,73 @@ export function createReefLife({seed=423,light=false,preview=false,focus=null}={
   seed=resume
   const lightField=new Uint8Array(512*320*4)
   const clearance=finish(mat,true,group,lightField)
+  return {leaves,shelters,lightField,clearance,swimSeed:seed}
+}
+
+export function createReefLife({seed=423,light=false,preview=false,initial=null,focus=initial?.focus??null}={}){
+  const group=new Group(),time=uniform(0),reveal=uniform(focus===null?1:0)
+  const mat=tissue(time,light,uniform(focus??0),reveal)
+  const sky=new MeshBasicNodeMaterial({side:BackSide})
+  const skyRay=positionWorld.sub(cameraPosition)
+  sky.colorNode=waterColour(skyRay)
+    .add(scatter(skyRay,time))
+  group.add(new Mesh(new SphereGeometry(32,32,16),sky))
+  const habitat=initial??growHabitat(seed,light,preview,focus,group,mat)
+  const {leaves,shelters,lightField,clearance,swimSeed}=habitat
+  const canopySize=512
+  seed=swimSeed
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const pick=list=>new Color(list[Math.floor(rand()*list.length)])
+  const foliage=new DataTexture(leaves,canopySize,canopySize)
+  foliage.magFilter=LinearFilter
+  foliage.minFilter=LinearMipmapLinearFilter
+  foliage.generateMipmaps=true
+  foliage.needsUpdate=true
+  const surface=patch()
+  surface.grid(light?152:320,light?108:220,new Color(),(u,t)=>[V(u*26-5,2.14,t*16-10)],false)
+  const film=new MeshBasicNodeMaterial({side:DoubleSide,transparent:true,depthWrite:false})
+  const p=positionLocal
+  // Match the near eye to the long wave. Suppress unresolved slopes
+  // before projection, where a small angular error spans many pixels.
+  const swellAt=q=>q.x.mul(2.7).add(q.z.mul(1.9)).add(time.mul(.93))
+  const chopAt=q=>q.z.mul(8.6).sub(q.x.mul(4.2)).sub(time.mul(1.47))
+  film.positionNode=p.add(vec3(0,swellAt(p).sin().mul(.022).add(chopAt(p).sin().mul(.004)),0))
+  const w=positionWorld,eye=w.sub(cameraPosition).normalize()
+  const footprint=dFdx(w).length().max(dFdy(w).length())
+  const swell=swellAt(w).cos().mul(.022).mul(footprint.smoothstep(.08,.38).oneMinus())
+  const chop=chopAt(w).cos().mul(.004).mul(footprint.smoothstep(.016,.14).oneMinus())
+  const slopeX=swell.mul(2.7).sub(chop.mul(4.2))
+  const slopeZ=swell.mul(1.9).add(chop.mul(8.6))
+  const n=vec3(slopeX.negate(),1,slopeZ.negate()).normalize()
+  const reflection=eye.reflect(n)
+  const facing=eye.dot(n).abs()
+  const escape=eye.refract(n.negate(),1.333)
+  const crossing=w.xz.add(escape.xz.mul(w.y.negate().add(3.46)).div(escape.y.max(.14)))
+  const canopy=texture(foliage,crossing.sub(vec2(3,-8)).div(12.8))
+  const daylight=mix(vec3(1.45,2,2.1),vec3(.11,.38,.068).mul(canopy.g.add(.31)),canopy.r)
+  // Fresnel reflectance for unpolarised light leaving water. Beyond
+  // the critical angle the transmitted cosine vanishes.
+  const transmitted=facing.mul(facing).sub(1).mul(1.333**2).add(1).max(0).sqrt()
+  const rs=facing.mul(1.333).sub(transmitted).div(facing.mul(1.333).add(transmitted).max(.001))
+  const rp=facing.sub(transmitted.mul(1.333)).div(facing.add(transmitted.mul(1.333)).max(.001))
+  const window=rs.mul(rs).add(rp.mul(rp)).mul(.5).oneMinus()
+    .mul(facing.smoothstep(Math.sqrt(1-1/1.333**2),.695))
+  const tint=mix(vec3(.002,.045,.073),vec3(.035,.36,.41),reflection.y.add(.33).clamp())
+  // Project the reflected ray into the already drawn reef. Fall back to
+  // open water where it leaves the viewport or points behind the diver.
+  const projected=cameraProjectionMatrix.mul(cameraViewMatrix.mul(vec4(reflection,0)))
+  const ndc=projected.xy.div(projected.w.max(.001))
+  const valid=ndc.abs().x.max(ndc.abs().y).smoothstep(.76,1).oneMinus()
+    .mul(projected.w.smoothstep(.04,.25))
+  const coords=ndc.mul(vec2(.5,-.5)).add(.5).clamp()
+  const pixels=coords.mul(screenSize)
+  const lod=dFdx(pixels).length().max(dFdy(pixels).length()).max(2).log2().add(.65)
+  const reflected=viewportMipTexture(coords,lod).rgb
+  const mirror=mix(tint,reflected.mul(vec3(.39,.57,.67)),valid)
+  film.colorNode=mix(mirror,daylight,window)
+  film.forceSinglePass=true
+  film.opacityNode=w.sub(cameraPosition).length().smoothstep(4,9).oneMinus()
+  group.add(surface.finish(film,false))
   const fishShadow=new DataTexture(lightField,512,320)
   fishShadow.minFilter=fishShadow.magFilter=LinearFilter
   fishShadow.needsUpdate=true
@@ -1888,7 +1898,7 @@ export function createReefLife({seed=423,light=false,preview=false,focus=null}={
       cadence.setX(0,8.6)
     }
     if(!fry&&!solitary)spreadShoal(lanes[k],members)
-    if(!fry)planShoal(lanes[k],members,clearance)
+    if(!initial&&!fry)planShoal(lanes[k],members,clearance)
     schools.push({mesh,lateral,members})
   }
   // Only terrain and baked clearance profiles need to cross a worker
@@ -1902,7 +1912,7 @@ export function createReefLife({seed=423,light=false,preview=false,focus=null}={
     const sections=tiles.map(({geometry:g})=>({
       indices:g.index.array,center:g.boundingSphere.center.toArray(),radius:g.boundingSphere.radius
     }))
-    return {attributes,sections,lanes,lightField,profiles:schools.map(s=>s.members.map(f=>f.climb))}
+    return {attributes,sections,lanes,lightField,focus,leaves,shelters,swimSeed,profiles:schools.map(s=>s.members.map(f=>f.climb))}
   }
   function refine(data,blend=false){
     if(!blend)reveal.value=1
@@ -1928,6 +1938,7 @@ export function createReefLife({seed=423,light=false,preview=false,focus=null}={
       s.members.forEach((f,j)=>{f.climb=data.profiles[i][j]})
     })
   }
+  if(initial)refine(initial,true)
   return {group,detail,refine,reveal(amount){reveal.value=Math.max(0,Math.min(1,amount))},update(seconds){time.value=seconds
     for(let i=0;i<schools.length;i++){
       const school=schools[i],lane=lanes[i],speed=i===6?.19:.31+.032*i
