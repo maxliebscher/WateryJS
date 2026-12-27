@@ -1,5 +1,5 @@
 import {InstancedMesh,InstancedBufferAttribute,Object3D,DynamicDrawUsage,DataTexture,RepeatWrapping,LinearFilter,LinearMipmapLinearFilter,BufferGeometry,Float32BufferAttribute,Group,Mesh,Sphere,Vector3,Color,SphereGeometry,BackSide,DoubleSide,MeshBasicNodeMaterial} from 'three/webgpu'
-import {positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportSharedTexture,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
+import {dFdx,dFdy,positionGeometry,cameraProjectionMatrix,cameraViewMatrix,vec2,vec4,viewportSharedTexture,texture,attribute,uniform,positionWorld,positionLocal,normalWorld,cameraPosition,vec3,mix,Fn} from 'three/tsl'
 
 const {sin,cos,PI,sqrt,exp}=Math, tau=2*PI
 const V=(x,y,z)=>new Vector3(x,y,z)
@@ -170,7 +170,7 @@ function scatter(ray,time){
   return vec3(.34,.91,1).mul(beam.add(.53).max(0).pow(2).mul(.019).add(sun.mul(.14))).mul(extinction)
 }
 
-function tissue(time){
+function tissue(time,lightLevel){
   const bytes=new Uint8Array(256*256*4)
   for(let i=0;i<65536;i++){
     const x=i%256,y=i>>8,a=tau*x/256,b=tau*y/256
@@ -205,7 +205,6 @@ function tissue(time){
   mat.positionNode=p.add(vec3(time.mul(1.6).add(p.x).add(p.z.mul(.7)).sin(),0,time.add(p.z).cos().mul(.36)).mul(attribute('bend','float')))
   mat.colorNode=Fn(()=>{
     const w=positionWorld, ray=w.sub(cameraPosition), d=ray.length()
-    const light=normalWorld.dot(vec3(.32,.89,.31)).max(0).mul(.86).add(.24)
     const uv=p.xz.add(p.y.mul(vec3(.35,0,.81).xz))
     const grain=texture(map,uv.mul(1.7)).add(texture(map,p.xy.sub(p.z.mul(.56)).mul(1.15))).mul(.5)
     const fleck=texture(map,p.zy.add(p.x.mul(.34)).mul(.23)).r
@@ -216,6 +215,19 @@ function tissue(time){
       .add(texture(map,p.zy.mul(4.3)).mul(weights.x))
     const ribs=skin.max(0).mul(detail.g.sub(.42)).mul(1.8)
       .add(skin.negate().max(0).mul(detail.a.sub(.69)).mul(2.4))
+    // Recover a tangent-plane gradient without a UV seam. The small
+    // denominator guard limits noise on edge-on, subpixel triangles.
+    let normal=normalWorld
+    if(!lightLevel){
+      const elevation=ribs.mul(.0011).add(grain.r.mul(.0024)).add(fleck.mul(.0038))
+      const dx=dFdx(w),dy=dFdy(w)
+      const u=dy.cross(normalWorld),v=normalWorld.cross(dx)
+      const det=dx.dot(u)
+      const gradient=u.mul(dFdx(elevation)).add(v.mul(dFdy(elevation)))
+        .mul(det.sign()).div(det.abs().max(.000001))
+      normal=normalWorld.sub(gradient.clamp(-.56,.56)).normalize()
+    }
+    const light=normal.dot(vec3(.32,.89,.31)).max(0).mul(.86).add(.24)
     const floorUV=w.xz.sub(w.y.mul(.31))
     const refracted=floorUV.x.mul(7).add(floorUV.y.mul(5)).add(time).cos()
       .add(floorUV.y.mul(17).add(floorUV.x.mul(3)).sub(time.mul(2)).cos())
@@ -223,7 +235,7 @@ function tissue(time){
     const m=grain.r.mul(1.16).add(fleck.mul(.71)).add(ribs).add(.21).max(.09).mul(caustic.mul(1.4).add(1))
     const shaftUV=w.xz.sub(w.y.mul(vec3(.4,0,.12).xz))
     const rgb=attribute('pigment','vec3').mul(light).mul(m).mul(vec3(.84,1.12,1.22))
-    const edge=normalWorld.dot(ray.normalize()).abs().oneMinus().pow(3)
+    const edge=normal.dot(ray.normalize()).abs().oneMinus().pow(3)
     const air=w.y.smoothstep(2.08,2.2)
     const transmission=mix(d.mul(d).mul(-.019).sub(d.mul(.043)).exp().mul(d.smoothstep(5,9).oneMinus()),vec3(1).x,air)
     const absorption=vec3(.18,.034,.012).mul(d.add(w.y.oneMinus().max(0))).negate().exp()
@@ -237,7 +249,7 @@ function tissue(time){
 }
 
 export function createReefLife({seed=423,light=false}={}){
-  const group=new Group(), time=uniform(0),mat=tissue(time)
+  const group=new Group(), time=uniform(0),mat=tissue(time,light)
   const sky=new MeshBasicNodeMaterial({side:BackSide})
   const skyRay=positionWorld.sub(cameraPosition)
   sky.colorNode=waterColour(skyRay)
