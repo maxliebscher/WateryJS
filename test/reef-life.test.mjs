@@ -30,6 +30,13 @@ test('reef sections share finite buffers and shoals rewind without rebuilding ge
       assert.ok(distance2<=(radius-(position.getX(i)>12?2.02:1.07)*Math.abs(bend.getX(i)))**2)
     }
   }
+  // Bound the turning envelopes including the largest allowed radius.
+  const {lanes}=reef.detail()
+  for(const [front,back] of [[0,1],[2,1],[6,2]]){
+    const near=lanes[front],far=lanes[back]
+    const gap=near[2]-near[4]*(front===6?1:1.19)-far[2]-far[4]*1.19
+    assert.ok(gap>(front===6?.32:.21))
+  }
   const state=()=>meshes.map(m=>m.position.toArray())
   reef.update(1)
   const first=state()

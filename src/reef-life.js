@@ -1835,10 +1835,12 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
   }
   // Clear lanes around the root stands. Followers take different paths
   // through the turns, with velocity evaluated at their own travel time.
+  // Stagger the overlapping turns in depth. Allow for the outermost
+  // swimmer at 1.19 times the lane radius and the longer solitary fish.
   const lanes=[
-    [0,.9,-1.7,1.66,.86],[2.65,.84,-1.52,1.48,.76],[5,1.24,-1.72,1.16,.54],
+    [0,.9,-1.7,1.66,.86],[2.65,.82,-3.72,1.48,.48],[5,1.24,-2.13,1.16,.46],
     [7.59,1.19,.47,.77,.26],[11.74,1.13,.14,.67,.39],[15,.69,-1.59,1.74,.81],
-    [5,1.385,-.62,2.4,.74],[0,0,0,0,0]
+    [5,1.385,-.5,2.4,.63],[0,0,0,0,0]
   ]
   const pose=new Object3D()
   for(let k=0;k<lanes.length;k++){
@@ -1934,7 +1936,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
         school.mesh.instanceMatrix.needsUpdate=school.lateral.needsUpdate=true
         continue
       }
-      const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+(i===1?2.54:0)+.17*sin(seconds*1.28+i)
+      const center=i===6?seconds*speed+.16:seconds*speed+i*2.7+(i===1?3.92:0)+.17*sin(seconds*1.28+i)
       school.mesh.position.set(lane[0],lane[1]+.076*sin(3*center+i),lane[2])
       for(let j=0;j<school.members.length;j++){
         const f=school.members[j],beat=seconds*1.63+f.beat
