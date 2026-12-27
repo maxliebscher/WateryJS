@@ -17,31 +17,45 @@ def spectrum(seed):
 
 
 def sky(world,background):
-    # Directional environment for glossy rays. Preserve existing diffuse
-    # illumination and the shadowed sector on the cliff side.
+    # One radiance field for all paths. The cliff cuts off the eastern
+    # horizon. A broad pale opening faces the low sun.
     nodes,link = world.node_tree.nodes,world.node_tree.links.new
+    direction = nodes.new("ShaderNodeTexCoord").outputs["Generated"]
     dot = nodes.new("ShaderNodeVectorMath")
     dot.operation = "DOT_PRODUCT"
-    dot.inputs[1].default_value = (-.69,.06,.72)
-    link(nodes.new("ShaderNodeTexCoord").outputs["Generated"],dot.inputs[0])
-    horizon = nodes.new("ShaderNodeMapRange")
-    horizon.interpolation_type = "SMOOTHSTEP"
-    for name,value in (("From Min",.15),("From Max",.47),("To Min",.19),("To Max",6.4)):
-        horizon.inputs[name].default_value = value
-    link(dot.outputs["Value"],horizon.inputs[0])
-    mix = nodes.new("ShaderNodeMixRGB")
-    mix.inputs[1].default_value = (.95,.95,.95,1)
-    path = nodes.new("ShaderNodeLightPath")
-    reflect = nodes.new("ShaderNodeMath")
-    reflect.operation = "MULTIPLY"
-    link(path.outputs["Is Glossy Ray"],reflect.inputs[0])
-    link(path.outputs["Is Reflection Ray"],reflect.inputs[1])
-    link(reflect.outputs[0],mix.inputs[0])
-    link(horizon.outputs[0],mix.inputs[2])
-    link(mix.outputs[0],background.inputs[1])
+    dot.inputs[1].default_value = (-.69,-.38,.616)
+    link(direction,dot.inputs[0])
+    remap = nodes.new("ShaderNodeMath")
+    remap.operation = "MULTIPLY_ADD"
+    remap.inputs[1].default_value = .5
+    remap.inputs[2].default_value = .5
+    link(dot.outputs["Value"],remap.inputs[0])
+    gradient = nodes.new("ShaderNodeValToRGB")
+    ramp = gradient.color_ramp
+    ramp.elements[0].color = (.035,.047,.061,1)
+    ramp.elements[1].color = (.83,.87,.91,1)
+    ramp.elements.new(.38).color = (.085,.13,.19,1)
+    ramp.elements.new(.64).color = (.245,.385,.56,1)
+    # Break the horizon with broad, stationary cloud openings. Only
+    # the surface normals move the reflected shapes across the water.
+    cloud = nodes.new("ShaderNodeTexNoise")
+    cloud.inputs["Scale"].default_value = 4.8
+    cloud.inputs["Detail"].default_value = 2.
+    link(direction,cloud.inputs[0])
+    shift = nodes.new("ShaderNodeMath")
+    shift.operation = "MULTIPLY_ADD"
+    shift.inputs[1].default_value = .54
+    shift.inputs[2].default_value = -.27
+    link(cloud.outputs["Fac"],shift.inputs[0])
+    edge = nodes.new("ShaderNodeMath")
+    edge.operation = "ADD"
+    link(remap.outputs[0],edge.inputs[0])
+    link(shift.outputs[0],edge.inputs[1])
+    link(edge.outputs[0],gradient.inputs[0])
+    link(gradient.outputs[0],background.inputs[0])
 
 
-def sea(material, scale, interface, glint, fresnel, boundary, mix, absorb, surface, seed):
+def sea(material, scale, glass, seed):
     nodes = material.node_tree.nodes
     link = material.node_tree.links.new
 
@@ -59,26 +73,6 @@ def sea(material, scale, interface, glint, fresnel, boundary, mix, absorb, surfa
             else:
                 link(value,port)
         return node.outputs[0]
-
-    # Internal reflections use the unperturbed dielectric, including TIR.
-    glass = nodes.new("ShaderNodeBsdfGlass")
-    glass.inputs["IOR"].default_value = 1.33
-    glass.inputs["Roughness"].default_value = .072
-    sides = nodes.new("ShaderNodeMixShader")
-    link(nodes.new("ShaderNodeNewGeometry").outputs["Backfacing"],sides.inputs[0])
-    link(boundary.outputs[0],sides.inputs[1])
-    link(glass.outputs[0],sides.inputs[2])
-    link(sides.outputs[0],mix.inputs[1])
-
-    absorb.inputs["Density"].default_value = 2.95*scale
-    scatter = nodes.new("ShaderNodeVolumeScatter")
-    scatter.inputs["Color"].default_value = (.31,.83,.88,1)
-    scatter.inputs["Density"].default_value = .36*scale
-    scatter.inputs["Anisotropy"].default_value = .36
-    volume = nodes.new("ShaderNodeAddShader")
-    link(absorb.outputs[0],volume.inputs[0])
-    link(scatter.outputs[0],volume.inputs[1])
-    link(volume.outputs[0],surface.inputs["Volume"])
 
     def vector(operation,a,b):
         node = nodes.new("ShaderNodeVectorMath")
@@ -119,13 +113,22 @@ def sea(material, scale, interface, glint, fresnel, boundary, mix, absorb, surfa
     normal = nodes.new("ShaderNodeNewGeometry").outputs["Normal"]
     tangent = vector("SUBTRACT",total,vector("SCALE",normal,vector("DOT_PRODUCT",total,normal)))
     damping = op("MULTIPLY",gain,attr("wind")["Fac"])
-    for strength,targets in ((1.,(glint,fresnel)),(.68,(interface,))):
-        slope = vector("SCALE",tangent,op("MULTIPLY",strength,damping))
-        unit = nodes.new("ShaderNodeVectorMath")
-        unit.operation = "NORMALIZE"
-        link(vector("ADD",normal,slope),unit.inputs[0])
-        for target in targets:
-            link(unit.outputs[0],target.inputs["Normal"])
+    # The same facet normal governs both Snell and Fresnel, including
+    # rays leaving the water at or beyond the critical angle.
+    slope = vector("SCALE",tangent,damping)
+    unit = nodes.new("ShaderNodeVectorMath")
+    unit.operation = "NORMALIZE"
+    link(vector("ADD",normal,slope),unit.inputs[0])
+    # Linearised capillary rise h = h0 exp(-d / lc). Differentiate
+    # per shading point to resolve the roll below the mesh spacing.
+    distance = attr("wallDistance")["Fac"]
+    exponent = op("MULTIPLY",op("MAXIMUM",distance,0.),-scale/.00272)
+    rise = op("POWER",math.e,exponent)
+    roll = nodes.new("ShaderNodeBump")
+    roll.inputs["Distance"].default_value = .0021/scale
+    link(rise,roll.inputs["Height"])
+    link(unit.outputs[0],roll.inputs["Normal"])
+    link(roll.outputs[0],glass.inputs["Normal"])
 
     def update(liquid, index, period, fields, coverage, gap):
         w = math.sin(math.pi*(index%period)/period)**2
@@ -136,7 +139,7 @@ def sea(material, scale, interface, glint, fresnel, boundary, mix, absorb, surfa
         attrs = liquid.data.attributes
         for start,name in ((3,"windA"),(6,"windB")):
             attrs.new(name,"FLOAT_VECTOR","POINT").data.foreach_set("vector",fields[:,start:start+3].copy().ravel())
-        for name,values in (("wind",1-.91*np.clip(fields[:,0]*coverage*.3,0,1)),
+        for name,values in (("wallDistance",gap),("wind",1-.91*np.clip(fields[:,0]*coverage*.3,0,1)),
                             ("shelter",np.clip(1-gap*scale/.35,0,1))):
             attrs.new(name,"FLOAT","POINT").data.foreach_set("value",values.astype(np.float32))
     return update

@@ -55,7 +55,7 @@ class Caustics:
                 pos = a*xyz[p]+b*xyz[q]+c*xyz[r]
                 axis = a*n[p]+b*n[q]+c*n[r]
                 axis /= np.maximum(1.e-8,np.linalg.norm(axis,axis=1,keepdims=True))
-                tangent = (self.ray-axis*np.sum(axis*self.ray,axis=1,keepdims=True))/1.33
+                tangent = (self.ray-axis*np.sum(axis*self.ray,axis=1,keepdims=True))/1.333
                 refracted = tangent-axis*np.sqrt(1-np.sum(tangent*tangent,axis=1,keepdims=True))
                 distance = (pos[:,2]+.26)/np.maximum(.05,-refracted[:,2])
                 xy = (pos[:,:2]+distance[:,None]*refracted[:,:2]+[1,1.5])*(side/2)
@@ -63,7 +63,7 @@ class Caustics:
                 valid = (x>=0)&(x<side)&(y>=0)&(y<side)
                 np.add.at(energy,(x+side*y)[valid],flux[valid])
         grid = energy.reshape(side,side)*(side/steps)**2/(-4*self.ray[2])
-        for axis in (0,1)*4:
+        for axis in (0,1)*3:
             lo,hi = np.roll(grid,1,axis),np.roll(grid,-1,axis)
             lo.swapaxes(axis,0)[0] = grid.swapaxes(axis,0)[0]
             hi.swapaxes(axis,0)[-1] = grid.swapaxes(axis,0)[-1]

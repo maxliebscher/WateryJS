@@ -37,3 +37,34 @@ class Solid:
         grad /= np.maximum(1e-8,np.linalg.norm(grad,axis=1,keepdims=True))
         t = np.clip(1-gap[ids]/(3.1*self.cell),0,1)
         vertices[ids,:3] -= grad*(t*t*(3-2*t)*2.05*self.cell)[:,None]
+
+
+class Shore:
+    """Refine distances close to the displaced rock, outside the bake."""
+    def __init__(self, solid):
+        self.solid = solid
+        self.trees = []
+
+    def add(self, points, faces):
+        from mathutils.bvhtree import BVHTree
+        tree = BVHTree.FromPolygons(points.tolist(),faces.tolist(),all_triangles=True)
+        self.trees.append((points.min(axis=0),points.max(axis=0),tree))
+
+    def distance(self,xyz):
+        # The SDF is coarse relative to the rolled edge. Query just its
+        # narrow band and take the union of the local solid half-spaces.
+        gap = self.solid.distance(xyz)
+        reach = .032
+        ids = np.flatnonzero((abs(gap)<reach)&(xyz[:,2]>-.15))
+        p = xyz[ids,:3]
+        best = np.full(len(ids),reach,np.float32)
+        for low,high,tree in self.trees:
+            inside = np.all((p>=low-reach)&(p<=high+reach),axis=1)
+            for i in np.flatnonzero(inside):
+                q,n,_,d = tree.find_nearest(p[i],reach)
+                if q is not None:
+                    best[i] = min(best[i],-d if n.dot(q)>n.dot(p[i]) else d)
+        # Keep the original continuation near the edge of the search.
+        t = np.clip((reach-abs(gap[ids]))/.014,0,1)
+        gap[ids] += t*(best-gap[ids])
+        return gap

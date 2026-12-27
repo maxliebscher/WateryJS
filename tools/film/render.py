@@ -147,10 +147,10 @@ def grain(material, bsdf, scale, depth, stretch=(1, 1, 1)):
     link(bump.outputs["Normal"], bsdf.inputs["Normal"])
     return noise
 
-water, interface, surface = shader("Sea water", "Refraction", (1, 1, 1), .019)
-interface.inputs["IOR"].default_value = 1.33
+water, interface, surface = shader("Sea water", "Glass" if mesh_res else "Refraction", (1, 1, 1), .019)
+interface.inputs["IOR"].default_value = 1.333
 absorb = water.node_tree.nodes.new("ShaderNodeVolumeAbsorption")
-absorb.inputs["Color"].default_value = (.13,.74,.79,1) if mesh_res else (.07, .72, .73, 1)
+absorb.inputs["Color"].default_value = (.08,.74,.815,1) if mesh_res else (.07, .72, .73, 1)
 absorb.inputs["Density"].default_value = 2.45*scale if mesh_res else 3.65
 water.node_tree.links.new(absorb.outputs[0], surface.inputs["Volume"])
 # Let direct lighting traverse the dielectric boundary on shadow rays.
@@ -159,18 +159,6 @@ nodes = water.node_tree.nodes
 link = water.node_tree.links.new
 mix = nodes.new("ShaderNodeMixShader")
 link(nodes.new("ShaderNodeLightPath").outputs["Is Shadow Ray"], mix.inputs[0])
-# Separate the micro-slope of the reflecting surface from the much
-# smoother transmitted path through the resolved liquid mesh.
-glint = nodes.new("ShaderNodeBsdfAnisotropic")
-glint.inputs["Roughness"].default_value = .024
-glint.inputs["Color"].default_value = (1,1,1,1)
-fresnel = nodes.new("ShaderNodeFresnel")
-fresnel.inputs["IOR"].default_value = 1.33
-boundary_mix = nodes.new("ShaderNodeMixShader")
-link(fresnel.outputs[0], boundary_mix.inputs[0])
-link(interface.outputs[0], boundary_mix.inputs[1])
-link(glint.outputs[0], boundary_mix.inputs[2])
-link(boundary_mix.outputs[0], mix.inputs[1])
 link(nodes.new("ShaderNodeBsdfTransparent").outputs[0], mix.inputs[2])
 link(mix.outputs[0], surface.inputs[0])
 trains = []
@@ -178,8 +166,21 @@ if mesh_res:
     sys.path.insert(0,str(Path(__file__).resolve().parent))
     from waves import sea,sky
     sky(scene.world,background)
-    wind = sea(water,scale,interface,glint,fresnel,boundary_mix,mix,absorb,surface,meta["seed"])
+    wind = sea(water,scale,interface,meta["seed"])
+    link(interface.outputs[0],mix.inputs[1])
 else:
+    # Separate the micro-slope of the reflecting surface from the much
+    # smoother transmitted path through the resolved liquid mesh.
+    glint = nodes.new("ShaderNodeBsdfAnisotropic")
+    glint.inputs["Roughness"].default_value = .024
+    glint.inputs["Color"].default_value = (1,1,1,1)
+    fresnel = nodes.new("ShaderNodeFresnel")
+    fresnel.inputs["IOR"].default_value = 1.333
+    boundary_mix = nodes.new("ShaderNodeMixShader")
+    link(fresnel.outputs[0], boundary_mix.inputs[0])
+    link(interface.outputs[0], boundary_mix.inputs[1])
+    link(glint.outputs[0], boundary_mix.inputs[2])
+    link(boundary_mix.outputs[0], mix.inputs[1])
     grain(water, glint, 10*scale, .00112/scale, (.28, 4.1, 1))
     grain(water, glint, 33*scale, .00037/scale, (.38, 3.55, 1))
     grain(water, glint, 102, .000053)
@@ -231,7 +232,7 @@ def ramp(attr, low, high, socket):
     node.color_ramp.elements[1].color = (*high, 1)
     tree.links.new(attr.outputs["Fac"], node.inputs[0])
     tree.links.new(node.outputs[0], rock_bsdf.inputs[socket])
-ramp(wet, (.38,.343,.285) if bay else (.122,.122,.129) if mesh_res else (.315, .248, .187), (.018, .021, .025), "Base Color")
+ramp(wet, (.38,.343,.285) if bay else (.122,.122,.129) if mesh_res else (.315, .248, .187), (.026,.023,.021) if mesh_res else (.018, .021, .025), "Base Color")
 # Coarse mineral flecks vary diffuse reflectance even on dry faces.
 mineral = tree.nodes.new("ShaderNodeValToRGB")
 mineral.color_ramp.elements[0].position = .396
@@ -244,12 +245,13 @@ tint.inputs[0].default_value = .58
 tree.links.new(rock_bsdf.inputs["Base Color"].links[0].from_socket,tint.inputs[1])
 tree.links.new(mineral.outputs[0],tint.inputs[2])
 tree.links.new(tint.outputs[0],rock_bsdf.inputs["Base Color"])
-ramp(wet, (.47,)*3, (.073,)*3, "Roughness")
+if not mesh_res:
+    ramp(wet, (.47,)*3, (.073,)*3, "Roughness")
 foam, milky, _ = shader("Fine air", "Principled", (.61, .75, .82), .31)
 milky.inputs["Subsurface Weight"].default_value = .08 if mesh_res else .34
 milky.inputs["Subsurface Scale"].default_value = .0006
 milky.inputs["Transmission Weight"].default_value = .12
-milky.inputs["IOR"].default_value = 1.33
+milky.inputs["IOR"].default_value = 1.333
 milky.inputs["Roughness"].default_value = .069
 opacity = foam.node_tree.nodes.new("ShaderNodeAttribute")
 opacity.attribute_name = "opacity"
@@ -302,7 +304,7 @@ def microfilm():
 
 chart_weight = microfilm()
 drop = shader("Spray", "Glass", (1, 1, 1), .028)
-drop[1].inputs["IOR"].default_value = 1.33
+drop[1].inputs["IOR"].default_value = 1.333
 
 def geometry(name, xyz, triangles, material, smooth=True):
     mesh = bpy.data.meshes.new(name)
@@ -592,6 +594,8 @@ def tide_clusters(xyz,normals):
     anchors = rng.choice(ids,min(9,len(ids)),replace=False)
     base,tris = templates[2]
     colonies = []
+    # Keep shell variation independent of the scene generator sequence.
+    scatter = np.random.default_rng(meta["seed"]+len(xyz))
     for anchor in anchors:
         near = ids[np.linalg.norm(xyz[ids]-xyz[anchor],axis=1)<.05]
         for site in near:
@@ -602,7 +606,17 @@ def tide_clusters(xyz,normals):
             for _ in range(5):
                 radius = rng.uniform(.0028,.0068)
                 root = xyz[site]+side*rng.normal(0,.006)+fall*rng.normal(0,.006)
-                axis = np.stack((side,fall,nrm))
+                if bay and root[0]<-.05:
+                    # Small, sparse clusters on the exposed flank. Avoid
+                    # rows of parallel, equally protruding shell tips.
+                    if scatter.random()<.54:
+                        continue
+                    angle = scatter.uniform(-1.25,1.25)
+                    u,v = math.cos(angle),math.sin(angle)
+                    axis = np.stack((side*u+fall*v,fall*u-side*v,nrm))
+                    radius *= scatter.uniform(.38,.84)
+                else:
+                    axis = np.stack((side,fall,nrm))
                 colonies.append(root+((base*[.61,1.31,.49])*radius)@axis)
     if colonies:
         geometry("Mussels",np.concatenate(colonies),copies(tris,len(base),len(colonies)),mussel)
@@ -678,11 +692,12 @@ if mesh_res:
     with gzip.open(directory/"scene.wgm") as source:
         bodies = json.load(source)["bodies"]
     sys.path.insert(0,str(Path(__file__).resolve().parent))
-    from boundary import Solid
+    from boundary import Solid,Shore
+    from drainage import Drainage
     solid = Solid(directory,meta)
-    solid_distance = solid.distance
+    shore = Shore(solid)
     # Add a second grain scale to catch the grazing side light.
-    crust = grain(stone,rock_bsdf,19,.009)
+    grain(stone,rock_bsdf,19,.009)
     # Mineral and organic bands share the same strata as the relief.
     staining = tree.nodes.new("ShaderNodeAttribute")
     staining.attribute_name = "staining"
@@ -694,20 +709,25 @@ if mesh_res:
     tree.links.new(algae.outputs[0],rock_bsdf.inputs["Base Color"])
     drain = tree.nodes.new("ShaderNodeAttribute")
     drain.attribute_name = "runoff"
+    # The wetted grains are a rough dielectric under a single clear
+    # water film. Suppress the second specular lobe under the coat.
+    rock_bsdf.inputs["Coat IOR"].default_value = 1.333
+    ramp(wet,(.5,)*3,(.07,)*3,"Specular IOR Level")
+    ramp(wet,(.47,)*3,(.36,)*3,"Roughness")
     sheen = tree.nodes.new("ShaderNodeMath")
     sheen.operation = "MAXIMUM"
     tree.links.new(crystal.outputs[0],sheen.inputs[0])
-    tree.links.new(drain.outputs["Fac"],sheen.inputs[1])
+    tree.links.new(wet.outputs["Fac"],sheen.inputs[1])
     tree.links.new(sheen.outputs[0],rock_bsdf.inputs["Coat Weight"])
     skin = tree.nodes.new("ShaderNodeBump")
     skin.inputs["Distance"].default_value = .0014/scale
     tree.links.new(drain.outputs["Fac"],skin.inputs["Height"])
-    tree.links.new(skin.outputs["Normal"],rock_bsdf.inputs["Coat Normal"])
-    sheen_depth = tree.nodes.new("ShaderNodeMixRGB")
-    tree.links.new(drain.outputs["Fac"],sheen_depth.inputs[0])
-    tree.links.new(rock_bsdf.inputs["Roughness"].links[0].from_socket,sheen_depth.inputs[1])
-    sheen_depth.inputs[2].default_value = (.021,.021,.021,1)
-    tree.links.new(sheen_depth.outputs[0],rock_bsdf.inputs["Roughness"])
+    coat_grain = tree.nodes.new("ShaderNodeBump")
+    coat_grain.inputs["Distance"].default_value = .00245
+    tree.links.new(matrix.outputs["Fac"],coat_grain.inputs["Height"])
+    tree.links.new(skin.outputs["Normal"],coat_grain.inputs["Normal"])
+    tree.links.new(coat_grain.outputs["Normal"],rock_bsdf.inputs["Coat Normal"])
+    ramp(drain,(.105,)*3,(.036,)*3,"Coat Roughness")
     shadow = stone.copy()
     shadow.name = "Basalt"
     shadow.node_tree.nodes[mineral.name].color_ramp.elements[1].color = (.13,.16,.2,1)
@@ -730,10 +750,18 @@ if mesh_res:
         points,indices,parents = xyz,faces,[]
         if bay and not bed_body and view!="foam-only":
             points,indices,parents = fracture_detail(xyz,faces,hero)
+        if not bed_body:
+            # The first subdivision already resolves ledges. Its vertices
+            # retain the final displacement at every higher level.
+            if parents:
+                _,cage = refine(xyz,faces)
+                shore.add(points[:len(xyz)+len(parents[0][0])],cage)
+            else:
+                shore.add(points,faces)
         ob = geometry(body["kind"],points,indices,black if view=="foam-only" else clay if view=="clay" else material)
         ob.data.attributes.new("film","FLOAT","POINT")
         ob.data.attributes.new("runoff","FLOAT","POINT")
-        mesh_objects.append((ob,offset,len(xyz),parents))
+        mesh_objects.append((ob,offset,len(xyz),parents,None if bed_body else Drainage(xyz,faces)))
         offset += len(xyz)
         if view in ("foam-only","clay"):
             continue
@@ -757,7 +785,7 @@ if mesh_res:
 
 def wall_gap(xyz):
     if mesh_res:
-        return solid_distance(xyz)
+        return shore.distance(xyz)
     x = xyz[:,0]-split(xyz[:,2])
     u = np.clip((x+1.5)*sx,0,839.99)
     v = np.clip((xyz[:,2]-fault(x)+.6)*sz,0,319.99)
@@ -861,33 +889,6 @@ def seal(inverse,n):
     return shell
 
 
-plume = bpy.data.materials.new("Entrained air")
-plume.use_nodes = True
-plume.node_tree.nodes.clear()
-scatter = plume.node_tree.nodes.new("ShaderNodeVolumeScatter")
-scatter.inputs["Density"].default_value = 24*scale
-scatter.inputs["Color"].default_value = (.24,.91,.94,1)
-out = plume.node_tree.nodes.new("ShaderNodeOutputMaterial")
-plume.node_tree.links.new(scatter.outputs[0],out.inputs["Volume"])
-
-
-def entrained(vertices,triangles,normals,haze):
-    # A tapered subsurface volume follows the liquid, including its folds.
-    signed = haze-.12
-    active = triangles[(signed[triangles]>0).any(axis=1)]
-    if not len(active):
-        return
-    values = np.column_stack((vertices,normals,signed,np.zeros((len(haze),2),np.float32)))
-    data,faces = contour(values,active,signed)
-    ids,inverse = np.unique(faces,return_inverse=True)
-    skin = data[ids,:3]-.00035/scale*data[ids,6:9]
-    depth = (.0001+.032*data[ids,9:10].clip(0,1))/scale
-    xyz = np.concatenate((skin,skin-depth*data[ids,6:9]))
-    ob = geometry("Bubble cloud",xyz,seal(inverse,len(ids)),plume)
-    blur(ob,xyz,np.tile(data[ids,3:6],(2,1)))
-    objects.append(ob)
-
-
 def sheet(index, vertices, triangles):
     field_file = directory/f"{index:05}.wfs"
     if not field_file.exists():
@@ -897,7 +898,7 @@ def sheet(index, vertices, triangles):
     if mesh_res:
         fields[:,3:6] += extension
         fields[:,6:9] += extension
-        wind(liquid,index,period,fields,coverage,solid_distance(vertices))
+        wind(liquid,index,period,fields,coverage,wall_gap(vertices))
     # Store mass-weighted age for interpolation across the perimeter.
     fields[:,1] *= fields[:,0]
     normals = np.zeros_like(vertices[:,:3])
@@ -909,9 +910,7 @@ def sheet(index, vertices, triangles):
     haze = np.zeros(len(vertices),np.float32)
     if meta.get("impact"):
         haze = np.fromfile(directory/f"{index:05}.wfa","<f4")
-        if view!="foam-only":
-            entrained(vertices,triangles,normals,haze)
-    near = (abs(wall_gap(vertices))<.048)&(vertices[:,2]>-.08)&(normals[:,2]>.18)
+    near = (abs(solid.distance(vertices) if mesh_res else wall_gap(vertices))<.048)&(vertices[:,2]>-.08)&(normals[:,2]>.18)
     if meta.get("fields")!="WFS2":
         fields[:,2] = np.where(fields[:,2]>-.32,fields[:,0]-.47-
                                1.06*fields[:,1]/np.maximum(.001,fields[:,0]),-1)
@@ -987,8 +986,14 @@ def sheet(index, vertices, triangles):
         # coordinates so surviving filaments move with the wash.
         retention = np.clip(.21+.53*relief+.42*body+.48*data[:,19]+
                             .28*np.clip(data[:,5]*scale,-1,1)-.37*aperture,0,1)
-        width = (.31/meta["res"]+.006/scale)*retention
-        contact = np.minimum((width-gap)*220,np.minimum(data[:,17]-.18,data[:,2]+.078)*8)
+        # Break the rim at the scale of the moving clusters as well as
+        # at individual holes. Avoid a continuous bright stripe at rest.
+        fringe = abs(gap)*scale<.014
+        patches = blend*mineral_noise(data[fringe,9:12],int(18*scale))
+        patches += (1-blend)*mineral_noise(data[fringe,12:15],int(18*scale))
+        retention[fringe] = np.clip(retention[fringe]+.19+.45*patches,0,1)
+        width = (.002+.009*retention)/scale
+        contact = np.minimum((width-gap)*250*scale,np.minimum(data[:,17]-.06,data[:,2]+.11)*8)
         contact = np.minimum(contact,4*(retention-.33))
         # Drain the receding wash through connected pores. Rapidly rising
         # dense fronts keep their opaque column until the lift subsides.
@@ -1053,8 +1058,9 @@ for index in range(int(first),int(last)+1):
         if len(wet)!=offset:
             raise ValueError("Wrong mesh wetness size")
         runoff = np.fromfile(directory/f"{index:05}.wfr","<f4") if meta.get("impact") else np.zeros_like(wet)
-        for rock,start,length,parents in mesh_objects:
+        for rock,start,length,parents,drainage in mesh_objects:
             rivulets = runoff[start:start+length]
+            tracks = drainage.tracks(rivulets,parents) if drainage else 0
             moisture = wet[start:start+length]
             if parents:
                 # Diffuse on the welded cage before sharpening the tide
@@ -1071,6 +1077,7 @@ for index in range(int(first),int(last)+1):
                 rivulets = np.concatenate((rivulets,.5*(rivulets[a]+rivulets[b])))
             rivulets = np.clip((rivulets-.18)*2.1,0,1)
             moisture = np.maximum(np.clip((moisture-.34)*4.5,0,1),rivulets)
+            rivulets = np.maximum(rivulets*.26,tracks)
             rock.data.attributes["runoff"].data.foreach_set("value",rivulets)
             rock.data.attributes["film"].data.foreach_set("value",moisture)
             rock.data.update()

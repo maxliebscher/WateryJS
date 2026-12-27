@@ -6,10 +6,25 @@ import sys
 import unittest
 import numpy as np
 from waves import spectrum
+from drainage import Drainage
 from splash import curtains, topology
 
 
 class FilmTests(unittest.TestCase):
+    def test_ledge_paths(self):
+        points = np.array([[0,0,.2],[1,0,.18],[1,1,0]],np.float32)
+        mesh = Drainage(points,np.array([[0,1,2],[0,2,1]]))
+        parents = [(np.array([0,0,1]),np.array([1,2,2]))]
+        dry = np.zeros(3,np.float32)
+        self.assertFalse(mesh.tracks(dry,parents).any())
+        wet = np.array([1,0,0],np.float32)
+        height = mesh.tracks(wet,parents)
+        self.assertGreater(height[4],0)
+        self.assertEqual(height[3],0)
+        self.assertEqual(height[5],0)
+        self.assertTrue(np.all(points[mesh.src,2]>points[mesh.dst,2]))
+        self.assertTrue(np.array_equal(height,mesh.tracks(wet,parents)))
+
     def test_slope(self):
         waves = list(spectrum(6138))
         self.assertEqual(waves,list(spectrum(6138)))
