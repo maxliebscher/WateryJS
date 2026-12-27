@@ -55,7 +55,12 @@ vec2 tidalUV(vec2 p,vec4 n,vec4 f,vec4 region){
     return vec2(-bankX,flood.y);
 }
 vec2 fanPoint(vec2 p,vec4 n,vec4 f){
-  return p+vec2(.31*p.y+112.*n.y+68.*sin(.006*p.y),72.*n.x)+5.*f.xy;
+  // The unconfined lower fan widens toward the shelf. Turn each
+  // distributary by its cross-fan position as the valley walls recede.
+  float release=smoothstep(12.,417.,-p.y);
+  float crossFan=p.x+.31*p.y+112.*n.y+68.*sin(.006*p.y);
+  float turn=release*(87.*sin(.006*crossFan+.004*p.y)+171.*n.w);
+  return vec2((crossFan+turn)/(1.+.54*release),p.y+72.*n.x)+5.*f.xy;
 }
 float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
   vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
@@ -518,7 +523,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     // Sand ribbons and gravel runs fan out with the distributaries.
     float station=p.y+48.*n.y;
     float spread=1.+1.72*smoothstep(-430.,380.,-station);
-    float lateral=(p.x+.35*station+106.*n.y+68.*sin(.006*station))/spread;
+    float lateral=fanPoint(p,n,f).x/spread;
     vec2 stream=vec2(lateral,station);
     vec4 strata=noiseAt(stream/vec2(149.,638.));
     vec4 runnels=noiseAt((stream+strata.xy*12.)/vec2(46.,290.));
@@ -548,7 +553,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     // Backtrace the expanding outflow to the mouth. The coastal
     // current bends the tips westward and entrains clear shelf water.
     float stationY=p.y+travel;
-    vec2 mouthUV=vec2(p.x+.31*stationY+112.*n.y+68.*sin(.006*stationY),stationY+72.*n.x);
+    vec2 mouthUV=fanPoint(vec2(p.x,stationY),n,f);
     vec2 plumeUV=p-drift+73.*eddy.zw;
     vec4 mixingLayer=noiseAt(plumeUV/vec2(855.,628.));
     float sweep=travel*(.59*offshore+.28*mixingLayer.x+.11*eddy.w);
@@ -798,7 +803,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
 
     float gravel=1.-smoothstep(.09,.96,-d+.56*n.z+.17*f.w);
 
-    vec2 wash=vec2(p.x+.34*p.y+108.*n.y+31.*n.x,p.y);
+    vec2 wash=fanPoint(p,n,f);
     vec4 driftLines=noiseAt((wash+6.*f.zw)/vec2(37.,312.));
     vec4 coarse=noiseAt((wash+4.5*g.xw)/vec2(11.,79.));
     float ridge=driftLines.z+.43*coarse.x*(1.-smoothstep(.4,2.,footprint));

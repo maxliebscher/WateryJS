@@ -94,7 +94,14 @@ fn tidalUV( p: vec2f, n: vec4f, f: vec4f, region: vec4f ) -> vec2f {
 
 fn fanPoint( p: vec2f, n: vec4f, f: vec4f ) -> vec2f {
 
-	return ( p + vec2f( ( ( .31 * p.y ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) ), 72. * n.x ) ) + ( 5. * f.xy );
+	// The unconfined lower fan widens toward the shelf. Turn each
+	// distributary by its cross-fan position as the valley walls recede.
+
+	let release: f32 = smoothstep( 12., 417., -p.y );
+	let crossFan: f32 = ( ( p.x + ( .31 * p.y ) ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * p.y ) );
+	let turn: f32 = release * ( ( 87. * sin( ( .006 * crossFan ) + ( .004 * p.y ) ) ) + ( 171. * n.w ) );
+
+	return vec2f( ( crossFan + turn ) / ( 1. + ( .54 * release ) ), p.y + ( 72. * n.x ) ) + ( 5. * f.xy );
 
 }
 
@@ -732,7 +739,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 		let station: f32 = p.y + ( 48. * n.y );
 		let spread: f32 = 1. + ( 1.72 * smoothstep( -430., 380., -station ) );
-		let lateral: f32 = ( ( ( p.x + ( .35 * station ) ) + ( 106. * n.y ) ) + ( 68. * sin( .006 * station ) ) ) / spread;
+		let lateral: f32 = fanPoint( p, n, f ).x / spread;
 		let stream: vec2f = vec2f( lateral, station );
 		let strata: vec4f = noiseAt( stream / vec2f( 149., 638. ) );
 		let runnels: vec4f = noiseAt( ( stream + ( strata.xy * 12. ) ) / vec2f( 46., 290. ) );
@@ -770,7 +777,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		// current bends the tips westward and entrains clear shelf water.
 
 		let stationY: f32 = p.y + travel;
-		let mouthUV: vec2f = vec2f( ( ( p.x + ( .31 * stationY ) ) + ( 112. * n.y ) ) + ( 68. * sin( .006 * stationY ) ), stationY + ( 72. * n.x ) );
+		let mouthUV: vec2f = fanPoint( vec2f( p.x, stationY ), n, f );
 		let plumeUV: vec2f = ( p - drift ) + ( 73. * eddy.zw );
 		let mixingLayer: vec4f = noiseAt( plumeUV / vec2f( 855., 628. ) );
 		let sweep: f32 = travel * ( ( ( .59 * offshore ) + ( .28 * mixingLayer.x ) ) + ( .11 * eddy.w ) );
@@ -1084,7 +1091,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	if ( ( place > 1.5 ) && ( place < 2.5 ) ) {
 
 		let gravel: f32 = 1. - smoothstep( .09, .96, ( -d + ( .56 * n.z ) ) + ( .17 * f.w ) );
-		let wash: vec2f = vec2f( ( ( p.x + ( .34 * p.y ) ) + ( 108. * n.y ) ) + ( 31. * n.x ), p.y );
+		let wash: vec2f = fanPoint( p, n, f );
 		let driftLines: vec4f = noiseAt( ( wash + ( 6. * f.zw ) ) / vec2f( 37., 312. ) );
 		let coarse: vec4f = noiseAt( ( wash + ( 4.5 * g.xw ) ) / vec2f( 11., 79. ) );
 		let ridge: f32 = driftLines.z + ( ( .43 * coarse.x ) * ( 1. - smoothstep( .4, 2., footprint ) ) );
