@@ -405,7 +405,8 @@ fn woodland( p: vec2f, site: f32, rise: f32, n: vec4f, shrub: vec4f ) -> f32 {
 
 		let history: f32 = riverHistory( p, n, shrub ).w;
 		let floodplain: f32 = smoothstep( .24, .32, history ) * ( 1. - smoothstep( .72, .86, history ) );
-		let pioneer: f32 = smoothstep( .005, .021, history ) * ( 1. - smoothstep( .071, .117, history ) );
+		let colonisation: f32 = ( history + ( .048 * lots.z ) ) + ( .018 * shrub.z );
+		let pioneer: f32 = smoothstep( .005, .021, history ) * ( 1. - smoothstep( .048, .123, colonisation ) );
 		let stable: f32 = 1. - ( ( floodplain * ( 1. - smoothstep( .39, 1.34, rise ) ) ) * .91 );
 
 		return ( ( stable * ( 1. - pioneer ) ) * clearing ) * max( dry, levee * ( .39 + ( .61 * groves ) ) );
@@ -1009,12 +1010,19 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 				let rightBank: f32 = basin( vec2f( sourceX + 28., -168. ) ).r;
 				let axisShift: f32 = ( rightBank - leftBank ) * .91;
 				let width: f32 = sat( ( leftBank + rightBank ) - .29 );
-				let radius: f32 = ( ( 24. + ( 45. * flowDepth ) ) * spread ) * ( .64 + ( .92 * width ) );
+
+				// Dilute the jet as its cross section grows. A flood-tide
+				// countercurrent cuts a clear filament into its slower flank.
+
+				let radius: f32 = ( ( 24. + ( 45. * flowDepth ) ) * spread ) * ( .64 + ( .63 * width ) );
 				let lateral: f32 = ( ( inletX - sourceX ) + ( ( axisShift * travel ) * ( 1. - ( .55 * coastal ) ) ) ) / radius;
 				let entrainment: f32 = smoothstep( .22, 1.3, abs( lateral ) );
 				let jet: f32 = exp( ( -lateral * lateral ) * ( 1. + ( .82 * eddy.y ) ) );
 				let fringe: f32 = ( exp( -abs( lateral ) * .73 ) * entrainment ) * ( .42 + ( .77 * flow.z ) );
-				delivery += ( flowDepth * ( jet + fringe ) ) * mix( 1.43, 3.47, width );
+				let shear: f32 = ( ( lateral + .64 ) + ( .51 * shelfFlow.y ) ) + ( .23 * eddy.w );
+				let intrusion: f32 = exp( ( -19. * shear ) * shear ) * smoothstep( 15., 131., travel );
+				let dilution: f32 = 1. / sqrt( .81 + ( .19 * spread ) );
+				delivery += ( ( ( flowDepth * ( jet + fringe ) ) * mix( 1.57, 2.95, width ) ) * dilution ) * ( 1. - ( .81 * intrusion ) );
 
 			}
 

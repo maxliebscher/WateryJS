@@ -279,7 +279,8 @@ float woodland(vec2 p,float site,float rise,vec4 n,vec4 shrub){
     // gravel exposed and avoid the frequently flooded swales.
     float history=riverHistory(p,n,shrub).w;
     float floodplain=smoothstep(.24,.32,history)*(1.-smoothstep(.72,.86,history));
-    float pioneer=smoothstep(.005,.021,history)*(1.-smoothstep(.071,.117,history));
+    float colonisation=history+.048*lots.z+.018*shrub.z;
+    float pioneer=smoothstep(.005,.021,history)*(1.-smoothstep(.048,.123,colonisation));
     float stable=1.-floodplain*(1.-smoothstep(.39,1.34,rise))*.91;
     return stable*(1.-pioneer)*clearing*max(dry,levee*(.39+.61*groves));
   }
@@ -717,12 +718,17 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
         float rightBank=basin(vec2(sourceX+28.,-168.)).r;
         float axisShift=(rightBank-leftBank)*.91;
         float width=sat(leftBank+rightBank-.29);
-        float radius=(24.+45.*flowDepth)*spread*(.64+.92*width);
+        // Dilute the jet as its cross section grows. A flood-tide
+        // countercurrent cuts a clear filament into its slower flank.
+        float radius=(24.+45.*flowDepth)*spread*(.64+.63*width);
         float lateral=(inletX-sourceX+axisShift*travel*(1.-.55*coastal))/radius;
         float entrainment=smoothstep(.22,1.3,abs(lateral));
         float jet=exp(-lateral*lateral*(1.+.82*eddy.y));
         float fringe=exp(-abs(lateral)*.73)*entrainment*(.42+.77*flow.z);
-        delivery+=flowDepth*(jet+fringe)*mix(1.43,3.47,width);
+        float shear=lateral+.64+.51*shelfFlow.y+.23*eddy.w;
+        float intrusion=exp(-19.*shear*shear)*smoothstep(15.,131.,travel);
+        float dilution=1./sqrt(.81+.19*spread);
+        delivery+=flowDepth*(jet+fringe)*mix(1.57,2.95,width)*dilution*(1.-.81*intrusion);
       }
     }
     float ebbLoad=sat(delivery*.49+.21*eddy.w+.16*flow.w)*exp(-travel*(.0011+.002*shallowFan));
