@@ -287,6 +287,20 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float grove=woodland(shore,place,ground,coarse,scrub);
   float gap=smoothstep(.04,.31,tree.x);
   float crowns=gap*(1.-marsh)*grove*smoothstep(.7,1.82,ground)*(1.3+8.8*tree.x+1.6*top.w);
+  if(place<.5){
+    // Project the shoulders of neighbouring crowns into this bearing.
+    // The sample spacing grows with distance, so retain small openings
+    // near the beach and integrate more foliage on the far bank.
+    vec2 side=vec2(-bearing.y,bearing.x)*mix(1.37,3.8,smoothstep(32.,281.,reach));
+    vec4 west=stand(shore-side,coarse);
+    vec4 east=stand(shore+side,coarse);
+    float shoulders=max(west.x,east.x);
+    float lobes=noiseAt(shore/12.).w;
+    float canopy=max(tree.x,.84*shoulders-.07);
+    float occupied=smoothstep(.04,.26,canopy);
+    crowns=occupied*grove*smoothstep(.58,1.44,ground)*(1.32+6.78*sqrt(max(0.,canopy))+.96*lobes);
+    gap=occupied;
+  }
   float trees=forest*(.84+.7*top.y+crowns)*(1.-.56*marsh);
   float rushes=marsh*tussocks(shore,scrub);
   float bluff=min(ground*(1.-.43*salt),6.+coarse.y*6.)*(1.-.61*marsh);
@@ -926,7 +940,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float rockWash=stone*(wash+.32*breaking)*(.21+.69*aeration)*(.79+.21*cos(impactPhase));
     float covered=1.-exp(-1.27*(foam+rockWash));
     float shelterRock=smoothstep(.03,.44,ledge)*(1.-smoothstep(.24,1.42,d));
-    foam=mix(foam+rockWash,covered*(.83+.41*drainage)*(1.-.62*shelterRock),cliff);
+    float openCells=mix(drainage,.46,smoothstep(.38,2.44,footprint));
+    foam=mix(foam+rockWash,covered*(.81+.39*openCells)*(1.-.62*shelterRock),cliff);
     // Subsurface bubbles outlive the crest. Carry their scattered
     // light under the draining foam before compositing surface froth.
     float bubbles=power*exp(-abs(breakerDepth-2.8)*.48)*(.49+.38*decay+.39*backwash);

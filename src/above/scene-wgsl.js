@@ -416,8 +416,27 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let marsh: f32 = 1. - smoothstep( .15, .83, abs( place - 1. ) );
 	let tree: vec4f = stand( shore, coarse );
 	let grove: f32 = woodland( shore, place, ground, coarse, scrub );
-	let gap: f32 = smoothstep( .04, .31, tree.x );
-	let crowns: f32 = ( ( ( gap * ( 1. - marsh ) ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( 1.3 + ( 8.8 * tree.x ) ) + ( 1.6 * top.w ) );
+	var gap: f32 = smoothstep( .04, .31, tree.x );
+	var crowns: f32 = ( ( ( gap * ( 1. - marsh ) ) * grove ) * smoothstep( .7, 1.82, ground ) ) * ( ( 1.3 + ( 8.8 * tree.x ) ) + ( 1.6 * top.w ) );
+
+	if ( place < .5 ) {
+
+		// Project the shoulders of neighbouring crowns into this bearing.
+		// The sample spacing grows with distance, so retain small openings
+		// near the beach and integrate more foliage on the far bank.
+
+		let side: vec2f = vec2f( -bearing.y, bearing.x ) * mix( 1.37, 3.8, smoothstep( 32., 281., reach ) );
+		let west: vec4f = stand( shore - side, coarse );
+		let east: vec4f = stand( shore + side, coarse );
+		let shoulders: f32 = max( west.x, east.x );
+		let lobes: f32 = noiseAt( shore / 12. ).w;
+		let canopy: f32 = max( tree.x, ( .84 * shoulders ) - .07 );
+		let occupied: f32 = smoothstep( .04, .26, canopy );
+		crowns = ( ( occupied * grove ) * smoothstep( .58, 1.44, ground ) ) * ( ( 1.32 + ( 6.78 * sqrt( max( 0., canopy ) ) ) ) + ( .96 * lobes ) );
+		gap = occupied;
+
+	}
+
 	let trees: f32 = ( forest * ( ( .84 + ( .7 * top.y ) ) + crowns ) ) * ( 1. - ( .56 * marsh ) );
 	let rushes: f32 = marsh * tussocks( shore, scrub );
 	let bluff: f32 = min( ground * ( 1. - ( .43 * salt ) ), 6. + ( coarse.y * 6. ) ) * ( 1. - ( .61 * marsh ) );
@@ -1264,7 +1283,8 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let rockWash: f32 = ( ( stone * ( wash + ( .32 * breaking ) ) ) * ( .21 + ( .69 * aeration ) ) ) * ( .79 + ( .21 * cos( impactPhase ) ) );
 		let covered: f32 = 1. - exp( -1.27 * ( foam + rockWash ) );
 		let shelterRock: f32 = smoothstep( .03, .44, ledge ) * ( 1. - smoothstep( .24, 1.42, d ) );
-		foam = mix( foam + rockWash, ( covered * ( .83 + ( .41 * drainage ) ) ) * ( 1. - ( .62 * shelterRock ) ), cliff );
+		let openCells: f32 = mix( drainage, .46, smoothstep( .38, 2.44, footprint ) );
+		foam = mix( foam + rockWash, ( covered * ( .81 + ( .39 * openCells ) ) ) * ( 1. - ( .62 * shelterRock ) ), cliff );
 
 		// Subsurface bubbles outlive the crest. Carry their scattered
 		// light under the draining foam before compositing surface froth.
