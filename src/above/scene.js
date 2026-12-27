@@ -265,7 +265,7 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
     height=mix(height,2.4+.68*top.w,wall);
     bank=mix(bank,vec3(.376,.355,.318)+.22*top.w,wall);
   }
-  return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*.00109)),height);
+  return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*(.00109-.00042*marsh))),height);
 }
 // Dense near the camera, with increasing sample spacing out to 1.2 km.
 float bankRange(float row){
@@ -278,12 +278,14 @@ vec4 bankSample(vec2 uv,vec2 origin,float place,float heading){
 }
 // Wind carries a single cloud sheet. Project it along the viewing
 // direction for the sky and along the solar direction for the penumbra.
-float cloudCover(vec2 point,float seconds){
-  vec2 parcel=point-vec2(4.7,1.8)*seconds;
+float cloudCover(vec2 point,float seconds,float place){
+  vec2 offset=vec2(3191.,5479.)*place;
+  vec2 parcel=point+offset-vec2(4.7,1.8)*seconds;
   vec4 mass=noiseAt(parcel/10700.);
   vec4 billow=noiseAt((parcel+481.*mass.xy)/3220.);
   float moisture=mass.z+.67*billow.x+.18*billow.w;
-  return smoothstep(.015,.315,moisture);
+  float arid=smoothstep(3.,4.,place);
+  return smoothstep(.015,.315,moisture-.19*arid);
 }
 vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   float t=env.x;
@@ -293,7 +295,9 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   vec2 forward=vec2(sin(heading),cos(heading));
   vec3 ray=vec3(localRay.y*forward+localRay.x*vec2(forward.y,-forward.x),localRay.z);
   vec3 sun=normalize(vec3(.58+.18*cos(place*2.1),.43*cos(place*2.8),.91));
-  vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
+  float haze=mix(.18,.48,smoothstep(3.,4.,place));
+  vec3 horizon=mix(vec3(.684,.784,.833),vec3(.967,.819,.652),haze);
+  vec3 sky=mix(horizon,vec3(.191,.418,.647),smoothstep(.0,.63,ray.z));
 
   float occlusionWeight=0.;
   vec3 bankColor=vec3(0.);
@@ -360,13 +364,15 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec2 bearing=normalize(ray.xy);
     vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
     vec2 highPoint=cam.xy+ray.xy*max(.0,1080.-cam.z)/max(.06,ray.z);
-    float cover=cloudCover(highPoint,t)*smoothstep(.0,.225,ray.z);
-    sky=mix(sky,vec3(.899,.88,.824)+.12*vapor.z,.71*cover);
+    float cover=cloudCover(highPoint,t,place)*smoothstep(.0,.225,ray.z);
+    float edgeLight=cloudCover(highPoint+sun.xy*253.,t,place);
+    vec3 cloudLight=mix(vec3(1.,.959,.891),vec3(.591,.67,.736),edgeLight);
+    sky=mix(sky,cloudLight+.15*vapor.z,.82*cover);
     sky+=vec3(.11,.095,.075)*smoothstep(.06,.32,vapor.y+.45*vapor.w)*smoothstep(.04,.21,ray.z);
   }
   if(ray.z>=0.){
     float facing=sat(dot(ray,sun));
-    float transmission=1.-.78*cloudCover(cam.xy+sun.xy*max(.0,1080.-cam.z)/sun.z,t);
+    float transmission=1.-.78*cloudCover(cam.xy+sun.xy*max(.0,1080.-cam.z)/sun.z,t,place);
     float aureole=.135*pow(facing,26.)+.86*pow(facing,7600.);
     return mix(sky+vec3(1.,.844,.63)*aureole*transmission,bankColor,occlusionWeight);
   }
@@ -699,7 +705,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
   vec3 radiance=mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z));
   if(cam.z<80. && refl.z>.0){
     vec2 reflectedSky=p+refl.xy*(1080./max(.09,refl.z));
-    float veil=cloudCover(reflectedSky,t)*smoothstep(.04,.31,refl.z);
+    float veil=cloudCover(reflectedSky,t,place)*smoothstep(.04,.31,refl.z);
     radiance=mix(radiance,vec3(.957,.948,.903),veil*.74*(1.-smoothstep(42.,80.,cam.z)));
   }
   // Test the reflected ray against the same polar profile. At each
@@ -729,7 +735,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     radiance=mix(radiance,clearSky,.09+.26*meanWeight);
   }
   water=mix(water,radiance,fresnel);
-  float cloud=cloudCover(p+sun.xy*1080./sun.z,t);
+  float cloud=cloudCover(p+sun.xy*1080./sun.z,t,place);
   float daylight=1.-.48*cloud;
   float shine=sat(dot(refl,sun));
   // Approximate the solar lobe by a Gaussian in angle. Add variance

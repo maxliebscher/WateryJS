@@ -385,7 +385,7 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 
 	}
 
-	return vec4f( mix( bank, vec3f( .71, .79, .832 ), 1. - exp( -reach * .00109 ) ), height );
+	return vec4f( mix( bank, vec3f( .71, .79, .832 ), 1. - exp( -reach * ( .00109 - ( .00042 * marsh ) ) ) ), height );
 
 }
 
@@ -409,14 +409,16 @@ fn bankSample( uv: vec2f, origin: vec2f, place: f32, heading: f32 ) -> vec4f {
 // Wind carries a single cloud sheet. Project it along the viewing
 // direction for the sky and along the solar direction for the penumbra.
 
-fn cloudCover( point: vec2f, seconds: f32 ) -> f32 {
+fn cloudCover( point: vec2f, seconds: f32, place: f32 ) -> f32 {
 
-	let parcel: vec2f = point - ( vec2f( 4.7, 1.8 ) * seconds );
+	let offset: vec2f = vec2f( 3191., 5479. ) * place;
+	let parcel: vec2f = ( point + offset ) - ( vec2f( 4.7, 1.8 ) * seconds );
 	let mass: vec4f = noiseAt( parcel / 10700. );
 	let billow: vec4f = noiseAt( ( parcel + ( 481. * mass.xy ) ) / 3220. );
 	let moisture: f32 = ( mass.z + ( .67 * billow.x ) ) + ( .18 * billow.w );
+	let arid: f32 = smoothstep( 3., 4., place );
 
-	return smoothstep( .015, .315, moisture );
+	return smoothstep( .015, .315, moisture - ( .19 * arid ) );
 
 }
 
@@ -429,7 +431,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	let forward: vec2f = vec2f( sin( heading ), cos( heading ) );
 	let ray: vec3f = vec3f( ( localRay.y * forward ) + ( localRay.x * vec2f( forward.y, -forward.x ) ), localRay.z );
 	let sun: vec3f = normalize( vec3f( .58 + ( .18 * cos( place * 2.1 ) ), .43 * cos( place * 2.8 ), .91 ) );
-	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
+	let haze: f32 = mix( .18, .48, smoothstep( 3., 4., place ) );
+	let horizon: vec3f = mix( vec3f( .684, .784, .833 ), vec3f( .967, .819, .652 ), haze );
+	var sky: vec3f = mix( horizon, vec3f( .191, .418, .647 ), smoothstep( .0, .63, ray.z ) );
 	var occlusionWeight: f32 = 0.;
 	var bankColor: vec3f = vec3f( 0. );
 	var groundHit: vec2f = vec2f( 0. );
@@ -527,8 +531,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let bearing: vec2f = normalize( ray.xy );
 		let vapor: vec4f = noiseAt( ( bearing * vec2f( .51, .34 ) ) + vec2f( .0003 * t, ray.z * 1.36 ) );
 		let highPoint: vec2f = cam.xy + ( ( ray.xy * max( .0, 1080. - cam.z ) ) / max( .06, ray.z ) );
-		let cover: f32 = cloudCover( highPoint, t ) * smoothstep( .0, .225, ray.z );
-		sky = mix( sky, vec3f( .899, .88, .824 ) + ( .12 * vapor.z ), .71 * cover );
+		let cover: f32 = cloudCover( highPoint, t, place ) * smoothstep( .0, .225, ray.z );
+		let edgeLight: f32 = cloudCover( highPoint + ( sun.xy * 253. ), t, place );
+		let cloudLight: vec3f = mix( vec3f( 1., .959, .891 ), vec3f( .591, .67, .736 ), edgeLight );
+		sky = mix( sky, cloudLight + ( .15 * vapor.z ), .82 * cover );
 		sky += ( vec3f( .11, .095, .075 ) * smoothstep( .06, .32, vapor.y + ( .45 * vapor.w ) ) ) * smoothstep( .04, .21, ray.z );
 
 	}
@@ -536,7 +542,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	if ( ray.z >= 0. ) {
 
 		let facing: f32 = sat( dot( ray, sun ) );
-		let transmission: f32 = 1. - ( .78 * cloudCover( cam.xy + ( ( sun.xy * max( .0, 1080. - cam.z ) ) / sun.z ), t ) );
+		let transmission: f32 = 1. - ( .78 * cloudCover( cam.xy + ( ( sun.xy * max( .0, 1080. - cam.z ) ) / sun.z ), t, place ) );
 		let aureole: f32 = ( .135 * pow( facing, 26. ) ) + ( .86 * pow( facing, 7600. ) );
 
 		return mix( sky + ( ( vec3f( 1., .844, .63 ) * aureole ) * transmission ), bankColor, occlusionWeight );
@@ -967,7 +973,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	if ( ( cam.z < 80. ) && ( refl.z > .0 ) ) {
 
 		let reflectedSky: vec2f = p + ( refl.xy * ( 1080. / max( .09, refl.z ) ) );
-		let veil: f32 = cloudCover( reflectedSky, t ) * smoothstep( .04, .31, refl.z );
+		let veil: f32 = cloudCover( reflectedSky, t, place ) * smoothstep( .04, .31, refl.z );
 		radiance = mix( radiance, vec3f( .957, .948, .903 ), ( veil * .74 ) * ( 1. - smoothstep( 42., 80., cam.z ) ) );
 
 	}
@@ -1010,7 +1016,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 	}
 
 	water = mix( water, radiance, fresnel );
-	let cloud: f32 = cloudCover( p + ( ( sun.xy * 1080. ) / sun.z ), t );
+	let cloud: f32 = cloudCover( p + ( ( sun.xy * 1080. ) / sun.z ), t, place );
 	let daylight: f32 = 1. - ( .48 * cloud );
 	let shine: f32 = sat( dot( refl, sun ) );
 
