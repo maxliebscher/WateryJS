@@ -316,7 +316,8 @@ function climbers(scene) {
   }
   for(let i=0;i<36;i++){
     const x=rand()*6-3,z=rand()*2.2-2.46
-    const end=.89+.54*rand()-.21*Math.abs(x), bend=rand()-.5
+    const opening=Math.exp(-1.6*(x-.24)**2)
+    const end=.89+.54*rand()-.21*Math.abs(x)+.85*opening, bend=rand()-.5
     const curve=new T.QuadraticBezierCurve3(new T.Vector3(x,3,z),
       new T.Vector3(x+bend,1.52,z-.22),new T.Vector3(x+.76*bend,end,z+.09))
     const stem=new T.TubeGeometry(curve,14,.005,4,false)
@@ -329,7 +330,7 @@ function climbers(scene) {
     stem.dispose()
     for(let j=1;j<=12;j++){
       const tip=curve.getPoint(j/12)
-      blade(tip.x,tip.y,tip.z,rand()*2-1,.16+.34*rand(),(j%2?1:-1)*(.35+rand()*.73))
+      blade(tip.x,tip.y,tip.z,rand()*2-1,(.16+.34*rand())*(1-.38*opening),(j%2?1:-1)*(.35+rand()*.73))
     }
   }
   const geo=new T.BufferGeometry()
