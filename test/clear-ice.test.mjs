@@ -139,3 +139,25 @@ test('deep cuts coexist with lighter tracks, fine dust and flat gas lenses',()=>
   assert.equal(Math.max(...discs.map(a=>2*a[3])),.3)
   for(const [,y,,,height] of air)assert.ok(y+height<0&&y-height> -thickness)
 })
+
+test('solar glints persist on the same chips as the eye moves',()=>{
+  let total=0,shared=0,changing=0
+  let previous=new Map()
+  for(const hits of meta.sparkles.glide){
+    const current=new Map()
+    for(let i=0;i<hits.length;i+=2){
+      const id=hits[i],strength=hits[i+1]
+      assert.ok(Number.isInteger(strength)&&strength>0&&strength<=255)
+      assert.ok(!current.has(id))
+      current.set(id,strength)
+      if(previous.has(id)){
+        shared++
+        if(previous.get(id)!==strength)changing++
+      }
+    }
+    total+=current.size
+    previous=current
+  }
+  assert.ok(shared>total*.7)
+  assert.ok(changing>shared*.8)
+})
