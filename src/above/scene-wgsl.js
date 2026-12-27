@@ -1207,13 +1207,34 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		land = mix( land, mix( vec3f( .179, .128, .097 ), vec3f( .275, .319, .118 ), sat( ( .37 + f.z ) + n.x ) ), wet );
 		land = mix( land, mix( vec3f( .384, .302, .211 ), vec3f( .143, .255, .087 ), scrub ), .32 * smoothstep( .25, .39, age ) );
 		let bar: f32 = smoothstep( .004, .016, age ) * ( 1. - smoothstep( .079, .121, age ) );
-		let scroll: f32 = sin( ( ( 301. * age ) + ( .72 * f.y ) ) + ( 1.6 * n.x ) );
+		let scroll: f32 = sin( ( ( ( 284. * age ) + ( 1.31 * f.y ) ) + ( 3.1 * n.x ) ) + ( 1.37 * n.z ) );
 		let swale: f32 = smoothstep( .25, .82, scroll + ( .39 * f.z ) );
 		let alluvium: vec3f = mix( vec3f( .71, .638, .48 ), vec3f( .44, .381, .264 ), swale );
-		let bench: f32 = 1. - smoothstep( .68, 1.56, -d + ( .49 * n.z ) );
+		let bench: f32 = 1. - smoothstep( .43, 1.34, ( ( -d + ( 1.34 * n.z ) ) + ( .48 * f.w ) ) + ( .25 * swale ) );
 		land = mix( land, alluvium * ( ( .89 + ( .14 * g.z ) ) + ( .13 * f.w ) ), bar * bench );
 		let bluff: f32 = smoothstep( .151, .178, age ) * ( 1. - smoothstep( .227, .244, age ) );
-		land = mix( land, vec3f( .268, .193, .129 ) + ( .084 * f.w ), bluff * bench );
+		land = mix( land, vec3f( .268, .193, .129 ) + ( .084 * f.w ), ( bluff * bench ) * smoothstep( -.21, .17, f.x + n.w ) );
+
+		// Stranded trunks and root forks. Filter their coverage across
+		// the pixel and displace the ground shadow away from the sun.
+
+		if ( ( ( footprint < 2. ) && ( bar > 0. ) ) && ( abs( d ) < 1.6 ) ) {
+
+			let cell: vec2f = floor( p / 18. );
+			let seed: vec4f = noiseAt( cell * .173 );
+			let local: vec2f = ( p - ( 18. * ( cell + .5 ) ) ) - ( 6. * seed.xy );
+			let angle: f32 = seed.z * 3.9;
+			let limb: vec2f = vec2f( cos( angle ), sin( angle ) ) * ( 3.52 + ( 2.4 * seed.w ) );
+			let fork: vec2f = ( .78 * limb ) + ( .57 * vec2f( -limb.y, limb.x ) );
+			let trunk: f32 = min( line( local, -limb, limb ), line( local, .23 * limb, fork ) + .11 );
+			let width: f32 = max( .093, .64 * footprint );
+			let lodged: f32 = ( ( bar * bench ) * smoothstep( -.08, .12, seed.y + ( .42 * f.z ) ) ) * ( 1. - smoothstep( 1., 2., footprint ) );
+			let trunkShadow: f32 = line( local + ( .65 * sun.xy ), -limb, limb );
+			land *= 1. - ( ( .72 * lodged ) * ( 1. - smoothstep( .22, .37 + width, trunkShadow ) ) );
+			let bark: f32 = 1. - smoothstep( .21 - width, .21 + width, trunk );
+			land = mix( land, vec3f( .34, .227, .139 ) + ( .19 * seed.z ), ( bark * lodged ) * min( 1., .32 / width ) );
+
+		}
 
 	}
 

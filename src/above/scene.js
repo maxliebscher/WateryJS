@@ -888,13 +888,30 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     land=mix(land,mix(vec3(.179,.128,.097),vec3(.275,.319,.118),sat(.37+f.z+n.x)),wet);
     land=mix(land,mix(vec3(.384,.302,.211),vec3(.143,.255,.087),scrub),.32*smoothstep(.25,.39,age));
     float bar=smoothstep(.004,.016,age)*(1.-smoothstep(.079,.121,age));
-    float scroll=sin(301.*age+.72*f.y+1.6*n.x);
+    float scroll=sin(284.*age+1.31*f.y+3.1*n.x+1.37*n.z);
     float swale=smoothstep(.25,.82,scroll+.39*f.z);
     vec3 alluvium=mix(vec3(.71,.638,.48),vec3(.44,.381,.264),swale);
-    float bench=1.-smoothstep(.68,1.56,-d+.49*n.z);
+    float bench=1.-smoothstep(.43,1.34,-d+1.34*n.z+.48*f.w+.25*swale);
     land=mix(land,alluvium*(.89+.14*g.z+.13*f.w),bar*bench);
     float bluff=smoothstep(.151,.178,age)*(1.-smoothstep(.227,.244,age));
-    land=mix(land,vec3(.268,.193,.129)+.084*f.w,bluff*bench);
+    land=mix(land,vec3(.268,.193,.129)+.084*f.w,bluff*bench*smoothstep(-.21,.17,f.x+n.w));
+    // Stranded trunks and root forks. Filter their coverage across
+    // the pixel and displace the ground shadow away from the sun.
+    if(footprint<2. && bar>0. && abs(d)<1.6){
+      vec2 cell=floor(p/18.);
+      vec4 seed=noiseAt(cell*.173);
+      vec2 local=p-18.*(cell+.5)-6.*seed.xy;
+      float angle=seed.z*3.9;
+      vec2 limb=vec2(cos(angle),sin(angle))*(3.52+2.4*seed.w);
+      vec2 fork=.78*limb+.57*vec2(-limb.y,limb.x);
+      float trunk=min(line(local,-limb,limb),line(local,.23*limb,fork)+.11);
+      float width=max(.093,.64*footprint);
+      float lodged=bar*bench*smoothstep(-.08,.12,seed.y+.42*f.z)*(1.-smoothstep(1.,2.,footprint));
+      float trunkShadow=line(local+.65*sun.xy,-limb,limb);
+      land*=1.-.72*lodged*(1.-smoothstep(.22,.37+width,trunkShadow));
+      float bark=1.-smoothstep(.21-width,.21+width,trunk);
+      land=mix(land,vec3(.34,.227,.139)+.19*seed.z,bark*lodged*min(1.,.32/width));
+    }
   }
   if(place>3.5){
     float rim=-d+.38*f.y+.14*g.z+1.45*n.w;
