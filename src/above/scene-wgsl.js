@@ -295,6 +295,20 @@ fn bankSample( uv: vec2f, origin: vec2f, place: f32 ) -> vec4f {
 
 }
 
+// Wind carries a single cloud sheet. Project it along the viewing
+// direction for the sky and along the solar direction for the penumbra.
+
+fn cloudCover( point: vec2f, seconds: f32 ) -> f32 {
+
+	let parcel: vec2f = point - ( vec2f( 4.7, 1.8 ) * seconds );
+	let mass: vec4f = noiseAt( parcel / 10700. );
+	let billow: vec4f = noiseAt( ( parcel + ( 481. * mass.xy ) ) / 3220. );
+	let moisture: f32 = ( mass.z + ( .67 * billow.x ) ) + ( .18 * billow.w );
+
+	return smoothstep( .015, .315, moisture );
+
+}
+
 fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	let t: f32 = env.x;
@@ -359,6 +373,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		let bearing: vec2f = normalize( ray.xy );
 		let vapor: vec4f = noiseAt( ( bearing * vec2f( .51, .34 ) ) + vec2f( .0003 * t, ray.z * 1.36 ) );
+		let highPoint: vec2f = cam.xy + ( ( ray.xy * max( .0, 1080. - cam.z ) ) / max( .06, ray.z ) );
+		let cover: f32 = cloudCover( highPoint, t ) * smoothstep( .0, .225, ray.z );
+		sky = mix( sky, vec3f( .899, .88, .824 ) + ( .12 * vapor.z ), .71 * cover );
 		sky += ( vec3f( .11, .095, .075 ) * smoothstep( .06, .32, vapor.y + ( .45 * vapor.w ) ) ) * smoothstep( .04, .21, ray.z );
 
 	}
@@ -366,8 +383,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	if ( ray.z >= 0. ) {
 
 		let facing: f32 = sat( dot( ray, sun ) );
+		let transmission: f32 = 1. - ( .78 * cloudCover( cam.xy + ( ( sun.xy * max( .0, 1080. - cam.z ) ) / sun.z ), t ) );
+		let aureole: f32 = ( .135 * pow( facing, 26. ) ) + ( .86 * pow( facing, 7600. ) );
 
-		return mix( sky + ( vec3f( 1., .844, .63 ) * ( ( .19 * pow( facing, 26. ) ) + ( .9 * pow( facing, 2900. ) ) ) ), bankColor, occlusionWeight );
+		return mix( sky + ( ( vec3f( 1., .844, .63 ) * aureole ) * transmission ), bankColor, occlusionWeight );
 
 	}
 
@@ -634,8 +653,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	}
 
 	water = mix( water, radiance, fresnel );
+	let cloud: f32 = cloudCover( p + ( ( sun.xy * 1080. ) / sun.z ), t );
+	let daylight: f32 = 1. - ( .48 * cloud );
 	let shine: f32 = sat( dot( refl, sun ) );
-	water += vec3f( 1., .94, .76 ) * ( ( ( pow( shine, 1536. - ( 890. * fetch ) ) * 1.48 ) * resolved ) + ( pow( shine, 72. ) * .1 ) );
+	water += ( vec3f( 1., .94, .76 ) * daylight ) * ( ( ( pow( shine, 1536. - ( 890. * fetch ) ) * 1.48 ) * resolved ) + ( pow( shine, 72. ) * .1 ) );
 	var foam: f32 = 0.;
 
 	if ( place < .5 ) {
@@ -808,7 +829,9 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
-	let col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
+	var col: vec3f = mix( land, mix( water, vec3f( .98 ), sat( foam * .89 ) ), smoothstep( -.05, .05, d ) );
+	let illumination: vec3f = mix( vec3f( 1.05, 1.021, .975 ), vec3f( .743, .822, .922 ), cloud );
+	col *= mix( illumination, vec3f( 1. ), fresnel * smoothstep( .0, .35, d ) );
 
 	return mix( mix( col, sky, max( smoothstep( 3500., 24000., dist ), 1. - smoothstep( 0., .021, -ray.z ) ) ), bankColor, occlusionWeight );
 

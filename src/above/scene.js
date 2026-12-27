@@ -213,6 +213,15 @@ vec4 bankSample(vec2 uv,vec2 origin,float place){
   vec4 bank=skyline(origin,vec2(sin(angle),cos(angle)),bankRange(uv.y*48.),place);
   return vec4(bank.xyz,sat(bank.w/36.));
 }
+// Wind carries a single cloud sheet. Project it along the viewing
+// direction for the sky and along the solar direction for the penumbra.
+float cloudCover(vec2 point,float seconds){
+  vec2 parcel=point-vec2(4.7,1.8)*seconds;
+  vec4 mass=noiseAt(parcel/10700.);
+  vec4 billow=noiseAt((parcel+481.*mass.xy)/3220.);
+  float moisture=mass.z+.67*billow.x+.18*billow.w;
+  return smoothstep(.015,.315,moisture);
+}
 vec3 shade(vec2 uv,vec4 cam,vec4 env){
   float t=env.x;
   float place=env.y;
@@ -264,11 +273,16 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   if(ray.z>0.){
     vec2 bearing=normalize(ray.xy);
     vec4 vapor=noiseAt(bearing*vec2(.51,.34)+vec2(.0003*t,ray.z*1.36));
+    vec2 highPoint=cam.xy+ray.xy*max(.0,1080.-cam.z)/max(.06,ray.z);
+    float cover=cloudCover(highPoint,t)*smoothstep(.0,.225,ray.z);
+    sky=mix(sky,vec3(.899,.88,.824)+.12*vapor.z,.71*cover);
     sky+=vec3(.11,.095,.075)*smoothstep(.06,.32,vapor.y+.45*vapor.w)*smoothstep(.04,.21,ray.z);
   }
   if(ray.z>=0.){
     float facing=sat(dot(ray,sun));
-    return mix(sky+vec3(1.,.844,.63)*(.19*pow(facing,26.)+.9*pow(facing,2900.)),bankColor,occlusionWeight);
+    float transmission=1.-.78*cloudCover(cam.xy+sun.xy*max(.0,1080.-cam.z)/sun.z,t);
+    float aureole=.135*pow(facing,26.)+.86*pow(facing,7600.);
+    return mix(sky+vec3(1.,.844,.63)*aureole*transmission,bankColor,occlusionWeight);
   }
   float dist=cam.z/max(.0001,-ray.z);
   vec2 p=cam.xy+ray.xy*dist;
@@ -474,8 +488,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     radiance=mix(radiance,clearSky,.13+.47*smoothstep(.04,.44,footprint));
   }
   water=mix(water,radiance,fresnel);
+  float cloud=cloudCover(p+sun.xy*1080./sun.z,t);
+  float daylight=1.-.48*cloud;
   float shine=sat(dot(refl,sun));
-  water+=vec3(1.,.94,.76)*(pow(shine,1536.-890.*fetch)*1.48*resolved+pow(shine,72.)*.1);
+  water+=vec3(1.,.94,.76)*daylight*(pow(shine,1536.-890.*fetch)*1.48*resolved+pow(shine,72.)*.1);
   float foam=0.;
   if(place<.5){
     float wash=1.-smoothstep(.1,2.25,d);
@@ -612,6 +628,8 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     water*=1.-.31*shadeAmount*(1.-smoothstep(.0,1.6,d));
   }
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-.05,.05,d));
+  vec3 illumination=mix(vec3(1.05,1.021,.975),vec3(.743,.822,.922),cloud);
+  col*=mix(illumination,vec3(1.),fresnel*smoothstep(.0,.35,d));
   return mix(mix(col,sky,max(smoothstep(3500.,24000.,dist),1.-smoothstep(0.,.021,-ray.z))),bankColor,occlusionWeight);
 }
 `
