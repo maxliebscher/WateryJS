@@ -1093,9 +1093,18 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let running: vec2f = p + ( vec2f( -2.2, .83 ) * t );
 		let packet: vec4f = noiseAt( ( running + ( 31. * n.zw ) ) / vec2f( 306., 172. ) );
 		let peel: f32 = ( 1.38 * packet.x ) + ( .51 * sin( ( ( .019 * p.x ) - ( .23 * t ) ) + ( 2. * n.w ) ) );
-		let impactPhase: f32 = ( ( ( ( phase + peel ) + ( 1.6 * n.y ) ) + ( .54 * f.w ) ) + ( .27 * ledge ) ) + ( .57 * sin( ( ( .093 * arc ) + ( .007 * p.x ) ) + ( t * .72 ) ) );
+
+		// Cross-swell groups interrupt successive fronts at different
+		// positions. Stretch residual foam in the shore-normal current.
+
+		let radial: vec2f = normalize( cape + vec2f( .001 ) );
+		let alongshore: vec2f = vec2f( -radial.y, radial.x );
+		let sets: vec4f = noiseAt( ( running + ( 23. * n.zw ) ) / vec2f( 361., 219. ) );
+		let crossSea: f32 = sin( ( dot( p, vec2f( .043, .061 ) ) + ( .71 * t ) ) + ( 2.4 * sets.y ) );
+		let rupture: f32 = smoothstep( -.21, .19, ( sets.x + ( .67 * packet.w ) ) + ( .23 * crossSea ) );
+		let impactPhase: f32 = ( ( ( ( ( ( phase + ( .89 * crossSea ) ) + ( 2.1 * sets.z ) ) + peel ) + ( 1.6 * n.y ) ) + ( .54 * f.w ) ) + ( .27 * ledge ) ) + ( .57 * sin( ( ( .093 * arc ) + ( .007 * p.x ) ) + ( t * .72 ) ) );
 		let age: f32 = fract( impactPhase * .159155 );
-		let advance: vec2f = normalize( cape + vec2f( .001 ) );
+		let advance: vec2f = radial;
 
 		// Oscillatory runup and backwash meet continuously at phase zero.
 
@@ -1109,7 +1118,12 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 		let decay: f32 = ( smoothstep( .07, .16, age ) * exp( -4.1 * max( 0., age - .16 ) ) ) * ( 1. - smoothstep( .69, .99, age ) );
 		let aeration: f32 = smoothstep( -.23, .25, ( lace + ( .53 * pores ) ) + ( .24 * f.w ) );
 		let power: f32 = ( ( mix( .095, .93, cliff ) * ( .57 + ( .51 * group ) ) ) * sat( exposed ) ) * ( 1. - ( .94 * shadow ) );
-		foam = ( power * breaking ) * ( ( crest * ( ( .24 + ( .54 * spill ) ) + ( .31 * aeration ) ) ) + ( ( decay * aeration ) * ( .72 + ( .65 * spill ) ) ) );
+		let residue: vec2f = ( driftUV + ( 5. * f.xy ) ) + ( radial * ( 2.3 * sin( impactPhase ) ) );
+		let trailUV: vec2f = vec2f( dot( residue, radial ), dot( residue, alongshore ) );
+		let streak: f32 = smoothstep( -.19, .26, noiseAt( trailUV / vec2f( 123., 29. ) ).z + ( .46 * lace ) );
+		let remnant: f32 = ( decay * streak ) * ( ( .32 + ( .71 * aeration ) ) + ( .38 * spill ) );
+		let lip: f32 = crest * ( ( .24 + ( .54 * spill ) ) + ( .31 * aeration ) );
+		foam = ( power * breaking ) * ( ( lip * ( .06 + ( 1.22 * rupture ) ) ) + ( remnant * ( .48 + ( .92 * rupture ) ) ) );
 		foam += ( wash * ( ( .19 + ( .57 * aeration ) ) + ( .12 * pores ) ) ) * ( .14 + ( .86 * sat( exposed ) ) );
 
 		// Entrained foam drains in the lee of exposed ledges. Combine

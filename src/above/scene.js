@@ -791,9 +791,16 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec2 running=p+vec2(-2.2,.83)*t;
     vec4 packet=noiseAt((running+31.*n.zw)/vec2(306.,172.));
     float peel=1.38*packet.x+.51*sin(.019*p.x-.23*t+2.*n.w);
-    float impactPhase=phase+peel+1.6*n.y+.54*f.w+.27*ledge+.57*sin(.093*arc+.007*p.x+t*.72);
+    // Cross-swell groups interrupt successive fronts at different
+    // positions. Stretch residual foam in the shore-normal current.
+    vec2 radial=normalize(cape+vec2(.001));
+    vec2 alongshore=vec2(-radial.y,radial.x);
+    vec4 sets=noiseAt((running+23.*n.zw)/vec2(361.,219.));
+    float crossSea=sin(dot(p,vec2(.043,.061))+.71*t+2.4*sets.y);
+    float rupture=smoothstep(-.21,.19,sets.x+.67*packet.w+.23*crossSea);
+    float impactPhase=phase+.89*crossSea+2.1*sets.z+peel+1.6*n.y+.54*f.w+.27*ledge+.57*sin(.093*arc+.007*p.x+t*.72);
     float age=fract(impactPhase*.159155);
-    vec2 advance=normalize(cape+vec2(.001));
+    vec2 advance=radial;
     // Oscillatory runup and backwash meet continuously at phase zero.
     vec2 driftUV=p-advance*(3.4*cos(impactPhase))+vec2(-1.23,1.07)*t;
     float lace=noiseAt((driftUV+5.*f.xy)/46.).w;
@@ -805,7 +812,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float decay=smoothstep(.07,.16,age)*exp(-4.1*max(0.,age-.16))*(1.-smoothstep(.69,.99,age));
     float aeration=smoothstep(-.23,.25,lace+.53*pores+.24*f.w);
     float power=mix(.095,.93,cliff)*(.57+.51*group)*sat(exposed)*(1.-.94*shadow);
-    foam=power*breaking*(crest*(.24+.54*spill+.31*aeration)+decay*aeration*(.72+.65*spill));
+    vec2 residue=driftUV+5.*f.xy+radial*(2.3*sin(impactPhase));
+    vec2 trailUV=vec2(dot(residue,radial),dot(residue,alongshore));
+    float streak=smoothstep(-.19,.26,noiseAt(trailUV/vec2(123.,29.)).z+.46*lace);
+    float remnant=decay*streak*(.32+.71*aeration+.38*spill);
+    float lip=crest*(.24+.54*spill+.31*aeration);
+    foam=power*breaking*(lip*(.06+1.22*rupture)+remnant*(.48+.92*rupture));
     foam+=wash*(.19+.57*aeration+.12*pores)*(.14+.86*sat(exposed));
     // Entrained foam drains in the lee of exposed ledges. Combine
     // overlapping layers as coverage so the rock can show through.
