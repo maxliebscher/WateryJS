@@ -230,7 +230,8 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f, pixel: f32 ) -> f32 {
 			let nose: f32 = max( -local.y - 28., local.y - 30. );
 			let shoal: f32 = length( vec2f( across, max( 0., nose ) ) ) - width;
 			let height: f32 = ( .83 + ( .41 * f.z ) ) + ( .19 * f.x );
-			valley = min( valley, max( -height, ( .157 * shoal ) + ( .16 * f.y ) ) );
+			let edgeFade: f32 = smoothstep( .78, 1., max( abs( local.x ) / 62., abs( local.y ) / 83. ) );
+			valley = mix( min( valley, max( -height, ( .157 * shoal ) + ( .16 * f.y ) ) ), valley, edgeFade );
 
 		}
 
@@ -429,6 +430,9 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 	let distant: f32 = ( ( 9. + ( 32. * ridge.z ) ) + ( 14. * coarse.w ) ) + ( 6. * scrub.y );
 	var height: f32 = ( exposed * ( 1. - ( .31 * salt ) ) ) * ( ( ( ( max( 0., bluff ) + trees ) + .46 ) + ( .63 * top.y ) ) + ( upland * max( 0., distant ) ) );
 	height += ( rushes * .83 ) * smoothstep( -.14, .11, ground );
+	let gravel: f32 = 1. - smoothstep( .0, .5, abs( place - 2. ) );
+	let lowBar: f32 = gravel * ( 1. - smoothstep( .85, 1.67, ground ) );
+	height = mix( height, max( 0., ground + ( .067 * top.y ) ), lowBar );
 	var bank: vec3f = mix( vec3f( .382, .354, .268 ), vec3f( .118, .204, .149 ), forest );
 	bank = mix( bank, vec3f( .73, .65, .53 ), salt );
 	let rush: vec3f = mix( vec3f( .156, .24, .122 ), vec3f( .462, .408, .233 ), sat( ( ( .38 + coarse.z ) + scrub.x ) + ( .32 * top.w ) ) );
@@ -451,6 +455,8 @@ fn skyline( origin: vec2f, bearing: vec2f, reach: f32, place: f32 ) -> vec4f {
 
 	}
 
+	bank = mix( bank, mix( vec3f( .36, .329, .261 ), vec3f( .69, .591, .405 ), exposed ) + ( .14 * top.z ), lowBar );
+
 	return vec4f( mix( bank, vec3f( .71, .79, .832 ), 1. - exp( -reach * ( .00109 - ( .00042 * marsh ) ) ) ), height );
 
 }
@@ -468,7 +474,10 @@ fn bankSample( uv: vec2f, origin: vec2f, place: f32, heading: f32 ) -> vec4f {
 	let angle: f32 = heading + ( ( uv.x - .5 ) * 3.14159265 );
 	let bank: vec4f = skyline( origin, vec2f( sin( angle ), cos( angle ) ), bankRange( uv.y * 48. ), place );
 
-	return vec4f( bank.xyz, sat( bank.w / 36. ) );
+	// Allocate more of the height byte to metre-scale banks.
+
+
+	return vec4f( bank.xyz, sqrt( sat( bank.w / 36. ) ) );
 
 }
 
@@ -522,7 +531,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 			let row: f32 = f32( j ) + .5;
 			let reach: f32 = bankRange( row );
 			let bank: vec4f = readBank( vec2f( column, row / 48. ) );
-			let relief: f32 = bank.w * 36.;
+			let relief: f32 = ( bank.w * bank.w ) * 36.;
 			let elevation: f32 = cam.z + ( angle * reach );
 			let clearance: f32 = elevation - relief;
 			let pixelWidth: f32 = .025 + ( ( reach * .67 ) / env.w );
@@ -531,7 +540,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 				let u: f32 = sat( before / max( .0001, before - clearance ) );
 				let distanceHit: f32 = mix( last, reach, u );
-				let height: f32 = mix( previous.w, bank.w, u ) * 36.;
+				let height: f32 = mix( ( previous.w * previous.w ) * 36., relief, u );
 				let point: vec2f = cam.xy + ( bearing * distanceHit );
 				let fleck: vec4f = noiseAt( ( point + ( vec2f( .17, 1. ) * height ) ) / vec2f( 8., 14. ) );
 				let tone: vec3f = mix( previous.xyz, bank.xyz, mix( 1., u, step( .01, last ) ) );
@@ -553,7 +562,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 
 				}
 
-				let reliefLight: f32 = ( ( previous.w - bank.w ) * 36. ) / max( 1., reach - last );
+				let reliefLight: f32 = ( ( ( previous.w * previous.w ) * 36. ) - relief ) / max( 1., reach - last );
 				let surfaceColor: vec3f = mix( face, tone, smoothstep( 80., 415., distanceHit ) ) * ( 1. + ( .21 * clamp( reliefLight, -1., 1. ) ) );
 				let visible: f32 = smoothstep( -.54, -.22, ray.z ) * ( 1. - smoothstep( .24, .39, ray.z ) );
 				let coverage: f32 = ( ( ( ( 1. - occlusionWeight ) * ( 1. - smoothstep( -pixelWidth, pixelWidth, clearance ) ) ) * smoothstep( .04, .38, height ) ) * visible ) * ( 1. - smoothstep( 42., 80., cam.z ) );
@@ -1159,7 +1168,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f, heading: f32 ) -> vec3f {
 				let offset: f32 = ( lateral * travel ) / radius;
 				let u: f32 = .5 + ( ( startAngle + offset ) / 3.14159265 );
 				let mirror: vec4f = readBank( vec2f( u, row / 48. ) );
-				let thickness: f32 = mirror.w * 36.;
+				let thickness: f32 = ( mirror.w * mirror.w ) * 36.;
 				let height: f32 = abs( mirrorRay.z ) * travel;
 				let blur: f32 = .23 + ( travel * ( .029 + ( .067 * meanWeight ) ) );
 				let hit: f32 = smoothstep( .04, .66, thickness ) * ( 1. - smoothstep( thickness - blur, thickness + blur, height ) );

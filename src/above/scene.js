@@ -158,7 +158,8 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
       float nose=max(-local.y-28.,local.y-30.);
       float shoal=length(vec2(across,max(0.,nose)))-width;
       float height=.83+.41*f.z+.19*f.x;
-      valley=min(valley,max(-height,.157*shoal+.16*f.y));
+      float edgeFade=smoothstep(.78,1.,max(abs(local.x)/62.,abs(local.y)/83.));
+      valley=mix(min(valley,max(-height,.157*shoal+.16*f.y)),valley,edgeFade);
     }
     return valley;
   }
@@ -296,6 +297,9 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
   float distant=9.+32.*ridge.z+14.*coarse.w+6.*scrub.y;
   float height=exposed*(1.-.31*salt)*(max(0.,bluff)+trees+.46+.63*top.y+upland*max(0.,distant));
   height+=rushes*.83*smoothstep(-.14,.11,ground);
+  float gravel=1.-smoothstep(.0,.5,abs(place-2.));
+  float lowBar=gravel*(1.-smoothstep(.85,1.67,ground));
+  height=mix(height,max(0.,ground+.067*top.y),lowBar);
   vec3 bank=mix(vec3(.382,.354,.268),vec3(.118,.204,.149),forest);
   bank=mix(bank,vec3(.73,.65,.53),salt);
   vec3 rush=mix(vec3(.156,.24,.122),vec3(.462,.408,.233),sat(.38+coarse.z+scrub.x+.32*top.w));
@@ -314,6 +318,7 @@ vec4 skyline(vec2 origin,vec2 bearing,float reach,float place){
     height=mix(height,2.4+.68*top.w,wall);
     bank=mix(bank,vec3(.376,.355,.318)+.22*top.w,wall);
   }
+  bank=mix(bank,mix(vec3(.36,.329,.261),vec3(.69,.591,.405),exposed)+.14*top.z,lowBar);
   return vec4(mix(bank,vec3(.71,.79,.832),1.-exp(-reach*(.00109-.00042*marsh))),height);
 }
 // Dense near the camera, with increasing sample spacing out to 1.2 km.
@@ -323,7 +328,8 @@ float bankRange(float row){
 vec4 bankSample(vec2 uv,vec2 origin,float place,float heading){
   float angle=heading+(uv.x-.5)*3.14159265;
   vec4 bank=skyline(origin,vec2(sin(angle),cos(angle)),bankRange(uv.y*48.),place);
-  return vec4(bank.xyz,sat(bank.w/36.));
+  // Allocate more of the height byte to metre-scale banks.
+  return vec4(bank.xyz,sqrt(sat(bank.w/36.)));
 }
 // Wind carries a single cloud sheet. Project it along the viewing
 // direction for the sky and along the solar direction for the penumbra.
@@ -365,14 +371,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       float row=float(j)+.5;
       float reach=bankRange(row);
       vec4 bank=readBank(vec2(column,row/48.));
-      float relief=bank.w*36.;
+      float relief=bank.w*bank.w*36.;
       float elevation=cam.z+angle*reach;
       float clearance=elevation-relief;
       float pixelWidth=.025+reach*.67/env.w;
       if(clearance<=pixelWidth && relief>.025){
         float u=sat(before/max(.0001,before-clearance));
         float distanceHit=mix(last,reach,u);
-        float height=mix(previous.w,bank.w,u)*36.;
+        float height=mix(previous.w*previous.w*36.,relief,u);
         vec2 point=cam.xy+bearing*distanceHit;
         vec4 fleck=noiseAt((point+vec2(.17,1.)*height)/vec2(8.,14.));
         vec3 tone=mix(previous.xyz,bank.xyz,mix(1.,u,step(.01,last)));
@@ -389,7 +395,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
           vec3 shaded=mix(vec3(.076,.109,.064),vec3(.273,.241,.163),gaps);
           face=mix(face,mix(shaded,vec3(.107,.081,.047),bole),.83*baseShade);
         }
-        float reliefLight=(previous.w-bank.w)*36./max(1.,reach-last);
+        float reliefLight=(previous.w*previous.w*36.-relief)/max(1.,reach-last);
         vec3 surfaceColor=mix(face,tone,smoothstep(80.,415.,distanceHit))*(1.+.21*clamp(reliefLight,-1.,1.));
         float visible=smoothstep(-.54,-.22,ray.z)*(1.-smoothstep(.24,.39,ray.z));
         float coverage=(1.-occlusionWeight)*(1.-smoothstep(-pixelWidth,pixelWidth,clearance))*smoothstep(.04,.38,height)*visible*(1.-smoothstep(42.,80.,cam.z));
@@ -843,7 +849,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
         float offset=lateral*travel/radius;
         float u=.5+(startAngle+offset)/3.14159265;
         vec4 mirror=readBank(vec2(u,row/48.));
-        float thickness=mirror.w*36.;
+        float thickness=mirror.w*mirror.w*36.;
         float height=abs(mirrorRay.z)*travel;
         float blur=.23+travel*(.029+.067*meanWeight);
         float hit=smoothstep(.04,.66,thickness)*(1.-smoothstep(thickness-blur,thickness+blur,height));
