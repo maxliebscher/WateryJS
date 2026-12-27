@@ -9,5 +9,6 @@ export function drawFlight(landscape,time,place,view){
   const k=u*u*(3-2*u)
   const pitch=.115+(Math.PI/2-.115)*u*(2-u)
   const east=place===1?18:0
-  return landscape.render(time,place,east*(1-k),north*(1-k)-height/Math.tan(pitch),height,pitch)
+  const pass=place===0&&view===1?Math.exp(-1.6*Math.log(height/376)**2):0
+  return landscape.render(time,place,east*(1-k)+393*pass,north*(1-k)-305*pass-height/Math.tan(pitch),height,pitch)
 }

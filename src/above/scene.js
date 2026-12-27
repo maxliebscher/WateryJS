@@ -34,7 +34,15 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     head+=smoothstep(740.,2250.,length(q))*(1150.*cape.w+730.*cape.x);
     float tongue=sin(.028*r+.008*x+2.6*n.y+.6*f.z);
     float bars=tongue*smoothstep(8.,94.,spit)*(.92+1.6*n.w);
-    return min(min(spit*.036+bars*2.35+.9*f.y,head*.113),.52*(mole(p)-9.+3.*f.z));
+    float hook=min(line(q,vec2(407.,-183.),vec2(477.,-281.))-23.,
+                   line(q,vec2(477.,-281.),vec2(310.,-358.))-19.);
+    float ledge=line(q,vec2(397.,-369.),vec2(120.,-539.));
+    float floodBar=line(q,vec2(539.,-257.),vec2(843.,-125.));
+    float shoal=min(ledge*.041+.53,floodBar*.034+1.23)+2.4*n.w;
+    float beach=min(min(spit*.036+bars*2.35,hook*.064),shoal)+.72*f.y;
+    float cut=abs(y+299.+.24*(x-265.)+48.*n.y);
+    float scour=3.65*exp(-cut*.029)*smoothstep(68.,262.,x)*(1.-smoothstep(372.,465.,x));
+    return min(min(beach+scour,head*.113),.52*(mole(p)-9.+3.*f.z));
   }
   if(place<1.5){
     float stem=x+92.*sin(.009*y)+93.*n.z+farField*448.*region.w;
