@@ -61,9 +61,14 @@ export function iceSubstrate(kind,green,quality,seed){
         const damp=ramp(1.3,1.01,rough)
         const stain=.99-.39*damp+.14*grit
         r*=stain;g*=stain;h*=stain
-        const basin=ramp(.43,.34,m+.07*b)
+        const basin=ramp(.427,.35,m+.12*b+.049*c+.033*fissure)
         const pocket=ramp(-.18,.19,b+c*.56+fissure*.63)
-        water=ramp(.4,.91,m+.27*b+.14*c)*(.32+.68*pocket)
+        // Silt touches the underside in islands. A draining tongue traps
+        // small lenses between those contacts underneath a smooth skin.
+        const seep=noise(x*32+y*15,y*93+3*b)
+        const seal=ramp(-.042,.038,seep+.46*c+.22*fissure+.49*b-.036)
+        const backing=ramp(.38,.57,m+.16*b+.072*c)
+        water=backing*(.14+.36*pocket+.32*seal)
         let lip=0,shadow=0,cavity=0
         for(let k=0;k<4;k++){
           const level=levels[k]
@@ -91,9 +96,9 @@ export function iceSubstrate(kind,green,quality,seed){
         const tongue=ramp(.38,-.16,b+.62*c+grit*.33)
         const chalk=ramp(.71,1.03,rough+.28*c+.21*b)*tongue
         const ingress=ramp(.73,1.1,rough-.32*b+.22*c+.17*grit)
-        const l=111+grain*28+24*a+32*water-53*shadow+91*Math.min(1,lip)+17*chalk
+        const l=93+grain*29+39*a+54*water-39*shadow+104*Math.min(1,lip)+21*chalk
         if(ice>.24){
-          const mud=Math.min(1,basin*.86+ingress*.91+.18*grit+.18*c)
+          const mud=Math.min(1,basin*.75+ingress*.91+.15*(1-water)*(1-pocket)+.18*grit+.18*c)
           r=l*(1-mud)+r*mud;g=(l+9)*(1-mud)+g*mud;h=(l+17)*(1-mud)+h*mud
         }
         const angle=Math.atan2(across,along)
