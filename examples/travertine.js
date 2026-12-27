@@ -15,7 +15,11 @@ export function travertine(noise, random, low){
     const u=x+.19*noise(4*x,3*z)+.08*z
     const v=z+.28*noise(3*x,4*z)
     const line=noise(3*u,2*v)+.14*noise(u*14,v*10)
-    return rise(1-10*Math.abs(line-.57))
+    const radius=Math.hypot(.43*x,.56*(z-.22))
+    const bend=.42*noise(x*3,z*3)+.15*noise(x*11,z*11)
+    const stream=Math.sin(9*Math.atan2(z-.22,x)+1.4*radius+bend)
+    const branch=rise(1-3.1*Math.abs(stream))
+    return Math.max(.69*rise(1-10*Math.abs(line-.57)),branch)
   }
   // Desiccation fractures stop at older joints. The texture and the
   // exposed surface sample the same creases at different resolutions.
@@ -37,10 +41,10 @@ export function travertine(noise, random, low){
     const rim=rise((b-.79)*6)
     const ledge=rise((b-1.11+.17*fault)*12)*.15*noise(x*2,z*3)
     const runoff=rim*channel(x,z)
-    const ground=-1.259+bowl+shelf+lip+bank+ledge-.083*runoff
+    const ground=-1.259+bowl+shelf+lip+bank+ledge-.108*runoff
     const level=ground*16+.49*noise(3*x,4*z)
     const fraction=level-Math.floor(level)
-    const step=(rise((fraction-.48)*6)-fraction)*(.033+.026*noise(4*x,4*z))
+    const step=(rise((fraction-.48)*6)-fraction)*(.019+.034*noise(4*x,4*z))*(1-.82*runoff)
     const joint=.029*rise(1-10*crack(x,z))
     return ground+rise((ground+.095)*8)*(step-joint)+.011*noise(15*x,13*z)
   }
@@ -58,11 +62,12 @@ export function travertine(noise, random, low){
     // core gives way to orange and then iron-brown at the drier edge.
     const path=h+.048-.112*fan+.026*(grain-.8)
     const colony=rise(6*(mineral+.53*fan-.58))*rise(24*(h+.094))
-    const extent=colony*rise(18*(.155-Math.abs(path-.043)))
+    const trail=rise((fan-.29)*2)*rise(8*h)*rise(6*(.45-h))
+    const extent=colony*Math.max(.86*trail,rise(18*(.155-Math.abs(path-.043))))
     const amber=rise(14*(path+.019))
-    const iron=rise(12*(path-.064))
+    const iron=rise(12*(path-.064-.081*trail))
     const l=141+57*grain-109*split+28*chip+46*rim+28*random()-24*fan
-    const stain=.73+.24*grain-.27*split
+    const stain=.76+.24*grain-.27*split-.12*trail
     d[i]=(l+14)*(1-extent)+extent*stain*(252-29*amber-105*iron)
     d[i+1]=(l-7)*(1-extent)+extent*stain*(212-108*amber-54*iron)
     d[i+2]=(l-19)*(1-extent)+extent*stain*(69-39*amber-7*iron)
@@ -106,5 +111,5 @@ export function travertine(noise, random, low){
   }
   geo.setAttribute('color',color)
   layer.mesh.material.vertexColors=true
-  return {mesh:layer.mesh,elevation}
+  return {mesh:layer.mesh,elevation,channel}
 }
