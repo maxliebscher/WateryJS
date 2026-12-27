@@ -164,7 +164,16 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   const drift=noise(p.mul(vec2(.56,1.3))).add(wind.mul(.32)).add(micro.b.sub(.5).mul(.3))
   const hoar=micro.a.oneMinus().mul(micro.b).mul(.17)
-  const white=drift.add(snow.mul(.81)).add(hoar).smoothstep(.54,.86).mul(age).mul(snow.mul(4).clamp())
+  let white=drift.add(snow.mul(.81)).add(hoar).smoothstep(.54,.86).mul(age).mul(snow.mul(4).clamp())
+  if(lake){
+    // Snow carried off the windward patch settles in fine streamers.
+    const streak=noise(p.mul(vec2(1.13,18))).add(micro.b.sub(.5))
+    const offset=vec2(.018,wind.mul(.005).add(.003))
+    const source=noise(p.sub(offset).mul(vec2(.56,1.3)))
+      .add(snow.mul(.81)).smoothstep(.46,.79)
+    const grains=streak.smoothstep(.03,.41).mul(source).mul(age).mul(snow)
+    white=white.add(grains.mul(white.oneMinus()))
+  }
   // Intersect the refracted segment with upright healed planes.
   if(lake){
     for(const [x,y,d] of [[.62,1,.77],[-.44,1,.39],[1,.12,.43]]){
