@@ -20,7 +20,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     cover=generated.cover
     owned.push(bed,cover)
   }
-  const damage=uniform(0),hit=uniform(new T.Vector2())
+  const damage=uniform(0),advance=uniform(0),hit=uniform(new T.Vector2())
   let fracture
   if(puddle){
     fracture=new DataTexture(new Uint8Array(impactField(seed).buffer),512,512)
@@ -146,7 +146,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const cell=texture(fracture,delta.div(.72).add(.5))
     const fall=cell.r.mul(damage)
     const opening=fall.smoothstep(.19,.235)
-    const seam=cell.g.mul(damage).mul(micro.b.add(.25))
+    const front=advance.mul(.42).sub(delta.length()).smoothstep(.005,.068)
+    const seam=cell.g.mul(front).mul(micro.b.add(.25))
     const shard=texture(bed,p.add(shift).add(delta.mul(fall).mul(.73))).rgb
       .mul(cell.b.mul(.8).add(.43)).add(sky.mul(.29))
     const water=vec3(.006,.013,.011).add(micro.b.mul(.013)).add(sky.mul(fresnel))
@@ -154,7 +155,19 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     col=mix(col,shard,cell.a.oneMinus().mul(damage))
     col=mix(col.add(frost.mul(seam)),water,opening).add(frost.mul(edge))
   }
-  const result=mix(ground,col,mask.r)
+  let soil=ground
+  if(puddle&&relief){
+    // Millimetre grit shares sheet coordinates with the bank. Reduce
+    // albedo and catch a narrow wet reflection just above the waterline.
+    const sand=texture(grain,p.mul(38))
+    const clods=noise(p.mul(16).add(sand.rg.mul(.015)))
+    const pores=clods.mul(1.63).add(sand.b.sub(.5).mul(1.21)).add(1).max(.16)
+    const wet=mask.a.smoothstep(.33,.56).oneMinus()
+    const fleck=sand.a.oneMinus().mul(sand.b.smoothstep(.61,.86))
+    soil=ground.mul(pores).mul(wet.mul(.34).oneMinus())
+      .add(sky.mul(fleck).mul(wet).mul(.42))
+  }
+  const result=mix(soil,col,mask.r)
   material.colorNode=result
   if(kind==='aerial'){
     const open=mask.r.oneMinus().mul(mask.b)
@@ -174,16 +187,19 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     material.colorNode=mix(col,rim,d.smoothstep(.354,.357))
   }
   if(relief)material.colorNode=material.colorNode.mul(solar)
-  let release=Infinity
-  function reset(){damage.value=0;release=Infinity}
+  let split=Infinity,release=Infinity
+  function reset(){damage.value=0;advance.value=0;split=release=Infinity}
   function step(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))throw RangeError('Invalid load position')
     hit.value.set(x,z)
-    damage.value=0
-    release=edgeResponse(0,{thickness:thickness.value,heel:0,toe:.28,detach:Infinity}).release
+    reset()
+    const response=edgeResponse(0,{thickness:thickness.value,heel:0,toe:.28,detach:Infinity})
+    split=response.split
+    release=response.release
     return release
   }
   function update(seconds){
+    advance.value=ramp(0,.19,seconds-split)
     damage.value=ramp(0,.29,seconds-release)
     return damage.value
   }

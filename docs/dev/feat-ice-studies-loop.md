@@ -49,3 +49,9 @@ Ranked problems across the set
 26. Aerial 512 px and enlarged lead, then 416 px. Stepped margins, featureless white cover and lack of compression prompted footprint-aware shore coverage, a lifted seam and scoured crust. The first fork cut across the entire shelf. Tapered it into the ice.
 27. Lake 640 px close and overhead, grazing 512, then another 512 close pair. Rotating highlights, constant blade pressure and equally bright deep gas led to sheet-space lighting, depth loss and scored edges. The initial paired strokes looked like rails. Narrower spacing and tighter turns read as skates.
 28. All six framings at 1280 × 720, light puddle and basin at 512, then four software WebGPU low angles at 480. Flat terrace lighting, featureless steep banks and missing low-angle context prompted height-derived normals, directional grade lighting and shared sky views. Banks now occlude the sheet. Close foreground dirt still lacks detail.
+
+29. Puddle low at 640 px and four cropped impact frames at 0.39, 0.46, 0.63 and 0.80 seconds. Blurry bank, dry contact and simultaneous crack opening led to millimetre grain, damp low soil and separate split and release clocks. Cracks now grow before the hinged fragments sink. The sectors still meet too neatly and the close foreground remains coarse.
+
+### Timing check
+
+Chromium software WebGL 2, lake overhead at 1280 × 720, small lateral camera steps. Each sample includes rendering and a synchronous one-pixel readback. Discarded the first sample. With the test suite also running, the median was 1,045.5 ms high and 1,167.5 ms light. After the suite finished the six high samples were 2106, 1864, 866, 1617, 1073 and 970 ms (median 1345). Light gave 703, 596, 564, 643, 603 and 1128 ms (median 623). These are noisy CPU timings. The 1440p hardware target remains unverified.
