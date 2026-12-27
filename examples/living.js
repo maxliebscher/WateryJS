@@ -27,7 +27,11 @@ if(view==='rock'||view==='salt'){
   layer=rock(scene,quality,view==='salt')
 }else
 if(view==='film'||view==='pollen'){
-  vessel(scene,camera,view==='pollen')
+  if(view==='pollen') vessel(scene,camera,true)
+  else {
+    camera.position.set(.13,2.68,.37)
+    scene.fog=new T.FogExp2(0x102326,.071)
+  }
   camera.lookAt(0,0,0)
   scene.background=new T.Color(view==='film'?0x021317:0x502704)
   layer=createSurfaceFilm({quality,seed:view==='film'?83:437,warm:view==='pollen'})

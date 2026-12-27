@@ -31,6 +31,22 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
       u+=.45*(n(v*1.63,k*21)-.5)
       v+=.38*(n(k*38,u*1.8)-.5)
     }
+    if(!warm){
+      // A stretched free-water slick tears across the shear, retaining
+      // nested filaments inside a much broader patch of open water.
+      const bend=n(5*x,3*y)
+      const shear=3*y+.58*n(3*x,5*y)+.087*n(22*x,17*y)
+      const fold=n(2*u+shear,v*.74)+.33*n(4*u,6*v)
+      const lane=shear+.21*fold+.012*n(85*x,71*y)
+      const thread=n(x*6,lane*31)+.37*n(u*5,lane*102)
+      const density=Math.min(1,Math.max(0,2.1*(.75*fold+.48*bend+.36*thread-.63)))
+      const l=41+100*thread+47*n(u*2,v*3)+29*r()
+      data[i]=l*.89
+      data[i+1]=l
+      data[i+2]=l*1.04
+      data[i+3]=density*244
+      return
+    }
     const pigment=n(u,v)+.3*n(u*5,v*5)+.086*n(u*23,v*23)
     const thread=Math.exp(-70*Math.abs(pigment-.71))
     const grain=r()
@@ -39,9 +55,9 @@ export function createSurfaceFilm({size=6,quality='high',seed=83,warm=false}={})
     const raft=Math.exp(-115*Math.abs(rim-.394))
     const strands=n(24*pigment,3*u)+.5*n(81*pigment,v)
     const g=8+93*density+52*thread+grain*21+57*strands+raft*62
-    data[i]=warm?g*1.18:g*.89
-    data[i+1]=warm?g*.92:g
-    data[i+2]=warm?g*.65:g*1.06
+    data[i]=g*1.18
+    data[i+1]=g*.92
+    data[i+2]=g*.65
     data[i+3]=Math.min(241,42+140*density+grain*47+raft*109)
   })
   const layer=surfaceLayer(ctx.canvas,size,low?80:192)
