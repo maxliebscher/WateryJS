@@ -678,6 +678,14 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
       land*=1.-crack*.31*brackish*smoothstep(-.19,.25,minerals.x+f.z+.08)*(1.-smoothstep(.19,3.,footprint));
       land+=vec3(.09,.078,.061)*minerals.y*brackish;
     }
+    // Porous salt rafts and wet gypsum collect on exposed ledges.
+    vec4 brash=noiseAt((p+4.*f.xy+1.6*g.zw)/vec2(26.,39.));
+    float ledges=1.-smoothstep(.19,1.48,abs(d+.56+.31*minerals.w));
+    float gypsum=smoothstep(-.27,.34,brash.w+.64*f.z+.32*g.z);
+    float ridge=ledges*(.37+.63*smoothstep(-.16,.19,minerals.x+.36*f.y));
+    vec3 crystals=mix(vec3(.441,.395,.323),vec3(.946,.922,.786),gypsum);
+    land=mix(land,crystals,ridge*.68);
+    water=mix(water,crystals,ridge*gypsum*(1.-smoothstep(.02,.29,d)));
     land*=.98-.17*(1.-smoothstep(.01,.08,seam))*apron+.18*n.w;
   }
   if(place<.5){

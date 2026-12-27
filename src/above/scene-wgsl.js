@@ -912,6 +912,15 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 		}
 
+		// Porous salt rafts and wet gypsum collect on exposed ledges.
+
+		let brash: vec4f = noiseAt( ( ( p + ( 4. * f.xy ) ) + ( 1.6 * g.zw ) ) / vec2f( 26., 39. ) );
+		let ledges: f32 = 1. - smoothstep( .19, 1.48, abs( ( d + .56 ) + ( .31 * minerals.w ) ) );
+		let gypsum: f32 = smoothstep( -.27, .34, ( brash.w + ( .64 * f.z ) ) + ( .32 * g.z ) );
+		let ridge: f32 = ledges * ( .37 + ( .63 * smoothstep( -.16, .19, minerals.x + ( .36 * f.y ) ) ) );
+		let crystals: vec3f = mix( vec3f( .441, .395, .323 ), vec3f( .946, .922, .786 ), gypsum );
+		land = mix( land, crystals, ridge * .68 );
+		water = mix( water, crystals, ( ridge * gypsum ) * ( 1. - smoothstep( .02, .29, d ) ) );
 		land *= ( .98 - ( ( .17 * ( 1. - smoothstep( .01, .08, seam ) ) ) * apron ) ) + ( .18 * n.w );
 
 	}
