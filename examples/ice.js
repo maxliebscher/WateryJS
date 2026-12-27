@@ -4,9 +4,10 @@ import {createWaterGrain} from '../src/microstructure.js'
 import {createClearIce} from '../src/ice/index.js'
 import {conifers} from './conifers.js'
 
-const params=new URLSearchParams(location.search),view=params.get('view')??'down'
+const params=new URLSearchParams(location.search),view=params.get('view')??'own'
 const url=params.get('cache')
-for(const name of ['down','trunks','glide','shore']){
+if(!url)document.querySelector('nav').remove()
+else for(const name of view==='own'?['own']:['down','trunks','glide','shore']){
   const a=document.createElement('a'),link=new URL(location.href)
   link.searchParams.set('view',name)
   a.href=link
@@ -17,8 +18,8 @@ for(const name of ['down','trunks','glide','shore']){
 const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:params.has('gl')})
 await renderer.init()
 document.body.append(renderer.domElement)
-const scene=new T.Scene(),camera=new T.PerspectiveCamera(51,1,.02,180)
-scene.background=new T.Color(.048,.29,.86)
+const scene=new T.Scene(),camera=new T.PerspectiveCamera(51,1,.02,380)
+scene.background=new T.Color(.17,.36,.78)
 const meta=await (await fetch(url?url+'/scene.json':new URL('./ice/scene.json',import.meta.url))).json()
 const light=new Uint8Array(await (await fetch(url?url+'/light.bin':new URL('./ice/light.bin',import.meta.url))).arrayBuffer())
 const start=performance.now()
@@ -60,9 +61,47 @@ for(const thick of [true,false]){
 const floor=new T.Mesh(new T.BoxGeometry(150,16,150),new T.MeshBasicMaterial({color:new T.Color(...meta.fog),side:T.BackSide}))
 floor.position.y=-8.01
 scene.add(floor)
-const bank=new T.Mesh(new T.BoxGeometry(160,.64,50),new T.MeshStandardMaterial())
-bank.position.z=-55
-scene.add(bank)
+if(meta.land){
+  const {xs,zs,cm}=meta.land,positions=[],indices=[],colors=[]
+  const w=xs.length
+  for(const z of zs)for(const x of xs){
+    const i=positions.length/3,h=cm[i]*.01
+    positions.push(x,h,z)
+    const steep=i>=w&&Math.abs(cm[i]-cm[i-w])>90
+    colors.push(...(steep&&h>4?[.13,.1,.095]:[.86,.92,1]))
+    if(i>=w&&i%w)indices.push(i-w-1,i-w,i-1,i-1,i-w,i)
+  }
+  const terrain=new T.BufferGeometry()
+  terrain.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+  terrain.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  terrain.setIndex(indices)
+  terrain.computeVertexNormals()
+  scene.add(new T.Mesh(terrain,new T.MeshStandardNodeMaterial({vertexColors:true})))
+  for(const [k,shape] of meta.rocks.entries()){
+    const geo=new T.BufferGeometry()
+    geo.setIndex(shape.indices)
+    geo.setAttribute('position',new T.Float32BufferAttribute(shape.positions,3))
+    geo.computeVertexNormals()
+    for(const wet of [true,false]){
+      const rows=meta.blocks.filter(row=>row[0]===k&&(row[3]<0)===wet)
+      const granite=new T.MeshStandardNodeMaterial({color:0x736359,flatShading:true})
+      if(wet)ice.submerged(granite)
+      const rocks=new T.InstancedMesh(geo,granite,rows.length)
+      rows.forEach(([,x,z,y,w,h,d,yaw],i)=>{
+        pose.position.set(x,y,z)
+        pose.scale.set(w,h,d)
+        pose.rotation.set(0,yaw,0)
+        pose.updateMatrix()
+        rocks.setMatrixAt(i,pose.matrix)
+      })
+      scene.add(rocks)
+    }
+  }
+}else{
+  const bank=new T.Mesh(new T.BoxGeometry(160,.64,50),new T.MeshStandardMaterial())
+  bank.position.z=-55
+  scene.add(bank)
+}
 const fir=new T.MeshBasicMaterial({map:conifers(),alphaTest:.4,color:0x877b4f})
 const needles=[0xb6c489,0xaeb780,0xbec592,0x95ac72,0xabb981,0xc0bf91,0x98a677,0x9ca775]
 for(let i=0;i<8;i++){
@@ -74,7 +113,7 @@ for(let i=0;i<8;i++){
   const trees=new T.InstancedMesh(geo,fir,rows.length)
   pose.rotation.set(0,0,0)
   rows.forEach(([x,y,z,h],j)=>{
-    pose.position.set(x,h*.5,z)
+    pose.position.set(x,h*.5+(meta.land?y-.31:0),z)
     pose.scale.set(.25*h,h,1)
     pose.updateMatrix()
     trees.setMatrixAt(j,pose.matrix)
@@ -103,7 +142,7 @@ function draw(time){
     document.body.dataset.ready=JSON.stringify([renderer.backend.isWebGPUBackend?"gpu":"gl",build,renderer.info.render.triangles,renderer.info.render.drawCalls])
   }
 }
-if(view==='glide'&&!params.has('frame'))renderer.setAnimationLoop(draw)
+if(frames.length>1&&!params.has('frame'))renderer.setAnimationLoop(draw)
 else{
   draw(0)
   addEventListener('resize',()=>draw(0))

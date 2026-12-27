@@ -8,15 +8,24 @@ import {MeshStandardNodeMaterial} from 'three/webgpu'
 import {iceMarks,createClearIce} from 'wateryjs/ice/clear'
 
 const sample=file=>readFileSync(new URL('../examples/ice/'+file,import.meta.url))
-const meta=JSON.parse(sample('scene.json')),light=sample('light.bin')
+const own=JSON.parse(sample('scene.json')),light=sample('light.bin')
+
+function testScene(){
+  const out=mkdtempSync(join(tmpdir(),'watery-test-'))
+  try{
+    execFileSync(process.execPath,['tools/film/bake.mjs','--scene','test','--res','128','--out',out])
+    return JSON.parse(readFileSync(join(out,'scene.json')))
+  }finally{rmSync(out,{force:true,recursive:true})}
+}
+const meta=testScene()
 
 test('optical bake matches the small cache after a partial restart',t=>{
   const out=mkdtempSync(join(tmpdir(),'watery-'))
   t.after(()=>rmSync(out,{force:true,recursive:true}))
   const run=(...options)=>execFileSync(process.execPath,['tools/film/bake.mjs','--res','128','--out',out,...options])
   run()
-  unlinkSync(join(out,'WIC2j-6138-128-glide-32.json'))
-  unlinkSync(join(out,'WIC2j-6138-128-7.raw'))
+  unlinkSync(join(out,'WIC2k-own-6138-128-own-32.json'))
+  unlinkSync(join(out,'WIC2k-own-6138-128-7.raw'))
   run('--resume')
   for(const name of ['light.bin','scene.json'])assert.deepEqual(readFileSync(join(out,name)),sample(name))
   assert.ok(light.length+sample('scene.json').length<2000000)
@@ -102,7 +111,7 @@ test('all views enter water before leaving the lower interface and reach the bed
   const reach=sheet+spread(h,iceIOR)+spread(floor-h,waterIOR)
   assert.ok(reach<bed&&bed<water&&depth>floor)
   const projected=new Set()
-  for(const [name,frames] of Object.entries(meta.views)){
+  for(const [name,frames] of Object.entries({...meta.views,...own.views})){
     for(const [x,y,z,yaw,pitch] of frames){
       // Check the principal ray and a 16:9 frustum including all four corners.
       let entered=0
@@ -126,7 +135,7 @@ test('all views enter water before leaving the lower interface and reach the bed
       projected.add(name)
     }
   }
-  assert.equal(projected.size,5)
+  assert.equal(projected.size,6)
 })
 
 test('deep cuts coexist with lighter tracks, fine dust and flat gas lenses',()=>{

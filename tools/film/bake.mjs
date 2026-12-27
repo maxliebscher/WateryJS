@@ -2,6 +2,7 @@ import {Worker,isMainThread,workerData,parentPort} from 'node:worker_threads'
 import {parseArgs} from 'node:util'
 import {mkdirSync,writeFileSync,renameSync,readFileSync,existsSync} from 'node:fs'
 import {randomStream} from '../../src/ice/fracture.js'
+import {bay,crane} from '../../demo/ice/bay.js'
 import {timber,shot} from '../../demo/ice/timber.js'
 import {makeWaterGrain} from '../../src/microstructure.js'
 
@@ -62,11 +63,13 @@ if(!isMainThread){
   const {n,seed,d}=workerData,bytes=focus(n,seed,d)
   parentPort.postMessage(bytes,[bytes.buffer])
 }else{
-  const {values}=parseArgs({options:{res:{type:'string'},seed:{type:'string'},out:{type:'string'},resume:{type:'boolean'}}})
+  const {values}=parseArgs({options:{scene:{type:'string',default:'own'},res:{type:'string'},seed:{type:'string'},out:{type:'string'},resume:{type:'boolean'}}})
   const n=Number(values.res??256),seed=Number(values.seed??6138),out=values.out??'test-results/ice'
   if(!Number.isInteger(seed)||![128,256,512,1024,2048].includes(n))throw RangeError('Invalid bake')
   mkdirSync(out,{recursive:true})
-  const start=performance.now(),key='WIC2j-'+seed+'-'+n
+  if(!['own','test'].includes(values.scene))throw RangeError('Invalid scene')
+  const own=values.scene==='own'
+  const start=performance.now(),key='WIC2k-'+values.scene+'-'+seed+'-'+n
   function save(path,data){
     writeFileSync(path+'.tmp',data)
     renameSync(path+'.tmp',path)
@@ -80,10 +83,10 @@ if(!isMainThread){
     const w=new Worker(new URL(import.meta.url),{workerData:{n,seed,d}})
     w.on('error',reject).on('message',data=>{save(file,data);resolve(data)})
   })))
-  const scene=timber(seed),views={},sparkles={}
+  const scene=own?bay(seed):timber(seed),views={},sparkles={}
   const sample=glints(seed,scene.marks.chips)
-  for(const name of ['down','trunks','shore','glide','far']){
-    views[name]=Array.from({length:name==='glide'?144:1},(_,i)=>shot(name,i/24))
+  for(const name of own?['own']:['down','trunks','shore','glide','far']){
+    views[name]=Array.from({length:own?240:name==='glide'?144:1},(_,i)=>own?crane(i/24):shot(name,i/24))
     sparkles[name]=views[name].map((pose,i)=>{
       const file=out+'/'+key+'-'+name+'-'+i+'.json'
       if(values.resume&&existsSync(file))return JSON.parse(readFileSync(file))
