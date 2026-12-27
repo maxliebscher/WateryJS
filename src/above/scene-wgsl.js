@@ -823,6 +823,18 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		deep = mix( deep, mix( vec3f( .348, .128, .097 ), vec3f( .853, .457, .29 ), dense ), .56 * brine );
 		deep += ( vec3f( .021, .071, .037 ) * smoothstep( .0, .32, flow.y + ( .38 * mat.z ) ) ) * edge;
 
+		// A shallow dense layer settles along the floor. Tilt its upper
+		// surface toward the downwind end of each isolated basin.
+
+		let chemocline: f32 = ( ( 2.14 + ( .0021 * p.x ) ) + ( .58 * brackish.w ) ) + ( .13 * mat.y );
+		let lower: f32 = smoothstep( .04, 2.4, d - chemocline );
+		let concentrate: vec3f = mix( vec3f( .009, .036, .034 ), vec3f( .438, .173, .104 ), brine );
+		deep = mix( deep, concentrate, .78 * lower );
+		let brineEddy: vec4f = noiseAt( ( saltFlow + ( 47. * brackish.zw ) ) / vec2f( 217., 598. ) );
+		let suspension: f32 = smoothstep( -.07, .22, brineEddy.w + ( .65 * brackish.y ) );
+		let lens: f32 = exp( -abs( d - chemocline ) * 1.47 ) * suspension;
+		deep = mix( deep, mix( vec3f( .259, .437, .159 ), vec3f( .974, .638, .341 ), brine ), .43 * lens );
+
 	}
 
 	var water: vec3f = mix( deep, bottom, exp( ( -absorb * max( d, 0. ) ) / max( .68, -ray.z ) ) );

@@ -595,6 +595,16 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float dense=smoothstep(-.26,.24,brackish.w+.63*brackish.y);
     deep=mix(deep,mix(vec3(.348,.128,.097),vec3(.853,.457,.29),dense),.56*brine);
     deep+=vec3(.021,.071,.037)*smoothstep(.0,.32,flow.y+.38*mat.z)*edge;
+    // A shallow dense layer settles along the floor. Tilt its upper
+    // surface toward the downwind end of each isolated basin.
+    float chemocline=2.14+.0021*p.x+.58*brackish.w+.13*mat.y;
+    float lower=smoothstep(.04,2.4,d-chemocline);
+    vec3 concentrate=mix(vec3(.009,.036,.034),vec3(.438,.173,.104),brine);
+    deep=mix(deep,concentrate,.78*lower);
+    vec4 brineEddy=noiseAt((saltFlow+47.*brackish.zw)/vec2(217.,598.));
+    float suspension=smoothstep(-.07,.22,brineEddy.w+.65*brackish.y);
+    float lens=exp(-abs(d-chemocline)*1.47)*suspension;
+    deep=mix(deep,mix(vec3(.259,.437,.159),vec3(.974,.638,.341),brine),.43*lens);
   }
   vec3 water=mix(deep,bottom,exp(-absorb*max(d,0.)/max(.68,-ray.z)));
   vec4 gust=noiseAt((p-vec2(2.1,.71)*t)/426.);
