@@ -80,9 +80,9 @@ function tidal(map,noise){
   for(let i=0;i<h.length;i++){
     // Longest upstream path limits incision at the heads. Equal-order
     // confluences open wider beds than short hillslope drains.
-    if(flow[i]<12)continue
+    if(flow[i]<24)continue
     const scale=Math.sqrt(flow[i])
-    const maturity=Math.min(1,tree.length[i]/17)*Math.min(1,(flow[i]-12)/77)
+    const maturity=Math.min(1,tree.length[i]/17)*Math.min(1,(flow[i]-24)/86)
     const order=Math.max(0,tree.rank[i]-2)
     const radius=.49+.047*scale+.21*order+.25*maturity
     const incision=.14+.025*scale+.34*maturity+.083*order

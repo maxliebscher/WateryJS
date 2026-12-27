@@ -114,7 +114,13 @@ float bed(vec2 p,float place,vec4 n,vec4 f,float pixel){
       float mean=(sum*.25-64.)/32.-4.*margin;
       base=mix(base,mean,.73*smoothstep(1.3,6.,pixel));
     }
-    return max(seaEdge,base);
+    // Deposition on the flanks of the three ebb jets. Leave the
+    // scoured centre open and taper the platform out to sea.
+    float flank=min(abs(catchUV.x+826.),min(abs(catchUV.x+14.),abs(catchUV.x-710.)));
+    float shelf=smoothstep(29.,74.,flank)*(1.-smoothstep(122.,216.,flank+89.*n.x));
+    shelf*=1.-smoothstep(52.,141.,abs(north+203.+43.*n.w));
+    float terrace=-.071+.18*f.z+.32*n.x;
+    return mix(max(seaEdge,base),max(creek,terrace),shelf);
   }
   if(place<2.5){
     vec2 fanUV=fanPoint(p,n,f);
@@ -572,7 +578,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     vec3 channel=mix(vec3(.043,.194,.201),vec3(.39,.349,.221),.55*tidalLoad);
     deep=mix(deep,channel,influence);
     float deposition=smoothstep(-.34,.26,f.z+.53*g.y+.46*curl.w);
-    bottom=mix(vec3(.214,.195,.133),vec3(.503,.442,.316),deposition);
+    bottom=mix(vec3(.133,.184,.131),vec3(.297,.287,.182),deposition);
     slope+=vec2(ribbons.x,.31*ribbons.w)*.031*influence*velocity;
   }
   if(place>1.5 && place<2.5){
@@ -845,6 +851,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
       overhang*=resolvedTuft*(1.-smoothstep(.03,.32,d));
     }
     float highWater=-d+.12*f.y+.09*tuft.w+.14*clump;
+    float mouth=1.-smoothstep(68.,226.,abs(p.y+210.+105.*n.z));
     float wrack=1.-smoothstep(.018,.056,abs(highWater-.13));
 
     float reeds=smoothstep(-.19,.13,tuft.y+f.w+.67*n.x);
@@ -854,8 +861,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     float mudFlat=(1.-smoothstep(.12,.43,highWater+.12*patchwork.x))*(1.-.52*smoothstep(.35,2.1,footprint));
     vec3 pioneer=mix(vec3(.363,.304,.172),vec3(.157,.271,.134),smoothstep(.21,.56,highWater));
     land=mix(mix(pioneer,land,smoothstep(.39,.83,highWater)),mud,mudFlat);
-    land*=1.-.25*wrack;
-    water=mix(water,mud,.28*(1.-smoothstep(.04,.31,d)));
+    vec3 sod=mix(vec3(.135,.226,.121),vec3(.268,.269,.142),dormant);
+    land=mix(land,sod,(1.-mouth)*.69*(1.-smoothstep(.15,.55,highWater)));
+    land*=1.-.18*wrack*mouth;
+    water=mix(water,mud,.28*mouth*(1.-smoothstep(.04,.31,d)));
     float fringe=1.-smoothstep(.15,.83,abs(d));
     float shade=fringe*max(0.,lee-clump);
     land=mix(land,stems*(.79+.55*clump),fringe*clump)*(1.-.51*shade);
@@ -1038,7 +1047,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env,float heading){
     // Integrate muddy edges over the visible width of a pixel.
     margin+=min(.49,.169*footprint);
     float wet=smoothstep(-.43,.04,d);
-    land=mix(land,vec3(.296,.269,.198),wet*smoothstep(.72,2.4,footprint));
+    land=mix(land,mix(vec3(.149,.205,.135),vec3(.386,.327,.234),1.-smoothstep(40.,169.,abs(p.y+210.))),wet*smoothstep(.72,2.4,footprint));
   }
   vec3 col=mix(land,mix(water,vec3(.98),sat(foam*.89)),smoothstep(-margin,margin,d));
   if(place>.5 && place<1.5){
