@@ -120,6 +120,26 @@ export function glasshouse(scene,quality) {
   roof.mesh.material.side=T.BackSide
   roof.mesh.position.y=3
   scene.add(roof.mesh)
+  // Stand the glazing frame behind the plants so it has parallax in
+  // both the grazing view and the water reflection.
+  const frame=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),18)
+  const bar=new T.Object3D(), tint=new T.Color()
+  let count=0
+  function rail(x,y,length,angle,width){
+    bar.rotation.z=angle
+    for(const lit of [false,true]){
+      const offset=lit?width*.38:0
+      bar.position.set(x+offset*Math.cos(angle),y+offset*Math.sin(angle),lit?-2.884:-2.91)
+      bar.scale.set(lit?width*.19:width,length,lit?.004:.046)
+      bar.updateMatrix()
+      frame.setMatrixAt(count,bar.matrix)
+      frame.setColorAt(count++,tint.setHex(lit?0xbad8b3:0x304837))
+    }
+  }
+  for(const x of [-2.4,-1.2,0,1.2,2.4]) rail(x+.26,1.4,2.8,0,.031)
+  for(const sign of [-1,1]) rail(.26+sign*1.8,.85,Math.hypot(1.2,1.7),sign*Math.atan2(1.2,1.7),.021)
+  for(const y of [.57,1.7]) rail(0,y,6,-Math.PI/2,.024)
+  scene.add(frame)
   const bank=paint(2048)
   bank.scale(2,2)
   for(let i=0;i<460;i++){
@@ -250,8 +270,10 @@ function ferns(scene, low) {
     }
   }
   for(let i=0;i<26;i++){
-    const x=rand()*5.4-2.7,z=-2.44+rand()*.41
-    const scale=.24+rand()*.74, sunny=.22+.27*Math.cos(3*x)+.22*rand()
+    const x=rand()*5.4-2.7
+    const cluster=.5+.5*Math.sin(4*x+.8*Math.cos(8*x))
+    const z=-2.48+rand()*.24+.34*cluster
+    const scale=(.24+rand()*.74)*(.54+.83*cluster), sunny=.22+.27*Math.cos(3*x)+.22*rand()
     for(let j=0;j<(low?6:11);j++){
       const angle=rand()*Math.PI, dx=Math.cos(angle),dz=Math.sin(angle)
       const reach=(.4+.74*rand())*scale, rise=(.52+.71*rand())*scale
