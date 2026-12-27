@@ -57,8 +57,13 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     // A wetted meniscus and rolled vessel lip rise above the frozen film.
     const d=positionLocal.xy.length().div(size)
     const rise=d.smoothstep(.329,.357).mul(.006).add(d.smoothstep(.356,.371).mul(.047))
-    const roll=d.smoothstep(.371,.398).mul(.077)
-    material.positionNode=vec3(positionLocal.xy,rise.sub(roll).mul(size))
+    const roll=d.smoothstep(.371,.387).mul(.024)
+    const drop=d.smoothstep(.387,.418)
+    // Fold the outer rings down to form a tapered pan, then spread
+    // the remaining rings onto the supporting plane.
+    const radius=d.sub(drop.mul(.05)).add(d.sub(.422).max(0).mul(22))
+    const xy=positionLocal.xy.mul(radius.div(d.max(.0001)))
+    material.positionNode=vec3(xy,rise.sub(roll).sub(drop.mul(.18)).mul(size))
   }
   const controls={thickness:uniform(lake?.18:vessel?.005:puddle?.014:.43),age:uniform(.65),
     bubbles:uniform(1),cracks:uniform(1),snow:uniform(.35)}
@@ -371,10 +376,24 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const film=tide.smoothstep(.35,.361).mul(tide.smoothstep(.358,.371).oneMinus())
     const frostLine=film.mul(grainLine.add(.37)).mul(age)
     const lip=metal.mul(grainLine.mul(.21).add(1)).add(frost.mul(frostLine))
-    const rim=mix(lip,vec3(.89,.84,.76),d.smoothstep(.383,.403))
+    const height=positionWorld.y.div(size)
+    const side=height.smoothstep(-.151,.03)
+    const shine=wall.x.add(.46).abs().smoothstep(.01,.26).oneMinus()
+    const steel=vec3(.19,.21,.23).mul(shine.mul(2).add(.53))
+      .mul(side.mul(.84).add(.21)).mul(noise(vec2(wall.x,height.mul(63))).mul(.24).add(1))
+    const rim=mix(steel,lip,height.smoothstep(.022,.035))
+    const grainUV=vec2(p.x.add(p.y.mul(.18)),p.y.sub(p.x.mul(.18)))
+    const wood=noise(grainUV.mul(vec2(.08,1.22)))
+      .add(noise(grainUV.mul(vec2(.29,7.6))).mul(.43))
+    const gap=grainUV.y.mul(2.4).fract().sub(.5).abs().smoothstep(.003,.013)
+    const contact=d.smoothstep(.36,.49)
+    const shadow=radial.sub(vec2(.065,.18)).length().smoothstep(.28,.51)
+    const board=vec3(.24,.164,.112).mul(wood.add(.84)).mul(gap.mul(.8).add(.2))
+      .mul(contact.mul(.82).add(.18)).mul(shadow.mul(.67).add(.33))
     const shade=d.smoothstep(.313,.357).mul(facing.mul(.27).add(.55))
     const wet=d.sub(.349).abs().smoothstep(.0004,.004).oneMinus().mul(.27)
-    material.colorNode=mix(col.mul(shade.oneMinus()).add(wet),rim,d.smoothstep(.354,.357))
+    const pan=mix(col.mul(shade.oneMinus()).add(wet),rim,d.smoothstep(.354,.357))
+    material.colorNode=mix(board,pan,height.smoothstep(-.151,-.147))
   }
   if(relief)material.colorNode=material.colorNode.mul(solar)
   if(lake){
