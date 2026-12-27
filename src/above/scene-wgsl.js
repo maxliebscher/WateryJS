@@ -224,7 +224,6 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	let ray: vec3f = normalize( vec3f( uv.x, cos( pitch ) + ( uv.y * sin( pitch ) ), -sin( pitch ) + ( uv.y * cos( pitch ) ) ) );
 	let sun: vec3f = normalize( vec3f( .32 * cos( place * 1.72 ), .85, .32 + ( .085 * cos( place * 2.7 ) ) ) );
 	var sky: vec3f = mix( vec3f( .82, .86, .86 ), vec3f( .23, .48, .68 ), smoothstep( 0., .65, ray.z ) );
-	var horizon: vec4f = vec4f( 0. );
 	var occlusionWeight: f32 = 0.;
 	var bankColor: vec3f = sky;
 
@@ -261,12 +260,10 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 			}
 
 			occlusionWeight = max( occlusionWeight, cover );
-			horizon = mix( horizon, vec4f( bank.xyz, relief / reach ), onLand );
 
 		}
 
 		occlusionWeight *= visibility;
-		horizon *= vec4f( 1., 1., 1., visibility );
 
 	}
 
@@ -416,9 +413,46 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	}
 
-	let radiance: vec3f = mix( vec3f( .79, .86, .89 ), vec3f( .23, .48, .68 ), sat( refl.z ) );
-	let reflected: f32 = ( .68 * smoothstep( .0, .019, horizon.w ) ) * ( 1. - smoothstep( .0, horizon.w + .092, abs( refl.z ) ) );
-	water = mix( water, mix( radiance, horizon.xyz, reflected ), fresnel );
+	var radiance: vec3f = mix( vec3f( .79, .86, .89 ), vec3f( .23, .48, .68 ), sat( refl.z ) );
+
+	// Test the reflected ray against the same polar profile. At each
+	// range account for its offset from the observer after the bounce.
+
+	if ( ( ( cam.z < 80. ) && ( ray.z > -.35 ) ) && ( abs( refl.z ) < .38 ) ) {
+
+		let along: f32 = length( ray.xy ) * dist;
+		let side: vec2f = vec2f( ray.y, -ray.x ) / length( ray.xy );
+		let lateral: f32 = dot( refl.xy, side );
+		let startAngle: f32 = asin( clamp( ray.x / length( ray.xy ), -1., 1. ) );
+		let fade: f32 = smoothstep( -.35, -.18, ray.z ) * ( 1. - smoothstep( 42., 80., cam.z ) );
+		let clearSky: vec3f = radiance;
+
+		for ( var k: i32 = 47; k >= 0; k -= 2 ) {
+
+			let row: f32 = f32( k ) + .5;
+			let radius: f32 = bankRange( row );
+			let travel: f32 = radius - along;
+
+			if ( travel > 0. ) {
+
+				let offset: f32 = ( lateral * travel ) / radius;
+				let u: f32 = .5 + ( ( startAngle + offset ) / 3.14159265 );
+				let mirror: vec4f = readBank( vec2f( u, row / 48. ) );
+				let thickness: f32 = mirror.w * 36.;
+				let height: f32 = abs( refl.z ) * travel;
+				let blur: f32 = .18 + ( travel * ( .024 + ( .072 * smoothstep( .04, .44, footprint ) ) ) );
+				let hit: f32 = smoothstep( .04, .66, thickness ) * ( 1. - smoothstep( thickness - blur, thickness + blur, height ) );
+				radiance = mix( radiance, mirror.xyz, hit * fade );
+
+			}
+
+		}
+
+		radiance = mix( radiance, clearSky, .13 + ( .47 * smoothstep( .04, .44, footprint ) ) );
+
+	}
+
+	water = mix( water, radiance, fresnel );
 	let shine: f32 = sat( dot( refl, sun ) );
 	water += vec3f( 1., .94, .76 ) * ( ( ( pow( shine, 1536. - ( 890. * fetch ) ) * 1.48 ) * resolved ) + ( pow( shine, 72. ) * .1 ) );
 	var foam: f32 = 0.;

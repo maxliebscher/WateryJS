@@ -160,7 +160,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec3 ray=normalize(vec3(uv.x,cos(pitch)+uv.y*sin(pitch),-sin(pitch)+uv.y*cos(pitch)));
   vec3 sun=normalize(vec3(.32*cos(place*1.72),.85,.32+.085*cos(place*2.7)));
   vec3 sky=mix(vec3(.82,.86,.86),vec3(.23,.48,.68),smoothstep(0.,.65,ray.z));
-  vec4 horizon=vec4(0.);
+
   float occlusionWeight=0.;
   vec3 bankColor=sky;
   if(ray.z>-.35 && ray.z<.39 && cam.z<80.){
@@ -189,10 +189,10 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
         bankColor=mix(bankColor,mix(bank.xyz,face,textureScale),cover);
       }
       occlusionWeight=max(occlusionWeight,cover);
-      horizon=mix(horizon,vec4(bank.xyz,relief/reach),onLand);
+
     }
     occlusionWeight*=visibility;
-    horizon*=vec4(1.,1.,1.,visibility);
+
   }
   if(ray.z>0.){
     vec2 bearing=normalize(ray.xy);
@@ -307,8 +307,33 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     water+=vec3(.043,.061,.055)*envelope*(incoming+scattered);
   }
   vec3 radiance=mix(vec3(.79,.86,.89),vec3(.23,.48,.68),sat(refl.z));
-  float reflected=.68*smoothstep(.0,.019,horizon.w)*(1.-smoothstep(.0,horizon.w+.092,abs(refl.z)));
-  water=mix(water,mix(radiance,horizon.xyz,reflected),fresnel);
+  // Test the reflected ray against the same polar profile. At each
+  // range account for its offset from the observer after the bounce.
+  if(cam.z<80. && ray.z>-.35 && abs(refl.z)<.38){
+    float along=length(ray.xy)*dist;
+    vec2 side=vec2(ray.y,-ray.x)/length(ray.xy);
+    float lateral=dot(refl.xy,side);
+    float startAngle=asin(clamp(ray.x/length(ray.xy),-1.,1.));
+    float fade=smoothstep(-.35,-.18,ray.z)*(1.-smoothstep(42.,80.,cam.z));
+    vec3 clearSky=radiance;
+    for(int k=47;k>=0;k-=2){
+      float row=float(k)+.5;
+      float radius=bankRange(row);
+      float travel=radius-along;
+      if(travel>0.){
+        float offset=lateral*travel/radius;
+        float u=.5+(startAngle+offset)/3.14159265;
+        vec4 mirror=readBank(vec2(u,row/48.));
+        float thickness=mirror.w*36.;
+        float height=abs(refl.z)*travel;
+        float blur=.18+travel*(.024+.072*smoothstep(.04,.44,footprint));
+        float hit=smoothstep(.04,.66,thickness)*(1.-smoothstep(thickness-blur,thickness+blur,height));
+        radiance=mix(radiance,mirror.xyz,hit*fade);
+      }
+    }
+    radiance=mix(radiance,clearSky,.13+.47*smoothstep(.04,.44,footprint));
+  }
+  water=mix(water,radiance,fresnel);
   float shine=sat(dot(refl,sun));
   water+=vec3(1.,.94,.76)*(pow(shine,1536.-890.*fetch)*1.48*resolved+pow(shine,72.)*.1);
   float foam=0.;
