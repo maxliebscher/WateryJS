@@ -27,7 +27,8 @@ export function rock(scene,quality,dry){
       d[i+3]=255
       return
     }
-    const l=13+90*n(5*x,6*z)+rand()*74+9400*(height(x,z)-height(x-.008,z-.008))
+    const grains=n(x*71,z*71)+.52*n(x*144,z*144)
+    const l=15+92*n(5*x,6*z)+88*(grains-.76)+rand()*46+3000*(height(x,z)-height(x-.008,z-.008))
     d[i]=l; d[i+1]=l*.89; d[i+2]=l*.77; d[i+3]=255
   })
   if(dry){
@@ -62,6 +63,10 @@ export function rock(scene,quality,dry){
   const stone=surfaceLayer(ctx.canvas,6,quality==='low'?160:320,false)
   const p=stone.mesh.geometry.attributes.position
   for(let i=0;i<p.count;i++) p.setY(i,height(p.getX(i),p.getZ(i)))
+  if(!dry){
+    shelter(stone.mesh.geometry)
+    stone.mesh.material.vertexColors=true
+  }
   scene.add(stone.mesh)
   let water,base
   if(!dry){
@@ -105,4 +110,28 @@ export function rock(scene,quality,dry){
     }
   }
   return foam
+}
+
+// Sample the actual displaced shore along the light direction. Eroded
+// crevices retain cool skylight even when the sun is occluded.
+function shelter(geometry){
+  const p=geometry.attributes.position, side=Math.sqrt(p.count)
+  const rgb=new T.BufferAttribute(new Float32Array(p.count*3),3)
+  geometry.computeVertexNormals()
+  const normal=geometry.attributes.normal
+  for(let i=0;i<p.count;i++){
+    const x=i%side,z=Math.floor(i/side)
+    let horizon=0
+    for(let k=1;k<=32;k++){
+      const dz=Math.round(k*.62)
+      if(x<k || z<dz) break
+      const slope=(p.getY(i-k-dz*side)-p.getY(i))*side/(7*k)
+      horizon=Math.max(horizon,slope)
+    }
+    const light=Math.max(0,.69*normal.getY(i)-.61*normal.getX(i)-.39*normal.getZ(i))
+    const sun=Math.min(1,Math.max(0,(.98-horizon)*4))*light
+    const sky=.19+.26*Math.max(0,normal.getY(i))
+    rgb.setXYZ(i,sky+1.94*sun,sky+1.7*sun,sky*1.35+1.34*sun)
+  }
+  geometry.setAttribute('color',rgb)
 }
