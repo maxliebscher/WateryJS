@@ -1,22 +1,32 @@
 import { BufferGeometry, BufferAttribute, Mesh, MeshBasicMaterial, CanvasTexture, SRGBColorSpace } from 'three'
 import { paint, randomStream } from './field.js'
 
-function bubbleMap(){
+function bubbleMap(warm){
   const c=paint(512)
   for(let k=0;k<16;k++){
     c.save()
     c.translate(128*(k%4),128*(k>>2))
     const g=c.createRadialGradient(64,64,0,64,64,63)
-    g.addColorStop(0,'#2a17084d')
-    g.addColorStop(.71,'#110e0d70')
+    g.addColorStop(0,warm?'#2a17084d':'#31546142')
+    g.addColorStop(.71,warm?'#110e0d70':'#071e2480')
     g.addColorStop(.86,'#fffada22')
-    g.addColorStop(.928,'#fffbd9cf')
-    g.addColorStop(.95,'#45291353')
+    g.addColorStop(.928,warm?'#fffbd9ed':'#cbf3ffa8')
+    g.addColorStop(.95,warm?'#45291353':'#112b3c70')
     g.addColorStop(1,'#eee9cc00')
     c.fillStyle=g
     c.fillRect(0,0,128,128)
     c.translate(64,64)
     c.rotate(-.27+.24*Math.cos(k))
+    if(!warm){
+      // A broken sky arc on the tarn, with no indoor window panes.
+      c.beginPath()
+      c.arc(0,0,45,3.38,4.35+.63*Math.sin(k))
+      c.strokeStyle='#ecffffbb'
+      c.lineWidth=5
+      c.stroke()
+      c.restore()
+      continue
+    }
     const windowScale=.55+.38*Math.sin(k*2.7)
     c.fillStyle='#fffeeded'
     for(let i=0;i<6;i++){
@@ -44,7 +54,7 @@ function bubbleMap(){
 
 export function bubbles(count,size,seed,warm,advect){
   const rand=randomStream(seed)
-  const geometry=new BufferGeometry(), map=bubbleMap()
+  const geometry=new BufferGeometry(), map=bubbleMap(warm)
   // Three concentric rings describe a shallow spherical cap. The static
   // profile is shared by all bubbles, including their curved UV footprint.
   const sides=count>400?24:16, stride=1+3*sides
@@ -52,14 +62,15 @@ export function bubbles(count,size,seed,warm,advect){
   const uv=new BufferAttribute(new Float32Array(count*stride*2),2)
   const indices=new Uint16Array(count*sides*15)
   const cap=new Float32Array(stride*3)
-  cap[1]=.62
+  const rise=warm?.62:.33
+  cap[1]=rise
   for(let k=0;k<3;k++){
     const radial=[.56,.946,1][k]
     for(let j=0;j<sides;j++){
       const angle=j*2*Math.PI/sides
       const offset=(1+k*sides+j)*3
       cap[offset]=radial*Math.cos(angle)
-      cap[offset+1]=.62*Math.sqrt(1-radial*radial)
+      cap[offset+1]=rise*Math.sqrt(1-radial*radial)
       cap[offset+2]=radial*Math.sin(angle)
     }
   }
@@ -73,6 +84,14 @@ export function bubbles(count,size,seed,warm,advect){
     origin[i*2]=.5+d*Math.cos(t)
     origin[i*2+1]=.5+d*Math.sin(t)
     radius[i]=.0018+(warm?.016:.007)*rand()**7
+    if(i%3===0){
+      // Narrow strips of nuclei in material space turn into curved
+      // strings as the same two eddies fold the liquid around them.
+      const strip=i%5, offset=(rand()-.5)*.136
+      origin[i*2]=.34+.081*strip+offset
+      origin[i*2+1]=.51+.094*Math.sin(strip*4.1)+offset*(strip-2)*.49+(rand()-.5)*.038
+      radius[i]=.0011+(warm?.009:.004)*rand()**4
+    }
     life[i]=1+rand()*22
   }
   for(let i=0;i<count;i++){
