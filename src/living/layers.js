@@ -1,3 +1,4 @@
+import { raisedFronds } from './fronds.js'
 import { BufferAttribute, CanvasTexture, SRGBColorSpace, PlaneGeometry, Mesh, MeshBasicMaterial } from 'three'
 import { paint, noiseField, randomStream } from './field.js'
 
@@ -14,6 +15,7 @@ export function surfaceLayer(canvas, size, segments, transparent = true) {
 export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
   const low = quality === 'low', n = low ? 1536 : 4096
   const ctx=paint(n), noise=noiseField(seed), rand=randomStream(seed)
+  const blades=[]
   const atlas=paint(512)
   for(let k=0;k<1024;k++){
     const species=rand(), g=35+215*(k%32)/31
@@ -40,6 +42,7 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
     const light=.2+1.94*noise(x*5+9,y*5)**2+.21*detail+.24*noise(17*x,14*y)
     const r=(.0007+rand()*.0012)*(1+zone*.35), species=rand()
     const k=Math.min(31,Math.floor(light*(12+rand()*14)))
+    if(species<(low?.033:.11)) blades.push(x,y,r*size*1.52,species*791,((35+k*6)/255)**2)
     const w=5*r*n
     ctx.drawImage(atlas.canvas,k*16,Math.floor(rand()*32)*16,16,16,x*n-w/2,y*n-w/2,w,w)
   }
@@ -48,6 +51,8 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
   const colors=new BufferAttribute(new Float32Array(p.count*4).fill(1),4)
   layer.mesh.geometry.setAttribute('color',colors)
   layer.mesh.material.vertexColors=true
+  const raised=raisedFronds(layer,blades,low?80:160)
+  let dirty=false
   const touches=new Float32Array(3*12)
   let next=0, active=false
   function touch(x,z) {
@@ -58,7 +63,11 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
     active=true
   }
   function update(dt) {
-    if(!active) return
+    if(!active){
+      if(dirty) raised.sync()
+      dirty=false
+      return
+    }
     active=false
     for(let i=2;i<touches.length;i+=3) {
       touches[i]=Math.max(0,touches[i]-dt*.12)
@@ -84,9 +93,12 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
       p.setXYZ(i/3,x+dx,base[i+1]+h,z+dz)
     }
     colors.needsUpdate=true
+    raised.sync()
+    dirty=false
     p.needsUpdate=true
   }
   function dent(x,z,radius,depth){
+    dirty=true
     for(let i=0;i<base.length;i+=3){
       const d=(base[i]-x)**2+(base[i+2]-z)**2
       base[i+1]-=depth*Math.max(0,1-d/(radius*radius))**2
@@ -94,5 +106,5 @@ export function createDuckweed({ size=6, seed=17, quality='high' }={}) {
     }
     p.needsUpdate=true
   }
-  return {...layer,touch,update,dent}
+  return {...layer,touch,update,dent,dispose(){raised.dispose();layer.dispose()}}
 }

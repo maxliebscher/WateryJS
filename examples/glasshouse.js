@@ -176,7 +176,7 @@ function ferns(scene, low) {
     for(let j=0;j<(low?6:11);j++){
       const angle=rand()*Math.PI, dx=Math.cos(angle),dz=Math.sin(angle)
       const reach=(.4+.74*rand())*scale, rise=(.52+.71*rand())*scale
-      const light=Math.max(.08,sunny)*(.77+.49*rand())
+      const light=Math.max(.08,sunny)*(.52+.28*rand())
       let px=x, py=0, pz=z
       for(let k=1;k<=17;k++){
         const t=k/17,s=t*t*reach, u=x+s*dx,v=z+s*dz,h=rise*t*(1.9-1.6*t)

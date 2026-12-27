@@ -1,5 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { Mesh, PlaneGeometry, BufferAttribute } from 'three'
+import { raisedFronds } from '../src/living/fronds.js'
 import { advectFilm } from '../src/living/film.js'
 import { runoff } from '../src/living/foam.js'
 
@@ -40,4 +42,23 @@ test('a hollow stays wet, evaporates and retains a mineral trace', () => {
   state.wash(.06)
   state.step(.01)
   assert.equal(state.salt[12],0)
+})
+
+test('raised fronds stay attached to both triangles and follow openings', () => {
+  const mesh = new Mesh(new PlaneGeometry(2,2).rotateX(-Math.PI/2))
+  const grid = mesh.geometry
+  grid.setAttribute('color', new BufferAttribute(new Float32Array(16).fill(1),4))
+  const fronds = raisedFronds({ mesh }, [.25,.25,.01,0,1, .75,.75,.01,0,1],1)
+  const { position, color } = mesh.children[0].geometry.attributes
+  assert.equal(position.getX(0),-.5)
+  assert.equal(position.getZ(9),.5)
+  grid.attributes.position.setY(3,1)
+  grid.attributes.color.setW(3,0)
+  fronds.sync()
+  assert.ok(Math.abs(position.getY(9)-position.getY(0)-.5)<1e-6)
+  assert.equal(color.getW(0),1)
+  assert.equal(color.getW(9),.5)
+  fronds.dispose()
+  grid.dispose()
+  mesh.material.dispose()
 })
