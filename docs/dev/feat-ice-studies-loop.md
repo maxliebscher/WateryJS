@@ -169,6 +169,9 @@ Both lake medians were slower than the previous run, particularly light. These s
 ## Sixth review
 
 Reviewed all six starting views including enlarged lake and vessel frames. Priorities are slab thickness, edge detail in the puddle and a legible vessel. Withdraw the two basin views from the example. Their indistinct banks, broad drift bands and inconsistent fragment scale undermine the other views. Keep the public basin API compatible.
+
+### Render passes
+
 63. Lake 424 and 480 px close, three 384 px orbit frames. Shallow perspective, thin crack traces and overlapping gas discs. Spread the gas planes through 95 percent of the thickness and solve for finite wall depth along each refracted ray. The first walls resembled tape. Interrupted the lower edges with variable healing depth. Their projected widths now change with view.
 64. Lake 480 px overhead, enlarged, grazing and near surface. Flat snow, absent silhouettes and subpixel flicker. Built raised, ridged petals from the drift field and enabled multisampling on high. Their tips now break the reflection. The smallest ones remain bright specks at distance.
 65. Lake overall and close 448 px, grazing 400 px. Missing shallow scores, featureless sky return and inaccessible motion parallax. Scored the top normal in wind coordinates, reflected broad cloud cover and exposed a drag gesture that resets on release. Long highlights now cross the deeper walls. Some foreground scores are too parallel.
@@ -183,3 +186,16 @@ Reviewed all six starting views including enlarged lake and vessel frames. Prior
 74. Both retired routes and vessel at 640 × 360. Indistinct banks, broad brash lanes and inconsistent floe scale. Removed the two basin cameras and navigation entries. Verified four visible links, fallback to Lake, drag and release, and the vessel inspection link. The basin module stays available to existing callers.
 75. Lake 720p three frame orbit and grazing, 640 px recheck and both age endpoints at 416 px. Broad double bands, uniform scratches and interference with translucent walls. Modulated a finer groove field with the wider scour envelope. Surface lines narrowed and the walls remain legible through camera motion. Young puddle still shows a full size chip.
 76. Puddle 416 px at first skin, mature lip and direct impact. Premature raised chip, full highlight on young ice and overlap with impact pieces. Distinguished the fixed anchor from free plates, submerged it at low age and dropped it with the fracture. The chip clears the opening on impact. The light opening still steps around its perimeter.
+
+### Sixth review checks
+
+Inspected the four retained views at 1280 × 720 in software WebGL 2, including three lake camera positions, a stepped puddle and the vessel detail. Rechecked the final four light presets on Chromium software WebGPU. The focused run passed nine tests. A full run overlapping software renders exceeded the unrelated beach warm start limit (12663 ms against 9000 ms). Reran the full suite in isolation with the original limit. All 450 tests passed.
+
+Timed seven lake draws per tier in Chromium SwiftShader WebGL 2 at 1280 × 720, with lateral camera motion and synchronous single pixel readback. Excluded the first sample in each tier.
+
+| Tier | First draw (ms) | Remaining draws (ms) | Median (ms) |
+| --- | --- | --- | --- |
+| High | 8845 | 3471, 2986, 2701, 2704, 3116, 2336 | 2845 |
+| Light | 5326 | 1588, 1382, 1176, 1663, 1135, 1301 | 1341.5 |
+
+Software costs rose in both tiers. High now includes multisampling as well as added geometry and shader work. These are synchronized draw times, excluding setup. The current hardware budget is unverified.
