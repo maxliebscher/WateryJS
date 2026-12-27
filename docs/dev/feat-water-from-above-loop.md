@@ -193,3 +193,19 @@ Fresh 640 × 360 surveys, shore and eye at 11 seconds, plus 180% centre crops. C
 83. Spit survey and mole detail at 544 plus software WebGPU checks at all sites. Wakes without clear hulls, bright bow dots and missing shadows. Added tapered hulls, cabins, shade and bow spray in vessel coordinates. Hulls are distinct at the mole. They remain planar in low views. Corrected a numeric literal after WebGPU compilation exposed an invalid generated exponent.
 
 Final high SwiftShader WebGL 2 timing, median of six synchronized draws per case after two warm-ups, one pixel readback, 60 Hz simulation steps. At 640 × 360 the spit survey, tidal eye, delta survey, bend survey and salt survey took 660, 1011, 891, 867 and 865 ms. Moving tidal and bend approaches at 65 s and 1280 × 720 took 2480 and 3362 ms including profile updates. These software times are slower than the previous measurements. Hardware throughput remains unverified. The bend still misses the portfolio threshold.
+
+## Review of channel structure and low approaches
+
+All five surveys, eyes and details rendered again at 576 × 324, second 16, with 180% crops. Cut the bend from the portfolio. It still looks like an isolated diagram when the viewer can see both the uniform crescent fan and the empty surrounding plain.
+
+1. The old course is a short crescent and the active channel turns in a square shoulder.
+2. The outer floodplain lacks old drainage and inundation patterns.
+3. Scroll ridges change abruptly at the active channel and carry uniform grass.
+4. Delta bars align as ribbons with almost no transverse cuts.
+5. The tidal shelf has two detached plumes for three flowing outlets.
+6. Small tidal creeks sparkle and repeat across the inland edge.
+7. Eye views have very little foreground scale beyond waves.
+8. The salt divide is chalky with little separation between evaporation levels.
+9. The mole ends in a flat deck without visible wave runup.
+10. The rocky shore foam obscures relief and has a hard white core.
+84. Bend survey, eye, shore, detail and flights at 39 and 55 s, 400–448. Angular shoulder, isolated pool and clipped cutoff ends. Repositioned migration stations, lengthened the avulsion interval and tapered the first sediment plug. A broader pool and paired old arms survive. The main turn is smoother but one end remains abrupt.

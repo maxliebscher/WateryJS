@@ -177,17 +177,18 @@ function fan(map,noise){
 // Sweep the channel belt in chronological order. Each flood erases the
 // previous bed only where it crosses it, preserving abandoned outer arcs.
 const stations=[
-  [-1510,420,0,0],[-1070,190,0,0],[-719,106,0,140],
-  [-466,132,94,113],[-304,194,327,236],[-148,158,470,158],
-  [-80,42,770,121],[-136,-98,743,-167],[-318,-132,674,-314],
-  [-510,-62,640,-255],[-723,-99,427,-218],[-1330,-285,236,4],[-1880,-74,0,0]
+  [-1510,420,0,0],[-1070,190,0,0],[-744,49,32,158],
+  [-529,94,184,210],[-456,157,479,271],[-212,178,604,203],
+  [-68,39,730,168],[-175,-135,884,17],[-421,-98,900,-283],
+  [-551,-77,727,-295],[-760,-46,395,-140],[-1330,-285,236,4],[-1880,-74,0,0]
+
 ]
 function migration(map){
   const best=new Float32Array(N*N)
   const knots=stations.map(()=>[0,0])
   for(let epoch=0;epoch<=18;epoch++){
     // Avulsion leaves the first loop outside the next active belt.
-    if(epoch>0 && epoch<5)continue
+    if(epoch>0 && epoch<7)continue
     const t=epoch/18
     for(let i=0;i<stations.length;i++){
       const [x,y,dx,dy]=stations[i]
@@ -216,11 +217,17 @@ function migration(map){
             best[i]=r2
             const bank=Math.sqrt(r2)*Math.sign(py*dx-px*dy)
             const age=1-t
-            const depth=epoch===0
-              ? 1.53-.059*Math.abs(bank)
+            let depth=epoch===0
+              ? 2.12-.071*Math.abs(bank)+.61*Math.sin(.014*x+.021*y)
               : epoch===18
               ? Math.min((half-bank)*.16,(half+bank+14)*.044,5)
               : -.68+.61*Math.cos(.083*bank+epoch*.7)+.19*age+.28*Math.sin(.017*x+.009*y+epoch)
+            // Taper the silt plug as the first overbank flood enters a cutoff.
+            if(epoch>0 && epoch<18 && map[4*i+3]===255){
+              const cover=Math.min(1,(76-Math.abs(bank))/38)
+              const old=(map[4*i+2]-64)/32
+              depth=old+(depth-old)*cover
+            }
             map[4*i+2]=encode(depth)
             map[4*i+3]=epoch===18?Math.round(32+bank*.26):Math.round(64+191*age)
           }
