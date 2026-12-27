@@ -1,11 +1,13 @@
 import * as T from 'three/webgpu'
 import {createSeasonalIce} from '../src/ice/index.js'
 
-const params=new URLSearchParams(location.search),views=['Lake','Grazing','Puddle','Vessel','Aerial','Brash']
-const view=params.get('view')||'lake',kind=view==='grazing'?'lake':view==='brash'?'aerial':view
+const params=new URLSearchParams(location.search),views=['Lake','Grazing','Puddle','Vessel']
+const view=views.find(name=>name.toLowerCase()===params.get('view'))?.toLowerCase()||'lake'
+const kind=view==='grazing'?'lake':view
 for(const name of views){
   const a=document.createElement('a'),url=new URL(location.href)
   url.searchParams.set('view',name.toLowerCase())
+  url.searchParams.delete('angle')
   a.textContent=name;a.href=url
   if(view===name.toLowerCase())a.setAttribute('aria-current','page')
   document.querySelector('header').append(a)
@@ -20,12 +22,13 @@ else link.searchParams.set('light','')
 tier.href=link
 tier.textContent=quality==='light'?'Use high quality':'Use light quality'
 document.querySelector('footer').append(tier)
-const ice=await createSeasonalIce({kind,quality,brash:view==='brash'})
+const ice=await createSeasonalIce({kind,quality})
 const s=ice.size,camera=new T.PerspectiveCamera(42,1,s*.001,s*100)
 const width=ice.segments>1?1.12*s:s*30
 const geometry=kind==='vessel'?new T.RingGeometry(0,width*.5,ice.segments,ice.segments/2)
   :new T.PlaneGeometry(width,width,ice.segments,ice.segments)
 const sheet=new T.Mesh(geometry,ice.material)
+if(kind==='vessel')sheet.frustumCulled=false
 sheet.rotation.x=-Math.PI/2
 scene.add(sheet)
 if(ice.margin)sheet.add(new T.Mesh(ice.margin,ice.material))
@@ -39,17 +42,9 @@ const angle=params.get('angle')
 const grazing=view==='grazing'||angle==='low',height=grazing?.057:kind==='lake'?.37:kind==='vessel'?.94:.68
 if(grazing)scene.backgroundNode=ice.backgroundNode
 camera.position.set(0,height*s,(grazing?.53:kind==='lake'?.265:kind==='vessel'?.69:.001)*s)
-if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='aerial'?.13:kind==='vessel'?.30:.158)*s)
+if(angle==='low'&&kind!=='lake')camera.position.set(0,.044*s,(kind==='vessel'?.30:.158)*s)
 if(angle==='close')camera.position.set(0,.188*s,.065*s)
 camera.lookAt(0,kind==='vessel'&&!grazing&&angle!=='close'?-.049*s:0,0)
-if(kind==='aerial'&&angle==='shore'){
-  camera.near=.08
-  camera.updateProjectionMatrix()
-  const x=view==='brash'?0:.044
-  camera.position.set(x*s,1.65,.035*s)
-  camera.lookAt(x*s-14,0,.035*s-45)
-  scene.backgroundNode=ice.backgroundNode
-}
 function draw(){
   if(debris)debris.visible=ice.plates.drawRange.count>0
   renderer.render(scene,camera)

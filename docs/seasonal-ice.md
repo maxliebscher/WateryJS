@@ -1,8 +1,8 @@
 # Seasonal ice
 
-Open [Seasonal ice](../examples/ice-studies.html) with the development server running. Select Lake or Grazing for a close view of the same slab, Puddle for a point load, Vessel for backlit ice, and Aerial or Brash for a frozen basin. Drag the age slider to change the thickness and surface weathering together. Click the puddle to apply a load. Moving the slider resets the break.
+Open [Seasonal ice](../examples/ice-studies.html) with the development server running. Select Lake or Grazing for a close view of the same slab, Puddle for a point load, or Vessel for backlit ice. Drag sideways across either lake view to see parallax. Release to reset the camera. In Vessel, select Inspect needles to see the branching front up close. Drag the age slider to change the thickness and surface weathering together. Click the puddle to apply a load. Moving the slider resets the break.
 
-Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Append `&angle=low` for a low sight line across a field or `&angle=close` for a fixed close crop. For either basin, append `&angle=shore` to place the camera 1.65 m above the water. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
+Use `?view=grazing&age=75&gl&light` for a repeatable laptop view. View names are lowercase and age runs from 0 to 100. Append `&angle=low` for a low sight line across a field or `&angle=close` for a fixed close crop. Use the link next to the slider to switch quality, or omit `light` for high quality. The page uses Three.js WebGPURenderer, with WebGL 2 fallback. The `gl` flag forces WebGL 2.
 
 ## A horizontal patch
 
@@ -37,7 +37,7 @@ geometry.dispose()
 ice.dispose()
 ```
 
-The reference plane is at world y = 0, centred on the origin. View the patch from above with a perspective camera. The four kinds are `lake`, `puddle`, `vessel` and `aerial`. Pass `brash: true` with `aerial` for the green basin. The returned size is the field width in metres. The lake tiles away from the centre. Other beds clamp at their boundaries.
+The reference plane is at world y = 0, centred on the origin. View the patch from above with a perspective camera. The API supports four kinds, `lake`, `puddle`, `vessel` and `aerial`. Pass `brash: true` with `aerial` for the green basin. The example omits the experimental basin presets. The returned size is the field width in metres. The lake tiles away from the centre. Other beds clamp at their boundaries.
 
 Thickness is positive and in metres. Age, bubble density, crack visibility and snow cover are independent uniforms in [0, 1]. The study page links them for its seasonal progression. Gas layers apply to the lake and vessel. The vessel has no snow. For a puddle, call `ice.step(x, z)` once per impact with coordinates in metres, then `ice.update(secondsSinceImpact)` while rendering. The return value of step is the time to release or Infinity if the surface holds. The response is illustrative and cannot predict safe ice thickness. The latest impact replaces the previous one. Call `ice.reset()` to restore the surface.
 
@@ -47,7 +47,7 @@ A refracted ray at index 1.31 samples parallel gas layers, with density fields i
 
 The basin windrows accumulate particles from two inflows along a seeded current field at setup. Each raft uses the interpolated elevation of its host triangle. The margin stores that anchor in the V coordinate. Their positions remain fixed while the age control changes coverage. Use the returned segment count for relief. For the vessel, use a RingGeometry with inner radius 0, outer radius 0.56 times the field width, ice.segments angular divisions and half as many radial divisions. Use the clear ice module when arbitrary scene meshes must be visible below the slab.
 
-The optional `ice.margin` geometry contains overlapping small floes on an aerial patch or grass and gravel around a puddle. Parent it to the surface without changing its local transform. Both meshes share the material. The patch UVs must stay in [0, 1] because the margin uses higher U coordinates for facet lighting. The optional `ice.backgroundNode` supplies the same sky the surface reflects. Clear the scene background node before disposal. The field owns the plate and margin geometries and generated textures.
+The optional `ice.margin` geometry contains raised frost flowers on the lake, overlapping small floes on an aerial patch or bank needles, a bevelled chip, grass and gravel around a puddle. Parent it to the surface without changing its local transform. Both meshes share the material. The patch UVs must stay in [0, 1] because the margin uses higher U coordinates for facet lighting. The optional `ice.backgroundNode` supplies the same sky the surface reflects. Clear the scene background node before disposal. The outer rings of the vessel extend beyond the initial geometry to form the support surface. Disable frustum culling on that mesh for off-centre views. The field owns the plate and margin geometries and generated textures.
 
 Optional host-owned `bed` and `cover` textures replace the generated pair. Map world XZ divided by the field width plus 0.5 to UV. Use an sRGB bed and linear cover with red for ice, green for rim and blue for trapped air or basin extent. The generated margin and impact meshes depend on the built-in height field and are omitted with custom textures. Puddle debris uses OffscreenCanvas where available.
 
