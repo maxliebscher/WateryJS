@@ -151,3 +151,11 @@ The repeated cages and brilliant ledges overpower the attachments on the wood.
 67. Thorns. Brush centres, constant spike length, missing dorsal tissue. Joined rays under a ridged shield with papillae and sparse shorter spikes, then varied lengths by arm. The rust-coloured centre now reads between the blue spines. The rear animal is still partly occluded.
 68. Roots and Thorns. Even intervals, white silhouettes, level turns. Added paired pectoral fins and lateral markings, varied delays and derived roll from angular speed. The Thorns shoal separates in the turn. The nearer silver group can still overlap.
 69. Roots and Garden. Small distant whorls still shimmer, fine folds consume excessive triangles, large bins submit hidden neighbours. Scaled tessellation by radius and split near bins into metre sections. High Garden submissions fell from 4.38 M to 3.16 M triangles, Roots from 4.78 M to 3.64 M. More draws are required.
+
+After pass 69, reviewed four new 1280 × 720 views, 150% crops and Roots
+offscreen on WebGPU. The root feet read more clearly but round nodules still
+stand out against the broad sleeves. Roots remains the first cut. The worm
+tips alias and some distant foliage repeats. All 443 tests passed. Garden
+medians with software WebGL readback were 6660.6 ms on High and 969.7 ms
+on Light. The reduced submission counts did not establish a timing gain
+over pass 58. Hardware performance remains unknown.
