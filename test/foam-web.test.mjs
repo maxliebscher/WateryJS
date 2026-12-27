@@ -1,0 +1,113 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {gunzipSync} from 'node:zlib'
+import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
+import {side,points,triangles,waterBytes,spray,inspect,layout,interpolate,stream} from '../examples/foam-web.js'
+import {frameData,project} from '../tools/foam/web.mjs'
+
+const file=readFileSync('public/cove.wfw'),bytes=gunzipSync(file),info=inspect(bytes)
+const out=new Float32Array(waterBytes),wet=new Float32Array(info.rocks),drops=new Float32Array(8*spray)
+function seek(t){
+  interpolate(bytes,info,t,out,wet,drops)
+}
+
+test('streamed sample fits budget, publishes complete keys and rejects truncation',async()=>{
+  assert.equal(bytes.length,info.length)
+  assert.ok(info.count>=48&&file.length<6000000)
+  assert.ok(layout(96,info.rocks,info.indices).length<12000000)
+  assert.throws(()=>layout(97,3,3),/capacity/)
+  assert.throws(()=>layout(96,65536,3),/capacity/)
+  assert.throws(()=>layout(96,65535,510000),/12 MB/)
+  assert.throws(()=>inspect(bytes.subarray(0,22)),/Short/)
+  let last=0
+  await stream(new Response(file),(data,meta,n)=>{
+    assert.ok(n>last&&n<=info.count)
+    const end=meta.start+meta.stride*n
+    assert.deepEqual(data.subarray(end-128,end),new Uint8Array(bytes.buffer,bytes.byteOffset+end-128,128))
+    last=n
+  })
+  assert.equal(last,info.count)
+  await assert.rejects(stream(new Response(file.subarray(0,-10)),()=>{}))
+})
+
+test('fixed water topology covers the tank without clipping or empty frames',()=>{
+  assert.ok(triangles<=16000&&points<65536)
+  const before=new Float32Array(points)
+  let motion=0
+  for(let i=0;i<info.count;i++){
+    seek(i)
+    assert.ok(out.every(Number.isFinite)&&wet.every(Number.isFinite)&&drops.every(Number.isFinite))
+    let open=0,foam=0,change=0
+    for(let k=0;k<points;k++){
+      const p=12*k,h=out[p]
+      assert.ok(h>-.4&&h<.6)
+      if(out[p+4]>24)open++
+      if(out[p+6]>64)foam++
+      if(k%side)assert.ok(Math.abs(h-out[p-12])<.25)
+      if(k>=side)assert.ok(Math.abs(h-out[p-12*side])<.25)
+      change+=Math.abs(h-before[k])
+      before[k]=h
+    }
+    assert.ok(open>points*.35&&foam>20)
+    if(i)assert.ok(change/points<.055)
+    if(i)motion+=change/points
+    const a=out[120]
+    seek((i+1)%info.count)
+    const b=out[120]
+    seek(i+.5)
+    assert.ok(Math.abs(out[120]-(a+b)/2)<1e-6)
+  }
+  assert.ok(motion>.04)
+  seek(47)
+  const fixed=out.slice()
+  seek(0);seek(47)
+  assert.deepEqual(out,fixed)
+})
+
+test('400k film vertices keep 32-bit indices and full coverage at frame 70',t=>{
+  const dir=mkdtempSync(join(tmpdir(),'wfw-'))
+  t.after(()=>rmSync(dir,{recursive:true,force:true}))
+  const base=join(dir,'00070'),width=633,n=width**2,faces=2*(width-1)**2
+  const wfp=Buffer.alloc(32+24*n+12*faces+20480)
+  wfp.write('WFP1')
+  ;[70,n,faces,0,24,80,6138].forEach((value,i)=>wfp.writeUInt32LE(value,4+4*i))
+  const p=new Float32Array(wfp.buffer,32,6*n),idx=new Uint32Array(wfp.buffer,32+24*n,3*faces)
+  let cursor=0
+  for(let z=0;z<width;z++)for(let x=0;x<width;x++){
+    const i=x+z*width
+    p[6*i]=2*x/(width-1)-1;p[6*i+1]=.5-2*z/(width-1);p[6*i+2]=.04*z/(width-1)
+    if(x&&z){idx.set([i-width-1,i-1,i,i-width-1,i,i-width],cursor);cursor+=6}
+  }
+  writeFileSync(base+'.wfp',wfp)
+  for(const [suffix,length] of Object.entries({wfs:36*n,wfa:4*n,wfl:4*n,wfj:0,wfr:12,wet:3}))
+    writeFileSync(base+'.'+suffix,Buffer.alloc(length))
+  const read=()=>frameData(base,{res:80,seed:6138},70,3)
+  const input=read(),solid={at:()=>1}
+  const data=project(input,solid)
+  assert.equal(data.length,waterBytes)
+  assert.ok(data.at(-12)>.039&&data[0]<.001)
+  assert.ok(data[4]>.39)
+  assert.throws(()=>project({...input,indices:idx.subarray(0,3)},solid),/Empty/)
+  idx[0]=n
+  writeFileSync(base+'.wfp',wfp)
+  assert.throws(read,/index/)
+  idx[0]=0
+  writeFileSync(base+'.wfp',wfp)
+  writeFileSync(base+'.wfs',Buffer.alloc(1))
+  assert.throws(read,/byte count/)
+})
+
+test('thickness stops at the underside of a lip above a second pool',()=>{
+  const position=new Float32Array(16*6),indices=[]
+  for(const [l,y] of [.14,.09,0,-.3].entries()){
+    const k=4*l
+    for(let i=0;i<4;i++)position.set([i%2*2-1,.5-2*(i>>1),y],6*(k+i))
+    if(l%2)indices.push(k,k+2,k+1,k+2,k+3,k+1)
+    else indices.push(k,k+1,k+2,k+2,k+1,k+3)
+  }
+  const data=project({position,indices,fields:new Float32Array(144),air:new Float32Array(16),
+    life:new Float32Array(16)},{at:()=>1})
+  assert.ok(Math.abs(data[4]-.05)<1e-5)
+})

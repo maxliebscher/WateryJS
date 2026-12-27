@@ -10,28 +10,7 @@ import {reconstruct} from '../src/foam-surface.js'
 import {rockFilm} from '../examples/rock-film.js'
 import {liquid} from '../tools/foam/liquid.mjs'
 
-test('sample cache is bounded, valid and has a changing 3D surface',()=>{
-  const base='public/wet-foam/'
-  const meta=JSON.parse(readFileSync(base+'index.json'))
-  const net=surfaceNet(meta.res)
-  let bytes=0,peak=0
-  for(let i=0;i<meta.frames;i++){
-    const packed=readFileSync(base+String(i).padStart(5,'0')+'.wfc')
-    bytes+=packed.length
-    const frame=readFoamFrame(Uint8Array.from(gunzipSync(packed)).buffer)
-    assert.equal(frame.frame,i)
-    assert.equal(frame.res,meta.res)
-    peak=Math.max(peak,frame.bubbles.length/4)
-    for(let j=3;j<frame.bubbles.length;j+=4){
-      const r=frame.bubbles[j]&1023
-      assert.ok(r>=50&&r<=1000)
-    }
-    const count=net.build(frame.density)
-    assert.ok(count>0)
-    for(let j=0;j<count;j++)assert.ok(net.indices[j]<net.vertices)
-    assert.ok(net.normal.subarray(0,net.vertices*3).every(Number.isFinite))
-  }
-  assert.ok(peak>1000&&bytes<2000000)
+test('malformed foam header is rejected',()=>{
   assert.throws(()=>readFoamFrame(new ArrayBuffer(16)),/Invalid/)
 })
 
@@ -71,6 +50,8 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
     assert.ok(points[i+3]>=.0005&&points[i+3]<=.01)
     assert.ok([0,1,2].includes(points[i+8]))
   }
+  const coarse=surfaceNet(12)
+  let previous,changing=false
   run('b',6)
   run('b',12,'--resume')
   for(let i=0;i<12;i++){
@@ -83,12 +64,28 @@ test('checkpoint continuation matches uninterrupted water and bubble bytes',t=>{
     assert.equal(frame.vertical.length,frame.markers.length/4)
     assert.equal(frame.airMotion.length,frame.bubbles.length)
     assertClosed(net,frame,volume)
+    // WFC2 ends immediately after the high-water marks. Exercise
+    // legacy decoding with a fresh bake instead of shipping two caches.
+    const raw=gunzipSync(packed)
+    const legacy=raw.subarray(0,228+frame.density.length+frame.bubbles.byteLength)
+    legacy.write('WFC2')
+    const old=readFoamFrame(Uint8Array.from(legacy).buffer)
+    assert.equal(old.film,null)
+    assertClosed(net,old)
+    const count=coarse.build(old.density)
+    assert.ok(count>0)
+    for(let k=0;k<count;k++)assert.ok(coarse.indices[k]<coarse.vertices)
+    assert.ok(coarse.normal.subarray(0,coarse.vertices*3).every(Number.isFinite))
+    if(previous&&count!==previous)changing=true
+    previous=count
     for(let j=3;j<frame.bubbles.length;j+=4){
-      if((frame.bubbles[j]&1023)>300)large++
+      const radius=frame.bubbles[j]&1023
+      assert.ok(radius>=50&&radius<=1000)
+      if(radius>300)large++
       total++
     }
   }
-  assert.ok(total>0&&large/total<.3)
+  assert.ok(changing&&total>0&&large/total<.3)
 })
 
 function assertClosed(net,frame,volume){
@@ -112,16 +109,6 @@ function assertClosed(net,frame,volume){
   }
   for(const uses of edges.values())assert.equal(uses,2)
 }
-
-test('legacy volume reconstructs as a closed film surface',()=>{
-  const net=reconstruct(20,true)
-  for(const name of ['00000','00013','00022','00039']){
-    const data=gunzipSync(readFileSync('public/wet-foam/'+name+'.wfc'))
-    const frame=readFoamFrame(Uint8Array.from(data).buffer)
-    assert.equal(frame.film,null)
-    assertClosed(net,frame)
-  }
-})
 
 test('rock film drains downhill and evaporates without a source',()=>{
   const film=rockFilm(),dry=new Uint8Array(42*42*22)
