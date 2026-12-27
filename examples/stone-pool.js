@@ -71,6 +71,7 @@ export function rock(scene,quality,dry){
     stone.mesh.material.vertexColors=true
   }
   scene.add(stone.mesh)
+  if(dry) efflorescence(scene,stone.mesh.geometry,quality==='low')
   let water
   if(!dry){
     scene.background=new T.Color(0xc0d6df)
@@ -80,7 +81,10 @@ export function rock(scene,quality,dry){
   const foam=createClingingFoam({quality,height})
   if(dry) foam.wash(.194)
   else foam.surge(.169,2.4)
-  if(dry) for(let i=0;i<126;i++) foam.update(.15)
+  if(dry){
+    for(let i=0;i<126;i++) foam.update(.15)
+    foam.update=()=>{}
+  }
   else for(let i=0;i<102;i++) foam.update(.033)
   if(water){
     const advance=foam.update
@@ -114,4 +118,45 @@ function shelter(geometry){
     rgb.setXYZ(i,sky+1.94*sun,sky+1.7*sun,sky*1.35+1.34*sun)
   }
   geometry.setAttribute('color',rgb)
+}
+
+// Salt plates form in clusters along the last wet contour. Align each
+// cluster to the rendered triangle so it stays attached on pitted metal.
+function efflorescence(scene, terrain, low) {
+  const rand=randomStream(95), noise=noiseField(26)
+  const { position }=terrain.attributes, index=terrain.index
+  const p=new T.Vector3(), a=new T.Vector3(), b=new T.Vector3()
+  const normal=new T.Vector3(), up=new T.Vector3(0,1,0)
+  const shape=new T.BoxGeometry(1,1,1)
+  const mesh=new T.InstancedMesh(shape,new T.MeshLambertMaterial(),low?11500:43000)
+  const cube=new T.Object3D(), tint=new T.Color()
+  let count=0
+  for(let i=0;i<mesh.count*2 && count<mesh.count;i++){
+    const face=Math.floor(rand()*index.count/3)*3
+    p.fromBufferAttribute(position,index.getX(face))
+    a.fromBufferAttribute(position,index.getX(face+1)).sub(p)
+    b.fromBufferAttribute(position,index.getX(face+2)).sub(p)
+    const u=Math.sqrt(rand()),v=rand()
+    p.addScaledVector(a,u*v).addScaledVector(b,u*(1-v))
+    if(Math.abs(p.y-.191)>.004+.003*rand() || noise(4*p.x,6*p.z)<.33) continue
+    normal.crossVectors(a,b).normalize()
+    const size=.004+.016*rand()**3
+    for(let j=0;j<4 && count<mesh.count;j++){
+      const span=size/(1+.43*j)
+      cube.position.copy(p).addScaledVector(normal,.0027)
+      cube.position.addScaledVector(a,j*.047).addScaledVector(b,(rand()-.5)*.24)
+      cube.quaternion.setFromUnitVectors(up,normal)
+      cube.rotateY(rand()*1.57)
+      cube.rotateX(rand()*.7)
+      cube.scale.set(span,span*(.32+.43*rand()),span*.81)
+      cube.updateMatrix()
+      mesh.setMatrixAt(count,cube.matrix)
+      const l=.21+.63*rand()
+      mesh.setColorAt(count++,tint.setRGB(l*.65,l,l*1.04))
+    }
+  }
+  mesh.count=count
+  const light=new T.DirectionalLight(0xfffaf0,2.4)
+  light.position.set(-4,2,1.3)
+  scene.add(mesh,light,new T.HemisphereLight(0xebffff,0x335064,1.3))
 }
