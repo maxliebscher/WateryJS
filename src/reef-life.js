@@ -133,7 +133,7 @@ function patch(coarse=false,preview=false){
       previous=row
     }
   }
-  function finish(material,shadeBed=true,tiles=null,atlas=null){
+  function finish(material,shadeBed=true,tiles=null,atlas=null,regional=false){
     positions=positions.subarray(0,vertices*3)
     colors=colors.subarray(0,vertices*3)
     flow=flow.subarray(0,vertices)
@@ -193,6 +193,16 @@ function patch(coarse=false,preview=false){
     geo.setAttribute('bend',new BufferAttribute(flow,1))
     if(tiles)geo.setAttribute('relief',new BufferAttribute(relief,1))
     geo.computeVertexNormals()
+    // The opening already has a spatial cutoff and the eye stays put
+    // until refinement. Avoid re-binning its triangles for travel.
+    if(regional){
+      geo.computeBoundingSphere()
+      let reach=0
+      for(let i=0;i<flow.length;i++)reach=Math.max(reach,Math.abs(flow[i]))
+      geo.boundingSphere.radius+=2.02*reach+.001
+      tiles.add(new Mesh(geo,material))
+      return reefClearance(positions,index,flow)
+    }
     if(tiles){
       // Share attributes while culling individual sections of the dive.
       const bins=new Map()
@@ -1849,7 +1859,7 @@ function growHabitat(seed,light,preview,focus,group,mat){
   }
   seed=resume
   const lightField=new Uint8Array(512*320*4)
-  const clearance=finish(mat,true,group,lightField)
+  const clearance=finish(mat,true,group,lightField,focus!==null)
   return {leaves,shelters,lightField,clearance,swimSeed:seed}
 }
 
