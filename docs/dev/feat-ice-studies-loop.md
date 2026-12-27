@@ -139,3 +139,4 @@ Fresh 400 px frames of all fields at low and enlarged angles, including the two 
 
 ### Render passes
 52. Shore views of both basins at 480 px. Missing hill silhouettes, uninterrupted glare and hovering ice. Traced reflected rays against the terrain atlas. The hills now interrupt the glare, though light mode steps across their reflection and the floes still float high.
+53. White basin at 1.65 m, 512 px. Floating keels, pale bases and square corners. Interpolated host triangle heights at raft centres, extended submerged sides and darkened the waterline. The nearest slab meets the water but still has angular corners.

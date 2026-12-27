@@ -13,29 +13,33 @@ export function iceMargin(cover,size,seed,light,puddle=false){
     uv.push(2+light,anchor)
     return uv.length/2-1
   }
+  // Anchor each detail to its host triangle. Match the fixed mip and
+  // bilinear texture coordinates used for displacement in the vertex shader.
+  const spacing=1.12/(light?192:448)
+  function sample(i,j,channel=3){
+    const x=(i*spacing+.5)*n-.5,y=(j*spacing+.5)*n-.5
+    const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v
+    const k=4*(u+n*v)+channel
+    return (data[k]*(1-a)+data[k+4]*a)*(1-b)
+      +(data[k+4*n]*(1-a)+data[k+4*n+4]*a)*b
+  }
+  function elevation(i,j){
+    const wet=puddle?0:sample(i,j,2)/255
+    return (sample(i,j)-64)/255*(puddle?.042:.059-.056*wet)*size
+  }
+  function surface(x,y){
+    const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j
+    const left=elevation(i,j+1),right=elevation(i+1,j)
+    return u+v<=1?elevation(i,j)*(1-u-v)+left*v+right*u
+      :elevation(i+1,j+1)*(u+v-1)+left*(1-u)+right*(1-v)
+  }
   if(puddle){
-    // Anchor each tuft to its host triangle. Match the fixed mip and
-    // bilinear texture coordinates used for displacement in the vertex shader.
-    const spacing=1.12/(light?192:448)
-    function sample(i,j){
-      const x=(i*spacing+.5)*n-.5,y=(j*spacing+.5)*n-.5
-      const u=Math.floor(x),v=Math.floor(y),a=x-u,b=y-v
-      const k=4*(u+n*v)+3
-      return (data[k]*(1-a)+data[k+4]*a)*(1-b)
-        +(data[k+4*n]*(1-a)+data[k+4*n+4]*a)*b
-    }
-    function surface(x,y){
-      const i=Math.floor(x),j=Math.floor(y),u=x-i,v=y-j
-      const left=sample(i,j+1),right=sample(i+1,j)
-      return u+v<=1?sample(i,j)*(1-u-v)+left*v+right*u
-        :sample(i+1,j+1)*(u+v-1)+left*(1-u)+right*(1-v)
-    }
     // Bent ribbons of winter grass and angular gravel on exposed mud.
     for(let i=0;i<(light?4400:12600);i++){
       const x=r()-.5,y=.59*(r()-.5)
       const k=4*(Math.floor((x+.5)*n)+n*Math.floor((y+.5)*n))
       if(data[k]>24||Math.abs(x)>.49)continue
-      anchor=(surface(x/spacing,y/spacing)-64)/255*.042*size
+      anchor=surface(x/spacing,y/spacing)
       const t=r()*6.28
       const length=.0008+.005*r()**4,h=length*(.38+r()*.45)
       const shade=.12+.36*r()**3
@@ -71,6 +75,7 @@ export function iceMargin(cover,size,seed,light,puddle=false){
     const pieces=1+Math.floor(r()**2*6)
     for(let piece=0;piece<pieces;piece++){
       const cx=x+.011*(r()-.5),cy=y+.005*(r()-.5)
+      anchor=surface(cx/spacing,cy/spacing)
       const a=.00022+.003*r()**4,b=a*(.21+r()*.62),t=r()*Math.PI
       const c=Math.cos(t),s=Math.sin(t),sides=4+Math.floor(4*r())
       const h=.000042+a*(.023+.065*r()),shade=(.12+.27*r())*(.41+ice)
@@ -82,7 +87,7 @@ export function iceMargin(cover,size,seed,light,puddle=false){
         const dx=a*u*c-b*v*s,dy=a*u*s+b*v*c
         const rim=Math.max(0,(-.25*dx-.97*dy)/a)
         vertex(cx+dx,cy+dy,h*(.78+tilt*u+.14*Math.sin(angle*7+t)),shade*(.68+.37*v)+.47*rim)
-        vertex(cx+dx*.87,cy+dy*.87,-.00011,.048)
+        vertex(cx+dx*.96,cy+dy*.96,-h*1.6,.048)
       }
       for(let j=0;j<sides;j++){
         const p=base+2*j,q=base+2*((j+1)%sides)

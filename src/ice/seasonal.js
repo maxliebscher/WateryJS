@@ -50,7 +50,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     // Preserve the full resolution seam only in the fragment stage.
     const drop=puddle?texture(fracture,local).level(light?3:2).b.smoothstep(.001,.08).mul(damage).mul(.023)
       .mul(texture(cover,uv).level(0).r):0
-    const ground=puddle?mix(height.sub(drop),meshUV().y,meshUV().x.smoothstep(1.2,1.5)):height
+    const ground=mix(height.sub(drop),meshUV().y,meshUV().x.smoothstep(1.2,1.5))
     material.positionNode=vec3(positionLocal.xy,ground.add(positionLocal.z))
   }
   if(vessel){
@@ -279,7 +279,8 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
       const bevel=face.y.abs().smoothstep(.42,.88).oneMinus()
       const coarse=noise(positionWorld.xz.mul(.42).add(positionWorld.y))
       const inner=vec3(.21,.36,.39).mul(face.dot(vec3(-.25,.153,-.956)).mul(.38).add(.64))
-      const chipped=mix(facet,inner.add(coarse.mul(.16)),bevel)
+      const dry=positionLocal.z.add(coarse.mul(.04)).smoothstep(.0,.085)
+      const chipped=mix(facet,inner.add(coarse.mul(.16)).mul(dry.mul(.77).add(.23)),bevel)
       const glint=sky.r.smoothstep(.52,1.3).mul(micro.b).mul(.44)
       lit=mix(chipped,sky,fresnel.mul(.54).mul(bevel.oneMinus())).add(facet.mul(glint))
     }
