@@ -201,6 +201,17 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   // Use one environment on either side of the horizon. The reflected
   // solar disc and ridge are widened by the optical surface roughness.
   function radiance(dir,polished){
+    if(vessel){
+      // Broad diffused backlight and a darker return from the worktop.
+      // Share the angular source between the film, metal and background.
+      const blur=polished?.085:.19
+      const u=dir.x.add(dir.y.mul(.18)).add(.3)
+      const window=u.abs().smoothstep(.48-blur,.48+blur).oneMinus()
+        .mul(dir.y.smoothstep(-.16-blur,.04)).mul(dir.z.negate().smoothstep(.2,.6))
+      const frame=u.sub(.17).abs().smoothstep(.01,.01+blur)
+      const room=mix(vec3(.092,.077,.07),vec3(.39,.38,.37),dir.y.smoothstep(-.16,.5))
+      return room.add(vec3(.76,.74,.72).mul(window).mul(frame.mul(.49).add(.51)))
+    }
     const relief=k=>noise(dir.xz.mul(k))
     const ridge=relief(.16).mul(.074).add(relief(.92).mul(.024)).add(.021)
     const needles=light?relief(3).mul(.034):relief(4.7).mul(.042).add(relief(2.4).mul(.016))
@@ -285,7 +296,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const axis=vec3(wall.x.mul(tangent.cos()).negate(),tangent.sin(),wall.y.mul(tangent.cos()).negate())
     const bounce=v.negate().reflect(axis)
     const band=bounce.y.smoothstep(-.28,.22)
-    const highlight=bounce.dot(vec3(-.25,.153,-.956).normalize()).clamp().pow(62)
+    const highlight=radiance(bounce,true).mul(.39)
     const metal=mix(vec3(.061,.049,.043),vec3(.53,.51,.49),band)
       .mul(facing.mul(.42).add(.73)).add(highlight).add(micro.b.mul(.02))
     const tide=d.add(noise(p.mul(.81)).mul(.005))
