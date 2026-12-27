@@ -17,6 +17,11 @@ test('reef sections share finite buffers and shoals rewind without rebuilding ge
     assert.equal(g.attributes.position,attributes.position)
     assert.equal(g.index.count%3,0)
     assert.ok(g.index.array.every(i=>i<attributes.position.count))
+    const indices=g.index.array
+    for(let i=0;i<indices.length;i+=3){
+      const a=indices[i],b=indices[i+1],c=indices[i+2]
+      assert.ok(a!==b&&a!==c&&b!==c)
+    }
     const {center,radius}=g.boundingSphere
     assert.ok(Number.isFinite(radius))
     const {position,bend}=attributes

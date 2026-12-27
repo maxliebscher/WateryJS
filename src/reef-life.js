@@ -76,7 +76,7 @@ function patch(coarse=false,preview=false){
     result.set(array)
     return result
   }
-  function grid(n,m,c,point,loop=true){
+  function grid(n,m,c,point,loop=true,poles=false){
     if(preview&&loop){
       // Keep every colony and every random draw. Coarsen only the
       // parameter grids so a finer mesh can replace them in place.
@@ -86,7 +86,8 @@ function patch(coarse=false,preview=false){
       n=Math.max(3,Math.round(n*.68))
       if(m>=5)m=Math.ceil(m*.68)
     }
-    const base=vertices, width=loop?n:n+1
+    if(poles)m=Math.max(2,Math.round(m))
+    const width=loop?n:n+1
     const count=width*(Math.floor(m)+1)
     if(vertices+count>flow.length){
       const size=Math.max(vertices+count,1024,Math.ceil(flow.length*1.6))
@@ -97,26 +98,39 @@ function patch(coarse=false,preview=false){
     }
     const needed=used+6*n*Math.floor(m)
     if(needed>index.length)index=grow(index,Math.max(needed,2048,Math.ceil(index.length*1.6)))
-    for(let j=0;j<=m;j++)for(let i=0;i<width;i++){
-      const [p,k=1,bend=0,skin=0,tone=c]=point(i/n,j/m)
-      const v=vertices++,offset=3*v
-      positions[offset]=p.x
-      positions[offset+1]=p.y
-      positions[offset+2]=p.z
-      colors[offset]=tone.r*k
-      colors[offset+1]=tone.g*k
-      colors[offset+2]=tone.b*k
-      flow[v]=bend
-      relief[v]=skin
-      if(j&&(loop||i<n)){
-        const a=base+j*width+i,b=i+1===width?a-i:a+1
-        index[used++]=a-width
-        index[used++]=a
-        index[used++]=b
-        index[used++]=b
-        index[used++]=b-width
-        index[used++]=a-width
+    // Join each end of a closed mound in one fan with a shared normal.
+    let previous
+    for(let j=0;j<=m;j++){
+      const row=vertices, single=poles&&(j===0||j===m)
+      for(let i=0;i<(single?1:width);i++){
+        const [p,k=1,bend=0,skin=0,tone=c]=point(i/n,j/m)
+        const v=vertices++,offset=3*v
+        positions[offset]=p.x
+        positions[offset+1]=p.y
+        positions[offset+2]=p.z
+        colors[offset]=tone.r*k
+        colors[offset+1]=tone.g*k
+        colors[offset+2]=tone.b*k
+        flow[v]=bend
+        relief[v]=skin
       }
+      if(j)for(let i=0;i<n;i++){
+        const next=i+1===width?0:i+1
+        const a=previous+(poles&&j===1?0:i)
+        const b=previous+(poles&&j===1?0:next)
+        const left=row+(single?0:i),right=row+(single?0:next)
+        if(left!==right){
+          index[used++]=a
+          index[used++]=left
+          index[used++]=right
+        }
+        if(a!==b){
+          index[used++]=right
+          index[used++]=b
+          index[used++]=a
+        }
+      }
+      previous=row
     }
   }
   function finish(material,shadeBed=true,tiles=null,atlas=null){
@@ -381,7 +395,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     grid(sides,sides/2,c,(u,t)=>{
       const a=u*tau,b=(t-.5)*PI
       return [rockPoint(p,r,h,s,a,b),.27+t*t]
-    })
+    },true,true)
   }
   // Erosion leaves shallow ledges with a broken, undercut lip. Keep
   // broad rubble low enough to expose the next tier of living colonies.
@@ -406,7 +420,7 @@ export function createReefLife({seed=423,light=false,preview=false}={}){
     grid(detailed?28:light?10:16,detailed?10:6,c,(u,t)=>{
       const q=shelfPoint(o,r,h,s,tau*u,t)
       return [q,(.46+.76*t)*(.81+.19*cos(18*t+s)),0,.53]
-    })
+    },true,true)
   }
   function rod(p,q,r,end,c,n=6,gain=1,bend=0){
     const dir=q.clone().sub(p).normalize()
