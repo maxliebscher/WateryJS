@@ -448,24 +448,31 @@ function growHabitat(seed,light,preview,focus,group,mat){
       const o=p.clone().add(radial(2.4*j,.28*r,j*r*.14)),s=rand()*6
       // Close the lip by winding back towards the support. Concentrate
       // samples around the bend and blend the pale growth band into it.
-      const near=p.z>-.95&&r>.17
-      const segments=near?(light?42:66):r<.13?16:24
-      const chalk=c.clone().lerp(new Color(0xffecc9),.63)
+      const near=p.z> -1.65&&r>.17
+      const segments=near?(light?54:96):r<.13?20:36
+      const chalk=c.clone().lerp(new Color(0xffecc9),.42)
       const dead=new Color(0x937760),turf=new Color(0x676629)
       const edgePoint=(a,t)=>{
         const reach=sin(PI*t)
         const scallop=sin(4*a+s+reach*.92)+.44*sin(9*a-2*s+reach)
         const radius=r*(1-j*.105)*reach*(1+.092*scallop+.07*sin(3*a+s))
-        const warp=.13+.16*sin(a+s)+.11*scallop*reach+.028*sin(14*a+s)
-        const thick=.043+.014*sin(7*a+s)+.023*reach**9
-        return o.clone().add(radial(a,radius,radius*warp+r*thick*cos(PI*t)))
+        // Taper from the base, then roll a swollen lip back underneath.
+        // Radial septa broaden on the lower face and die into the rim.
+        const side=cos(PI*t)
+        const rib=cos((near?19:8)*a+.62*sin(a*5+s)+reach)
+        const rim=reach**18
+        const warp=.13+.16*sin(a+s)+.11*scallop*reach+.023*sin(11*a+s)
+        const thick=.06-.029*reach+.01*sin(7*a+s)*reach+.017*rim
+        const septa=(t>.5?-.023:.012)*rib*reach*(1-rim)
+        const h=thick*Math.tanh(6*side)+septa+.026*rim
+        return o.clone().add(radial(a,radius,radius*warp+r*h))
       }
-      grid(segments,near?22:8,c,(u,t)=>{
-        const a=u*tau,reach=sin(PI*t),edge=reach**38
+      grid(segments,near?26:10,c,(u,t)=>{
+        const a=u*tau,reach=sin(PI*t),edge=reach**24
         const loss=sin(3*a+s+reach*2)+.32*sin(9*a-s)+.18*cos(15*a+6*t)
-        const tone=loss>1.17?(reach<.82?turf:dead):edge>.74||loss>1.08?chalk:c
+        const tone=loss>1.17?(reach<.82?turf:dead):edge>.65||loss>1.08?chalk:c
         const bands=.13*cos(46*reach+sin(5*a+s))+.07*cos(81*reach+sin(9*a))
-        return [edgePoint(a,t),(.23+.82*reach+.39*edge+bands)*(t>.5?.54:1),0,.94,tone]
+        return [edgePoint(a,t),(.23+.82*reach+.27*edge+bands)*(t>.5?.54:1),0,.94,tone]
       })
       // Small raised calices along the living growth front.
       if(near&&!light&&!preview)for(let k=0;k<57;k++){
