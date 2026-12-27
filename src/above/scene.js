@@ -40,6 +40,15 @@ vec2 saltPans(vec2 q,vec4 n){
   float panEdge=max(confluence(pan,tongue,72.),-rimBar);
   return vec2(basin,panEdge);
 }
+vec2 tidalUV(vec2 p,vec4 n,vec4 f,vec4 region){
+    vec2 flood=p+193.*n.xy+9.*f.zw+noiseAt(p/624.).yx*57.+vec2(53.*sin(.009*p.y),0.);
+    float coastScale=smoothstep(740.,2150.,abs(p.x));
+    flood+=vec2(0.,coastScale*(688.*region.x+237.*sin(.002*p.x)));
+    float inland=smoothstep(701.,1588.,flood.y);
+    flood+=vec2(inland*region.z*573.,0.);
+    float bankX=abs(4096.*fract((flood.x+1024.)/4096.)-2048.)-1024.;
+    return vec2(-bankX,flood.y);
+}
 float bed(vec2 p,float place,vec4 n,vec4 f){
   vec4 region=noiseAt(p/12417.+vec2(.127*place,.367));
   float farField=smoothstep(530.,2650.,length(p));
@@ -71,17 +80,12 @@ float bed(vec2 p,float place,vec4 n,vec4 f){
     return min(min(beach+scour,head*.113),.52*(mole(p)-9.+3.*f.z));
   }
   if(place<1.5){
-    vec2 flood=p+193.*n.xy+9.*f.zw+noiseAt(p/624.).yx*57.+vec2(53.*sin(.009*p.y),0.);
-    float coastScale=smoothstep(740.,2150.,abs(p.x));
-    flood+=vec2(0.,coastScale*(688.*region.x+237.*sin(.002*p.x)));
-    float inland=smoothstep(701.,1588.,flood.y);
-    flood+=vec2(inland*region.z*573.,0.);
-    float bankX=abs(4096.*fract((flood.x+1024.)/4096.)-2048.)-1024.;
-    vec2 catchUV=vec2(-bankX,1024.-abs(flood.y-1024.));
-    float creek=(255.*basin(catchUV).r-64.)/32.;
-    float level=-.46+.98*n.w+.26*f.x-.00034*flood.y;
-    float seaEdge=-.017*(flood.y+206.+155.*n.z+66.*sin(p.x*.006));
-    float margin=smoothstep(1268.,1890.,flood.y);
+    vec2 catchUV=tidalUV(p,n,f,region);
+    float north=catchUV.y;
+    float creek=(255.*basin(vec2(catchUV.x,1024.-abs(north-1024.))).r-64.)/32.;
+    float level=-.46+.98*n.w+.26*f.x-.00034*north;
+    float seaEdge=-.017*(north+206.+155.*n.z+66.*sin(p.x*.006));
+    float margin=smoothstep(1268.,1890.,north);
     return max(seaEdge,max(level,creek-4.*margin));
   }
   if(place<2.5){
@@ -413,16 +417,12 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   }
   vec3 deep=vec3(.012,.095,.15);
   vec3 absorb=vec3(.38,.16,.135);
-  // Backtrace along a curving plume. Its cross section spreads as the
-  // current slows, with separate sources for the two tidal outlets.
+  // Shared offshore eddies provide the background to each outlet jet.
   float delta=smoothstep(1.,2.,place);
   vec2 drift=mix(vec2(-.49,-.29),vec2(.37,-.63),delta)*t;
   float run=max(0.,-p.y-mix(151.,270.,delta));
   float bend=mix(38.-run*.86,176.+run*.58,delta);
   float mouth=p.x-bend-68.*n.y-94.*sin(.006*run);
-  float jet=mix(min(abs(mouth),abs(mouth-639.)),abs(mouth),delta);
-  float halfWidth=mix(74.,246.,delta)+.49*run;
-  float plume=exp(-jet/halfWidth)*(1.-smoothstep(740.,2050.,run));
   vec4 gyre=noiseAt((p-drift)/7417.+vec2(place*.256,.4));
   vec2 current=p+vec2(318.*place,0.)-drift+vec2(57.,22.)*n.xy+gyre.xy*312.;
   current+=vec2(p.y*(.11+.19*gyre.z),0.);
@@ -431,9 +431,7 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
   vec4 flow=noiseAt((current+eddy.xy*44.)/vec2(720.,2150.));
   float silt=smoothstep(-.27,.34,flow.x+.35*flow.y+.19*eddy.z-.000085*p.y-.06+.48*gyre.y);
   if(place>.5 && place<3.5){
-    float outflow=smoothstep(-40.,315.,-p.y);
-    float splay=plume*(.72+.38*eddy.z+.53*flow.x);
-    float suspended=mix(.13*silt,.08*silt+.87*splay,outflow);
+    float suspended=.13*silt;
     bottom=vec3(.42,.384,.29);
     deep=mix(vec3(.053,.151,.142),vec3(.52,.46,.32),suspended*(1.-smoothstep(2.1,2.9,place)));
     absorb=vec3(1.47,1.05,1.22);
@@ -444,12 +442,27 @@ vec3 shade(vec2 uv,vec4 cam,vec4 env){
     float bloom=smoothstep(.03,.38,eddy.w*.25+algae.w)*front;
     deep=mix(deep,vec3(.315,.41,.162),bloom*.35*(1.-smoothstep(786.,2340.,run)));
     deep*=.89+.14*front;
-    float seam=smoothstep(.35,.38,plume+.26*eddy.y+.14*flow.x);
-    deep=mix(deep,vec3(.497,.49,.376),seam*.27*smoothstep(0.,176.,run));
   }
   if(place>.5 && place<1.5){
-    vec2 throat=p+193.*n.xy+9.*f.zw+noiseAt(p/624.).yx*57.;
-    float offset=throat.x+53.*sin(.009*p.y);
+    vec4 catchRegion=noiseAt(p/12417.+vec2(.127*place,.367));
+    vec2 throat=tidalUV(p,n,f,catchRegion);
+    // Backtrace ebb flow through the same cross section used by the
+    // spill tree. Each active outlet injects its own suspended load.
+    float travel=max(0.,-throat.y-208.);
+    float spread=1.+.004*travel;
+    float inletX=throat.x+travel*(.56+.49*eddy.z+.24*flow.x);
+    float delivery=0.;
+    if(travel>0. && travel<2400.){
+      for(int k=-3;k<=3;k++){
+        float tap=float(k);
+        float depth=basin(vec2(inletX+tap*14.*spread,-210.)).r;
+        delivery+=max(0.,depth-.25)*(1.-abs(tap)*.24);
+      }
+    }
+    float ebbLoad=sat(delivery*.59+.28*eddy.w+.16*flow.w)*exp(-travel*.00184);
+    vec3 tidalSea=mix(vec3(.041,.177,.176),vec3(.598,.487,.302),ebbLoad);
+    deep=mix(deep,tidalSea,.87*smoothstep(.0,92.,travel));
+    float offset=throat.x;
     float influence=smoothstep(.15,1.3,d)*smoothstep(-295.,-89.,p.y);
     float velocity=.16+.72*smoothstep(.22,2.4,d);
     vec2 ebb=vec2(offset,throat.y+t*velocity);

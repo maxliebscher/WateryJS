@@ -73,6 +73,19 @@ fn saltPans( q: vec2f, n: vec4f ) -> vec2f {
 
 }
 
+fn tidalUV( p: vec2f, n: vec4f, f: vec4f, region: vec4f ) -> vec2f {
+
+	var flood: vec2f = ( ( ( p + ( 193. * n.xy ) ) + ( 9. * f.zw ) ) + ( noiseAt( p / 624. ).yx * 57. ) ) + vec2f( 53. * sin( .009 * p.y ), 0. );
+	let coastScale: f32 = smoothstep( 740., 2150., abs( p.x ) );
+	flood += vec2f( 0., coastScale * ( ( 688. * region.x ) + ( 237. * sin( .002 * p.x ) ) ) );
+	let inland: f32 = smoothstep( 701., 1588., flood.y );
+	flood += vec2f( ( inland * region.z ) * 573., 0. );
+	let bankX: f32 = abs( ( 4096. * fract( ( flood.x + 1024. ) / 4096. ) ) - 2048. ) - 1024.;
+
+	return vec2f( -bankX, flood.y );
+
+}
+
 fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	let region: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
@@ -111,17 +124,12 @@ fn bed( p: vec2f, place: f32, n: vec4f, f: vec4f ) -> f32 {
 
 	if ( place < 1.5 ) {
 
-		var flood: vec2f = ( ( ( p + ( 193. * n.xy ) ) + ( 9. * f.zw ) ) + ( noiseAt( p / 624. ).yx * 57. ) ) + vec2f( 53. * sin( .009 * p.y ), 0. );
-		let coastScale: f32 = smoothstep( 740., 2150., abs( p.x ) );
-		flood += vec2f( 0., coastScale * ( ( 688. * region.x ) + ( 237. * sin( .002 * p.x ) ) ) );
-		let inland: f32 = smoothstep( 701., 1588., flood.y );
-		flood += vec2f( ( inland * region.z ) * 573., 0. );
-		let bankX: f32 = abs( ( 4096. * fract( ( flood.x + 1024. ) / 4096. ) ) - 2048. ) - 1024.;
-		let catchUV: vec2f = vec2f( -bankX, 1024. - abs( flood.y - 1024. ) );
-		let creek: f32 = ( ( 255. * basin( catchUV ).r ) - 64. ) / 32.;
-		let level: f32 = ( ( -.46 + ( .98 * n.w ) ) + ( .26 * f.x ) ) - ( .00034 * flood.y );
-		let seaEdge: f32 = -.017 * ( ( ( flood.y + 206. ) + ( 155. * n.z ) ) + ( 66. * sin( p.x * .006 ) ) );
-		let margin: f32 = smoothstep( 1268., 1890., flood.y );
+		let catchUV: vec2f = tidalUV( p, n, f, region );
+		let north: f32 = catchUV.y;
+		let creek: f32 = ( ( 255. * basin( vec2f( catchUV.x, 1024. - abs( north - 1024. ) ) ).r ) - 64. ) / 32.;
+		let level: f32 = ( ( -.46 + ( .98 * n.w ) ) + ( .26 * f.x ) ) - ( .00034 * north );
+		let seaEdge: f32 = -.017 * ( ( ( north + 206. ) + ( 155. * n.z ) ) + ( 66. * sin( p.x * .006 ) ) );
+		let margin: f32 = smoothstep( 1268., 1890., north );
 
 		return max( seaEdge, max( level, creek - ( 4. * margin ) ) );
 
@@ -591,17 +599,13 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 	var deep: vec3f = vec3f( .012, .095, .15 );
 	var absorb: vec3f = vec3f( .38, .16, .135 );
 
-	// Backtrace along a curving plume. Its cross section spreads as the
-	// current slows, with separate sources for the two tidal outlets.
+	// Shared offshore eddies provide the background to each outlet jet.
 
 	let delta: f32 = smoothstep( 1., 2., place );
 	let drift: vec2f = mix( vec2f( -.49, -.29 ), vec2f( .37, -.63 ), delta ) * t;
 	let run: f32 = max( 0., -p.y - mix( 151., 270., delta ) );
 	let bend: f32 = mix( 38. - ( run * .86 ), 176. + ( run * .58 ), delta );
 	let mouth: f32 = ( ( p.x - bend ) - ( 68. * n.y ) ) - ( 94. * sin( .006 * run ) );
-	let jet: f32 = mix( min( abs( mouth ), abs( mouth - 639. ) ), abs( mouth ), delta );
-	let halfWidth: f32 = mix( 74., 246., delta ) + ( .49 * run );
-	let plume: f32 = exp( -jet / halfWidth ) * ( 1. - smoothstep( 740., 2050., run ) );
 	let gyre: vec4f = noiseAt( ( ( p - drift ) / 7417. ) + vec2f( place * .256, .4 ) );
 	var current: vec2f = ( ( ( p + vec2f( 318. * place, 0. ) ) - drift ) + ( vec2f( 57., 22. ) * n.xy ) ) + ( gyre.xy * 312. );
 	current += vec2f( p.y * ( .11 + ( .19 * gyre.z ) ), 0. );
@@ -612,9 +616,7 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 
 	if ( ( place > .5 ) && ( place < 3.5 ) ) {
 
-		let outflow: f32 = smoothstep( -40., 315., -p.y );
-		let splay: f32 = plume * ( ( .72 + ( .38 * eddy.z ) ) + ( .53 * flow.x ) );
-		let suspended: f32 = mix( .13 * silt, ( .08 * silt ) + ( .87 * splay ), outflow );
+		let suspended: f32 = .13 * silt;
 		bottom = vec3f( .42, .384, .29 );
 		deep = mix( vec3f( .053, .151, .142 ), vec3f( .52, .46, .32 ), suspended * ( 1. - smoothstep( 2.1, 2.9, place ) ) );
 		absorb = vec3f( 1.47, 1.05, 1.22 );
@@ -628,15 +630,38 @@ fn shade( uv: vec2f, cam: vec4f, env: vec4f ) -> vec3f {
 		let bloom: f32 = smoothstep( .03, .38, ( eddy.w * .25 ) + algae.w ) * front;
 		deep = mix( deep, vec3f( .315, .41, .162 ), ( bloom * .35 ) * ( 1. - smoothstep( 786., 2340., run ) ) );
 		deep *= .89 + ( .14 * front );
-		let seam: f32 = smoothstep( .35, .38, ( plume + ( .26 * eddy.y ) ) + ( .14 * flow.x ) );
-		deep = mix( deep, vec3f( .497, .49, .376 ), ( seam * .27 ) * smoothstep( 0., 176., run ) );
 
 	}
 
 	if ( ( place > .5 ) && ( place < 1.5 ) ) {
 
-		let throat: vec2f = ( ( p + ( 193. * n.xy ) ) + ( 9. * f.zw ) ) + ( noiseAt( p / 624. ).yx * 57. );
-		let offset: f32 = throat.x + ( 53. * sin( .009 * p.y ) );
+		let catchRegion: vec4f = noiseAt( ( p / 12417. ) + vec2f( .127 * place, .367 ) );
+		let throat: vec2f = tidalUV( p, n, f, catchRegion );
+
+		// Backtrace ebb flow through the same cross section used by the
+		// spill tree. Each active outlet injects its own suspended load.
+
+		let travel: f32 = max( 0., -throat.y - 208. );
+		let spread: f32 = 1. + ( .004 * travel );
+		let inletX: f32 = throat.x + ( travel * ( ( .56 + ( .49 * eddy.z ) ) + ( .24 * flow.x ) ) );
+		var delivery: f32 = 0.;
+
+		if ( ( travel > 0. ) && ( travel < 2400. ) ) {
+
+			for ( var k: i32 = -3; k <= 3; k = k + 1 ) {
+
+				let tap: f32 = f32( k );
+				let depth: f32 = basin( vec2f( inletX + ( ( tap * 14. ) * spread ), -210. ) ).r;
+				delivery += max( 0., depth - .25 ) * ( 1. - ( abs( tap ) * .24 ) );
+
+			}
+
+		}
+
+		let ebbLoad: f32 = sat( ( ( delivery * .59 ) + ( .28 * eddy.w ) ) + ( .16 * flow.w ) ) * exp( -travel * .00184 );
+		let tidalSea: vec3f = mix( vec3f( .041, .177, .176 ), vec3f( .598, .487, .302 ), ebbLoad );
+		deep = mix( deep, tidalSea, .87 * smoothstep( .0, 92., travel ) );
+		let offset: f32 = throat.x;
 		let influence: f32 = smoothstep( .15, 1.3, d ) * smoothstep( -295., -89., p.y );
 		let velocity: f32 = .16 + ( .72 * smoothstep( .22, 2.4, d ) );
 		let ebb: vec2f = vec2f( offset, throat.y + ( t * velocity ) );
