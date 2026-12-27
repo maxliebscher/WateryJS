@@ -185,7 +185,25 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     return sky.add(vec3(1,.72,.41).mul(sun.pow(85).mul(.63).add(sun.pow(polished?1760:3200).mul(3.2))))
   }
   const backgroundNode=radiance(positionWorldDirection.normalize(),false)
-  const sky=radiance(v.negate().reflect(normal),true)
+  const reflected=v.negate().reflect(normal)
+  let sky=radiance(reflected,true)
+  if(relief&&!puddle){
+    // Trace the reflected direction against the same bed that displaces
+    // the bank. March from far to near so nearer slopes occlude far ones.
+    const count=light?6:11
+    let bank=sky
+    for(let i=count;i>0;i--){
+      const distance=.61*(i/count)**1.5
+      const point=p.add(reflected.xz.mul(distance))
+      const section=texture(cover,point).level(light?3:2)
+      const hill=section.a.sub(64/255).mul(.059)
+      const above=hill.sub(reflected.y.mul(distance)).sub(positionWorld.y.div(size))
+      const hit=above.smoothstep(-.0008,.001).mul(section.b.oneMinus())
+      const land=texture(bed,point).level(light?3:2).rgb.mul(.84)
+      bank=mix(bank,land,hit).toVar()
+    }
+    sky=bank
+  }
   const fresnel=normal.dot(v).clamp().oneMinus().pow(5).mul(.982).add(.018)
   col=mix(col,sky,fresnel).toVar()
   if(cover)col=col.add(mask.g.mul(cracks).mul(.35)).toVar()

@@ -121,3 +121,21 @@ Fresh 384 px low and enlarged views of every field, including both basins. Cut t
 The full run passed 448 tests. Seven focused tests passed again after the last plate edits. Chromium rendered all four fields in software WebGL 2 and software WebGPU. The final broken shelf was checked again in WebGPU.
 
 Timed the overhead lake at 1280 × 720 with a small camera translation and a synchronous one-pixel readback per frame. A first light run overlapped WebGPU checks, so both modes were measured again after other work stopped. Discarded the first sample in each mode (6934 and 3804 ms). High took 1579, 1381, 1393, 1146, 1569 and 1491 ms, median 1442 ms. Light took 1440, 829, 969, 595, 646 and 736 ms, median 782.5 ms. Software results include synchronization and cannot validate the hardware budget.
+
+## Fifth review
+
+Fresh 400 px frames of all fields at low and enlarged angles, including the two 1.65 m basin cameras. Cut the basin study first. At water height the scene loses its sense of scale because hill reflections are missing, raft edges hover and the near water repeats.
+
+1. The hills fail to interrupt reflected sky and sun.
+2. Rafts lack waterline contact and have long straight edges.
+3. Identical directional ripples extend across ice and open water.
+4. Green water goes blank between the drift and the banks.
+5. The white basin reads as an even frosted sheet up to the lead.
+6. The puddle terraces still resemble grooves moulded into a single surface.
+7. Leaves become blurry colour patches near the camera.
+8. The vessel has the same distant landscape lighting as a lake, with no backlit surround.
+9. Gas columns look like evenly spaced rings viewed from above.
+10. Snow and hoar appear as isolated white knots without trailing grains.
+
+### Render passes
+52. Shore views of both basins at 480 px. Missing hill silhouettes, uninterrupted glare and hovering ice. Traced reflected rays against the terrain atlas. The hills now interrupt the glare, though light mode steps across their reflection and the floes still float high.
