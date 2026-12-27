@@ -25,7 +25,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
   }
   const margin=lake?frostFlowers(grain,size,seed,light):relief?iceMargin(cover,size,seed,light,puddle):null
   if(margin)owned.push(margin)
-  const damage=uniform(0),advance=uniform(0),hit=uniform(new T.Vector2())
+  const damage=uniform(0),elapsed=uniform(0),advance=uniform(0),hit=uniform(new T.Vector2())
   const plates=puddle&&relief?impactPlates(seed):null
   if(plates)owned.push(plates.geometry)
   let fracture
@@ -388,7 +388,19 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     const seam=cell.g.mul(front).mul(micro.b.add(.25))
     const shard=texture(bed,p.add(shift).add(delta.mul(fall).mul(.73))).rgb
       .mul(cell.b.mul(.8).add(.43)).add(sky.mul(.29))
-    const water=vec3(.006,.013,.011).add(micro.b.mul(.013)).add(sky.mul(fresnel))
+    // Pressure and rebound launch short wave packets across the gap.
+    const radius=delta.length().max(.0001)
+    const radial=delta.div(radius)
+    const travel=radius.sub(elapsed.mul(.51))
+    const rebound=radius.sub(elapsed.sub(.32).mul(.39))
+    const pulse=x=>x.mul(209).sin().mul(x.mul(x).mul(-91).exp())
+    const wave=pulse(travel).mul(.21).add(pulse(rebound).mul(.12))
+    const ripple=radial.mul(wave).add(micro.rg.sub(.5).mul(.12))
+    const wetNormal=vec3(ripple.x,1,ripple.y).normalize()
+    const reflection=radiance(v.negate().reflect(wetNormal),true)
+    const sheen=wetNormal.dot(v).clamp().oneMinus().pow(5).mul(.98).add(.02)
+    const mud=texture(bed,p.add(ripple.mul(.034))).rgb
+    const water=mix(vec3(.003,.012,.009).add(mud.mul(.055)),reflection,sheen)
     const edge=opening.mul(opening.oneMinus()).mul(.46)
     col=mix(col,shard,cell.a.oneMinus().mul(damage))
     col=mix(col.add(frost.mul(seam)),water,opening).add(frost.mul(edge))
@@ -534,7 +546,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     material.colorNode=mix(material.colorNode,face,u.smoothstep(3,3.8))
   }
   let split=Infinity,release=Infinity
-  function reset(){plates?.pose(0,0,0,0);damage.value=0;advance.value=0;split=release=Infinity}
+  function reset(){plates?.pose(0,0,0,0);damage.value=0;elapsed.value=0;advance.value=0;split=release=Infinity}
   function step(x,z){
     if(!Number.isFinite(x)||!Number.isFinite(z))throw RangeError('Invalid load position')
     reset()
@@ -550,6 +562,7 @@ export async function createSeasonalIce({kind='lake',seed=6138,quality='high',br
     return release
   }
   function update(seconds){
+    elapsed.value=Math.min(2,Math.max(0,seconds-release))
     advance.value=ramp(0,.19,seconds-split)
     damage.value=ramp(0,.29,seconds-release)
     plates?.pose(hit.value.x,hit.value.y,thickness.value,damage.value,seconds-release)

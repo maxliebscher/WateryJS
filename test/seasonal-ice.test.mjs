@@ -139,3 +139,16 @@ test('winter skyline preserves three seeded crown bands and open sky',async()=>{
   }
   assert.ok(data.subarray(-width*4).every(value=>value===0))
 })
+
+test('puddle pieces rebound after release and replay on a reverse seek',async()=>{
+  const {impactPlates}=await import('../src/ice/plates.js')
+  const plates=impactPlates(6138)
+  const buffer=plates.geometry.attributes.position.array
+  plates.pose(0,0,.014,1,.31)
+  const depressed=buffer.slice()
+  plates.pose(0,0,.014,1,.53)
+  assert.ok(buffer.some((v,i)=>i%3===2&&v>depressed[i]+.012))
+  plates.pose(0,0,.014,1,.31)
+  assert.deepEqual(buffer,depressed)
+  plates.geometry.dispose()
+})

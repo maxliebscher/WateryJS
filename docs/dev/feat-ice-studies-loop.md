@@ -262,3 +262,4 @@ Inspected all four fixed views from low angles and in detail at 368 to 400 px. C
 ### Render passes
 89. Puddle 448 px enlarged and near water level. Centre pivots, hovering outer edges and identical inward motion. Located the furthest support of each clipped outer prism and rotated about that line. Perimeter contact improves while the core still disappears too abruptly.
 90. Puddle 368 and 416 px, playback from 0.77 to 2 seconds. Instant stop, missing buoyancy and a sealed opening after recovery. Used damped heave with mass from thickness and support span. Separated the central pieces after the first playback. Plates settle at different rates with a visible gap. Contact remains approximate.
+91. Low puddle 416 px at 0.74, 0.82 and 1.02 seconds. Black water, no moving reflection and unchanged bed. Two pressure pulses perturb the water normal and the transmitted mud sample. A short highlight now crosses the exposed water. Added a heave and reverse seek regression.
