@@ -457,9 +457,18 @@ function growHabitat(seed,light,preview,focus,group,mat){
     if(o.z>-.35&&o.z<1.46&&Math.abs(o.x-10)<1.9)reefFaces.push({p:o,r,h,s,shelf:true})
     const detailed=gardenShelf(o,r)
     if(detailed)shelves.push({o,r,h,s})
-    grid(detailed?28:light?10:16,detailed?10:6,c,(u,t)=>{
+    const exposed=o.x<2.8&&o.z<-.62&&o.z> -5.8&&r>.19
+    const chalk=exposed?new Color(0xc8be8c):c
+    const turf=exposed?new Color(0x447750):c
+    grid(detailed?28:exposed?24:light?10:16,detailed||exposed?10:6,c,(u,t)=>{
       const q=shelfPoint(o,r,h,s,tau*u,t)
-      return [q,(.46+.76*t)*(.81+.19*cos(18*t+s)),0,.53]
+      const gain=(.46+.76*t)*(.81+.19*cos(18*t+s))
+      if(!exposed)return [q,gain,0,.53]
+      const stain=sin(16*q.x+4*q.z)+.68*sin(23*q.z-3*q.x)+.39*cos(47*q.x+q.z)
+      const band=exp(-116*(t-.73-.103*stain)**2)
+      q.y+=h*.093*stain*sin(PI*t)
+      const tone=c.clone().lerp(turf,.36+.14*stain).lerp(chalk,.67*band)
+      return [q,gain*(.91+.41*band+.17*stain),0,.87,tone]
     },true,true)
   }
   function rod(p,q,r,end,c,n=6,gain=1,bend=0){
