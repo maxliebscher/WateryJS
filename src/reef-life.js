@@ -66,11 +66,12 @@ function sunlight(positions,index,atlas){
 }
 
 // Stitch rings, sharing seams for continuous normals on the living margins.
-function patch(coarse=false,preview=false){
+function patch(coarse=false,preview=false,reserve=0){
   // Reserve one contiguous block per attribute. Geometric growth also
   // covers custom seeds without boxing millions of vertex components.
-  let positions=new Float32Array(0),colors=positions,flow=positions,relief=positions
-  let index=new Uint32Array(0),vertices=0,used=0
+  let positions=new Float32Array(3*reserve),colors=new Float32Array(3*reserve)
+  let flow=new Float32Array(reserve),relief=new Float32Array(reserve)
+  let index=new Uint32Array(reserve*5),vertices=0,used=0
   function grow(array,size){
     const result=new array.constructor(size)
     result.set(array)
@@ -410,7 +411,7 @@ function tissue(time,lightLevel,origin,reveal){
     // Blend the distance pass from open water. The inner habitat never
     // fades. The outer band masks the guard area used to bake shadows.
     const extent=w.x.sub(origin).abs().max(w.z.abs().mul(1.13))
-    const visible=mix(extent.smoothstep(1.65,2.4).oneMinus(),1,reveal)
+    const visible=mix(extent.smoothstep(1.45,2.06).oneMinus(),1,reveal)
     return mix(waterColour(ray),rgb.mul(absorption).mul(edge.mul(.55).add(1)).mul(dapple).mul(air.mul(2).add(1)),transmission.mul(visible))
       .add(scatter(ray.normalize().mul(mix(32,d,visible)),time))
   })()
@@ -422,13 +423,16 @@ function growHabitat(seed,light,preview,focus,group,mat){
   const pick=list=>new Color(list[Math.floor(rand()*list.length)])
   const earth=[0x615741,0x646932,0x84454c,0x48552e,0x727649]
   const rose=[0xdd7851,0xd19346,0xca6e78,0xb7aa62,0x84b998]
-  const terrain=patch(light,preview)
+  const terrain=patch(light,preview,focus===null||light||preview?0:1800000)
   const {finish}=terrain
   // The regional pass omits whole grids. All planting decisions and
   // random draws stay in the same order as in the complete dive.
   const grid=focus===null?terrain.grid:(n,m,c,point,loop,poles)=>{
     const p=point(0,0)[0]
-    if(Math.abs(p.x-focus)>2.55||p.z< -2.35||p.z>2.1)return
+    // The opening fades behind the camera and outside its horizontal
+    // cone. Allow room for overhangs and for the shadow caster margin.
+    const halfWidth=Math.min(2.19,2.52-.82*p.z)
+    if(Math.abs(p.x-focus)>halfWidth||p.z< -1.88||p.z>1.76)return
     terrain.grid(n,m,c,point,loop,poles)
   }
   const colonies=[],boulders=[],reefFaces=[],outcrops=[],shelves=[]
