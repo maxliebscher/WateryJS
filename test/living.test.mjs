@@ -2,11 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { Mesh, PlaneGeometry, BufferAttribute } from 'three'
 import { raisedFronds } from '../src/living/fronds.js'
+import { movingCarpet } from '../src/living/layers.js'
 import { advectFilm } from '../src/living/film.js'
 import { runoff } from '../src/living/foam.js'
 import * as living from 'wateryjs/living'
 import * as root from 'wateryjs'
-const { shoreSampler } = living
+const { createClingingFoam, createDuckweed, createSurfaceFilm, shoreSampler } = living
+
+function withCanvas(run) {
+  const gradient = { addColorStop(){} }
+  const context = canvas => ({
+    canvas, createImageData(w,h){return {data:new Uint8ClampedArray(w*h*4)}},
+    putImageData(){}, drawImage(){}, setTransform(){}, rotate(){}, scale(){},
+    beginPath(){}, ellipse(){}, fill(){}, stroke(){}, fillRect(){}, save(){}, restore(){},
+    moveTo(){}, lineTo(){}, quadraticCurveTo(){}, bezierCurveTo(){}, arc(){},
+    createRadialGradient(){return gradient}, createLinearGradient(){return gradient}, translate(){}
+  })
+  const previous = globalThis.document
+  globalThis.document = { createElement(){const canvas={width:0,height:0};canvas.getContext=()=>context(canvas);return canvas} }
+  try { return run() } finally {
+    if (previous === undefined) delete globalThis.document
+    else globalThis.document = previous
+  }
+}
 
 test('living water exposes the same public functions through both package entries',()=>{
   const names=['createClingingFoam','createDuckweed','createSurfaceFilm','shoreSampler']
@@ -73,6 +91,60 @@ test('raised fronds stay attached to both triangles and follow openings', () => 
   fronds.dispose()
   grid.dispose()
   mesh.material.dispose()
+})
+
+test('a moving carpet rejects non-finite touches, dents and time', () => {
+  const geometry = new PlaneGeometry(2,2,4,4).rotateX(-Math.PI/2)
+  const carpet = movingCarpet({ mesh: new Mesh(geometry), dispose(){ geometry.dispose() } },4)
+  const position = geometry.attributes.position, original = position.array.slice()
+  assert.throws(()=>carpet.touch(NaN,0),RangeError)
+  assert.throws(()=>carpet.touch(0,Infinity),RangeError)
+  carpet.touch(.2,.3)
+  assert.throws(()=>carpet.update(NaN),RangeError)
+  assert.deepEqual(position.array,original)
+  for(const args of [[0,0,0,.01],[0,0,NaN,.01],[NaN,0,1,.01],[0,0,1,Infinity]])
+    assert.throws(()=>carpet.dent(...args),RangeError)
+  assert.deepEqual(position.array,original)
+  carpet.update(.016)
+  assert.ok(position.array.every(Number.isFinite))
+  assert.notDeepEqual(position.array,original)
+  carpet.dispose()
+})
+
+test('living layers refuse invalid construction options', () => {
+  for(const make of [createDuckweed,createSurfaceFilm,createClingingFoam]){
+    assert.throws(()=>make({size:0}),RangeError)
+    assert.throws(()=>make({size:NaN}),RangeError)
+    assert.throws(()=>make({quality:'ultra'}),RangeError)
+    assert.throws(()=>make({seed:Infinity}),RangeError)
+  }
+  assert.throws(()=>createDuckweed({coverage:1}),TypeError)
+  assert.throws(()=>createDuckweed({sunlight:'x'}),TypeError)
+  assert.throws(()=>createClingingFoam({height:null}),TypeError)
+  assert.throws(()=>createClingingFoam({segments:1}),RangeError)
+})
+
+test('living layers refuse non-finite updates, washes and foam heights', () => {
+  const foam = withCanvas(()=>createClingingFoam({quality:'low'}))
+  for(const value of [NaN,Infinity,-Infinity]){
+    assert.throws(()=>foam.update(value),RangeError)
+    assert.throws(()=>foam.wash(value),RangeError)
+  }
+  foam.wash(.05)
+  foam.update(1/60)
+  assert.ok(foam.mesh.geometry.attributes.position.array.every(Number.isFinite))
+  foam.dispose()
+  const film = withCanvas(()=>createSurfaceFilm({quality:'low'}))
+  assert.throws(()=>film.update(NaN),RangeError)
+  assert.throws(()=>film.update(Infinity),RangeError)
+  film.update(1/60)
+  assert.ok(film.mesh.geometry.attributes.uv.array.every(Number.isFinite))
+  film.dispose()
+  const cover = withCanvas(()=>createDuckweed({quality:'low'}))
+  assert.throws(()=>cover.update(NaN),RangeError)
+  cover.dispose()
+  for(const height of [()=>NaN,()=>Infinity])
+    assert.throws(()=>withCanvas(()=>createClingingFoam({quality:'low',height})),RangeError)
 })
 
 test('a partial wash reaches only the newly crossed rows', () => {

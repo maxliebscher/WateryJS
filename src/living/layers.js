@@ -25,6 +25,11 @@ export function createDuckweed(options={}) {
 // The example yields between batches. Synchronous library users can
 // consume the same seeded sequence without scheduling any frames.
 export function* duckweedAtlas({ size=6, seed=17, quality='high', coverage, sunlight }) {
+  if(!(Number.isFinite(size)&&size>0))throw new RangeError('Expected a positive finite size')
+  if(quality!=='low'&&quality!=='high')throw new RangeError('Expected low or high quality')
+  if(!Number.isFinite(seed))throw new RangeError('Expected a finite seed')
+  if(coverage!=null&&typeof coverage!=='function')throw new TypeError('coverage must be a function')
+  if(sunlight!=null&&typeof sunlight!=='function')throw new TypeError('sunlight must be a function')
   const low = quality === 'low', n = low ? 1536 : 4096
   const ctx=paint(n), noise=noiseField(seed), rand=randomStream(seed)
   const blades=[]
@@ -103,6 +108,7 @@ export function movingCarpet(layer,cells,blades){
   const touches=new Float32Array(3*12)
   let next=0, active=false
   function touch(x,z) {
+    if(!Number.isFinite(x)||!Number.isFinite(z))throw new RangeError('Expected finite touch coordinates')
     touches[next++]=x
     touches[next++]=z
     touches[next++]=1
@@ -110,6 +116,7 @@ export function movingCarpet(layer,cells,blades){
     active=true
   }
   function update(dt) {
+    if(!Number.isFinite(dt))throw new RangeError('Expected finite seconds')
     if(!active){
       if(dirty) raised?.sync()
       dirty=false
@@ -149,6 +156,7 @@ export function movingCarpet(layer,cells,blades){
     p.needsUpdate=true
   }
   function dent(x,z,radius,depth){
+    if(![x,z,radius,depth].every(Number.isFinite)||!(radius>0))throw new RangeError('Invalid dent')
     dirty=true
     for(let i=0;i<base.length;i+=3){
       const d=(base[i]-x)**2+(base[i+2]-z)**2
