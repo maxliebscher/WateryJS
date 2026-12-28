@@ -14,8 +14,13 @@ nav:empty{display:none}
 nav{position:fixed;bottom:4%;left:50%;transform:translateX(-50%);display:flex;background:#001824bb;border-radius:24px;padding:4px}
 button{color:inherit;background:none;border:none;padding:.75em 1em;border-radius:20px;cursor:pointer}
 button[aria-pressed=true]{background:#ddfff5;color:#053848}
+p{position:fixed;top:3%;left:50%;transform:translateX(-50%);margin:0;padding:.6em 1.1em;background:#00182488;border-radius:20px;pointer-events:none;white-space:nowrap;transition:opacity .6s}
+p[data-done]{opacity:0}
+p span+span{display:none}
+@media(pointer:coarse){p span{display:none}p span+span{display:inline}}
 @media(max-width:500px){button{padding:.7em .5em}}
 </style>
+<p><span>Drag to look · WASD or wheel to swim · Q E down and up</span><span>Drag to look · pinch to swim</span></p>
 <nav aria-label="Dive views"></nav>
 <script type="module" src="./reef-life.js"></script>
 </html>
