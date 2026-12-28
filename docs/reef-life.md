@@ -6,6 +6,11 @@ the prop roots and the seagrass bed. **Dive** follows one continuous out-and-bac
 path. It reaches the meadow in about 33 seconds.
 
 For a repeatable frame use `/examples/reef-life.html?view=roots&time=1.5`.
+
+Drag to look around. Swim with W A S D, the arrow keys or the wheel, and use Q
+and E to sink or rise. On a touch screen pinch to swim. The camera stays in the
+lane in front of the reef and glides over coral. A view button returns to the
+guided camera.
 The other view names are `thorns`, `garden`, `grass` and `dive`. Omit
 `time` to animate. Animated Garden enters at 2.7 seconds so the passing fish is in frame. The default uses WebGL 2 through Three's WebGPURenderer.
 Add `gpu=1` to let Three select WebGPU with its WebGL fallback.

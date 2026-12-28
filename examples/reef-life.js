@@ -1,5 +1,6 @@
 import {Scene,PerspectiveCamera,WebGPURenderer,Vector3} from 'three/webgpu'
 import {createReefLife} from '../src/reef-life.js'
+import {freeSwim,heightMap} from './swim.js'
 
 const query=new URLSearchParams(location.search)
 const light=query.get('quality')==='light'
@@ -52,23 +53,47 @@ const buttons=views.map((name,i)=>{
 })
 function select(i){
   mode=i
+  swim.end()
   start=performance.now()
   travelDelay=0
   buttons.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
 }
+// Finest coral faces the dive lane. Keep swimmers on that side of the reef.
+const lane=x=>1.45+.91*Math.exp(-((x-10)**2)/3)+.54*Math.exp(-((x-5)**2)/2)
+const bounds=({x})=>({x:[-1,15.8],y:[.78,1.93],z:[lane(x)-.45,lane(x)+.75],yaw:[-1.25,1.25]})
+let floor=()=>-Infinity
+function survey(){
+  performance.mark('reef-survey')
+  floor=heightMap(life.group,[-1.3,16.1],[.7,3.4],.12,2,o=>o.geometry.attributes.relief) // skip drifting motes
+  performance.measure('reef-obstacles','reef-survey')
+}
+const hint=document.querySelector('p')
+const swim=freeSwim(canvas,camera,{bounds,clearance:.2,ground:(x,z)=>floor(x,z),onStart(){
+  buttons.forEach(b=>b.setAttribute('aria-pressed',false))
+  hint.dataset.done=''
+}})
+if(query.has('time'))hint.remove()
+else survey()
 select(first)
 const target=new Vector3()
-function draw(t){
+let last=performance.now()
+function guide(t){
   const travel=mode===4&&progressive&&first===4?Math.max(0,t-travelDelay):t
   const x=mode===4?7.5-7.5*Math.cos(travel*.096):mode*5
   const lift=Math.exp(-((x-10)**2)/3)
   const garden=Math.exp(-((x-5)**2)/2)
-  const z=1.45+lift*.91+garden*.54
+  const z=lane(x)
   const eyeX=x+.38*lift
   const wave=.022*Math.sin(eyeX*2.7+t*.93+z*1.9)+.004*Math.sin(z*8.6-t*1.47-eyeX*4.2)
   camera.position.set(eyeX,1.05+garden*.23+lift*(1.027+wave),z)
   target.set(x-.03*lift,.35+garden*.18+.69*lift-.34*Math.exp(-((x-15)**2)/2),-.5)
   camera.lookAt(target)
+}
+function draw(t){
+  const now=performance.now()
+  if(swim.active)swim.step((now-last)*.001)
+  else guide(t)
+  last=now
   life.update(t)
   renderer.render(scene,camera)
   if(opening){
@@ -96,6 +121,7 @@ if(query.has('time')){
     life.reveal(t*t*(3-2*t))
     if(t===1){
       pending=false
+      survey()
       for(const button of buttons)button.disabled=false
     }
   }
