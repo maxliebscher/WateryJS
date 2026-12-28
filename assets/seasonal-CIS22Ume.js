@@ -1,0 +1,1 @@
+export{t as createSeasonalIce}from"./seasonal-6TUxlABo.js";
