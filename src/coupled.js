@@ -19,7 +19,7 @@ export async function createCoupledCascade({renderer,spill,bed,
   const domain={spill,nx,cell,river,pool,rate,history,layers,particles}
   const n=nx*river,m=nx*pool
   const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(n+(2+layers)*m))
-  let wet=0
+  let wet=0,stored=0,supplied=0
   for(let i=0;i<nx;i++){
     const x=spill.centre-spill.width/2+(i+.5)*cell,z=spill.lipZ(x)
     for(let j=0;j<river+pool;j++){
@@ -32,6 +32,7 @@ export async function createCoupledCascade({renderer,spill,bed,
       terrain[k+2]=z
       if(!j&&h>0){wet++;terrain[k+1]=1}
       initial[k]=h
+      stored+=initial[k]*cell*cell
       if(j<river)initial[k+2]=h*1.2
     }
   }
@@ -66,8 +67,9 @@ export async function createCoupledCascade({renderer,spill,bed,
       .map(entryPoint=>device.createComputePipelineAsync({layout,compute:{module,entryPoint}})))
     const uniform=buffer(stamps.byteLength,U.UNIFORM|U.COPY_DST)
     const floor=buffer(terrain.byteLength)
-    const state=[buffer(initial.byteLength),buffer(initial.byteLength)]
-    const lip=buffer(nx*history*32),hit=buffer(m*16)
+    const readable=U.STORAGE|U.COPY_DST|U.COPY_SRC
+    const state=[buffer(initial.byteLength,readable),buffer(initial.byteLength,readable)]
+    const lip=buffer(nx*history*32,readable),hit=buffer(m*16)
     const energy=buffer(4*(m*9+particles/2)),drops=buffer(16*particles)
     display=createDisplay(renderer,domain)
     const view=renderer.backend.get(display.atlas).texture.createView()
@@ -85,7 +87,7 @@ export async function createCoupledCascade({renderer,spill,bed,
       const encoder=device.createCommandEncoder()
       encoder.clearBuffer(lip);encoder.clearBuffer(hit)
       commands[0]=encoder.finish();queue.submit(commands)
-      tick=0
+      tick=0;supplied=0
     }
     reset()
     function update(seconds,camera){
@@ -111,14 +113,42 @@ export async function createCoupledCascade({renderer,spill,bed,
           for(let f=j<count?0:4;f<(j<count?4:10);f++){
             pass.setPipeline(stages[f]);pass.dispatchWorkgroups(work[f])
           }
-          if(j<count)tick++
+          if(j<count){supplied+=floats[a+1]*wet*cell/rate;tick++}
         }
         pass.end()
         queue.writeBuffer(uniform,0,stamps,0,(count+Number(last))*stride/4)
         commands[0]=encoder.finish();queue.submit(commands)
       }while(tick<target)
     }
-    return {object:display.object,atlas:display.atlas,receiver:display.receiver,update,dispose,
+    // Optional asynchronous audit. Never called by the render loop.
+    async function measure(){
+      if(disposed)throw Error('Disposed cascade')
+      const at=tick,expected=stored+supplied
+      const read=device.createBuffer({size:initial.byteLength+lip.size,usage:U.COPY_DST|U.MAP_READ})
+      try{
+        const encoder=device.createCommandEncoder()
+        encoder.copyBufferToBuffer(state[at%2],0,read,0,initial.byteLength)
+        encoder.copyBufferToBuffer(lip,0,read,initial.byteLength,lip.size)
+        queue.submit([encoder.finish()])
+        await read.mapAsync(GPUMapMode.READ)
+        const data=new Float32Array(read.getMappedRange())
+        let reach=0,basin=0,flight=0,outlet=0
+        for(let i=0;i<n;i++)reach+=data[4*i]*cell*cell
+        for(let i=0;i<m;i++){
+          basin+=data[4*(i+n)]*cell*cell
+          outlet+=data[4*(i+n+m*(1+layers))+2]
+        }
+        for(let age=0;age<Math.min(at,history);age++){
+          const t=age/rate,drop=9.81*(t+Math.expm1(-.34*t)/.34)/.34
+          for(let i=0;i<nx;i++){
+            const k=initial.length+4*(nx*((at-1-age)%history)+i)
+            if(data[k+1]>spill.level+drop)flight+=data[k]*cell/rate
+          }
+        }
+        return {tick:at,reach,basin,flight,outlet,expected,error:reach+basin+flight+outlet-expected}
+      }finally{read.destroy()}
+    }
+    return {measure,object:display.object,atlas:display.atlas,receiver:display.receiver,update,dispose,
       domain,bufferBytes:bytes,get tick(){return tick}}
   }catch(error){dispose();throw error}
 }

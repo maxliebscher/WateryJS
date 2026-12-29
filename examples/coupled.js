@@ -49,9 +49,16 @@ for(let i=0;i<positions.count;i++){
   positions.setXYZ(i,x,spill.crest(x)-.012,z)
 }
 ledge.computeVertexNormals()
+const face=new PlaneGeometry(4.2,1.8,112,1)
+const wall=face.attributes.position
+for(let i=0;i<wall.count;i++){
+  const x=wall.getX(i)
+  wall.setXYZ(i,x,spill.crest(x)-.012+(wall.getY(i)>0?0:-1.8),-.003)
+}
+face.computeVertexNormals()
 const stone=new MeshStandardNodeMaterial({side:DoubleSide})
 stone.colorNode=fall.receiver(color(0x655e51))
-scene.add(new Mesh(ledge,stone))
+scene.add(new Mesh(ledge,stone),new Mesh(face,stone))
 for(let i=-9;i<=9;i++){
   const x=i*.225
   rock(x,.22,-.43,.33,1.14+.09*Math.sin(i*7),.43+.06*Math.cos(i*13),true)
@@ -73,6 +80,7 @@ window.frame=(t,name)=>{
   renderer.render(scene,camera)
   if(params.has('film'))return renderer.domElement.toDataURL('image/png').split(',')[1]
 }
+window.measure=fall.measure
 window.stats=[fall.bufferBytes,fall.atlas.image.width,fall.atlas.image.height]
 if(!params.has('film')){
   const start=performance.now()

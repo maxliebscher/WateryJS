@@ -30,4 +30,9 @@ try{
     await writeFile(dir+'/'+name+'/'+String(i).padStart(4,'0')+'.png',Buffer.from(data,'base64'))
     if(failure)throw Error(failure)
   }
+  if(software){
+    const audit=await page.evaluate(()=>window.measure())
+    console.log(audit)
+    if(!(Math.abs(audit.error)<.0001*audit.expected))throw Error('Water balance failed')
+  }
 }finally{await browser?.close();await server.close()}

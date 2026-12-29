@@ -16,7 +16,7 @@ fn arrive(@builtin(global_invocation_id) id:vec3u){
   for(var age=1;age<H;age++){
     let a=lip[slot(i,age)];
     let t=f32(age)*dt;
-    if(a.x<=0. || a.y>level+descent(t) || a.y<=level+descent(t-dt)){continue;}
+    if(a.x<=0. || a.y>level+descent(t) || a.y<=level+descent(f32(age-1)*dt)){continue;}
     let p=parcel(i,age);
     let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
     let k=i+X*i32(z);
@@ -54,8 +54,8 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].x-foam.x)
          +abs(vel.y)*(old[F+select(d,u,vel.y>0.)].x-foam.x);
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
-  let froth=(foam.x+dt*(adv/dx+rise*40.+jet.z*8.+1.4*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(.42+.34*stretch));
-  next[F+k]=vec4f(select(0.,min(1.,froth),a.x>.001),max(foam.y-dt*.12,min(1.,jet.z)),vel);
+  let froth=(foam.x+dt*(adv/dx+rise*8.+jet.z*3.+1.4*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(1.15+.47*stretch));
+  next[F+k]=vec4f(select(0.,min(1.,froth),a.x>.001),max(foam.y-dt*.12,min(1.,jet.z)),foam.z+dt*dx*out.x,0);
 }
 
 fn layer(k:i32,y:i32)->vec4f{return old[B+k+M*clamp(y,0,L-1)];}

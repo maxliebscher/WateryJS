@@ -77,7 +77,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
     if(j>=R){
       z=startZ+f32(j-R)*dx;
       let foam=old[F+k-N];
-      air+=foam.x+old[B+k-N].w;
+      air+=foam.x+.45*old[B+k-N].w;
       y+=.024*foam.x*(hash(k)-.5);
       wet=foam.y;
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
@@ -110,7 +110,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   // Contract the material strip into a ligament before breakup.
   // Multiply its optical thickness by the inverse surviving width.
   let width=max(.06,1.-neck);
-  let cover=smoothstep(.0001,.003,p.z)*width*smoothstep(level-.05,level,p.y);
+  let cover=smoothstep(.0001,.003,p.z)*(1.-neck)*smoothstep(level-.05,level,p.y);
   storeVertex(i,j,vec4f(pos,cover),vec4f(air,visibility(pos),neck,p.z/width));
 }
 
