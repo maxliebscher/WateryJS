@@ -20,7 +20,7 @@ fn arrive(@builtin(global_invocation_id) id:vec3u){
     if(a.x<=0. || a.y>level+descent(t) || a.y<=level+descent(f32(age-1)*dt)){continue;}
     let p=parcel(i,age);
     let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
-    let k=i+X*i32(z);
+    let row=i32(z);
     let v=g*travel(t);
     // The same birth labels that bunch up in the air modulate impulse,
     // never volume. Preserve the mean impulse over a train of clumps.
@@ -28,25 +28,34 @@ fn arrive(@builtin(global_invocation_id) id:vec3u){
     let pulse=.38+.84*field(i,birth,11.)+.4*field(i,birth,38.);
     let packet=a.x*vec4f(1,a.w*exp(-.34*t)+shelf(i,a,t).y,v*pulse,min(1.,a.z+.035*v*v));
     strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
-    hit[k]+=packet*(1.-fract(z));
-    hit[k+X]+=packet*fract(z);
+    // Linear subcell landing convolved with a compact binomial kernel.
+    // Fold off-grid weights back onto the wall. Sum remains exactly one.
+    for(var d=-2;d<=2;d++){
+      let weight=array<f32,5>(1,4,6,4,1)[d+2]/16.;
+      hit[nearCell(i,row+d)]+=packet*(1.-fract(z))*weight;
+      hit[nearCell(i,row+d+1)]+=packet*fract(z)*weight;
+    }
   }
   lip[impactSlot(i,0)]=strike;
 }
 fn nearCell(i:i32,j:i32)->i32{return clamp(i,0,X-1)+X*clamp(j,0,P-1);}
-fn impulse(i:i32,j:i32)->f32{return hit[nearCell(i,j)].z;}
+// A clamped three-tap gather is symmetric, including the end columns.
+fn landing(i:i32,j:i32)->vec4f{
+  return .25*(hit[nearCell(i-1,j)]+2.*hit[nearCell(i,j)]+hit[nearCell(i+1,j)]);
+}
+fn impulse(i:i32,j:i32)->f32{return landing(clamp(i,0,X-1),j).z;}
 
 @compute @workgroup_size(64)
 fn pool(@builtin(global_invocation_id) id:vec3u){
   let k=i32(id.x); if(k>=M){return;}
   let i=k%X; let j=k/X;
-  let jet=hit[k];
+  let jet=landing(i,j);
   let s=old[N+k];
   let drain=min(.25*dx/dt*s.x,2.*max(0.,bed[N+k].x+s.x-level));
   let out=select(vec4f(0),s*drain/max(.00001,s.x),j==P-1);
   // Convert the vertical impulse into a radial pressure gradient.
   let push=vec2f(impulse(i-1,j)-impulse(i+1,j),impulse(i,j-1)-impulse(i,j+1));
-  let force=vec4f(jet.x,vec2f(0,jet.y)+.18*push,0)-out;
+  let force=vec4f(jet.x,vec2f(0,jet.y)+.125*push,0)-out;
   var a=evolve(N+k,i,j,P,force);
   let plume=old[B+k];
   let rise=max(0.,plume.y+.31)*plume.w;
@@ -54,7 +63,8 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   next[N+k]=a;
   // Surface drift from the recent impact spreads rafts beyond the jet.
   let wake=old[F+k].y;
-  let vel=s.yz/max(.001,s.x)+.43*plume.xz+vec2f(0,.76*wake+.22*old[F+k].x);
+  let drift=s.yz/max(.001,s.x)+.43*plume.xz+vec2f(0,.76*wake+.22*old[F+k].x);
+  let vel=vec2f(select(drift.x,0.,i==0||i==X-1),select(drift.y,0.,j==0));
   material(N+k,i,j,P,vel);
   let foam=old[F+k];
   let l=nearCell(i-1,j); let r=nearCell(i+1,j);
@@ -66,7 +76,7 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   let wave=old[W+k];
   let lap=old[W+l].x+old[W+r].x+old[W+u].x+old[W+d].x-4.*wave.x;
   let pulse=jet.z-wave.z;
-  let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+22.*pulse))/(1.+dt*2.45);
+  let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+14.*pulse))/(1.+dt*2.45);
   let boil=mix(wave.w,min(1.,.76*jet.z+rise),dt*13.);
   next[W+k]=vec4f(wave.x+dt*vertical,vertical,mix(wave.z,jet.z,dt*4.),boil);
   let bank=1.-smoothstep(0.,.39,dx*f32(min(i,X-1-i)));
@@ -91,7 +101,7 @@ fn bubbles(@builtin(global_invocation_id) id:vec3u){
   let drift=vec4f(c.y,c.y,c.y,c.y+.31);
   let transport=(abs(c.x)*(select(r,l,c.x>0.)-c)+abs(c.z)*(select(d,u,c.z>0.)-c)
     +.09*(l+r+u+d-4.*c))/dx+abs(drift)*(select(top,low,drift>vec4f(0))-c)/dz;
-  let jet=hit[k]*exp(-.9*f32(y))/dx;
+  let jet=landing(i,j)*exp(-.9*f32(y))/dx;
   let current=s.yz/max(.001,s.x);
   let force=vec4f(current.x*3.,g*c.w-jet.z,current.y*3.+jet.y,jet.w*(1.-c.w));
   next[B+index]=clamp((c+dt*(force+transport))/(1.+dt*vec4f(3,5,3,.46)),

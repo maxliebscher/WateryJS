@@ -91,12 +91,12 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let foam=old[F+k-N];
       air+=foam.x+.38*old[B+k-N].w;
       let wave=old[W+k-N];
-      let churn=field(i,i32(clock.tick)+41*j,34.)-.5;
+      let churn=field(i/2,i32(clock.tick)+19*j,53.)-.5;
       let m=k-N;
       let around=old[W+nearCell(i-1,m/X)].w+old[W+nearCell(i+1,m/X)].w+
         old[W+nearCell(i,m/X-1)].w+old[W+nearCell(i,m/X+1)].w;
       let dome=.36*wave.w+.16*around;
-      y+=wave.x+dome*(.108+.089*churn)+foam.x*.038*churn;
+      y+=wave.x/(1.+8.*abs(wave.x))+dome*(.112+.034*churn)+foam.x*.014*churn;
       air+=wave.w*1.35;
       wet=max(wave.w,foam.y);
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));

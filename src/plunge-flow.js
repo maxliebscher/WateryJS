@@ -23,7 +23,14 @@ struct Clock { tick:u32, inputQ:f32, pad:vec2f, view:vec4f }
 @group(0) @binding(4) var<storage,read_write> lip:array<vec4f>;
 
 fn face(k:i32,j:i32,n:vec2f)->vec4f{
-  if(k==j){return vec4f(0);}
+  if(k==j){
+    // Lateral walls and the upstream basin wall reflect normal momentum.
+    // Inlet, crest and outlet have their own prescribed fluxes.
+    let s=old[k];
+    let u=max(0.,dot(s.yz,n)/max(.00001,s.x));
+    let wall=n.x!=0. || (k>=N && n.y<0.);
+    return vec4f(0,n*select(0.,s.x*u*(u+sqrt(g*s.x)),wall),0);
+  }
   let a=old[k]; let b=old[j];
   let sill=max(bed[k].x,bed[j].x);
   let h=max(0.,a.x+bed[k].x-sill);
@@ -33,8 +40,11 @@ fn face(k:i32,j:i32,n:vec2f)->vec4f{
   let c=max(abs(l)+sqrt(g*h),abs(r)+sqrt(g*d));
   // Each donor can give at most one quarter of its column to this face.
   let cap=.25*dx/dt;
-  let outflow=min(.5*(c+l),cap)*h;
-  let inflow=min(.5*(c-r),cap)*d;
+  // Exchange excess head across the shared sill in the pool. Reversing
+  // the face exchanges donor and receiver, including their CFL caps.
+  let excess=select(0.,max(0.,abs(h-d)-.58*dx)*.095*dx/dt,k>=N);
+  let outflow=min(.5*(c+l)*h+select(0.,excess,h>d),cap*h);
+  let inflow=min(.5*(c-r)*d+select(0.,excess,d>h),cap*d);
   return outflow*vec4f(1,u)-inflow*vec4f(1,v)+vec4f(0,.25*g*(d*d-h*h)*n,0);
 }
 fn evolve(k:i32,i:i32,j:i32,rows:i32,boundary:vec4f)->vec4f{
@@ -59,7 +69,7 @@ fn material(k:i32,i:i32,j:i32,rows:i32,v:vec2f){
   let phase=(clock.tick+1u)%336u;
   next[off]=vec4f(select(d.xy,vec2f(0),phase==0u),select(d.zw,vec2f(0),phase==168u));
 }
-// Secondary mist keeps three seconds of impacts. The water ledger still
+// Secondary mist keeps four seconds of impacts. The water ledger still
 // has one second of raw launches and never counts a splash twice.
 fn impactSlot(i:i32,age:i32)->i32{
   return H*X+i+X*((i32(clock.tick%u32(4*H))+4*H-age)%(4*H));

@@ -94,13 +94,43 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   atlas.needsUpdate=true
   renderer.initTexture(atlas)
   function sheet(offset,rows,free){
-    const s=createWaterSheet({columns:nx,rows,sample(){}})
+    const refine=offset===river?Math.min(3,Math.floor(1023/Math.max(nx-1,rows-1))):1
+    const columns=(nx-1)*refine+1
+    const s=createWaterSheet({columns,rows:(rows-1)*refine+1,sample(){}})
     const mesh=s.scene.children[0]
     sheets.push(s)
     const m=new NodeMaterial()
     mesh.material.dispose()
     mesh.material=m
     m.side=DoubleSide;m.transparent=true;m.depthWrite=offset===0;m.forceSinglePass=true
+    if(refine>1){
+      // Quadratic B-spline with non-negative weights, including its
+      // analytic tangents. No extrapolation at the bank or overshoot.
+      function basis(index){
+        const u=index.toFloat().div(refine),center=u.add(.5).floor()
+        const t=u.sub(center),a=t.negate().add(.5),b=t.add(.5)
+        return {center:center.toInt(),w:[a.mul(a).mul(.5),t.mul(t).negate().add(.75),b.mul(b).mul(.5)],
+          dw:[a.negate(),t.mul(-2),b]}
+      }
+      const x=basis(vertexIndex.mod(columns)),z=basis(vertexIndex.div(columns))
+      let p=vec4(0),c=vec4(0),chart=vec4(0),du=vec3(0),dv=vec3(0)
+      for(let j=0;j<3;j++)for(let i=0;i<3;i++){
+        const a=x.center.add(i-1).clamp(0,nx-1)
+        const b=z.center.add(j-1).clamp(0,rows-1).add(offset)
+        const v=textureLoad(atlas,ivec2(a,b))
+        const w=x.w[i].mul(z.w[j])
+        p=p.add(v.mul(w))
+        du=du.add(v.xyz.mul(x.dw[i].mul(z.w[j])))
+        dv=dv.add(v.xyz.mul(x.w[i].mul(z.dw[j])))
+        c=c.add(textureLoad(atlas,ivec2(a.add(nx),b)).mul(w))
+        chart=chart.add(textureLoad(atlas,ivec2(a,b.add(river+pool+history))).mul(w))
+      }
+      m.positionNode=p.xyz
+      m.fragmentNode=water(0,varying(chart),clock,varying(dv.cross(du).normalize()),positionWorld,cameraPosition,varying(c),varying(p.w),0)
+      mesh.renderOrder=1
+      object.add(mesh)
+      return
+    }
     const x=vertexIndex.mod(nx),y=vertexIndex.div(nx).add(offset)
     const p=textureLoad(atlas,ivec2(x,y)),c=textureLoad(atlas,ivec2(x.add(nx),y))
     m.positionNode=p.xyz
