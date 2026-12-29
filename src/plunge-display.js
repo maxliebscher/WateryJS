@@ -163,7 +163,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const pz=p.z.sub(spill.start).div(cell).clamp(0,pool-1)
   const surface=textureLoad(atlas,ivec2(px,pz.add(river))).y
   const delta=positionWorld.y.sub(varying(surface))
-  const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.18),delta.smoothstep(-.025,.04))
+  const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.52),delta.smoothstep(-.025,.04))
   const shade=wgslFn(`
 fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)->vec4f{
   let q=uv*2.-1.;
@@ -189,6 +189,10 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)
     let leading=1.-smoothstep(.53,.83,q.y+.86*thread*thread-.11*warp);
     mask=edge*tail*leading*clamp(.79+streak+.25*warp,.05,1.4);
     tint*=1.+.17*streak+.12*q.y+.15*smoothstep(.24,.57,abs(thread));
+  }
+  if(parcelData.y==3.){
+    let ring=1.-smoothstep(.03,.36,abs(dot(q,q)-.53));
+    mask=.15*core+ring*(.59+.35*q.y);
   }
   if(parcelData.y==2.){
     let u=q*1.9+vec2f(seed+parcelData.z*.32,-parcelData.z*.23);

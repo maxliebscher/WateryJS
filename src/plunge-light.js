@@ -216,6 +216,24 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
       tag=2.;billow=t;axis=vec3f(0);
       opacity=.043*split*smoothstep(.002,.084,a.x);
     }
+    // At a projecting shelf keep part of the fan on the stone before
+    // it clears the nose. These tracers reuse releases already in flight.
+    // The undivided packet still deposits exactly once at the pool.
+    if(step.y>0. && r<.26 && r>=.009){
+      let top=bed[i].w;
+      let free=sqrt(2.*(a.y-top)/g);
+      let ageOnStone=max(0.,t-free*(1.+.34*free/6.));
+      let contactZ=bed[i].z+a.w*travel(t-ageOnStone);
+      let nose=bed[i+X].w;
+      let speed=max(.4,a.w+step.y);
+      let jetTime=max(0.,ageOnStone-(nose-contactZ)/speed);
+      let up=.42+1.24*label;
+      pos.y=top+.021+jetTime*(up-4.905*jetTime);
+      pos.z=contactZ+speed*ageOnStone;
+      radius=.0011*exp2(4.4*label);
+      axis=.007*vec3f(vx,select(0.,up-9.81*jetTime,jetTime>0.),speed);
+      opacity*=1.-smoothstep(.06,.19,jetTime);
+    }
     let gap=pos.y-surface(i32((pos.x-left)/dx),i32((pos.z-startZ)/dx));
     // Stop the projected leading end too, including the radius of the quad.
     let reach=max(0.,gap-.004);
@@ -270,10 +288,14 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     tag=2.;billow=t;
   }else{
     let j=i32(hash(k)*f32(min(P,22)));
-    let depth=.036+.29*fract(hash(k+31)-f32(now)*dt*.83);
+    let cycle=fract(hash(k+31)-f32(now)*dt*.83);
+    let depth=.29*cycle;
     let gas=layer(j*X+i,i32(depth/dz));
     pos=vec3f(lane(i)+(hash(k+7)-.5)*dx,surface(i,j)-depth,startZ+f32(j)*dx);
-    radius=.003+.004*hash(k+47);opacity=smoothstep(.03,.25,gas.w);
+    let pop=1.-smoothstep(0.,.047,cycle);
+    radius=(.002+.008*hash(k+47))*(1.+.73*pop);
+    opacity=smoothstep(.01,.18,gas.w)*(1.-pop);
+    tag=3.;
   }
   if(k>=D*2/3 && k<D*63/64 && opacity>0.){
     let crossSection=select(3.141593,.054,tag==2.)*radius*radius*opacity*(49152./f32(D));

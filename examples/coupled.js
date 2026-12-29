@@ -112,7 +112,7 @@ stone.normalNode=bumpMap(relief.g.sub(relief.r).add(grain(57).mul(.36)),.42)
 const blocks=[]
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
-  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.76,segments:c<1.4&&a>.45?32:16}))
+  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.76,segments:a<.45||z<-.5||z>3.1||y>3.6?16:24}))
   const vertices=g.attributes.position
   for(let i=0;i<vertices.count;i++){
     const u=vertices.getX(i),v=vertices.getY(i),w=vertices.getZ(i)
