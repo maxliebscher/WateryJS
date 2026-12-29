@@ -3,7 +3,9 @@ import {createServer} from 'vite'
 import {mkdir,writeFile} from 'node:fs/promises'
 
 const software=process.argv.includes('--software')
-const width=software?768:1920
+const study=process.argv.includes('--side')
+const motion=study&&process.argv.includes('--motion')
+const width=motion?512:software?864:1920
 const dir=process.argv[2]||'fall-frames'
 const server=await createServer({server:{host:'127.0.0.1'}})
 let browser
@@ -24,15 +26,15 @@ try{
   const stats=await page.evaluate(()=>window.stats)
   console.log(stats)
   if(!software && stats[0])throw Error('Software adapter detected during hardware capture')
-  const views=['side','lip','pool']
+  const views=study?['side']:['side','lip','pool']
   for(const name of views)await mkdir(dir+'/'+name,{recursive:true})
-  for(let i=0;i<(software?1:300);i++)for(const name of views){
-    const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||.85):3)+i/30,name])
+  for(let i=0;i<(motion?8:software?1:300);i++)for(const name of views){
+    const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||.85):3)+i/(motion?3.5:30),name])
     if(failure)throw Error(failure)
     await writeFile(dir+'/'+name+'/'+String(i).padStart(4,'0')+'.png',Buffer.from(data,'base64'))
     if(failure)throw Error(failure)
   }
-  if(software){
+  if(software&&!study){
     const audit=await page.evaluate(()=>window.measure())
     console.log(audit)
     const repeat=await page.evaluate(async t=>{

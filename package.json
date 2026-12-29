@@ -71,6 +71,7 @@
     "three": ">=0.185.1 <0.189"
   },
   "devDependencies": {
+    "geolojs": "github:maxliebscher/GeoloJS#721c06d0eb9170218f06ad63edb15b833b31c187",
     "three": "0.185.1",
     "vite": "8.2.2",
     "playwright": "1.62.1"

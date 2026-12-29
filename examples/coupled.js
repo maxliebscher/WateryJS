@@ -1,23 +1,30 @@
 import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
-import {color,positionWorld} from 'three/tsl'
+import {piece} from 'geolojs'
+import {geometry} from 'geolojs/three'
+import {color,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
 import {Scene,PerspectiveCamera,Color,HemisphereLight,DirectionalLight,Mesh,
-  DoubleSide,PlaneGeometry,BoxGeometry,IcosahedronGeometry} from 'three'
+  DoubleSide,PlaneGeometry} from 'three'
 import {createSpillway} from '../src/plunge.js'
 import {createCoupledCascade} from '../src/coupled.js'
 
 const params=new URLSearchParams(location.search)
-const renderer=new WebGPURenderer({antialias:true})
+const renderer=new WebGPURenderer({antialias:false})
 const w=Number(params.get('width'))||1920
 renderer.setSize(w,w*9/16)
 document.body.append(renderer.domElement)
 const scene=new Scene(),camera=new PerspectiveCamera(49,16/9,.02,60)
-scene.background=new Color(0xbfd2d6)
-scene.add(new HemisphereLight(0xe4f6ff,0x897755,1.7))
-const sun=new DirectionalLight(0xfff0da,2.4)
-sun.position.set(-.48,1,-.28)
+scene.backgroundNode=wgslFn(`
+fn sky(d:vec3f)->vec3f{
+  let sun=normalize(vec3f(-.48,1.,-.8));
+  return mix(vec3f(.94,.94,.85),vec3f(.26,.51,.73),smoothstep(.0,.85,d.y))
+    +pow(max(0.,dot(d,sun)),9.)*vec3f(.8,.65,.38);
+}`)(positionWorldDirection)
+scene.add(new HemisphereLight(0xe4f6ff,0x6d806b,1.15))
+const sun=new DirectionalLight(0xfff0da,3.8)
+sun.position.set(-.48,1,-.8)
 scene.add(sun)
-const spill=createSpillway({centre:0,width:4.2,start:0,stage:1.55,lip:()=>0})
-const stones=[[-.54,1.35,-1.2,.38,.55,.49],[.84,1.32,-.64,.27,.39,.33]]
+const spill=createSpillway({centre:0,width:4.2,start:0,stage:3.25,lip:x=>.067*Math.sin(x*5)+.043*Math.sin(13*x)})
+const stones=[[-.54,3.08,-1.2,.38,.55,.49],[.84,3.09,-.64,.27,.39,.33]]
 function riverBed(x,z){
   let y=spill.crest(x)
   for(const [a,b,c,u,v,w] of stones){
@@ -30,48 +37,70 @@ const fall=await createCoupledCascade({renderer,spill,bed:()=>-.7,riverBed,
   inflow:t=>.84+.37*Math.sin(t*2.7)})
 if(!fall.object)throw Error('This capture requires WebGPU')
 scene.add(fall.object)
+const mineral=wgslFn(`
+fn cliff(p:vec3f,n:vec3f)->vec3f{
+  let a=grain(p*3.)+.45*grain(p*12.)+.22*grain(p*42.)+.13*grain(p*153.);
+  let seam=sin(23.*p.y+3.*p.x+4.*a);
+  let moss=smoothstep(.52,.94,a+.54*n.y-.19*abs(p.y-2.));
+  let base=vec3f(.095,.092,.081)*(.32+a*.68+.13*seam);
+  return mix(base,vec3f(.064,.102,.018)*a,moss)*(.47+.53*smoothstep(.0,1.4,p.y));
+}
+fn grain(p:vec3f)->f32{
+  let i=floor(p);let f=smoothstep(vec3f(0),vec3f(1),fract(p));
+  var v=0.;
+  for(var j=0;j<8;j++){
+    let b=vec3f(f32(j&1),f32((j>>1)&1),f32(j>>2));
+    let w=mix(1.-f,f,b);
+    let r=fract((i+b)*vec3f(.1271,.3313,.2149));
+    v+=w.x*w.y*w.z*fract(dot(r,r.yzx+17.)*12.);
+  }
+  return v;
+}`)
+const stone=new MeshStandardNodeMaterial({side:DoubleSide})
+stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld))
+stone.roughnessNode=positionWorld.y.smoothstep(.05,1.6).mul(.47).add(.24)
+let serial=0
 function rock(x,y,z,a,b,c,round=false){
-  const m=new MeshStandardNodeMaterial()
-  m.colorNode=fall.receiver(color(0x786f60))
-  const mesh=new Mesh(round?new IcosahedronGeometry(1,2):new BoxGeometry(2,2,2),m)
-  mesh.scale.set(a,b,c)
+  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],segments:12}))
+  g.computeVertexNormals()
+  const mesh=new Mesh(g,stone)
   mesh.position.set(x,y,z)
   scene.add(mesh)
 }
-rock(0,-.8,1,6,.1,6)
-rock(0,.22,-1.77,2.1,.89,1.52)
+rock(0,-1.1,1,7,.4,7)
+rock(0,1,-1.8,2.6,1.8,1.52)
 for(let j=-5;j<=5;j++)rock(j*.57,.04,5.64,.71,.3+.2*Math.cos(j*11),.56,true)
 const ledge=new PlaneGeometry(4.2,3.2,112,12)
 ledge.rotateX(-Math.PI/2)
 const positions=ledge.attributes.position
 for(let i=0;i<positions.count;i++){
   const x=positions.getX(i),z=positions.getZ(i)-1.6
-  positions.setXYZ(i,x,spill.crest(x)-.012,z)
+  positions.setXYZ(i,x,spill.crest(x)-.012,z+spill.lipZ(x))
 }
 ledge.computeVertexNormals()
-const face=new PlaneGeometry(4.2,1.8,112,1)
+const face=new PlaneGeometry(4.2,3.6,112,1)
 const wall=face.attributes.position
 for(let i=0;i<wall.count;i++){
   const x=wall.getX(i)
-  wall.setXYZ(i,x,spill.crest(x)-.012+(wall.getY(i)>0?0:-1.8),-.003)
+  wall.setXYZ(i,x,spill.crest(x)-.012+(wall.getY(i)>0?0:-3.6),spill.lipZ(x)-.003)
 }
 face.computeVertexNormals()
-const stone=new MeshStandardNodeMaterial({side:DoubleSide})
-stone.colorNode=fall.receiver(color(0x655e51))
 scene.add(new Mesh(ledge,stone),new Mesh(face,stone))
-for(let i=-9;i<=9;i++){
-  const x=i*.225
-  rock(x,.22,-.43,.33,1.14+.09*Math.sin(i*7),.43+.06*Math.cos(i*13),true)
-}
-rock(1.12,1.18,-.21,.31,.31,.19,true)
+for(let j=0;j<6;j++)for(let i=-3;i<=3;i++)
+  rock(i*.73+.19*Math.sin(j*4),.28+j*.48,-.41,.63,.36,.48+.14*Math.sin(i*9+j))
 for(const s of stones)rock(...s,true)
-for(const side of [-1,1])for(let i=-6;i<9;i++)
-  rock(side*(2.61+.16*Math.cos(i*5)),.04,i*.64,.77,
-    .63+.25*Math.sin(i*4+side)+Math.max(0,1.12-i*.48),.82,true)
+for(const side of [-1,1]){
+  for(let i=-4;i<5;i++)for(let j=0;j<5;j++){
+    const slope=3.45-i*.83+j*.17
+    rock(side*(2.64+.13*Math.cos(i*7+j)),j*slope*.24,i*.86,.93,.21+slope*.16,.98)
+  }
+  rock(side*1.78,1.22,.15,.65,.24,.82)
+  rock(side*1.51,.46,.54,.52,.33,.79,true)
+}
 const cameras={
-  lip:[1.12,2.18,-1.32,.08,1.36,-.31],
-  side:[1.58,1.33,3.42,0,.76,.35],
-  pool:[-.98,.38,2.67,0,.21,.56]
+  lip:[1.12,3.93,-1.32,.08,3.06,-.31],
+  side:[1.45,1.24,5.08,0,1.57,.58],
+  pool:[-.85,.41,3.03,0,.46,.84]
 }
 window.frame=(t,name)=>{
   const c=cameras[name]
