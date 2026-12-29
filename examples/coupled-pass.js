@@ -53,12 +53,19 @@ fn sampleRays(p:vec3f,eye:vec3f,nxz:vec2f,vp:mat4x4f)->vec4f{
   let hit=vp*vec4f(p+r*clamp(min(wall,curtain),.1,5.),1.);
   let uv=hit.xy/max(.01,hit.w)*vec2f(.5,-.5)+.5;
   let border=min(uv,1.-uv);
-  let gloss=.11+.61*pow(1.-min(1.,abs(dot(n,normalize(p-eye)))),5.);
+  let gloss=.09+.54*pow(1.-min(1.,abs(dot(n,normalize(p-eye)))),5.);
   return vec4f(uv,gloss,smoothstep(0.,.09,min(border.x,border.y)));
 }`)
   basin.add(bindPool(object,s=>{
     const ray=project(positionWorld,cameraPosition,s.xy,cameraProjectionMatrix.mul(cameraViewMatrix))
-    const fall=texture(spray.texture,ray.xy)
+    // Integrate over a small glint footprint only in the reflection.
+    const delta=vec2(2.5/w,2.5/h)
+    const cross=delta.mul(vec2(1,-1))
+    const fall=texture(spray.texture,ray.xy).mul(.32)
+      .add(texture(spray.texture,ray.xy.add(delta)).mul(.17))
+      .add(texture(spray.texture,ray.xy.sub(delta)).mul(.17))
+      .add(texture(spray.texture,ray.xy.add(cross)).mul(.17))
+      .add(texture(spray.texture,ray.xy.sub(cross)).mul(.17))
     const reflection=texture(full.texture,ray.xy).rgb.mul(fall.a.oneMinus()).add(fall.rgb)
     const bed=texture(full.texture,screenUV.add(s.xy.mul(.024))).rgb
     const deep=bed.mul(vec4(.12,.34,.31,1).rgb).add(vec4(.003,.029,.028,1).rgb)

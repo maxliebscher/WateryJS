@@ -345,7 +345,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
   // shadows when the camera is inside a puff.
   if(tag==2. && radius>0.){
     let depth=-dot(clock.view,vec4f(pos,1));
-    opacity*=smoothstep(radius,3.*radius,depth);
+    opacity*=smoothstep(1.48*radius,3.8*radius,depth);
   }
   if(opacity<.0005){radius=0.;axis=vec3f(0);}
   drops[3*k]=vec4f(pos,radius);

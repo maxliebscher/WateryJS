@@ -39,7 +39,8 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let mass=smoothstep(.02,1.38,data.x)*(.91-.37*mature);
   let voids=mix(whorl(first,t),whorl(second,t),blend);
   let holesField=pattern.x*.24+pattern.y*.19+grain*.14+pattern.z*.18+voids*.66;
-  let bubbles=mix(lacuna(first,t),lacuna(second,t),blend);
+  var bubbles=0.;
+  if(head+free<.5){bubbles=mix(lacuna(first,t),lacuna(second,t),blend);}
   let edge=mass+holesField*(.48+.23*mature)+.35*bubbles;
   let raft=smoothstep(.23,.76,edge)*(.88+.12*pattern.z);
   let flecks=smoothstep(.23,.77,pattern.z+.33*grain-.28*pattern.x);
