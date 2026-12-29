@@ -76,7 +76,7 @@ fn extinction(@builtin(global_invocation_id) id:vec3u){
 // expanding crest and trailing depression fade before the next release.
 fn upwelling(i:i32,z:f32)->vec2f{
   var lift=vec2f(0);
-  for(var d=-1;d<=1;d++){
+  for(var d=-2;d<=2;d++){
     let group=i/5+d;
     if(group<0 || 5*group>=X){continue;}
     let now=i32(clock.tick);
@@ -89,9 +89,9 @@ fn upwelling(i:i32,z:f32)->vec2f{
     let r=length(delta);
     let radius=.044+.76*t;
     let u=(r-radius)/(.067+.096*t);
-    let weight=smoothstep(.04,1.3,hit0.z)*smoothstep(0.,.104,t)*(1.-smoothstep(.26,.79,t));
+    let weight=(1.-smoothstep(8.*dx,10.*dx,r))*smoothstep(.04,1.12,hit0.z)*smoothstep(0.,.104,t)*(1.-smoothstep(.26,.79,t));
     let crest=exp(-u*u);
-    lift+=weight*vec2f(.054*crest-.031*exp(-(u+1.45)*(u+1.45)),.57*crest);
+    lift+=weight*vec2f(.082*crest-.044*exp(-(u+1.45)*(u+1.45)),.74*crest);
   }
   return lift;
 }
@@ -324,7 +324,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach*(.73+.56*wind);
     pos=vec3f(lane(i)+drift.x+.19*swirl,level+.12+lift,z+drift.y);
     radius=.15+(.18+.115*wind)*min(1.,t)+.119*label;
-    opacity=select(0.,.047,k%2==0)*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
+    opacity=select(0.,.035,k%2==0)*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
     tag=2.;billow=t;
   }else{
     let j=i32(hash(k)*f32(min(P,22)));

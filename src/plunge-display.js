@@ -65,7 +65,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   if(film>.5){
-    let boil=foam*(.85+.17*bubbles+.19*cap.x+.16*micro.z);
+    let boil=foam*(.84+.23*bubbles+.22*cap.x+.21*micro.z);
     return vec4f(micro.xz,boil.g,froth*coverage);
   }
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
@@ -261,8 +261,8 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,
     tint=mix(scatter,behind.rgb,.76*trans*behind.a)+glint;
   }
   if(parcelData.y==3.){
-    let ring=1.-smoothstep(.03,.36,abs(dot(q,q)-.53));
-    mask=.15*core+ring*(.59+.35*q.y);
+    let gleam=q-vec2f(-.19,.33);
+    mask=core*(.09+.81*exp(-16.*dot(gleam,gleam)));
   }
   if(parcelData.y==2.){
     let u=q*1.9+vec2f(seed+parcelData.z*.32,-parcelData.z*.23);
