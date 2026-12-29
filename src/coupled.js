@@ -91,7 +91,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     const names=['reach','arrive','pool','bubbles','photons','extinction','particles','prefix','publish','scatter','supply','receive']
     const profilerKey=Symbol.for('wateryjs.cascade.profile')
     const stages=await Promise.all(names
-      .map(entryPoint=>device.createComputePipelineAsync({layout,compute:{module,entryPoint}})))
+      .map(entryPoint=>device.createComputePipelineAsync({label:entryPoint,layout,compute:{module,entryPoint}})))
     const uniform=buffer(stamps.byteLength,U.UNIFORM|U.COPY_DST)
     const floor=buffer(terrain.byteLength)
     const readable=U.STORAGE|U.COPY_DST|U.COPY_SRC

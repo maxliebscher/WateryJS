@@ -225,7 +225,7 @@ function draw(t,name){
 }
 window.profile=async samples=>{
   const {benchmark}=await import('./coupled-timer.js')
-  return benchmark(renderer,draw,samples,params.has('quick')?1:3)
+  return benchmark(renderer,draw,samples,params.has('quick')?1:3,fall)
 }
 window.frame=(t,name)=>{
   draw(t,name)

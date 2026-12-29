@@ -1,5 +1,23 @@
 // Capture-only. Normal playback never splits passes, waits, or maps a buffer.
-export async function benchmark(renderer, draw, samples, first) {
+// Validate the recorded commands independently of the scheduler's loop.
+// A missing tick or an uninstrumented pass invalidates the sample.
+export function checkCoverage(start,end,split,passes,dispatches){
+  const perTick=split?['reach','arrive','pool','bubbles']:['supply','receive']
+  const view=['photons','extinction','particles','prefix','publish','scatter']
+  const expected=8*perTick.length+view.length
+  if(end-start!==8 || passes!==(split?expected:1) || dispatches.length!==expected)
+    throw Error('Incomplete waterfall timestamp coverage')
+  const counts={}
+  for(let i=0;i<expected;i++){
+    const name=dispatches[i]
+    if(name!==(i<8*perTick.length?perTick[i%perTick.length]:view[i-8*perTick.length]))
+      throw Error('Unexpected waterfall dispatch '+name)
+    counts[name]=(counts[name]??0)+1
+  }
+  return {startTick:start,endTick:end,ticks:end-start,computePasses:passes,dispatches:expected,counts}
+}
+
+export async function benchmark(renderer, draw, samples, first, fall) {
   const backend=renderer.backend,{device}=backend
   if(!device.features.has('timestamp-query'))return {available:false,reason:'timestamp-query unavailable'}
   const capacity=64,bytes=capacity*16
@@ -30,16 +48,43 @@ export async function benchmark(renderer, draw, samples, first) {
     try{return begin.call(this,desc)}
     finally{desc.timestampWrites=undefined}
   }
+  const compute=prototype.beginComputePass
+  const pass=GPUComputePassEncoder.prototype
+  const setPipeline=pass.setPipeline,dispatch=pass.dispatchWorkgroups
+  let passes=0,current=''
+  const dispatched=[]
+  function timedCompute(desc){
+    if(desc?.timestampWrites?.querySet!==querySet)throw Error('Missing compute timestamps')
+    passes++
+    return compute.call(this,desc)
+  }
+  function pipeline(p){
+    current=p.label
+    return setPipeline.call(this,p)
+  }
+  function record(x,y,z){
+    dispatched.push(current)
+    return dispatch.call(this,x,y,z)
+  }
   async function frame(t,view,split){
+    const start=fall.tick
+    dispatched.length=passes=0
     count=renders=0
     timer.split=split
     backend[key]=timer
     prototype.beginRenderPass=timedRender
+    prototype.beginComputePass=timedCompute
+    pass.setPipeline=pipeline
+    pass.dispatchWorkgroups=record
     try{draw(t,view)}
     finally{
       prototype.beginRenderPass=begin
+      prototype.beginComputePass=compute
+      pass.setPipeline=setPipeline
+      pass.dispatchWorkgroups=dispatch
       delete backend[key]
     }
+    const coverage=checkCoverage(start,fall.tick,split,passes,dispatched)
     if(!renders||!count)throw Error('No render passes measured')
     const enc=device.createCommandEncoder()
     enc.resolveQuerySet(querySet,0,count*2,resolve,0)
@@ -48,13 +93,14 @@ export async function benchmark(renderer, draw, samples, first) {
     await read.mapAsync(GPUMapMode.READ)
     try{
       const data=new BigUint64Array(read.getMappedRange())
-      const row={view,t,passes:{},sumMs:0}
+      const row={view,t,coverage,passes:{},sumMs:0}
       for(let i=0;i<count;i++){
         const elapsed=Number(data[i*2+1]-data[i*2])/1e6
         if(elapsed<0)throw Error('Inverted GPU timestamps')
         row.passes[names[i]]=(row.passes[names[i]]??0)+elapsed
         row.sumMs+=elapsed
       }
+      row.computeSpanMs=Number(data[2*passes-1]-data[0])/1e6
       return row
     }finally{read.unmap()}
   }

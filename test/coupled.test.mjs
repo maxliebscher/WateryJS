@@ -1,3 +1,4 @@
+import {checkCoverage} from '../examples/coupled-timer.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {flume,flight,tank} from './fall-reference.mjs'
@@ -298,5 +299,21 @@ test('depth scan is a stable permutation for sparse bins and every tier',()=>{
       ids[rank]=i
     })
     assert.deepEqual(ids,Uint32Array.from(keys.keys()).sort((i,j)=>keys[i]-keys[j]))
+  }
+})
+
+test('film timestamps require all eight steps and the final view dispatches',()=>{
+  for(const split of [false,true]){
+    const steps=split?['reach','arrive','pool','bubbles']:['supply','receive']
+    const list=Array(8).fill(steps).flat().concat('photons','extinction','particles','prefix','publish','scatter')
+    const count=split?38:1
+    const row=checkCoverage(240,248,split,count,list)
+    assert.equal(row.counts[steps[0]],8)
+    assert.equal(row.counts.scatter,1)
+    assert.throws(()=>checkCoverage(240,247,split,count,list))
+    assert.throws(()=>checkCoverage(240,248,split,count-1,list))
+    assert.throws(()=>checkCoverage(240,248,split,count,list.slice(1)))
+    list[3]=list[2]
+    assert.throws(()=>checkCoverage(240,248,split,count,list))
   }
 })
