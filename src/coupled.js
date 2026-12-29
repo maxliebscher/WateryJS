@@ -1,0 +1,124 @@
+import {createCascade} from './plunge.js'
+import {swashTick} from './swash/solver.js'
+import {hydraulics} from './plunge-flow.js'
+import {receiving} from './plunge-pool.js'
+import {fallLight} from './plunge-light.js'
+
+// The existing cascade stays usable on WebGL and without compute support.
+export async function createCoupledCascade({renderer,spill,bed,
+  riverBed=(x,z)=>spill.crest(x),inflow=t=>1.2*Math.max(0,spill.head(t)-spill.stage+.17),
+  quality='high',river=40,pool=72}){
+  await renderer.init()
+  if(!renderer.backend?.device)return createCascade({spill,bed})
+  const {createDisplay}=await import('./plunge-display.js')
+  const nx=Math.ceil(spill.width/.075),cell=spill.width/nx
+  const layers=6,rate=240,history=240,particles=quality==='high'?4096:2048
+  if(cell<.05 || nx>512 || spill.stage-spill.level>3.5 ||
+    ![river,pool].every(n=>Number.isInteger(n)&&n>=4&&n<=512))
+    throw RangeError('Outside coupled cascade domain')
+  const domain={spill,nx,cell,river,pool,rate,history,layers,particles}
+  const n=nx*river,m=nx*pool
+  const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(n+(2+layers)*m))
+  let wet=0
+  for(let i=0;i<nx;i++){
+    const x=spill.centre-spill.width/2+(i+.5)*cell,z=spill.lipZ(x)
+    for(let j=0;j<river+pool;j++){
+      const k=4*(i+nx*j)
+      const floor=j>=river?bed(x,spill.start+cell*(j-river)):
+        j===river-1?spill.crest(x):riverBed(x,z+cell*(j-river+1))
+      const h=Math.max(0,(j>=river?spill.level:spill.head(0))-floor)
+      if(!Number.isFinite(h+floor+z)||h>2)throw RangeError('Invalid cascade depth')
+      terrain[k]=floor
+      terrain[k+2]=z
+      if(!j&&h>0){wet++;terrain[k+1]=1}
+      initial[k]=h
+      if(j<river)initial[k+2]=h*1.2
+    }
+  }
+  if(!wet)throw RangeError('Dry inlet')
+  const {device}=renderer.backend,{queue}=device
+  const batch=128,stride=Math.max(256,device.limits.minUniformBufferOffsetAlignment)
+  const offsets=Uint32Array.from({length:batch},(_,i)=>i*stride)
+  const stamps=new Uint32Array(batch*stride/4),floats=new Float32Array(stamps.buffer)
+  const U=GPUBufferUsage,buffers=[]
+  let bytes=0,tick=0,disposed=false,display
+  function buffer(size,usage=U.STORAGE|U.COPY_DST){
+    const b=device.createBuffer({size,usage})
+    buffers.push(b);bytes+=size
+    return b
+  }
+  function dispose(){
+    if(disposed)return
+    disposed=true
+    for(const b of buffers)b.destroy()
+    display?.dispose()
+  }
+  try{
+    const code=hydraulics(domain)+receiving+fallLight(domain)
+    const module=device.createShaderModule({code})
+    const visibility=GPUShaderStage.COMPUTE
+    const entries=Array.from({length:8},(_,binding)=>({binding,visibility,
+      buffer:{type:binding===0?'uniform':binding<3?'read-only-storage':'storage',hasDynamicOffset:binding===0}}))
+    entries.push({binding:8,visibility,storageTexture:{format:'rgba16float'}})
+    const groupLayout=device.createBindGroupLayout({entries})
+    const layout=device.createPipelineLayout({bindGroupLayouts:[groupLayout]})
+    const stages=await Promise.all(['reach','arrive','pool','bubbles','photons','extinction','publish','particles','prefix','scatter']
+      .map(entryPoint=>device.createComputePipelineAsync({layout,compute:{module,entryPoint}})))
+    const uniform=buffer(stamps.byteLength,U.UNIFORM|U.COPY_DST)
+    const floor=buffer(terrain.byteLength)
+    const state=[buffer(initial.byteLength),buffer(initial.byteLength)]
+    const lip=buffer(nx*history*16),hit=buffer(m*16)
+    const energy=buffer(4*(m*9+particles/2)),drops=buffer(16*particles)
+    display=createDisplay(renderer,domain)
+    const view=renderer.backend.get(display.atlas).texture.createView()
+    const groups=state.map((s,i)=>{
+      const entries=[uniform,floor,s,state[1-i],lip,hit,energy,drops].map((buffer,binding)=>({
+        binding,resource:binding?{buffer}:{buffer,size:32}}))
+      entries.push({binding:8,resource:view})
+      return device.createBindGroup({layout:groupLayout,entries})
+    })
+    queue.writeBuffer(floor,0,terrain)
+    const work=[n,nx*2,m,m*layers,m,nx*history,n+m+nx*history,particles,1,particles].map(x=>Math.ceil(x/64))
+    const commands=[null]
+    function reset(){
+      queue.writeBuffer(state[0],0,initial)
+      const encoder=device.createCommandEncoder()
+      encoder.clearBuffer(lip);encoder.clearBuffer(hit)
+      commands[0]=encoder.finish();queue.submit(commands)
+      tick=0
+    }
+    reset()
+    function update(seconds,camera){
+      if(disposed)throw Error('Disposed cascade')
+      const target=swashTick(seconds,rate)
+      if(target<tick)reset()
+      camera.updateWorldMatrix(true,false)
+      const v=camera.matrixWorldInverse.elements
+      do{
+        const count=Math.min(batch-1,target-tick),last=tick+count===target
+        const encoder=device.createCommandEncoder()
+        if(last)encoder.clearBuffer(energy)
+        const pass=encoder.beginComputePass()
+        for(let j=0;j<=count;j++){
+          if(j===count&&!last)break
+          const a=j*stride/4
+          stamps[a]=j<count?tick:Math.max(0,tick-1)
+          floats[a+1]=j<count?inflow(tick/rate)/(wet*cell):0
+          if(!(floats[a+1]>=0&&floats[a+1]<=2))throw RangeError('Invalid inflow')
+          floats[a+4]=v[2];floats[a+5]=v[6];floats[a+6]=v[10];floats[a+7]=v[14]
+          pass.setBindGroup(0,groups[tick%2],offsets,j,1)
+          for(let f=j<count?0:4;f<(j<count?4:10);f++){
+            pass.setPipeline(stages[f]);pass.dispatchWorkgroups(work[f])
+          }
+          if(j<count)tick++
+        }
+        pass.end()
+        queue.writeBuffer(uniform,0,stamps,0,(count+Number(last))*stride/4)
+        commands[0]=encoder.finish();queue.submit(commands)
+      }while(tick<target)
+    }
+    return {object:display.object,atlas:display.atlas,receiver:display.receiver,update,dispose,
+      domain,bufferBytes:bytes,get tick(){return tick}}
+  }catch(error){dispose();throw error}
+}
+

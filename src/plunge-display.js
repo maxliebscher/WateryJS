@@ -1,0 +1,69 @@
+import {Group,DoubleSide,HalfFloatType,IcosahedronGeometry,InstancedMesh} from 'three'
+import {StorageTexture,NodeMaterial} from 'three/webgpu'
+import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,cameraPosition,
+  varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
+import {createWaterSheet} from './sheet.js'
+
+const water=wgslFn(/* wgsl */`
+fn water(p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
+  let view=normalize(eye-p);
+  let n=normalize(cross(dpdx(p),dpdy(p)));
+  let fresnel=.021+.979*pow(1.-min(1.,abs(dot(n,view))),5.);
+  let r=reflect(-view,n);
+  let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
+  let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.28)))),160.);
+  let light=.27+.73*min(1.7,data.y);
+  let scattering=1.-exp(-data.x*(3.+22.*data.w*free));
+  let base=mix(vec3f(.019,.115,.121),vec3f(.18,.39,.39),free);
+  let body=mix(base*light,sky,fresnel)+sun*light;
+  let foam=vec3f(.8,.92,.93)*(.54+.46*abs(n.y))*light;
+  return vec4f(mix(body,foam,scattering),coverage*min(1.,.72-.43*free+scattering+fresnel));
+}`)
+
+export function createDisplay(renderer,{nx,river,pool,history,particles,spill,cell}){
+  const height=river+pool+history,object=new Group(),sheets=[]
+  const atlas=new StorageTexture(nx*2,height+Math.ceil(particles/nx))
+  atlas.type=HalfFloatType
+  atlas.generateMipmaps=atlas.flipY=false
+  atlas.needsUpdate=true
+  renderer.initTexture(atlas)
+  function sheet(offset,rows,free){
+    const s=createWaterSheet({columns:nx,rows,sample(){}})
+    const mesh=s.scene.children[0]
+    sheets.push(s)
+    const m=new NodeMaterial()
+    mesh.material.dispose()
+    mesh.material=m
+    m.side=DoubleSide;m.transparent=true;m.depthWrite=false;m.forceSinglePass=true
+    const x=vertexIndex.mod(nx),y=vertexIndex.div(nx).add(offset)
+    const p=textureLoad(atlas,ivec2(x,y)),c=textureLoad(atlas,ivec2(x.add(nx),y))
+    m.positionNode=p.xyz
+    m.fragmentNode=water(positionWorld,cameraPosition,varying(c),varying(p.w),free)
+    mesh.renderOrder=free?2:1
+    object.add(mesh)
+  }
+  sheet(0,river,0)
+  sheet(river,pool,0)
+  sheet(river+pool,history,1)
+  const material=new NodeMaterial()
+  const ball=new InstancedMesh(new IcosahedronGeometry(1,0),material,particles)
+  const p=textureLoad(atlas,ivec2(instanceIndex.mod(nx),instanceIndex.div(nx).add(height)))
+  material.positionNode=p.xyz.add(positionLocal.mul(p.w))
+  material.fragmentNode=vec4(.8,.95,1,.65)
+  material.transparent=true;material.depthWrite=false
+  ball.frustumCulled=false;ball.renderOrder=3
+  object.add(ball)
+  // Node for the host's rock material. Atlas coordinates are in world metres.
+  function receiver(base){
+    const x=positionWorld.x.sub(spill.centre-spill.width/2).div(cell).clamp(0,nx-1)
+    const z=positionWorld.z.sub(spill.start).div(cell).clamp(0,pool-1)
+    const c=textureLoad(atlas,ivec2(x.add(nx),z.add(river)))
+    const wet=positionWorld.y.sub(spill.level).sub(c.z.mul(.55)).smoothstep(-.04,.12)
+    return vec3(base).mul(wet.mul(.48).add(.52)).mul(c.y.clamp(.4,2).mul(.6).add(.4))
+  }
+  return {object,atlas,receiver,dispose(){
+    for(const s of sheets)s.dispose()
+    atlas.dispose();ball.dispose();ball.geometry.dispose();material.dispose()
+  }}
+}
+

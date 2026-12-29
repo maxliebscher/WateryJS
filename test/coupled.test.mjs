@@ -83,3 +83,18 @@ test('descending current holds entrained gas down until buoyant escape feeds foa
   assert.ok(foam>.1 && a[3]<.001)
 })
 
+
+import {displacement,sunBelow} from '../src/lagoon/optics.js'
+test('fixed-point photon deposition conserves packet energy through folds',()=>{
+  const n=48,light=new Uint32Array(n*n),sun=sunBelow([-.48,1,-.28])
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const [u,v]=displacement(sun,Math.sin(.4*i),Math.cos(.6*j))
+    const x=i+9*(u-sun.water[0]/sun.water[1]),z=j+9*(v-sun.water[2]/sun.water[1])
+    for(let a=Math.floor(x);a<=Math.floor(x)+1;a++)for(let b=Math.floor(z);b<=Math.floor(z)+1;b++){
+      const index=Math.max(0,Math.min(n-1,a))+n*Math.max(0,Math.min(n-1,b))
+      light[index]+=Math.round(65536*(1-Math.abs(a-x))*(1-Math.abs(b-z)))
+    }
+  }
+  assert.ok(Math.max(...light)>2*65536)
+  assert.ok(Math.abs(light.reduce((a,b)=>a+b)/65536-n*n)<2*n*n/65536)
+})
