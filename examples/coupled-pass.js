@@ -1,11 +1,11 @@
-import {Scene,RenderTarget,DepthTexture,HalfFloatType,Color,NearestFilter} from 'three'
+import {OrthographicCamera,Mesh,MeshBasicMaterial,Matrix4,Scene,RenderTarget,DepthTexture,HalfFloatType,Color,NearestFilter} from 'three'
 import {NodeMaterial,QuadMesh} from 'three/webgpu'
-import {texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
+import {uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
 import {bindSpray} from '../src/plunge-display.js'
 
 // Fixed-size film compositor. Keep the opaque scene and all hydraulic
 // surfaces at output resolution. Sort once, then shade the spray separately.
-export function filmPass(renderer,scene,camera,object,w,h,quality){
+export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
   const scale=quality==='low'?3:2
   const size=vec2(Math.ceil(w/scale),Math.ceil(h/scale))
   const full=new RenderTarget(w,h,{type:HalfFloatType,depthTexture:new DepthTexture(w,h)})
@@ -13,14 +13,34 @@ export function filmPass(renderer,scene,camera,object,w,h,quality){
     type:HalfFloatType,depthBuffer:false,minFilter:NearestFilter,magFilter:NearestFilter})
   const veil=new Scene()
   const depth=uv=>texture(full.depthTexture,uv).r
-  const particles=bindSpray(object,linearDepth(depth(screenUV)))
+  // Static host geometry only. Bake once, then test one position per
+  // particle vertex so the low sun can disappear behind the actual bank.
+  const light=new OrthographicCamera(-5,5,5,-5,.1,24)
+  light.position.copy(sun.position).normalize().multiplyScalar(11)
+  light.position.y+=1.5;light.position.z+=1
+  light.lookAt(0,1.5,1)
+  const rocks=new Scene(),plain=new MeshBasicMaterial()
+  rocks.add(new Mesh(canyon.geometry,plain))
+  const map=new RenderTarget(512,512,{depthTexture:new DepthTexture(512,512)})
+  const previous=renderer.getRenderTarget()
+  renderer.setRenderTarget(map)
+  renderer.render(rocks,light)
+  renderer.setRenderTarget(previous)
+  plain.dispose()
+  const projection=uniform(new Matrix4().multiplyMatrices(light.projectionMatrix,light.matrixWorldInverse))
+  function shadow(point){
+    const q=projection.mul(vec4(point,1))
+    const uv=q.xy.mul(vec2(.5,-.5)).add(.5)
+    return texture(map.depthTexture,uv).level(0).r.sub(q.z).smoothstep(-.018,.001)
+  }
+  const particles=bindSpray(object,linearDepth(depth(screenUV)),shadow)
   veil.add(particles)
   const material=new NodeMaterial()
   material.depthTest=material.depthWrite=false
   // Compare metres, not perspective depth. Weight only taps on this side
   // of a silhouette. A small spatial fallback avoids single-pixel gaps.
   const z=uv=>perspectiveDepthToViewZ(depth(uv),camera.near,camera.far)
-  const center=z(screenUV),p=screenUV.mul(size).sub(.5),f=p.fract().smoothstep(.05,.95)
+  const center=z(screenUV),p=screenUV.mul(size).sub(.5),f=p.fract()
   let sum=vec4(0),total
   for(let i=0;i<4;i++){
     const uv=p.floor().add(vec2((i&1)+.5,(i>>1)+.5)).div(size)

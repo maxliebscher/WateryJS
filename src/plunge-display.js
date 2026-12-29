@@ -5,7 +5,7 @@ import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,camera
 import {createWaterSheet} from './sheet.js'
 
 const configure=new WeakMap()
-export function bindSpray(object,depth){return configure.get(object)(depth)}
+export function bindSpray(object,depth,shadow){return configure.get(object)(depth,shadow)}
 
 const water=wgslFn(/* wgsl */`
 fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
@@ -165,7 +165,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const delta=positionWorld.y.sub(varying(surface))
   const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.18),delta.smoothstep(-.025,.04))
   const shade=wgslFn(`
-fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32)->vec4f{
+fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)->vec4f{
   let q=uv*2.-1.;
   let seed=parcelData.x*69.;
   let light=(packed%32.)/31.;
@@ -197,8 +197,9 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32)->vec4f{
     tint=mix(vec3f(.18,.32,.49),vec3f(1.,.935,.78),light);
     // Primary bow near the antisolar cone, broadened by the drop ensemble.
     let deviation=(vec3f(cosine)-vec3f(.741,.75,.759))*107.;
-    tint+=.24*light*exp(-deviation*deviation);
+    tint+=.24*lit*light*exp(-deviation*deviation);
   }
+  tint*=mix(vec3f(.55,.69,.79),vec3f(1.,.98,.93),lit);
   return vec4f(tint,min(1.,fade*mask*alpha));
 }
 fn tuftNoise(p:vec2f)->f32{
@@ -208,10 +209,10 @@ fn tuftNoise(p:vec2f)->f32{
   let b=fract((a+.19)*(a+7.82)*41.4);
   return 2.*mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y)-1.;
 }`)
-  function bind(depth){
+  function bind(depth,shadow){
     const gap=depth.sub(linearDepth()).mul(cameraFar)
     const fade=contact.mul(gap.div(varying(p.w).mul(1.45).add(.045)).clamp(0,1))
-    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),varying(view.dot(vec3(-1.32,.82,.59).normalize())))
+    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),varying(view.dot(vec3(-1.32,.82,.59).normalize())),shadow?varying(shadow(p.xyz)):1)
     material.needsUpdate=true
     return ball
   }

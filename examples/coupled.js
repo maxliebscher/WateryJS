@@ -175,18 +175,18 @@ scene.add(canyon)
 // Locate exposed crevices on the actual bank, keeping the roots embedded.
 const fronds=[]
 for(const side of [-1,1])for(let i=0;i<11;i++){
-  const z=.38+i*.255
+  const z=.23+i*.259+.113*Math.cos(i*17+side)
   ray.ray.origin.set(side*1.35,1.37+.74*Math.sin(i*2.7+side),z)
   ray.ray.direction.set(side,-.62,0).normalize()
   const contact=ray.intersectObject(canyon,false).find(hit=>hit.point.y>.12&&Math.abs(hit.point.x)>1.63)
   if(!contact)continue
   const g=createPlantGeometry('ostrichFern',{variant:i%3,lod:'stand'})
-  const size=.19+.13*Math.cos(i*1.57+side)**2
+  const size=.124+.161*Math.cos(i*1.71+side)**2
   g.scale(size,size,size).rotateY(7*i).rotateZ(side*.52)
   fronds.push(g.translate(contact.point.x+.035*side,contact.point.y-.03,z))
 }
 if(fronds.length){
-  const leaves=new MeshStandardNodeMaterial({side:DoubleSide,vertexColors:true,color:0xb6cf84,roughness:.7})
+  const leaves=new MeshStandardNodeMaterial({side:DoubleSide,vertexColors:true,color:0xb0b075,roughness:.7})
   scene.add(new Mesh(mergeGeometries(fronds),leaves))
   for(const g of fronds)g.dispose()
 }
@@ -196,7 +196,7 @@ const cameras={
   side:[1.22,1.46,5.68,0,1.47,.65],
   pool:[-.81,.67,3.62,0,.47,.93]
 }
-const render=filmPass(renderer,scene,camera,fall.object,w,w*9/16,params.get('quality'))
+const render=filmPass(renderer,scene,camera,fall.object,w,w*9/16,params.get('quality'),canyon,sun)
 function draw(t,name){
   const c=cameras[name]
   camera.position.set(c[0],c[1],c[2])

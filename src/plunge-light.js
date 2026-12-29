@@ -31,15 +31,19 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
 }
 fn slice(y:f32)->i32{return clamp(i32((y-level)*2.),0,7);}
 fn project(p:vec3f)->i32{
-  let uv=(p.xz-(p.y-level)*sun.xz/sun.y-vec2f(left,startZ))/dx;
-  return nearCell(i32(floor(uv.x)),i32(round(uv.y)));
+  // Project along the dominant solar axis instead of clamping the
+  // entire upper fall to the last row of the horizontal receiver.
+  let yz=p.yz-vec2f(level,startZ)-(p.x-left)*sun.yz/sun.x;
+  let span=vec2f(4.,dx*f32(P))-dx*f32(X)*sun.yz/sun.x;
+  let uv=yz/span*vec2f(f32(X),f32(P));
+  return nearCell(i32(floor(uv.x)),i32(floor(uv.y)));
 }
 fn visibility(p:vec3f)->f32{
   let k=project(p);var tau=0.;
   for(var j=slice(p.y);j<8;j++){
     tau+=f32(atomicLoad(&energy[M*(1+j)+k]))/65536.;
   }
-  return exp(-tau);
+  return exp(-tau*.53);
 }
 fn lane(i:i32)->f32{return left+(f32(i)+.5)*dx;}
 fn hash(k:i32)->f32{
@@ -149,7 +153,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let t=f32(age)*dt;
   let a=lip[slot(i,age)];
   let birth=i32(clock.tick)-age;
-  let bundle=field(i,birth,38.); // launch-time coherence
+  let bundle=field(i,birth,38.);
   let air=entrained(a,p.z,t,bundle);
   let cover=smoothstep(.0001,.004,p.z)*(1.-smoothstep(.48,.98,air));
   // A dry lane must not pin the wet neighbour's flight to the crest.
@@ -310,7 +314,7 @@ fn scatter(@builtin(global_invocation_id) id:vec3u){
   var rank=i32(atomicLoad(&energy[counts+b*groups+k/64]));
   for(var j=0;j<k%64;j++){rank+=select(0,1,bucket[j]==b);}
   let shape=drops[3*k+1];
-  let light=.60+.25*visibility(p.xyz)+.092*hash(k)+.12*(1.-smoothstep(.05,1.05,p.y-level));
+  let light=.626+.25*visibility(p.xyz)+.077*hash(k)+.061*(1.-smoothstep(.05,1.05,p.y-level));
   let alpha=clamp(shape.w*49152./f32(D),0.,1.);
   let magnitude=floor(sqrt(alpha)*63.+.5)*32.+floor(min(1.,light)*31.);
   let packed=select(magnitude,-magnitude,k>=D*63/64);

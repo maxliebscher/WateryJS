@@ -2,11 +2,24 @@ import {chromium} from 'playwright'
 import {createServer} from 'vite'
 import {mkdir,writeFile} from 'node:fs/promises'
 
+function summarize(rows){
+  const summary={}
+  const fields=new Set(rows.flatMap(r=>Object.keys(r.passes)))
+  fields.add('sumMs')
+  for(const key of fields){
+    const times=rows.map(r=>key==='sumMs'?r.sumMs:r.passes[key]??0).sort((a,b)=>a-b)
+    const n=times.length
+    summary[key]={mean:times.reduce((a,b)=>a+b)/n,
+      median:(times[Math.floor((n-1)/2)]+times[Math.floor(n/2)])/2,p95:times[Math.ceil(n*.95)-1]}
+  }
+  return summary
+}
+
 const software=process.argv.includes('--software')
 const timingOnly=process.argv.includes('--timings-only')
 const study=process.argv.includes('--side')
 const motion=study&&process.argv.includes('--motion')
-const width=motion?512:software?864:1920
+const width=motion?512:software&&timingOnly?320:software?864:1920
 const dir=process.argv.slice(2).find(arg=>!arg.startsWith('--'))||'fall-frames'
 const tiers=['high','medium','low']
 const quality=tiers.find(q=>process.argv.includes('--'+q))||'high'
@@ -30,7 +43,9 @@ try{
   async function load(tier){
     await page.goto(url+'&quality='+tier)
     if(failure)throw Error(failure)
-    await page.waitForFunction(()=>window.stats)
+    await page.waitForFunction(()=>window.stats||window.captureError,null,{timeout:120000})
+    const error=await page.evaluate(()=>window.captureError)
+    if(error||failure)throw Error(error||failure)
     const [fallback,bufferBytes,atlasWidth,atlasHeight]=await page.evaluate(()=>window.stats)
     if(!software&&fallback)throw Error('Software adapter detected during hardware capture')
     return {fallback,bufferBytes,atlasWidth,atlasHeight}
@@ -44,19 +59,16 @@ try{
       const info=await load(tier)
       const result=await page.evaluate(n=>window.profile(n),software?1:20)
       if(failure)throw Error(failure)
-      const summary={}
+      const summary={},byCamera={}
       if(result.available)for(const mode of ['batched','diagnostic']){
         const rows=result[mode]
-        const fields=new Set(rows.flatMap(r=>Object.keys(r.passes)))
-        fields.add('sumMs')
-        summary[mode]={}
-        for(const key of fields){
-          const times=rows.map(r=>key==='sumMs'?r.sumMs:r.passes[key]??0).sort((a,b)=>a-b)
-          summary[mode][key]={mean:times.reduce((a,b)=>a+b)/times.length,
-            median:times[Math.floor(times.length/2)],p95:times[Math.ceil(times.length*.95)-1]}
+        summary[mode]=summarize(rows)
+        byCamera[mode]={}
+        for(const view of ['side','lip','pool']){
+          byCamera[mode][view]=summarize(rows.filter(row=>row.view===view))
         }
       }
-      report.tiers[tier]={...info,...result,summary}
+      report.tiers[tier]={...info,...result,summary,byCamera}
       console.log(tier,result.available?'timestamps collected':result.reason)
       await writeFile(dir+'/gpu-times.json',JSON.stringify(report,null,2))
     }
