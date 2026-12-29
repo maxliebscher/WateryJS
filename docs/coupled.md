@@ -31,8 +31,8 @@ The grid uses 5–7.5 cm cells, up to 512 columns and 4–512 rows per reach. Th
 ## What moves
 
 1. A hydrostatically reconstructed local Lax–Friedrichs flux advances depth, two discharges and air content. Each face removes at most a quarter of the donor depth. Subtracting the local hydrostatic pressure leaves a pressure difference proportional to the difference of squared reconstructed depths. Equal levels at rest give zero flux. Neighbouring water levels extend under the drawn stone contact. The two grids use the Swash fixed tick convention and alternate persistent state buffers.
-2. Before any display filtering, each outgoing face writes discharge per metre, free elevation, air fraction and speed. A parcel carries q Δx Δt. Linear drag gives the displacement factor (1 − exp(−βt))/β. Longitudinal thickness is q/speed. A closure converts the ratio of launch depth to current thickness, vertical speed, lip air and capillary time √(ρr³/σ) to a scattering fraction. Only the coherent portion uses the existing water sheet grid. Clumps, streaks and edge spray use projected quads stretched along velocity. Three scales of release-time detail stay with each accelerating strand. Individual necks are unresolved.
-3. At the first crossing of the reference plane, the full packet splits across two pool rows. Vertical impulse creates a pressure gradient and drives a six-layer velocity and air field with 12.5 cm spacing. Upwind transport includes bubble slip and buoyancy. The surface receives gas and impact foam, advects it and thins it in diverging flow. Staggered pairs of material displacements carry fine detail in the river and pool. Impact samples generate arcs and a short-lived drifting mist. The subsurface model relaxes toward the depth-averaged current and has no incompressible pressure projection. Spray and resolved bubbles sample the fields for display. Secondary spray does not remove a second volume from the ledger.
+2. Before any display filtering, each outgoing face writes discharge per metre, free elevation, air fraction and speed. A parcel carries q Δx Δt. Linear drag gives the displacement factor (1 − exp(−βt))/β. Longitudinal thickness is q/speed. A closure converts the ratio of launch depth to current thickness, vertical speed, lip air and capillary time √(ρr³/σ) to a scattering fraction. Only the coherent portion uses the existing water sheet grid. Clumps, streaks and edge spray use projected quads stretched along velocity. Three scales of release-time detail stay with each accelerating strand. The leading edge and the frayed tail use the same material label. Sample radii range from 0.14 mm to roughly 0.5 m for a mist puff. The smallest droplets contribute to unresolved extinction. Individual necks are unresolved.
+3. At the first crossing of the reference plane, the full packet splits across two pool rows. Vertical impulse creates a pressure gradient and drives a six-layer velocity and air field with 12.5 cm spacing. Upwind transport includes bubble slip and buoyancy. The surface receives gas and impact foam, advects it and thins it in diverging flow. Staggered pairs of material displacements carry fine detail in the river and pool. A four-second impact ring supplies crown arcs and drifting mist. The secondary particles fade over roughly 2–3 m. The same release labels modulate arrival impulse and a damped wave residual above the finite-volume solution. The residual is visual displacement and is excluded from the volume audit. Foam persists longer at the bank. The subsurface model relaxes toward the depth-averaged current and has no incompressible pressure projection. Spray and resolved bubbles sample the fields for display. Secondary spray does not remove a second volume from the ledger.
 4. Refracted rays use the lagoon refractive index. Each pool column deposits one unit with four fixed-point bilinear weights on a horizontal receiver. The boundary clamps escaping energy. Eight projected extinction layers accumulate the optical depth of the sheet and its dispersed fraction plus the weighted cross sections of splash samples. The receiver combines light with recent impact wetness. This is a single-direction shadow approximation. It does not solve multiple scattering, arbitrary rock intersections or camera-ray volume transport.
 5. The GPU builds 32 far-to-near depth bins, prefixes workgroup counts and scatters individual particles with stable local ranks. The three transparent grids still draw in object order. The spray fades near opaque depth and the displaced pool surface. Dense air and fine breakup use continuous fields. Particle selection is statistical and lacks a full camera-distance density transition.
 
@@ -40,13 +40,28 @@ The grid uses 5–7.5 cm cells, up to 512 columns and 4–512 rows per reach. Th
 
 Use a simulation clock that excludes paused wall time. A repeated tick only republishes the camera-dependent display. An earlier time resets and replays from zero. The same pure inputs are required. The CPU keeps fixed typed arrays, offsets and command lists. Each submission still needs fresh WebGPU command and pass encoders and a finished command buffer. Zero total runtime allocations have not been established.
 
-At high quality the example uses 3,748,608 bytes of explicit compute buffers with a 256-byte uniform stride and one 112 × 1342 RGBA16F atlas (1,202,432 bytes). Medium keeps the same grid and uses 32,768 instead of 49,152 particle samples, a 112 × 1050 atlas and opacity compensation. Medium used 3,191,552 bytes of compute buffers. These are sample budgets including inactive slots. Individual specks change. Excluded are geometry, renderer internals, the canvas, viewport depth copy and optional diagnostic readback.
+The example uses a 256-byte uniform stride. The host also uses a 64³ R8 noise texture (256 KiB) shared between the bed and rock. The table excludes geometry, renderer internals, the canvas, viewport depth copy and optional readback. The sample counts include inactive slots. All three tiers use the same hydraulic grid and optical model with opacity compensation.
+
+| Tier | Samples | Compute buffers in bytes | RGBA16F atlas |
+|---|---:|---:|---|
+| High | 49,152 | 5,309,184 | 168 × 1342 |
+| Medium | 32,768 | 4,489,984 | 168 × 1050 |
+| Low | 18,432 | 3,773,184 | 168 × 794 |
 
 Each 1/240 s tick dispatches reach, arrival, pool and bubbles. Each view adds six dispatches for photons, extinction, particles, publication, prefix and scatter. At eight steps per film frame this gives 38 dispatches for one view and 50 for all three. No hardware timings are available. The 5 ms target is unverified.
 
-Run `node tools/coupled-film.mjs fall-frames` with dependencies and desktop Chrome installed. Set the CHROME environment variable to use another Chromium executable. After three seconds of simulated warmup the tool writes 300 PNGs per directory at 1920 × 1080 and 30 samples per second. It rejects a reported fallback adapter. Append `--medium` to test the lower sample budget. The optional `--software` flag writes one 864 × 486 frame per view, checks the ledger, holds time and replays. TIME sets its test instant in seconds (default 2.4).
+Run `node tools/coupled-film.mjs fall-frames` with dependencies and desktop Chrome installed. Set the CHROME environment variable to use another Chromium executable. After three seconds of simulated warmup the tool writes 300 PNGs per directory at 1920 × 1080 and 30 samples per second. It rejects a reported fallback adapter. Append `--medium` or `--low` to select the film quality. The optional `--software` flag writes one 864 × 486 frame per view, checks the ledger, holds time and replays. TIME sets its test instant in seconds (default 2.4).
 
-`await fall.measure()` reads back cubic metres in the reach, pool, flight and cumulative outlet. Their sum should equal the initial water plus integrated supply. The three-second software run measured a residual of −3.19 × 10⁻⁷ m³ on 20.40927 m³. A pause and a replay from zero returned identical ledger values. Readback is asynchronous and allocates only on request. The independent CPU tests include a resting shelf and exposed boulder, Ritter's dry dam break, transport delay, volume, buoyant escape, foam transport, refraction energy and resume.
+### GPU measurements
+
+The standard film command profiles all three tiers first and writes `gpu-times.json` in the output directory. Use `--timings-only` to skip PNG export. Timestamp queries require device support. Unsupported devices get an explicit unavailable result. The JSON contains samples in milliseconds with their camera and simulation time, plus per-tier summaries. Each camera contributes 20 samples per mode after warm-up. With `--software --timings-only` the smoke test uses one sample per view and mode at reduced resolution.
+
+- **batched** measures the production compute batch and each render pass in submission order, including host geometry. A depth copy can restart a render pass. The reported sum excludes inter-pass gaps, copy commands outside passes, readback and PNG work. This is GPU pass time, not end-to-end frame latency.
+- **diagnostic** uses alternate frames, splitting each dispatch into its own pass and summing repeated invocations of each kernel within one frame. It includes extra pass overhead. Browser timer quantization can produce zero for short passes. Use means across samples for those kernels.
+
+The capture code scopes render timestamp instrumentation to the synchronous draw and restores it before readback. The interactive demo does not install it. Timing and PNG export allocate and synchronize outside the simulation loop.
+
+`await fall.measure()` reads back cubic metres in the reach, pool, flight and cumulative outlet. Their sum should equal the initial water plus integrated supply. At tick 612 the software run measured a residual of −1.94 × 10⁻⁷ m³ on 19.88525 m³. A pause and a replay from zero returned identical ledger values. Readback is asynchronous and allocates only on request. The independent CPU tests include a resting shelf and exposed boulder, Ritter's dry dam break, transport delay, volume, buoyant escape, foam transport, refraction energy and resume.
 
 ## Software review
 
@@ -66,10 +81,31 @@ To reproduce eight side frames use `node tools/coupled-film.mjs study --software
 
 In the close views the falling surface originally showed through the upstream reach. The reach now writes depth, shares the measured launch elevation and samples the actual stone triangles. The mist and bubbles previously appeared over the surface as bright points. Their depth fades now account separately for the rocks and for local water height. The projected clumps still look soft at close range. The 7.5 cm crest geometry can show facets and the small-scale spray is statistical.
 
+### Third review
+
+These studies used the software adapter at 864 × 486 for stills and 512 × 288 for each frame of the motion sheet.
+
+| View | Finding and revision |
+|---|---|
+| Grey side A | Rectangular parcel boundaries. Tapered the sides and frayed the tail inside the quad. |
+| Grey side B | Mist bleached out the lower third. Reduced its extinction. |
+| Grey side C | A quiet contact line remained. Added arrival-driven waves, spray and local uplift. |
+| Grey side D | Regular rock bands distracted from the silhouette. Replaced the periodic material with world-space grain. |
+| Grey side E | Uniform foam cells. Mixed cell walls with broken patches according to local foam content. |
+| Grey side F | Reviewed the spread from the ledges and the light at the foot before checking motion. |
+| Side G | Eight frames from 1.9 to 3.9 s showed moving gaps above persistent drifting mist. |
+| Lip and pool H | The gravel repeated in a grid and single cells formed spikes. Used filtered volume noise and distributed the visible uplift across five samples. |
+| All views I–J | Reduced glare from wet ledges, lowered the rock support below the bed and increased sky reflection on the river. |
+| Side K | Eight Medium samples from 2.4 to 4.4 s showed a wider opening between ropes during the trough. A vertical streak persisted over the pool. |
+| Pool L | Hiding the particles left the streak intact. Hiding the coherent sheet removed it. Faded the last triangles at the local pool surface. |
+
+The upstream surface blends the visible bed with a sky approximation. It does not ray-trace bed refraction. Wake locations come from the static bed and their amplitudes depend on the current. The coarse mesh can still show corners around stones. At the foot the mist is a set of moving translucent samples. Against bright water, highlights can still merge.
+
 ## Technical references
 
 These are references for the underlying methods. External article retrieval was blocked in the development environment. The empirical closures and tuning in this implementation are local approximations.
 
+- Worley (1996), [A Cellular Texture Basis Function](https://doi.org/10.1145/237170.237267). Distances to neighbouring nuclei for foam boundaries.
 - Audusse, Bouchut, Bristeau, Klein and Perthame (2004), [A Fast and Stable Well-Balanced Scheme with Hydrostatic Reconstruction for Shallow Water Flows](https://doi.org/10.1137/S1064827503431090). Wet and dry interfaces.
 - LeVeque (2002), *Finite Volume Methods for Hyperbolic Problems*. Numerical fluxes and conservation. Ritter (1892), *Die Fortpflanzung der Wasserwellen*. Dry-bed dam break.
 - Eggers (1997), [Nonlinear dynamics and breakup of free-surface flows](https://doi.org/10.1103/RevModPhys.69.865). Inertial capillary scaling.
