@@ -16,10 +16,10 @@ const scene=new Scene(),camera=new PerspectiveCamera(49,16/9,.02,60)
 scene.backgroundNode=wgslFn(`
 fn sky(d:vec3f)->vec3f{
   let sun=normalize(vec3f(-.48,1.,-.8));
-  return mix(vec3f(.69,.76,.8),vec3f(.26,.51,.73),smoothstep(.0,.85,d.y))
-    +pow(max(0.,dot(d,sun)),9.)*vec3f(.8,.65,.38);
+  return mix(vec3f(.5,.62,.65),vec3f(.26,.51,.73),smoothstep(.0,.85,d.y))
+    +pow(max(0.,dot(d,sun)),9.)*vec3f(.61,.5,.26);
 }`)(positionWorldDirection)
-scene.add(new HemisphereLight(0xe4f6ff,0x6d806b,1.15))
+scene.add(new HemisphereLight(0xe4f6ff,0x6d806b,1.45))
 const sun=new DirectionalLight(0xfff0da,3.8)
 sun.position.set(-.48,1,-.8)
 scene.add(sun)
@@ -59,7 +59,7 @@ fn grain(p:vec3f)->f32{
 }`)
 const stone=new MeshStandardNodeMaterial({side:DoubleSide})
 stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld))
-stone.roughnessNode=positionWorld.y.smoothstep(.05,1.6).mul(.47).add(.24)
+stone.roughnessNode=positionWorld.y.smoothstep(.05,1.6).mul(.34).add(.48)
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
   const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],segments:24}))
@@ -100,6 +100,10 @@ for(const side of [-1,1]){
   for(let i=-4;i<5;i++)for(let j=0;j<5;j++){
     const slope=3.05-i*.69+j*.17
     rock(side*(2.83+.23*Math.cos(i*7+j)),j*slope*.24,i*.86,.93,.21+slope*.16,.98)
+  }
+  for(let i=0;i<9;i++){
+    const scale=.18+.19*Math.sin(i*17)**2
+    rock(side*(2.18+.28*Math.sin(i*7)),.15+.09*Math.sin(i*5),i*.36,scale,.17,scale*.86,true)
   }
   rock(side*1.78,1.13-side*.07,.65,.65,.24,.55)
   rock(side*1.51,.46,.54,.52,.33,.79,true)

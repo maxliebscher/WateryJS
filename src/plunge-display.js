@@ -102,13 +102,18 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const contact=positionWorld.y.sub(varying(surface)).smoothstep(-.025,.04)
   const fade=contact.mul(viewportLinearDepth.sub(linearDepth()).mul(cameraFar)).div(varying(p.w).add(.025)).clamp(0,1)
   material.fragmentNode=wgslFn(`
-fn sampleSpray(uv:vec2f,packed:f32,fade:f32)->vec4f{
+fn sampleSpray(uv:vec2f,packed:f32,fade:f32,size:f32)->vec4f{
   let q=uv*2.-1.;
-  let a=max(0.,1.-dot(q,q));
+  let core=1.-dot(q,q);
+  let seed=fract(size*437.);
+  let filaments=fract(vec3f(2.7,5.1,8.3)*(q.x+seed)+q.y*vec3f(.33,.56,.14));
+  let visible=1.-smoothstep(vec3f(.18),vec3f(.58),vec3f(2.7,5.1,8.3)*fwidth(q.x));
+  let streak=dot((.25-abs(filaments-.5))*visible,vec3f(.9,.6,.35));
+  let a=max(0.,core)*(1.+streak*smoothstep(.006,.019,size)*(1.-smoothstep(.04,.068,size)));
   let light=(packed%32.)/31.;
-  let tint=mix(vec3f(.31,.43,.51),vec3f(1.,1.,.98),smoothstep(.54,.96,light));
-  return vec4f(tint,fade*a*a*floor(packed/32.)/31.);
-}`)(uv(),varying(shape.w),fade)
+  let tint=mix(vec3f(.28,.399,.47),vec3f(1.,1.,.98),smoothstep(.51,.91,light));
+  return vec4f(tint,min(1.,fade*a*a*pow(floor(packed/32.)/63.,2.)));
+}`)(uv(),varying(shape.w),fade,varying(p.w))
   material.transparent=true;material.depthWrite=false;material.side=DoubleSide;material.forceSinglePass=true
   ball.frustumCulled=false;ball.renderOrder=3
   object.add(ball)
