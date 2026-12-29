@@ -49,7 +49,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const ball=new InstancedMesh(new IcosahedronGeometry(1,0),material,particles)
   const p=textureLoad(atlas,ivec2(instanceIndex.mod(nx),instanceIndex.div(nx).add(height)))
   material.positionNode=p.xyz.add(positionLocal.mul(p.w))
-  material.fragmentNode=vec4(.8,.95,1,.65)
+  material.fragmentNode=vec4(.8,.95,1,.44)
   material.transparent=true;material.depthWrite=false
   ball.frustumCulled=false;ball.renderOrder=3
   object.add(ball)

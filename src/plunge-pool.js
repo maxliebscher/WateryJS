@@ -51,7 +51,7 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].x-foam.x)
          +abs(vel.y)*(old[F+select(d,u,vel.y>0.)].x-foam.x);
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
-  let froth=(foam.x+dt*(adv/dx+rise*18.))/(1.+dt*(.52+stretch));
+  let froth=(foam.x+dt*(adv/dx+rise*36.+jet.z*3.))/(1.+dt*(.52+stretch));
   next[F+k]=vec4f(select(0.,min(1.,froth),a.x>.001),max(foam.y-dt*.12,min(1.,jet.z)),vel);
 }
 

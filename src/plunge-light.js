@@ -99,12 +99,13 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let p=parcel(i,age);
   let t=f32(age)*dt;
   let a=lip[slot(i,age)];
-  let seed=i+X*(i32(clock.tick)-age);
-  let noise=hash(seed)-.5;
+  let phase=(f32(clock.tick)-f32(age))/21.;
+  let seed=i+X*i32(floor(phase));
+  let noise=mix(hash(seed),hash(seed+X),smoothstep(0.,1.,fract(phase)))-.5;
   let neck=pinch(p.z,t);
   let strand=smoothstep(.0,.018,p.z);
-  let air=min(1.,p.w+neck+.34*(1.-strand)*length(vec2f(a.w,g*travel(t))));
-  let pos=vec3f(lane(i)+noise*t*.05,max(level-.05,p.y),p.x+noise*t*.08);
+  let air=min(1.,p.w+neck+(1.-strand)*t*2.+t*t*(.28+noise*.48)*a.w);
+  let pos=vec3f(lane(i)+noise*t*.078,max(level-.05,p.y),p.x+noise*t*.18);
   let cover=smoothstep(.0001,.003,p.z)*(1.-neck)*smoothstep(level-.05,level,p.y);
   storeVertex(i,j,vec4f(pos,cover),vec4f(air,visibility(pos),neck,p.z));
 }
@@ -116,14 +117,25 @@ fn bin(p:vec3f)->i32{return clamp(i32(dot(clock.view,vec4f(p,1))*3.+32.),0,bins-
 fn particles(@builtin(global_invocation_id) id:vec3u){
   let k=i32(id.x); let i=k%X; let r=hash(k);
   var p=vec4f(0);
-  if(k<D/2){
-    let age=1+(k/X*13+i*7)%(H-1);
+  if(k<D/4){
+    let age=1+(i32(clock.tick)+k/X*13+i*7)%(H-1);
     let s=parcel(i,age);
     let t=f32(age)*dt;
     let broken=pinch(s.z,t);
     let volume=lip[slot(i,age)].x*dx*dt*broken;
     p=vec4f(lane(i)+(r-.5)*t*.36,s.y,s.x+(hash(k+1)-.5)*t*.48,
-        select(0.,min(.012,pow(volume*.23873,1./3.)),s.y>level));
+        select(0.,min(.006,pow(volume*.23873,1./3.)),s.y>level));
+  }else if(k<3*D/4){
+    let period=96;
+    let age=(i32(clock.tick)+i32(96.*r))%period;
+    let t=f32(age)*dt;
+    let a=lip[slot(i,min(H-1,age+130))];
+    let kick=sqrt(a.x)*4.;
+    let v=kick*(.34+hash(k+3));
+    let z=bed[i].z+a.w*travel(.55);
+    let y=t*(v-4.905*t);
+    p=vec4f(lane(i)+(hash(k+89)-.5)*t*2.,level+y,z+t*(hash(k+1)*2.-.5),
+      select(0.,.002+.004*hash(k+9),y>.0 && kick>.4));
   }else{
     let j=i32(r*f32(min(P,20)));
     let m=j*X+i;
@@ -131,7 +143,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let gas=layer(m,i32(depth/dz));
     let offset=fract(f32(clock.tick)*dt*(.31+gas.y)+r);
     p=vec4f(lane(i)+(hash(k+7)-.5)*dx,surface(i,j)-depth+dx*(offset-.5),
-      startZ+f32(j)*dx,.013*smoothstep(.015,.25,gas.w));
+      startZ+f32(j)*dx,.006*smoothstep(.015,.25,gas.w));
   }
   drops[k]=p;
   atomicAdd(&energy[counts+bin(p.xyz)*groups+k/64],1u);
