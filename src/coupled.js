@@ -7,7 +7,7 @@ import {fallLight} from './plunge-light.js'
 // The existing cascade stays usable on WebGL and without compute support.
 export async function createCoupledCascade({renderer,spill,bed,
   riverBed=(x,z)=>spill.crest(x),inflow=t=>1.2*Math.max(0,spill.head(t)-spill.stage+.17),
-  quality='high',river=40,pool=72}){
+  ledges=[],quality='high',river=40,pool=72}){
   await renderer.init?.()
   if(!renderer.backend?.device)return createCascade({spill,bed})
   const {createDisplay}=await import('./plunge-display.js')
@@ -20,10 +20,17 @@ export async function createCoupledCascade({renderer,spill,bed,
   const domain={spill,nx,cell,river,pool,rate,history,layers,particles}
   const moving=inflow(0)>0
   const n=nx*river,m=nx*pool
-  const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(n+(2+layers)*m))
+  const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(2*n+(3+layers)*m))
   let wet=0,stored=0,supplied=0
   for(let i=0;i<nx;i++){
     const x=spill.centre-spill.width/2+(i+.5)*cell,z=spill.lipZ(x)
+    terrain[4*i+3]=spill.level
+    for(const ledge of ledges){
+      if(x>=ledge.left && x<=ledge.right){
+        terrain[4*i+3]=ledge.top
+        terrain[4*(i+nx)+3]=ledge.front
+      }
+    }
     for(let j=0;j<river+pool;j++){
       const k=4*(i+nx*j)
       const floor=j>=river?bed(x,spill.start+cell*(j-river)):

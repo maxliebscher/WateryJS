@@ -90,7 +90,8 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       z=startZ+f32(j-R)*dx;
       let foam=old[F+k-N];
       air+=foam.x+.45*old[B+k-N].w;
-      y+=.024*foam.x*(hash(k)-.5);
+      let churn=field(i,i32(clock.tick)+41*j,34.)-.5;
+      y+=foam.x*(.085*churn+.046*foam.y)+.018*old[B+k-N].y;
       wet=foam.y;
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
     }
@@ -105,6 +106,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       }
       if(count>0.){y=sum/count+.008;}
     }
+    textureStore(atlas,vec2i(i,R+P+H+j),old[charts+k]);
     storeVertex(i,j,vec4f(lane(i),y,z,smoothstep(0.,.003,s.x)),vec4f(air,light,wet,s.x));
     return;
   }
@@ -113,7 +115,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let t=f32(age)*dt;
   let a=lip[slot(i,age)];
   let birth=i32(clock.tick)-age;
-  let bundle=field(i,birth,29.);
+  let bundle=field(i,birth,38.);
   let air=entrained(a,p.z,t,bundle);
   let cover=smoothstep(.0001,.004,p.z)*(1.-smoothstep(.42,.88,air));
   let pos=vec3f(lane(i),p.y,p.x);
@@ -135,23 +137,24 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let s=parcel(i,age);
     let t=(f32(age)+hash(seed+30))*dt;
     let f=travel(t);
-    let bundle=field(i,birth,29.);
-    let tuft=field(i,birth,8.);
+    let bundle=field(i,birth,38.);
+    let tuft=field(i,birth,11.);
     let fine=field(i,birth,2.);
     let air=entrained(a,s.z,t,bundle);
     let draw=1.-a.w/max(.001,length(vec2f(a.w,g*f)));
     let split=air*draw;
     let spray=r<.38;
-    let fan=select(.13,1.02,spray)*split;
+    let fan=select(.08,.84,spray)*split;
+    let step=shelf(i,a,t);
     let vx=(bundle-.5)*.49+(tuft-.5)*.17+w*fan;
     let vz=a.w+split*((tuft-.5)*.42+u*fan);
     let vy=-g*f;
-    pos=vec3f(lane(i)+f*vx+dx*w*(1.-.8*split),a.y-descent(t),bed[i].z+f*vz);
+    pos=vec3f(lane(i)+f*vx+dx*w*(1.-.8*split)+w*step.x*.81,a.y-descent(t)+step.x*u*.61,bed[i].z+f*vz+step.x*(1.+u*.56));
     let size=clamp(sqrt(a.x/.17),.1,1.5);
     let clump=.42+.72*tuft+.25*fine;
-    radius=select(.022*clump*(.43+.75*r*r)*size,.0018+.005*r/.38,spray);
-    axis=vec3f(vx,vy,vz)*select(.005+.008*tuft,.004,spray);
-    opacity=smoothstep(.04,.63,air)*smoothstep(.001,.033,a.x)*select(.82,.47,spray);
+    radius=select(.027*clump*(.38+.86*r*r)*size,.0018+.005*r/.38,spray);
+    axis=vec3f(vx+w*step.y*.81,vy+step.y*u*.61,vz+step.y)*select(.009+.009*tuft,.005,spray);
+    opacity=smoothstep(.04,.63,air)*smoothstep(.001,.033,a.x)*select(.59,.22,spray);
     opacity*=smoothstep(-.05,.05,pos.y-surface(i,i32((pos.z-startZ)/dx)));
   }else if(k< D*31/32){
     let age=(now+i32(hash(k)*156.))%156;
@@ -159,7 +162,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let a=lip[H*X+slot(i,age)];
     let seed=k+271*(now-age);
     let r=hash(seed+4);
-    let mist=r<.19;
+    let mist=r<.28;
     let kick=min(3.8,sqrt(a.z)*2.35);
     let theta=hash(seed+29)*6.283185;
     let speed=kick*(.23+hash(seed+81)*.63);
@@ -170,9 +173,9 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let rise=select(arc,t*(.55+hash(seed+88)),mist);
     let drift=select(radial,radial*.46+vec2f(.44,.19),mist);
     pos=vec3f(lane(i)+drift.x*t,base+rise,z+drift.y*t);
-    radius=select(.003+.026*pow(r,5.),.073+.22*t,mist);
-    axis=select(vec3f(radial.x,speed-9.81*t,radial.y)*.012,vec3f(0,.04,0),mist);
-    opacity=smoothstep(.02,.72,a.z)*smoothstep(-.02,.04,rise)*(1.-smoothstep(.38,.64,t))*select(.78,.064,mist);
+    radius=select(.002+.015*pow(r,5.),.063+.2*t,mist);
+    axis=select(vec3f(radial.x,speed-9.81*t,radial.y)*.008,vec3f(0,.04,0),mist);
+    opacity=smoothstep(.02,.72,a.z)*smoothstep(-.02,.04,rise)*(1.-smoothstep(.38,.64,t))*select(.63,.039,mist);
   }else{
     let j=i32(hash(k)*f32(min(P,22)));
     let depth=hash(k+31)*.42;
@@ -208,10 +211,10 @@ fn scatter(@builtin(global_invocation_id) id:vec3u){
   var rank=i32(atomicLoad(&energy[counts+b*groups+k/64]));
   for(var j=0;j<k%64;j++){rank+=select(0,1,bucket[j]==b);}
   let shape=drops[2*k+1];
-  let light=.65+.23*visibility(p.xyz)+.085*hash(k)+.11*(1.-smoothstep(.05,1.05,p.y-level));
+  let light=.68+.2*visibility(p.xyz)+.066*hash(k)+.057*(1.-smoothstep(.05,1.05,p.y-level));
   let alpha=clamp(shape.w*49152./f32(D),0.,1.);
-  let packed=floor(alpha*31.+.5)*32.+floor(light*31.);
-  storeVertex(rank%X,R+P+H+rank/X,p,vec4f(shape.xyz,packed));
+  let packed=floor(alpha*31.+.5)*32.+floor(min(1.,light)*31.);
+  storeVertex(rank%X,2*(R+P)+H+rank/X,p,vec4f(shape.xyz,packed));
 }
 `
 }

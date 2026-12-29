@@ -47,6 +47,18 @@ fn evolve(k:i32,i:i32,j:i32,rows:i32,boundary:vec4f)->vec4f{
   let drag=max(1.+dt*.006*speed/max(.001,h),speed/4.);
   return vec4f(h,h*vel/drag,clamp(s.w,0.,h));
 }
+// Backtrace two material displacements, resetting them half a period
+// apart. The chart being reset has zero optical weight.
+const charts=N+(2+L)*M;
+fn material(k:i32,i:i32,j:i32,rows:i32,v:vec2f){
+  let off=charts+k;
+  let c=old[off];
+  let a=old[off+select(min(1,X-1-i),-min(i,1),v.x>0.)];
+  let b=old[off+X*select(min(1,rows-1-j),-min(j,1),v.y>0.)];
+  let d=c+dt*((abs(v.x)*(a-c)+abs(v.y)*(b-c))/dx-vec4f(v,v));
+  let phase=(clock.tick+1u)%336u;
+  next[off]=vec4f(select(d.xy,vec2f(0),phase==0u),select(d.zw,vec2f(0),phase==168u));
+}
 fn slot(i:i32,age:i32)->i32{return i+X*((i32(clock.tick%u32(H))+H-age)%H);}
 @compute @workgroup_size(64)
 fn reach(@builtin(global_invocation_id) id:vec3u){
@@ -68,16 +80,31 @@ fn reach(@builtin(global_invocation_id) id:vec3u){
   let shear=length(a.yz-s.yz)/max(.001,a.x);
   a.w=min(a.x,a.w*(1.-dt)+a.x*.04*max(0.,shear-.012));
   next[k]=a;
+  material(k,i,j,R,a.yz/max(.001,a.x));
 }
 // Exact integral of dv/dt = gravity - beta*v.
 fn travel(t:f32)->f32{return (1.-exp(-.34*t))/.34;}
 fn descent(t:f32)->f32{return g*(t-travel(t))/.34;}
+// A projecting shelf turns part of the falling impulse downstream.
+// The vertical clock stays common to the water ledger and the display.
+fn shelf(i:i32,a:vec4f,t:f32)->vec2f{
+  let h=bed[i].w;
+  if(h<=level || h>=a.y){return vec2f(0);}
+  let free=sqrt(2.*(a.y-h)/g);
+  let contact=free*(1.+.34*free/6.);
+  let time=t-contact;
+  let gap=bed[i+X].w-bed[i].z-a.w*travel(contact);
+  if(time<0. || gap<=0.){return vec2f(0);}
+  let kick=min(2.8,.47*g*travel(contact))*smoothstep(0.,.14,gap);
+  return vec2f(kick*travel(time),kick*exp(-.34*time));
+}
 fn parcel(i:i32,age:i32)->vec4f{
   let a=lip[slot(i,age)];
   let t=f32(age)*dt;
   let f=travel(t);
-  let speed=length(vec2f(a.w*(1.-.34*f),g*f));
-  return vec4f(bed[i].z+a.w*f,a.y-descent(t),a.x/max(.001,speed),a.z);
+  let step=shelf(i,a,t);
+  let speed=length(vec2f(a.w*(1.-.34*f)+step.y,g*f));
+  return vec4f(bed[i].z+a.w*f+step.x,a.y-descent(t),a.x/max(.001,speed),a.z);
 }
 fn pinch(thickness:f32,t:f32)->f32{
   let radius=max(.0002,.5*thickness);

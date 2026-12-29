@@ -5,22 +5,24 @@ import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,camera
 import {createWaterSheet} from './sheet.js'
 
 const water=wgslFn(/* wgsl */`
-fn water(t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
+fn water(chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
   let view=normalize(eye-p);
   let n=normalize(gradient);
-  let q=mix(p.xz-vec2f(0.,t*.38),vec2f(p.x,(t-data.z)*.74),free);
-  let large=ripple(q*vec2f(6.,4.));
-  let medium=ripple(q*vec2f(23.,12.)+large);
-  let detail=large*.63+medium*.49+ripple(q*vec2f(74.,49.)+medium)*.31;
-  let rough=vec3f(medium,detail,large);
+  let uv=vec2f(p.x,(t-data.z)*.74);
+  let first=mix(p.xz+chart.xy,uv,free);
+  let second=mix(p.xz+chart.zw,uv,free);
+  let blend=abs(2.*fract(t/1.4)-1.);
+  let pattern=mix(textureBands(first,free),textureBands(second,free),blend);
+  let detail=dot(pattern,vec3f(.52,.38,.32));
+  let rough=pattern;
   let micro=normalize(n+rough*(.045+.08*data.x+.065*free));
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
-  let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.28)))),160.);
+  let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.8)))),160.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
-  let lace=smoothstep(.15,.55,detail+data.x*.56);
-  let froth=smoothstep(.02,.85,data.x)*(.19+.81*lace);
+  let lace=smoothstep(.18,.34,detail+data.x*.57+.3*abs(pattern.z));
+  let froth=smoothstep(.008,.44,data.x)*(.09+.91*lace);
   let scattering=mix(froth,smoothstep(.045,.65,data.x),free);
   let base=vec3f(.013,.062,.066)*(.71+.4*detail);
   let body=mix(base*light,sky,fresnel*.72)+sun*light;
@@ -28,6 +30,12 @@ fn water(t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32
   let thick=smoothstep(.025,.1,data.w);
   let alpha=mix(.92,.97-.56*thick*(1.-scattering),free);
   return vec4f(mix(body,foam,scattering),coverage*min(1.,alpha+fresnel));
+}
+fn textureBands(p:vec2f,fall:f32)->vec3f{
+  let q=p*vec2f(1.,mix(1.,.51,fall));
+  let a=ripple(q*5.);
+  let b=ripple(q*19.+a*.9);
+  return vec3f(a,b,ripple(q*71.+a+b));
 }
 fn ripple(q:vec2f)->f32{
   let i=floor(q);let f=smoothstep(vec2f(0),vec2f(1),fract(q));
@@ -42,7 +50,7 @@ fn ripple(q:vec2f)->f32{
 
 export function createDisplay(renderer,{nx,river,pool,history,particles,spill,cell}){
   const clock=uniform(0)
-  const height=river+pool+history,object=new Group(),sheets=[]
+  const height=2*(river+pool)+history,object=new Group(),sheets=[]
   const atlas=new StorageTexture(nx*2,height+Math.ceil(particles/nx))
   atlas.type=HalfFloatType
   atlas.generateMipmaps=atlas.flipY=false
@@ -64,7 +72,8 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
     const across=pos(x0.add(1).min(nx-1),y0).sub(pos(x0.sub(1).max(0),y0))
     const along=pos(x0,y0.add(1).min(offset+rows-1)).sub(pos(x0,y0.sub(1).max(offset)))
     const gradient=along.cross(across).add(vec3(0,1e-10,0)).normalize()
-    m.fragmentNode=water(clock,varying(gradient),positionWorld,cameraPosition,varying(c),varying(p.w),free)
+    const chart=free?vec4(0):varying(textureLoad(atlas,ivec2(x,y.add(river+pool+history))))
+    m.fragmentNode=water(chart,clock,varying(gradient),positionWorld,cameraPosition,varying(c),varying(p.w),free)
     mesh.renderOrder=free?2:1
     object.add(mesh)
   }

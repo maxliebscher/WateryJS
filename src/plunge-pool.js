@@ -21,7 +21,7 @@ fn arrive(@builtin(global_invocation_id) id:vec3u){
     let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
     let k=i+X*i32(z);
     let v=g*travel(t);
-    let packet=a.x*vec4f(1,a.w*exp(-.34*t),v,min(1.,a.z+.035*v*v));
+    let packet=a.x*vec4f(1,a.w*exp(-.34*t)+shelf(i,a,t).y,v,min(1.,a.z+.035*v*v));
     strike+=a.x*vec4f(1,p.x,v,a.z);
     hit[k]+=packet*(1.-fract(z));
     hit[k+X]+=packet*fract(z);
@@ -48,13 +48,14 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   a.w=min(a.x,a.w*(1.-dt*1.6)+dt*rise);
   next[N+k]=a;
   let vel=s.yz/max(.001,s.x)+.32*plume.xz;
+  material(N+k,i,j,P,vel);
   let foam=old[F+k];
   let l=nearCell(i-1,j); let r=nearCell(i+1,j);
   let u=nearCell(i,j-1); let d=nearCell(i,j+1);
   let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].x-foam.x)
          +abs(vel.y)*(old[F+select(d,u,vel.y>0.)].x-foam.x);
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
-  let froth=(foam.x+dt*(adv/dx+rise*8.+jet.z*3.+1.4*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(1.15+.47*stretch));
+  let froth=(foam.x+dt*(adv/dx+rise*12.+jet.z*4.+3.6*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(.81+.45*stretch));
   next[F+k]=vec4f(select(0.,min(1.,froth),a.x>.001),max(foam.y-dt*.12,min(1.,jet.z)),foam.z+dt*dx*out.x,0);
 }
 
