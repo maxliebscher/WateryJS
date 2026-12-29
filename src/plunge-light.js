@@ -101,9 +101,13 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       if(a.x>0.){y=a.y;}
     }
     if(j<R && s.x>.001){
+      let chart=old[charts+k];
+      let f=abs(2.*f32((clock.tick+1u)%336u)/336.-1.);
+      let fold=mix(field(i,i32((z+chart.y)*240.),54.),field(i,i32((z+chart.w)*240.),54.),f)-.5;
+      y+=.016*fold*min(1.,f32(R-1-j)*.5)*smoothstep(.03,.16,s.x);
       let side=abs(s.y)/s.x;
       let speed=s.z/s.x;
-      air+=.37*smoothstep(.24,1.1,side)*smoothstep(.42,1.63,speed);
+      air+=.43*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed);
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
     if(s.x<.0001){
@@ -184,7 +188,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let r=hash(seed+4);
     let mist=r<.26;
     let burst=field(i/3,now-age,23.);
-    let kick=min(4.,sqrt(a.z)*(1.43+1.55*burst));
+    let kick=min(4.,sqrt(a.z)*(1.56+1.64*burst));
     let theta=hash(seed+29)*6.283185;
     let speed=kick*(.41+hash(seed+81)*.53);
     let radial=vec2f(cos(theta),sin(theta))*speed*(.28+burst*.29);
@@ -194,8 +198,8 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let rise=select(arc,t*(.68+hash(seed+88)),mist);
     let drift=select(radial,radial*.46+vec2f(.44,.19),mist);
     pos=vec3f(lane(i)+drift.x*t,base+rise,z+drift.y*t);
-    radius=select(.002+.011*pow(r,5.),.074+.225*t,mist);
-    axis=select(vec3f(radial.x,speed-9.81*t,radial.y)*.008,vec3f(0,.04,0),mist);
+    radius=select(.0014+.0085*pow(r,5.),.074+.225*t,mist);
+    axis=select(vec3f(radial.x,speed-9.81*t,radial.y)*.006,vec3f(0,.04,0),mist);
     opacity=smoothstep(.02,.72,a.z)*smoothstep(-.02,.04,rise)*(1.-smoothstep(.38,.64,t))*select(.61,.021,mist);
   }else{
     let j=i32(hash(k)*f32(min(P,22)));

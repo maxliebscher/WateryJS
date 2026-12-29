@@ -15,22 +15,25 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let blend=abs(2.*fract(t/1.4)-1.);
   let pattern=mix(textureBands(first,free),textureBands(second,free),blend);
   let detail=dot(pattern,vec3f(.52,.38,.32));
-  let rough=pattern+head*vec3f(ripple(first*vec2f(48.,6.)),0.,pattern.x)*1.5;
-  let micro=normalize(n+rough*(.087+.13*data.x+.055*free+.13*head));
+  // Stretch small capillary features with the two current charts. Keep
+  // their phase continuous when one chart resets behind the other.
+  let grain=mix(ripple(first*vec2f(42.,11.)+pattern.x),ripple(second*vec2f(42.,11.)+pattern.x),blend);
+  let rough=pattern+head*vec3f(grain,0.,pattern.y)*.71;
+  let micro=normalize(n+rough*(.11+.13*data.x+.055*free+.055*head));
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
   let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.8)))),160.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
-  let lace=smoothstep(.18,.34,detail+data.x*.57+.3*abs(pattern.z));
+  let lace=smoothstep(.08,.47,detail+data.x*.54+.24*abs(pattern.z));
   let froth=smoothstep(.004,.39,data.x)*(.14+.86*lace);
   let scattering=mix(froth,smoothstep(.045,.65,data.x),free);
   let base=vec3f(.013,.062,.066)*(.71+.4*detail);
-  let mirror=.09+.91*smoothstep(-.28,.6,r.y);
-  let body=mix(base*light,sky,min(1.,fresnel*.83+head*.2*mirror))+sun*light;
+  let mirror=.07+.85*smoothstep(-.38,.73,r.y);
+  let body=mix(base*light,sky,min(1.,fresnel*.83+head*.056*mirror))+sun*light;
   let foam=vec3f(.78,.89,.97)*(.81+.15*detail)*light;
   let thick=smoothstep(.025,.1,data.w);
-  let alpha=mix(.91-head*.27,.97-.56*thick*(1.-scattering),free);
+  let alpha=mix(.91-head*.18,.97-.56*thick*(1.-scattering),free);
   return vec4f(mix(body,foam,scattering),coverage*min(1.,alpha+fresnel));
 }
 fn textureBands(p:vec2f,fall:f32)->vec3f{
@@ -104,7 +107,8 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const surface=textureLoad(atlas,ivec2(px,pz.add(river))).y
   const delta=positionWorld.y.sub(varying(surface))
   const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.18),delta.smoothstep(-.025,.04))
-  const fade=contact.mul(viewportLinearDepth.sub(linearDepth()).mul(cameraFar)).div(varying(p.w).add(.025)).clamp(0,1)
+  const depthFade=viewportLinearDepth.sub(linearDepth()).mul(cameraFar).div(varying(p.w).add(.025)).clamp(0,1)
+  const fade=contact.mul(depthFade)
   material.fragmentNode=wgslFn(`
 fn sampleSpray(uv:vec2f,packed:f32,fade:f32,size:f32)->vec4f{
   let q=uv*2.-1.;
