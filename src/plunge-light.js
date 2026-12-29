@@ -119,12 +119,17 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let speed=s.z/s.x;
       let wake=select(0.,bed[k].y,j>0)*smoothstep(.25,1.42,length(s.yz)/s.x);
       let head= min(.053,.42*dot(s.yz,s.yz)/(g*s.x*s.x));
-      let front=bed[min(N-1,k+X)].x-bed[k].x;
+      let ahead=bed[min(N-1,k+X)].x;
+      let front=max(ahead,bed[min(N-1,k+2*X)].x-.048)-bed[k].x;
+      let shore=max(bed[k-min(i,1)].x,bed[k+min(1,X-1-i)].x);
+      let collar=smoothstep(.04,.21,shore-y+.1)*smoothstep(.0,.08,s.x);
       let upstream=smoothstep(.04,.24,front)*smoothstep(.0,.13,s.x);
       let seam=min(1.,f32(R-1-j));
-      y+=seam*(wake*head*(.82+.37*fold)+upstream*min(.058,.024+head));
+      let bow=upstream*smoothstep(.16,1.08,speed+.5*side);
+      y+=seam*(wake*head*(.92+.37*fold)+bow*min(.084,.035+head)+.026*collar);
+      y-=.024*seam*exp(-.55*f32(R-1-j));
       air+=.53*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed)+.34*wake;
-      wet=wake;
+      wet=seam*min(1.,.53*wake+.91*bow+.85*collar);
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
     var coverage=smoothstep(0.,.003,s.x);
@@ -314,27 +319,46 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
   atomicAdd(&energy[counts+bin(pos)*groups+k/64],1u);
 }
 
-// Compute independent bin totals before scanning the groups within each bin.
-var<workgroup> totals:array<u32,32>;
-@compute @workgroup_size(32)
-fn prefix(@builtin(local_invocation_index) id:u32){
-  let first=counts+i32(id)*groups;
-  var total=0u;
-  for(var j=0;j<groups;j++){total+=atomicLoad(&energy[first+j]);}
-  totals[id]=total;
+// One independent parallel scan per depth bin. Each thread owns a
+// short contiguous span. The final counts fit after the histogram.
+var<workgroup> scan:array<u32,128>;
+const ends=counts+bins*groups;
+@compute @workgroup_size(128)
+fn prefix(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) tid:u32){
+  let b=i32(group.x);
+  let span=(groups+127)/128;
+  let start=i32(tid)*span;
+  let stop=min(start+span,groups);
+  let first=counts+b*groups;
+  var sum=0u;
+  for(var j=start;j<stop;j++){sum+=atomicLoad(&energy[first+j]);}
+  scan[tid]=sum;
   workgroupBarrier();
-  var base=0u;
-  for(var i=0u;i<id;i++){base+=totals[i];}
-  for(var j=0;j<groups;j++){base+=atomicExchange(&energy[first+j],base);}
+  for(var d=1u;d<128u;d*=2u){
+    var value=scan[tid];
+    if(tid>=d){value+=scan[tid-d];}
+    workgroupBarrier();
+    scan[tid]=value;
+    workgroupBarrier();
+  }
+  if(tid==127u){atomicStore(&energy[ends+b],scan[tid]);}
+  var base=scan[tid]-sum;
+  for(var j=start;j<stop;j++){base+=atomicExchange(&energy[first+j],base);}
 }
-var<workgroup> bucket:array<i32,64>;
+var<workgroup> members:array<atomic<u32>,64>;
+var<workgroup> sizes:array<u32,32>;
 @compute @workgroup_size(64)
-fn scatter(@builtin(global_invocation_id) id:vec3u){
+fn scatter(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_index) tid:u32){
   let k=i32(id.x);let p=drops[3*k];let b=bin(p.xyz);
-  bucket[k%64]=b;
+  if(tid<32u){sizes[tid]=atomicLoad(&energy[ends+i32(tid)]);}
+  let word=b*2+i32(tid/32u);
+  let bit=1u<<(tid%32u);
+  atomicOr(&members[word],bit);
   workgroupBarrier();
   var rank=i32(atomicLoad(&energy[counts+b*groups+k/64]));
-  for(var j=0;j<k%64;j++){rank+=select(0,1,bucket[j]==b);}
+  for(var j=0;j<b;j++){rank+=i32(sizes[j]);}
+  rank+=i32(countOneBits(atomicLoad(&members[word])&(bit-1u)));
+  if(tid>=32u){rank+=i32(countOneBits(atomicLoad(&members[word-1])));}
   let shape=drops[3*k+1];
   let light=.626+.25*visibility(p.xyz)+.077*hash(k)+.061*(1.-smoothstep(.05,1.05,p.y-level));
   let alpha=clamp(shape.w*49152./f32(D),0.,1.);

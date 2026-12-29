@@ -164,11 +164,16 @@ for(const side of [-1,1]){
     const scale=.18+.19*Math.sin(i*17)**2
     rock(side*(2.18+.28*Math.sin(i*7)),.15+.09*Math.sin(i*5),i*.36,scale,.17,scale*.86,true)
   }
+  rock(side*1.89,3.23,-.16,.47,.42,.49,true)
   rock(side*2.08,3.04,-.96,.51,.56,1.31)
   rock(side*2.08,3.07,-2.14,.42,.48,1.12,true)
   rock(side*1.78,1.13-side*.07,.65,.65,.24,.55)
   rock(side*1.51,.46,.54,.52,.33,.79,true)
 }
+// Screen the upstream end and the far corner of the crest from grazing views.
+rock(-1.88,3.18,-.34,.62,.49,.59)
+rock(-.89,3.22,-3.04,1.44,.59,.48)
+rock(.96,3.28,-3.18,1.13,.77,.62)
 for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
 const canyon=new Mesh(mergeGeometries(blocks),stone)
 scene.add(canyon)

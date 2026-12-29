@@ -97,7 +97,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     const readable=U.STORAGE|U.COPY_DST|U.COPY_SRC
     const state=[buffer(initial.byteLength,readable),buffer(initial.byteLength,readable)]
     const lip=buffer(nx*history*16*5,readable),hit=buffer(m*16)
-    const energy=buffer(4*(m*9+particles/2)),drops=buffer(48*particles)
+    const energy=buffer(4*(m*9+particles/2+32)),drops=buffer(48*particles)
     display=createDisplay(renderer,domain)
     const view=renderer.backend.get(display.atlas).texture.createView()
     const groups=state.map((s,i)=>{
@@ -107,7 +107,7 @@ export async function createCoupledCascade({renderer,spill,bed,
       return device.createBindGroup({layout:groupLayout,entries})
     })
     queue.writeBuffer(floor,0,terrain)
-    const work=[n,nx*2,m,m*layers,m,nx*history,particles,n+m+nx*history,1,particles].map(x=>Math.ceil(x/64))
+    const work=[n,nx*64,m,m*layers,m,nx*history,particles,n+m+nx*history,32*64,particles].map(x=>Math.ceil(x/64))
     const commands=[null]
     function reset(){
       queue.writeBuffer(state[0],0,initial)

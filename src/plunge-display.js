@@ -21,8 +21,12 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // Stretch small capillary features with the two current charts. Keep
   // their phase continuous when one chart resets behind the other.
   let grain=mix(ripple(first*vec2f(42.,11.)+pattern.x),ripple(second*vec2f(42.,11.)+pattern.x),blend);
-  let rough=pattern+head*vec3f(grain,0.,pattern.y)*.71;
-  let micro=normalize(n+rough*(.11+.13*data.x+.055*free+.089*head));
+  // Advect crossing capillary wave trains with the same two charts.
+  let footprint=max(length(dpdx(p)),length(dpdy(p)));
+  let cap=mix(capillary(first,t,footprint),capillary(second,t,footprint),blend);
+  let rough=vec3f(pattern.x+grain*.32,pattern.y*.24,pattern.z);
+  let micro=normalize(n+rough*(.095+.081*data.x+.065*free)+
+    vec3f(cap.x,0.,cap.y)*(.053+head*.12+head*data.z*.08));
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
@@ -38,20 +42,29 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let flecks=smoothstep(.23,.77,pattern.z+.33*grain-.28*pattern.x);
   let collapse=smoothstep(-.25,.18,pattern.y+.21*sin(13.*data.z+6.*grain));
   let froth=smoothstep(.018,.28,mass)*mix(raft,(.4+.6*collapse)*flecks,.33*(1.-raft));
-  let white=smoothstep(.29,.84,grain*.67+pattern.y*.28+min(.42,data.x*.58));
-  let runway=white*smoothstep(.04,.51,data.x+data.z*.45);
+  let aeration=data.z*.89+min(.32,data.x*.38);
+  let veil=pattern.z*.21+grain*.13+cap.y*.13;
+  let runway=smoothstep(.32,.85,aeration+veil)*smoothstep(.03,.51,aeration);
   let scattering=mix(mix(froth,runway,head),smoothstep(.045,.65,data.x),free);
   let base=mix(vec3f(.008,.066,.059),vec3f(.033,.099,.063),head)*(.82+.41*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);
   let reflection=sky*(.42+.58*smoothstep(-.05,.72,r.y+.4*pattern.x));
-  let body=mix(base*light,mix(sky,reflection,head),min(1.,fresnel*.83+head*.089*mirror*mirror))+sun*light;
+  let body=mix(base*light,mix(sky,reflection,head),min(1.,fresnel*.83+head*.089*mirror*mirror))+sun*light*(1.-head*.53);
   let foam=mix(vec3f(.38,.61,.66),vec3f(.94,.985,.99),smoothstep(.28,1.,light))*(.88+.12*detail);
   let thick=smoothstep(.025,.1,data.w);
   let absorption=1.-exp(-2.2*max(.001,data.w));
-  let alpha=mix(mix(.98,.25+.79*absorption+.56*scattering,head),.97-.56*thick*(1.-scattering),free);
+  let alpha=mix(mix(.98,.16+.72*absorption+.72*scattering,head),.97-.56*thick*(1.-scattering),free);
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
+}
+fn capillary(q:vec2f,t:f32,pixel:f32)->vec2f{
+  let u=vec2f(q.x+.34*q.y,q.y-.27*q.x);
+  let bend=ripple(u*14.);
+  let a=ripple((u+vec2f(.04,-.11)*t)*vec2f(24,43)+bend);
+  let b=ripple((q+vec2f(-.07,.04)*t)*vec2f(79,51)+a*.46);
+  let c=ripple(u*169.+vec2f(5,-11)*t+b*.52)*(1.-smoothstep(.002,.006,pixel));
+  return vec2f(a+.54*b+.43*c,b-.68*a+.83*c);
 }
 fn textureBands(p:vec2f,fall:f32)->vec3f{
   let q=p*vec2f(1.,mix(1.,.51,fall));

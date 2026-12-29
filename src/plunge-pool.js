@@ -7,17 +7,34 @@ const F=B+L*M;
 const W=charts+N+M;
 const dz=.125;
 
-// One writer per streamline, including when a thicker parcel overtakes
-// another one. The half-open crossing test never deposits twice.
-@compute @workgroup_size(32)
-fn arrive(@builtin(global_invocation_id) id:vec3u){
-  let i=i32(id.x); if(i>=X){return;}
-  for(var j=0;j<P;j++){hit[j*X+i]=vec4f(0);}
-  var strike=vec4f(0);
-  for(var age=1;age<H;age++){
+// One workgroup per lane. Test the flight window in parallel, then
+// visit only crossings in ascending age order, even after overtaking.
+var<workgroup> crossings:array<atomic<u32>,8>;
+var<workgroup> landed:array<vec4f,P>;
+@compute @workgroup_size(64)
+fn arrive(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) tid:u32){
+  let i=i32(group.x);
+  for(var age=i32(tid)+1;age<H;age+=64){
     let a=lip[slot(i,age)];
     let t=f32(age)*dt;
-    if(a.x<=0. || a.y>level+descent(t) || a.y<=level+descent(f32(age-1)*dt)){continue;}
+    if(a.x>0. && a.y<=level+descent(t) && a.y>level+descent(f32(age-1)*dt)){
+      atomicOr(&crossings[age/32],1u<<u32(age%32));
+    }
+  }
+  workgroupBarrier();
+  if(tid==0u){collect(i);}
+  workgroupBarrier();
+  for(var j=i32(tid);j<P;j+=64){hit[j*X+i]=landed[j];}
+}
+fn collect(i:i32){
+  var strike=vec4f(0);
+  for(var word=0;word<8;word++){
+    var mask=atomicLoad(&crossings[word]);
+    while(mask!=0u){
+    let age=word*32+i32(firstTrailingBit(mask));
+    mask&=mask-1u;
+    let a=lip[slot(i,age)];
+    let t=f32(age)*dt;
     let p=parcel(i,age);
     let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
     let row=i32(z);
@@ -32,8 +49,9 @@ fn arrive(@builtin(global_invocation_id) id:vec3u){
     // Fold off-grid weights back onto the wall. Sum remains exactly one.
     for(var d=-2;d<=2;d++){
       let weight=array<f32,5>(1,4,6,4,1)[d+2]/16.;
-      hit[nearCell(i,row+d)]+=packet*(1.-fract(z))*weight;
-      hit[nearCell(i,row+d+1)]+=packet*fract(z)*weight;
+      landed[clamp(row+d,0,P-1)]+=packet*(1.-fract(z))*weight;
+      landed[clamp(row+d+1,0,P-1)]+=packet*fract(z)*weight;
+    }
     }
   }
   lip[impactSlot(i,0)]=strike;
