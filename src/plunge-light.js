@@ -92,7 +92,11 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       air+=foam.x+.38*old[B+k-N].w;
       let wave=old[W+k-N];
       let churn=field(i,i32(clock.tick)+41*j,34.)-.5;
-      y+=wave.x+wave.w*(.14+.23*churn)+foam.x*.07*churn;
+      let m=k-N;
+      let around=old[W+nearCell(i-1,m/X)].w+old[W+nearCell(i+1,m/X)].w+
+        old[W+nearCell(i,m/X-1)].w+old[W+nearCell(i,m/X+1)].w;
+      let dome=.36*wave.w+.16*around;
+      y+=wave.x+dome*(.108+.089*churn)+foam.x*.038*churn;
       air+=wave.w*1.35;
       wet=max(wave.w,foam.y);
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
@@ -146,7 +150,10 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
     let edge=parcel(adjacent,age);
     pos=vec3f(lane(i),edge.y,edge.x);
   }
-  storeVertex(i,j,vec4f(pos,cover),vec4f(air,visibility(pos),t,p.z));
+  // The coherent remnant draws after the basin, which transmits bubbles.
+  // Retire its triangles at contact as well as the dispersed samples.
+  let clearance=pos.y-surface(i,i32((pos.z-startZ)/dx));
+  storeVertex(i,j,vec4f(pos,cover*smoothstep(.0,.09,clearance)),vec4f(air,visibility(pos),t,p.z));
 }
 
 fn bin(p:vec3f)->i32{return clamp(i32(dot(clock.view,vec4f(p,1))*3.+32.),0,bins-1);}
@@ -223,7 +230,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let offset=select(radial*t,rim,crown);
     let lift=select(arc,t*(kick*(.67+.12*hash(seed+9))-4.905*t),crown);
     pos=vec3f(lane(i)+offset.x,base+lift,z+offset.y);
-    radius=select(.00035*exp2(5.3*r),.006+.012*label,crown);
+    radius=select(.00035*exp2(5.3*r),.003+.009*label,crown);
     axis=vec3f(radial.x,speed-9.81*t,radial.y)*.0027;
     opacity=smoothstep(.02,.72,a.z)*smoothstep(.0,.04,lift)*(1.-smoothstep(.38,.64,t))*.81;
   }else if(k<D*63/64){
@@ -243,7 +250,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach;
     pos=vec3f(lane(i)+drift.x+.19*swirl,level+.12+lift,z+drift.y);
     radius=.16+.255*min(1.,t)+.095*label;
-    opacity=.03*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
+    opacity=.026*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
     tag=2.;billow=t;
   }else{
     let j=i32(hash(k)*f32(min(P,22)));
@@ -255,6 +262,12 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
   if(k>=D*2/3 && k<D*63/64 && opacity>0.){
     let crossSection=select(3.141593,.054,tag==2.)*radius*radius*opacity*(49152./f32(D));
     deposit(M*(1+slice(pos.y))+project(pos),crossSection/(dx*dx));
+  }
+  // Limit near-camera mist overdraw. The particle density still casts
+  // shadows when the camera is inside a puff.
+  if(tag==2. && radius>0.){
+    let depth=-dot(clock.view,vec4f(pos,1));
+    opacity*=smoothstep(radius,3.*radius,depth);
   }
   if(opacity<.0005){radius=0.;axis=vec3f(0);}
   drops[3*k]=vec4f(pos,radius);

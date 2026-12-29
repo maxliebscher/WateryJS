@@ -2,9 +2,9 @@ import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {piece} from 'geolojs'
 import {geometry} from 'geolojs/three'
-import {positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
+import {texture3D,vec4,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
 import {Scene,PerspectiveCamera,HemisphereLight,DirectionalLight,Mesh,
-  DoubleSide,PlaneGeometry,Raycaster,Vector3} from 'three'
+  Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
 import {createSpillway} from '../src/plunge.js'
 import {createCoupledCascade} from '../src/coupled.js'
 
@@ -17,10 +17,10 @@ const scene=new Scene(),camera=new PerspectiveCamera(49,16/9,.02,60)
 scene.backgroundNode=wgslFn(`
 fn sky(d:vec3f)->vec3f{
   let sun=normalize(vec3f(-.48,1.,-.8));
-  let q=d.xz/max(.13,d.y+.18)*1.6;
+  let q=vec2f(3.2*d.x+2.6*d.z,7.3*d.y+.89*d.z);
   let mass=cloud(q)+.48*cloud(q*2.7)+.21*cloud(q*6.9);
   let skyColor=mix(vec3f(.42,.56,.64),vec3f(.14,.37,.61),smoothstep(.0,.85,d.y));
-  let soft=mix(skyColor,vec3f(.88,.9,.88),smoothstep(.61,1.26,mass));
+  let soft=mix(skyColor,vec3f(.88,.9,.88),smoothstep(.61,1.26,mass)*smoothstep(-.28,.21,d.y));
   return soft+pow(max(0.,dot(d,sun)),9.)*vec3f(.81,.71,.46);
 }
 fn cloud(q:vec2f)->f32{
@@ -59,35 +59,37 @@ if(params.has('film')){
     window.captureError=event.error.message
   })
 }
+// A single deterministic 256 KiB noise volume. World-space sampling
+// avoids UV seams and hardware trilinear filtering replaces 8 corner hashes.
+const values=new Uint8Array(64**3)
+let random=2171
+for(let i=0;i<values.length;i++){
+  random^=random<<13;random^=random>>>17;random^=random<<5
+  values[i]=random>>>24
+}
+const volume=new Data3DTexture(values,64,64,64)
+volume.format=RedFormat
+volume.wrapS=volume.wrapT=volume.wrapR=RepeatWrapping
+volume.minFilter=volume.magFilter=LinearFilter
+volume.needsUpdate=true
+const grain=scale=>texture3D(volume,positionWorld.mul(scale/64)).r
 const mineral=wgslFn(`
-fn cliff(p:vec3f,n:vec3f)->vec3f{
-  let a=grain(p*3.)+.45*grain(p*12.)+.22*grain(p*42.)+.13*grain(p*153.);
-  let grainy=grain(p*222.+a);
+fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
+  let a=dot(tones,vec4f(1.,.45,.22,.13));
+  let grainy=tones.w;
   let moss=smoothstep(.86,1.34,a+.47*n.y+.24*grainy-.12*abs(p.y-2.));
   let base=vec3f(.146,.141,.129)*(.16+a*.57+.49*grainy);
   return mix(base,vec3f(.056,.079,.023)*a,moss)*(.63+.37*smoothstep(.0,1.4,p.y));
 }
-fn grain(p:vec3f)->f32{
-  let i=floor(p);let f=smoothstep(vec3f(0),vec3f(1),fract(p));
-  var v=0.;
-  for(var j=0;j<8;j++){
-    let b=vec3f(f32(j&1),f32((j>>1)&1),f32(j>>2));
-    let w=mix(1.-f,f,b);
-    let r=vec3u(vec3i(i+b));
-    var h=r.x*126883u+r.y*19260817u+r.z*734123u;
-    h=(h^(h>>13u))*1274126177u;
-    v+=w.x*w.y*w.z*f32(h>>8u)/16777216.;
-  }
-  return v;
-}`)
-const stone=new MeshStandardNodeMaterial({side:DoubleSide})
-stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld))
+`)
+const stone=new MeshStandardNodeMaterial()
+stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld,vec4(grain(3.13),grain(11.9),grain(43.7),grain(167.3))))
 const wet=wgslFn(`
 fn moisture(p:vec3f)->f32{
   let d=length((p-vec3f(0.,.42,.84))*vec3f(.37,.52,.56));
   return 1.-smoothstep(.66,1.35,d);
 }`)(positionWorld)
-stone.roughnessNode=wet.mul(-.53).add(.77)
+stone.roughnessNode=wet.mul(-.45).add(.77)
 stone.colorNode=stone.colorNode.mul(wet.mul(-.54).add(1))
 const blocks=[]
 let serial=0
@@ -103,7 +105,7 @@ function rock(x,y,z,a,b,c,round=false){
   blocks.push(g.translate(x,y,z))
 }
 rock(0,-1.1,1,7,.4,7)
-rock(0,1,-1.8,2.6,1.8,1.52)
+rock(0,.68,-1.8,2.6,1.42,1.52)
 for(let j=-5;j<=5;j++)rock(j*.57,.04,5.64,.71,.3+.2*Math.cos(j*11),.56,true)
 const ledge=new PlaneGeometry(4.2,3.2,112,12)
 ledge.rotateX(-Math.PI/2)
@@ -123,21 +125,11 @@ face.computeVertexNormals()
 // A granular bed stays visible through the shallow upper reach.
 const gravel=new MeshStandardNodeMaterial({roughness:.72})
 gravel.colorNode=wgslFn(`
-fn floorColor(p:vec3f)->vec3f{
-  let q=p.xz*26.;
-  let i=floor(q);let f=fract(q);
-  var d=2.;var hue=0.;
-  for(var z=-1;z<=1;z++){
-    for(var x=-1;x<=1;x++){
-      let o=vec2f(f32(x),f32(z));
-      let h=fract((i+o)*vec2f(.3183,.2471));
-      let r=fract(h*(h.yx+7.13)*29.3);
-      let dist=length(o+r-f);
-      if(dist<d){d=dist;hue=r.x;}
-    }
-  }
-  return mix(vec3f(.094,.067,.033),vec3f(.27,.204,.123),hue)*(.4+.6*(1.-smoothstep(.06,.68,d)));
-}`)(positionWorld)
+fn floorColor(tones:vec4f)->vec3f{
+  let hue=dot(tones,vec4f(.41,.19,.3,.1));
+  let base=mix(vec3f(.041,.032,.014),vec3f(.105,.078,.042),smoothstep(.2,.83,hue));
+  return base*(.59+.69*tones.z+.17*tones.w);
+}`)(vec4(grain(4.3),grain(18.9),grain(65.7),grain(181.3)))
 scene.add(new Mesh(ledge,gravel),new Mesh(face,stone))
 for(let j=0;j<6;j++)for(let i=-3;i<=3;i++)
   rock(i*.73+.19*Math.sin(j*4),.28+j*.48,-.41,.63,.36,.48+.14*Math.sin(i*9+j))
@@ -160,7 +152,7 @@ for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
 scene.add(new Mesh(mergeGeometries(blocks),stone))
 for(const block of blocks)block.dispose()
 const cameras={
-  lip:[1.45,4.22,-1.47,-.05,3.12,-.2],
+  lip:[1.16,4.14,-1.54,-.05,3.15,-.29],
   side:[1.22,1.46,5.68,0,1.47,.65],
   pool:[-.81,.67,3.62,0,.47,.93]
 }

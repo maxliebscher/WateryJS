@@ -19,7 +19,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // their phase continuous when one chart resets behind the other.
   let grain=mix(ripple(first*vec2f(42.,11.)+pattern.x),ripple(second*vec2f(42.,11.)+pattern.x),blend);
   let rough=pattern+head*vec3f(grain,0.,pattern.y)*.71;
-  let micro=normalize(n+rough*(.11+.13*data.x+.055*free+.055*head));
+  let micro=normalize(n+rough*(.11+.13*data.x+.055*free+.134*head));
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
@@ -34,16 +34,17 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
     raft=mix(.16*lace+.58*pockets+.31*gaps,1.,smoothstep(.42,1.3,data.x+.29*detail));
   }
   let froth=smoothstep(.005,.37,data.x)*(.11+.89*raft);
-  let white=smoothstep(.21,.62,grain+pattern.y*.23+data.x*.84);
-  let runway=white*smoothstep(.015,.39,data.x+data.z*.45);
+  let white=smoothstep(.29,.84,grain*.67+pattern.y*.28+min(.42,data.x*.58));
+  let runway=white*smoothstep(.04,.51,data.x+data.z*.45);
   let scattering=mix(mix(froth,runway,head),smoothstep(.045,.65,data.x),free);
   let base=mix(vec3f(.008,.066,.059),vec3f(.033,.099,.063),head)*(.82+.41*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);
-  let body=mix(base*light,sky,min(1.,fresnel*.83+head*.056*mirror))+sun*light;
+  let reflection=sky*(.42+.58*smoothstep(-.05,.72,r.y+.4*pattern.x));
+  let body=mix(base*light,mix(sky,reflection,head),min(1.,fresnel*.83+head*.19*mirror*mirror))+sun*light;
   let foam=mix(vec3f(.38,.61,.66),vec3f(.94,.985,.99),smoothstep(.28,1.,light))*(.88+.12*detail);
   let thick=smoothstep(.025,.1,data.w);
   let absorption=1.-exp(-2.2*max(.001,data.w));
-  let alpha=mix(mix(.91,.065+.65*absorption+.72*scattering,head),.97-.56*thick*(1.-scattering),free);
+  let alpha=mix(mix(.98,.39+.68*absorption+.4*scattering,head),.97-.56*thick*(1.-scattering),free);
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
