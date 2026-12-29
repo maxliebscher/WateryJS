@@ -143,34 +143,39 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let ahead=bed[min(N-1,k+X)].x;
       let front=max(ahead,bed[k+min(2,R-1-j)*X].x-.048)-bed[k].x;
       let shore=max(bed[k-min(i,1)].x,bed[k+min(1,X-1-i)].x);
-      let collar=smoothstep(.04,.21,shore-y+.1)*smoothstep(.0,.08,s.x);
+      let edge=max(shore,bed[max(i,k-X)].x);
+      let collar=smoothstep(-.046,.107,edge-y)*smoothstep(.0,.056,s.x);
       let upstream=smoothstep(.018,.19,front)*smoothstep(.0,.13,s.x);
       let seam=smoothstep(0.,2.6,f32(R-1-j));
       let bow=upstream*smoothstep(.16,1.08,speed+.5*side);
-      y+=seam*(wake*head*(.92+.37*fold)+bow*min(.084,.035+head)+.026*collar);
+      y+=seam*(wake*head*(.92+.37*fold)+bow*min(.084,.035+head)+.042*collar);
       y-=.024*seam*exp(-.55*f32(R-1-j));
       air+=.53*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed)+.34*wake;
       wet=seam*min(1.,.68*wake+1.23*bow+1.12*collar);
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
+    var displacement=old[charts+k];
     var coverage=smoothstep(0.,.003,s.x);
     if(s.x<.0001){
-      var sum=0.;var count=0.;
+      var sum=0.;var count=0.;var nearby=vec4f(0);
       for(var dz0=-2;dz0<=2;dz0++){
         for(var di=-2;di<=2;di++){
           let b=k+di+X*dz0;
           if(i+di>=0 && i+di<X && b>=0 && b<N+M && (b<N)==(k<N) && old[b].x>.003){
             let w=1./f32(di*di+dz0*dz0);
+            nearby+=w*old[charts+b];
             count+=w;sum+=w*(old[b].x+bed[b].x);
           }
         }
       }
       if(count>0.){
         y=sum/count;
+        displacement=nearby/count;
+        if(j>0 && j<R-2){wet=min(1.,.55*count);}
         coverage=select(0.,1.,count>=1. && bed[k].x>=y);
       }else{y=select(level,level+f32(${spill.stage-spill.level}),j<R);}
     }
-    textureStore(atlas,vec2i(i,R+P+H+j),old[charts+k]);
+    textureStore(atlas,vec2i(i,R+P+H+j),displacement);
     // Continue the outer half cells beneath the host bank.
     let margin=select(0.,dx*.5,j>=R);
     let x=lane(i)+select(0.,margin,i==X-1)-select(0.,margin,i==0);

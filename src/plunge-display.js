@@ -37,16 +37,19 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let mature=smoothstep(.16,2.4,data.z);
   let mass=min(1.,data.x)*(.89-.32*mature);
   let voids=mix(whorl(first,t),whorl(second,t),blend);
-  let holesField=pattern.x*.33+pattern.y*.19+grain*.18+pattern.z*.23+voids*.57;
+  let holesField=pattern.x*.24+pattern.y*.19+grain*.14+pattern.z*.18+voids*.66;
   let edge=mass+holesField*(.81+.24*mature);
   let raft=smoothstep(.23,.76,edge)*(.88+.12*pattern.z);
   let flecks=smoothstep(.23,.77,pattern.z+.33*grain-.28*pattern.x);
   let collapse=smoothstep(-.25,.18,pattern.y+.21*sin(13.*data.z+6.*grain));
   let rim=(1.-smoothstep(.02,.12,abs(edge-.36)))*smoothstep(-.4,.4,pattern.z+voids);
-  let froth=smoothstep(.018,.26,mass)*min(1.,.46*rim+mix(raft,(.4+.6*collapse)*flecks,.33*(1.-raft)));
+  let froth=smoothstep(.01,.19,mass)*min(1.,.46*rim+mix(raft,(.4+.6*collapse)*flecks,.33*(1.-raft)));
   let aeration=data.z*.89+min(.32,data.x*.38);
   let veil=pattern.z*.21+grain*.13+cap.y*.13;
-  let runway=smoothstep(.32,.85,aeration+veil)*smoothstep(.03,.51,aeration);
+  // A stagnation patch stays attached to the boulder while individual
+  // bubbles pass through it. Keep a short decorrelation scale at walls.
+  let pillow=ripple(p.xz*36.+vec2f(2.,-8.)*t+cap*.52);
+  let runway=smoothstep(.24,.84,aeration+veil*.73+.22*pillow)*smoothstep(.08,.51,aeration);
   let scattering=mix(mix(froth,runway,head),smoothstep(.045,.65,data.x),free);
   let base=mix(vec3f(.005,.037,.039),vec3f(.033,.099,.063),head)*(.82+.41*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);

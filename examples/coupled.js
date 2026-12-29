@@ -1,9 +1,9 @@
 import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {createPlantGeometry} from 'weedsjs/geometry'
-import {piece,fractureData} from 'geolojs'
+import {piece,fractureData,outcrop} from 'geolojs'
 import {geometry} from 'geolojs/three'
-import {texture,texture3D,vec4,bumpMap,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
+import {texture,texture3D,vec3,vec4,bumpMap,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
 import {Scene,PerspectiveCamera,HemisphereLight,DirectionalLight,Mesh,
   DoubleSide,DataTexture,Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
 import {filmPass} from './coupled-pass.js'
@@ -16,22 +16,6 @@ const w=Number(params.get('width'))||1920
 renderer.setSize(w,w*9/16)
 document.body.append(renderer.domElement)
 const scene=new Scene(),camera=new PerspectiveCamera(49,16/9,.02,60)
-scene.backgroundNode=wgslFn(`
-fn sky(d:vec3f)->vec3f{
-  let sun=normalize(vec3f(-1.32,.82,.59));
-  let q=vec2f(3.2*d.x+2.6*d.z,7.3*d.y+.89*d.z);
-  let mass=cloud(q)+.48*cloud(q*2.7)+.21*cloud(q*6.9);
-  let skyColor=mix(vec3f(.79,.56,.36),vec3f(.086,.235,.42),smoothstep(-.16,.54,d.y));
-  let soft=mix(skyColor,vec3f(.97,.795,.604),smoothstep(.61,1.26,mass)*smoothstep(-.28,.21,d.y));
-  return soft+pow(max(0.,dot(d,sun)),9.)*vec3f(.81,.71,.46);
-}
-fn cloud(q:vec2f)->f32{
-  let f=smoothstep(vec2f(0),vec2f(1),fract(q));
-  let v=dot(floor(q),vec2f(11.,89.))+vec4f(0,11,89,100);
-  let b=fract(v*.19831);
-  let c=fract(b*(b+12.56)*29.);
-  return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);
-}`)(positionWorldDirection)
 scene.add(new HemisphereLight(0xcce3ff,0x68735e,1.2))
 const sun=new DirectionalLight(0xffd6a1,3.45)
 sun.position.set(-1.32,.82,.59)
@@ -82,25 +66,41 @@ volume.wrapS=volume.wrapT=volume.wrapR=RepeatWrapping
 volume.minFilter=volume.magFilter=LinearFilter
 volume.needsUpdate=true
 const grain=scale=>texture3D(volume,positionWorld.mul(scale/64)).r
+// Sample a volume on the sky dome to avoid seams and latitude bands.
+const skyOctave=f=>texture3D(volume,positionWorldDirection.mul(f/64)).r
+scene.backgroundNode=wgslFn(`
+fn evening(d:vec3f,c:vec4f)->vec3f{
+  let light=normalize(vec3f(-1.32,.82,.59));
+  let mass=dot(c,vec4f(.53,.27,.15,.08));
+  let vapor=smoothstep(.39,.66,mass)*smoothstep(-.05,.26,d.y);
+  let clear=mix(vec3f(.84,.53,.27),vec3f(.071,.207,.43),smoothstep(-.04,.5,d.y));
+  let clouds=mix(vec3f(.29,.335,.415),vec3f(1.,.817,.614),smoothstep(.27,.75,c.y+.24*c.z));
+  return mix(clear,clouds,vapor)+pow(max(0.,dot(d,light)),12.)*vec3f(.98,.77,.49);
+}`)(positionWorldDirection,vec4(skyOctave(6.7),skyOctave(15.6),skyOctave(37.3),skyOctave(83.7)))
 const mineral=wgslFn(`
 fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
   let a=dot(tones,vec4f(1.,.45,.22,.13));
   let grainy=tones.w;
   let damp=1.-smoothstep(.76,2.44,abs(p.z-.6)+.28*abs(p.y-1.5));
-  let moss=damp*smoothstep(.86,1.36,a+.47*n.y+.24*grainy-.12*abs(p.y-2.));
+  let apron=1.-smoothstep(.25,1.18,abs(p.y-.68+.53*(tones.x-.5)));
+  let moss=damp*(.32+.68*apron)*smoothstep(.72,1.17,a+.49*n.y+.15*grainy+.32*apron);
   let base=vec3f(.146,.141,.129)*(.16+a*.57+.49*grainy);
-  return mix(base,vec3f(.056,.079,.023)*a,moss)*(.63+.37*smoothstep(.0,1.4,p.y));
+  return mix(base,vec3f(.051,.101,.017)*a,moss)*(.63+.37*smoothstep(.0,1.4,p.y));
 }
 `)
 const stone=new MeshStandardNodeMaterial()
 stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld,vec4(grain(3.13),grain(11.9),grain(43.7),grain(167.3))))
 const wet=wgslFn(`
-fn moisture(p:vec3f)->f32{
+fn moisture(p:vec3f,streak:f32)->f32{
   let d=length((p-vec3f(0.,.42,.84))*vec3f(.37,.52,.56));
-  return 1.-smoothstep(.66,1.35,d);
-}`)(positionWorld)
-stone.roughnessNode=wet.mul(-.31).add(.82)
-stone.colorNode=stone.colorNode.mul(wet.mul(-.54).add(1))
+  let spray=1.-smoothstep(.58,1.34,d);
+  let rim=1.-smoothstep(3.29,3.35,p.y+.068*(streak-.5));
+  let upper=rim*smoothstep(2.84,3.06,p.y)*(1.-smoothstep(.02,.23,p.z));
+  let seep=1.-smoothstep(.16,1.38,p.y-.72*streak);
+  return max(upper,max(seep,spray*(.45+.55*streak)));
+}`)(positionWorld,texture3D(volume,positionWorld.mul(vec3(.281,.019,.347))).r)
+stone.roughnessNode=wet.mul(-.47).add(.85)
+stone.colorNode=stone.colorNode.mul(wet.mul(-.69).add(1))
 // The same fracture field cuts the colour and perturbs the reflected light.
 const cracks=new DataTexture(fractureData(512,517),512,512)
 cracks.wrapS=cracks.wrapT=RepeatWrapping
@@ -164,6 +164,20 @@ for(const side of [-1,1]){
     const scale=.18+.19*Math.sin(i*17)**2
     rock(side*(2.18+.28*Math.sin(i*7)),.15+.09*Math.sin(i*5),i*.36,scale,.17,scale*.86,true)
   }
+  // Match a detached block to its own cut face. Open the joint toward
+  // the stream without moving the procedural boulders at the crest.
+  const wall=outcrop({rock:'granite',form:'wall',cut:true,lod:'mid',seed:574,
+    detach:{source:[0,1.8,1.15],size:[1.4,1.4,1.7]}})
+  for(const part of [wall,wall.detached]){
+    const g=geometry(part)
+    if(part===wall.detached)g.rotateX(.067).translate(.046,-.093,.24)
+    g.scale(.39,.73,.46).rotateY(-side*1.63).rotateZ(side*.072)
+      .translate(side*2.88,.17,2.52)
+    g.computeVertexNormals()
+    blocks.push(g)
+  }
+  rock(side*1.96,.084,2.29,.34,.23,.49,true)
+  rock(side*1.91,.042,1.08,.44,.28,.61,true)
   rock(side*1.89,3.23,-.16,.47,.42,.49,true)
   rock(side*2.08,3.04,-.96,.51,.56,1.31)
   rock(side*2.08,3.07,-2.14,.42,.48,1.12,true)
