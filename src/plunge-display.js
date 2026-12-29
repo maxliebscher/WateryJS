@@ -1,7 +1,7 @@
 import {Group,DoubleSide,HalfFloatType,PlaneGeometry,InstancedBufferGeometry,Mesh} from 'three'
 import {StorageTexture,NodeMaterial} from 'three/webgpu'
 import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,cameraPosition,
-  uv,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
+  uv,select,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
 import {createWaterSheet} from './sheet.js'
 
 const water=wgslFn(/* wgsl */`
@@ -99,7 +99,8 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const px=p.x.sub(spill.centre-spill.width/2).div(cell).clamp(0,nx-1)
   const pz=p.z.sub(spill.start).div(cell).clamp(0,pool-1)
   const surface=textureLoad(atlas,ivec2(px,pz.add(river))).y
-  const contact=positionWorld.y.sub(varying(surface)).smoothstep(-.025,.04)
+  const delta=positionWorld.y.sub(varying(surface))
+  const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.44,0).mul(.38),delta.smoothstep(-.025,.04))
   const fade=contact.mul(viewportLinearDepth.sub(linearDepth()).mul(cameraFar)).div(varying(p.w).add(.025)).clamp(0,1)
   material.fragmentNode=wgslFn(`
 fn sampleSpray(uv:vec2f,packed:f32,fade:f32,size:f32)->vec4f{
@@ -113,7 +114,7 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,size:f32)->vec4f{
   let light=(packed%32.)/31.;
   let tint=mix(vec3f(.28,.399,.47),vec3f(1.,1.,.98),smoothstep(.51,.91,light));
   return vec4f(tint,min(1.,fade*a*a*pow(floor(packed/32.)/63.,2.)));
-}`)(uv(),varying(shape.w),fade,varying(p.w))
+}`)(uv(),varying(shape.w).abs(),fade,varying(p.w))
   material.transparent=true;material.depthWrite=false;material.side=DoubleSide;material.forceSinglePass=true
   ball.frustumCulled=false;ball.renderOrder=3
   object.add(ball)

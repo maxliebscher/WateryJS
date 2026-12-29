@@ -42,9 +42,9 @@ const mineral=wgslFn(`
 fn cliff(p:vec3f,n:vec3f)->vec3f{
   let a=grain(p*3.)+.45*grain(p*12.)+.22*grain(p*42.)+.13*grain(p*153.);
   let seam=sin(23.*p.y+3.*p.x+4.*a);
-  let moss=smoothstep(.52,.94,a+.54*n.y-.19*abs(p.y-2.));
-  let base=vec3f(.095,.092,.081)*(.32+a*.68+.13*seam);
-  return mix(base,vec3f(.064,.102,.018)*a,moss)*(.47+.53*smoothstep(.0,1.4,p.y));
+  let moss=smoothstep(.73,1.19,a+.46*n.y-.22*abs(p.y-2.));
+  let base=vec3f(.096,.099,.098)*(.32+a*.68+.13*seam);
+  return mix(base,vec3f(.056,.079,.023)*a,moss)*(.47+.53*smoothstep(.0,1.4,p.y));
 }
 fn grain(p:vec3f)->f32{
   let i=floor(p);let f=smoothstep(vec3f(0),vec3f(1),fract(p));

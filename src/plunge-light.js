@@ -136,7 +136,8 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
   let row=k/X;
   var pos=vec3f(0);var axis=vec3f(0);var radius=0.;var opacity=0.;
   if(k< D*2/3){
-    let age=(now+row)%H;
+    // 149 is coprime to 240. Partial groups cover the entire flight.
+    let age=(now+row*149+i*59)%H;
     let birth=now-age;
     let seed=k+birth*617;
     let r=hash(seed);let w=hash(seed+73)-.5;let u=hash(seed+145)-.5;
@@ -222,7 +223,8 @@ fn scatter(@builtin(global_invocation_id) id:vec3u){
   let shape=drops[2*k+1];
   let light=.60+.25*visibility(p.xyz)+.092*hash(k)+.12*(1.-smoothstep(.05,1.05,p.y-level));
   let alpha=clamp(shape.w*49152./f32(D),0.,1.);
-  let packed=floor(sqrt(alpha)*63.+.5)*32.+floor(min(1.,light)*31.);
+  let magnitude=floor(sqrt(alpha)*63.+.5)*32.+floor(min(1.,light)*31.);
+  let packed=select(magnitude,-magnitude,k>=D*31/32);
   storeVertex(rank%X,2*(R+P)+H+rank/X,p,vec4f(shape.xyz,packed));
 }
 `

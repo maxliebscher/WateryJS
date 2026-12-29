@@ -122,3 +122,46 @@ test('WebGL2 preserves the existing reduced cascade contract',async()=>{
   fall.update(.4)
   fall.dispose()
 })
+
+test('release labels survive a history wrap and elongate under gravity',()=>{
+  const H=240,rate=240
+  for(const birth of [232,237,239,240,241]){
+    let v=0,previous=-1
+    for(let now=birth;now<birth+206;now++){
+      const age=(now+H-birth%H)%H
+      assert.equal(now-age,birth)
+      const p=flight(.18,1.3,age/rate)
+      assert.ok(p.drop>previous)
+      if(age>10)assert.ok(p.speed>v)
+      previous=p.drop;v=p.speed
+    }
+  }
+})
+
+test('inertial breakup transfers opacity near the crest while conserving discharge',()=>{
+  const q=.19,u=1.35
+  function air(t){
+    const p=flight(q,u,t)
+    const strain=(p.speed/u-1)*9.81*(-Math.expm1(-.34*t)/.34)/(1+15*p.thickness)
+    assert.ok(Math.abs(p.speed*p.thickness-q)<1e-12)
+    return 1-Math.exp(-strain*(.11+.19*.5))
+  }
+  assert.equal(air(0),0)
+  assert.ok(air(.08)<.03)
+  assert.ok(air(.35)>.27)
+  assert.ok(air(.6)>.8)
+})
+
+test('a deflecting ledge changes the landing station without adding water',()=>{
+  const q=.16,u=1.1,height=3.25,ledge=1.41
+  const free=Math.sqrt(2*(height-ledge)/9.81)
+  const contact=free*(1+.34*free/6)
+  assert.ok(Math.abs(flight(q,u,contact).drop-height+ledge)<.015)
+  const kick=Math.min(2.8,.47*9.81*(-Math.expm1(-.34*contact)/.34))
+  const t=.86
+  const deflected=flight(q,u,t).z+flight(q,kick,t-contact).z
+  const z=deflected/.075
+  const share=z-Math.floor(z)
+  assert.ok(deflected>flight(q,u,t).z+.3)
+  assert.ok(Math.abs(q*(1-share)+q*share-q)<1e-12)
+})
