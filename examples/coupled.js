@@ -1,11 +1,11 @@
 import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {createPlantGeometry} from 'weedsjs/geometry'
+import {createPlantGeometry,createSurfaceField,getSurfaceData} from 'weedsjs/geometry'
 import {piece,fractureData,outcrop} from 'geolojs'
 import {geometry} from 'geolojs/three'
-import {texture,texture3D,vec3,vec4,bumpMap,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
+import {uniform,attribute,positionLocal,texture,texture3D,vec3,vec4,bumpMap,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
 import {Scene,PerspectiveCamera,HemisphereLight,DirectionalLight,Mesh,
-  DoubleSide,DataTexture,Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
+  DoubleSide,BufferGeometry,BufferAttribute,DataTexture,Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
 import {filmPass} from './coupled-pass.js'
 import {createSpillway} from '../src/plunge.js'
 import {createCoupledCascade} from '../src/coupled.js'
@@ -71,12 +71,28 @@ const skyOctave=f=>texture3D(volume,positionWorldDirection.mul(f/64)).r
 scene.backgroundNode=wgslFn(`
 fn evening(d:vec3f,c:vec4f)->vec3f{
   let light=normalize(vec3f(-1.32,.82,.59));
-  let mass=dot(c,vec4f(.53,.27,.15,.08));
-  let vapor=smoothstep(.39,.66,mass)*smoothstep(-.05,.26,d.y);
-  let clear=mix(vec3f(.84,.53,.27),vec3f(.071,.207,.43),smoothstep(-.04,.5,d.y));
-  let clouds=mix(vec3f(.29,.335,.415),vec3f(1.,.817,.614),smoothstep(.27,.75,c.y+.24*c.z));
-  return mix(clear,clouds,vapor)+pow(max(0.,dot(d,light)),12.)*vec3f(.98,.77,.49);
-}`)(positionWorldDirection,vec4(skyOctave(6.7),skyOctave(15.6),skyOctave(37.3),skyOctave(83.7)))
+  // Valley walls frame directions just below horizontal at the crest.
+  // Keep the distant haze and cloud bank continuous through that horizon.
+  let mu=clamp(dot(d,light),-1.,1.);
+  // Single scattering in a finite atmospheric layer. The optical
+  // thickness of the molecular term varies as wavelength to the -4.
+  let height=max(.0,d.y+.13);
+  let path=inverseSqrt(.008+height*height);
+  let molecular=.094*pow(vec3f(550.)/vec3f(670.,550.,455.),vec3f(4.));
+  let aerosol=vec3f(.047);
+  let extinction=molecular+aerosol;
+  let g=.74;
+  let phase=(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5);
+  let source=molecular*(.75+.75*mu*mu)+aerosol*phase;
+  let direct=exp(-extinction/light.y);
+  let sky=.7*direct*(1.-exp(-extinction*path))*source/extinction+vec3f(.064,.087,.11);
+  let mass=dot(c,vec4f(.48,.29,.16,.07));
+  let vapor=smoothstep(.39,.64,mass);
+  let silver=smoothstep(.4,.61,mass)*(1.-smoothstep(.51,.68,mass));
+  let cloud=mix(vec3f(.254,.292,.355),vec3f(.97,.83,.68),
+    clamp(.28+.62*silver+.34*(c.y-.5)+.22*mu,0.,1.));
+  return mix(sky,cloud,vapor);
+}`)(positionWorldDirection,vec4(skyOctave(9.7),skyOctave(23.6),skyOctave(55.3),skyOctave(127.7)))
 const mineral=wgslFn(`
 fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
   let a=dot(tones,vec4f(1.,.45,.22,.13));
@@ -96,23 +112,34 @@ fn moisture(p:vec3f,streak:f32)->f32{
   let spray=1.-smoothstep(.58,1.34,d);
   let rim=1.-smoothstep(3.29,3.35,p.y+.068*(streak-.5));
   let upper=rim*smoothstep(2.84,3.06,p.y)*(1.-smoothstep(.02,.23,p.z));
-  let seep=1.-smoothstep(.16,1.38,p.y-.72*streak);
+  let seep=1.-smoothstep(.31,.41,p.y-.29*streak-.57*spray);
   return max(upper,max(seep,spray*(.45+.55*streak)));
-}`)(positionWorld,texture3D(volume,positionWorld.mul(vec3(.281,.019,.347))).r)
-stone.roughnessNode=wet.mul(-.47).add(.85)
+}`)(positionWorld,texture3D(volume,positionWorld.mul(vec3(.144,.019,.117))).r.mul(.7).add(grain(31).mul(.3)))
+stone.roughnessNode=wet.mul(-.56).add(.85)
 stone.colorNode=stone.colorNode.mul(wet.mul(-.69).add(1))
 // The same fracture field cuts the colour and perturbs the reflected light.
 const cracks=new DataTexture(fractureData(512,517),512,512)
 cracks.wrapS=cracks.wrapT=RepeatWrapping
 cracks.minFilter=cracks.magFilter=LinearFilter
 cracks.needsUpdate=true
-const relief=texture(cracks,positionWorld.xy.add(positionWorld.z.mul(.69)).mul(.46))
+const relief=texture(cracks,positionWorld.xy.add(positionWorld.z.mul(.69)).mul(.64))
+const seams=wgslFn(`
+fn bedding(p:vec3f,rough:f32,chips:f32)->f32{
+  let depth=dot(p,vec3f(.53,3.8,-.81));
+  let h=depth+.27*sin(1.7*depth)+.35*rough+.06*chips;
+  let fracture=.56+.44*sin(17.2*floor(h)+p.x+.73*p.z);
+  let seam=abs(fract(h)-.5);
+  let shallow=abs(fract(h*3.17+.18*rough)-.5);
+  return (1.-smoothstep(.0,.089,seam))*fracture*smoothstep(.15,.55,rough)*(.25+.75*chips)+
+    .16*(1.-smoothstep(.0,.11,shallow))*rough;
+}`)(positionWorld,grain(3.1),grain(27.5))
+stone.colorNode=stone.colorNode.mul(seams.mul(-.61).add(1))
 stone.colorNode=stone.colorNode.mul(relief.r.mul(-.69).add(1).add(relief.g.mul(.34)))
-stone.normalNode=bumpMap(relief.g.sub(relief.r).add(grain(57).mul(.36)),.42)
-const blocks=[]
+stone.normalNode=bumpMap(relief.g.sub(relief.r).sub(seams).add(grain(57).mul(.52)),.89)
+const blocks=[],tufts=[]
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
-  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.76,segments:a<.45||z<-.5||z>3.1||y>3.6?16:24}))
+  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.32,segments:a<.45||z<-.5||z>3.1||y>3.6?16:24}))
   const vertices=g.attributes.position
   for(let i=0;i<vertices.count;i++){
     const u=vertices.getX(i),v=vertices.getY(i),w=vertices.getZ(i)
@@ -120,10 +147,25 @@ function rock(x,y,z,a,b,c,round=false){
     const q=13*u+21*w+9*v+serial
     const split=Math.abs(Math.sin(q+1.6*Math.cos(12*v-7*w)))
     const ledge=cut+.029*(split-.6)-.038*Math.exp(-19*split)
-    vertices.setXYZ(i,u+ledge,v+cut*.6,w+ledge)
+    // Cut into both exposed faces at bedding joints.
+    const h=.53*(x+u)+3.8*(y+v)-.81*(z+w)+.04*Math.sin(13*u+17*w)
+    const layer=h+.27*Math.sin(1.7*h)+.17
+    const notch=round?0:.059*Math.exp(-12*Math.abs(layer-Math.floor(layer)-.5))
+    vertices.setXYZ(i,u+ledge-Math.sign(u)*notch,v+cut*.48,w+ledge-Math.sign(w)*notch)
   }
   g.computeVertexNormals()
   blocks.push(g.translate(x,y,z))
+  if(y>.05&&y<1.6&&z>.25&&z<2.5&&Math.abs(x)>1.5&&Math.abs(x)<2.35){
+    const carpet=createSurfaceField({geometry:g,spacing:.055,seed:337+serial,species:'cushionMoss',
+      coverage:.62,habitatAt:(x,y,z,n)=>({density:n.y>.19&&y>.31&&Math.abs(x)>1.59?.83:.015,moisture:.79})})
+    const data=getSurfaceData(carpet,{lod:'mid'})
+    const {position,root}=data.attributes
+    for(let i=0;i<position.length;i++)position[i]=root[i]+.47*(position[i]-root[i])
+    const patch=new BufferGeometry().setIndex(new BufferAttribute(data.index,1))
+    for(const key of ['position','normal','color','layer'])
+      patch.setAttribute(key,new BufferAttribute(data.attributes[key],key==='layer'?4:3))
+    tufts.push(patch)
+  }
 }
 rock(0,-1.1,1,7,.4,7)
 rock(0,.68,-1.8,2.6,1.42,1.52)
@@ -194,21 +236,37 @@ for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
 rock(1.59,.795,.76,.53,.26,.43)
 const canyon=new Mesh(mergeGeometries(blocks),stone)
 scene.add(canyon)
+const moss=new MeshStandardNodeMaterial({vertexColors:true,alphaTest:.35,color:0x87988a,roughness:.92})
+moss.opacityNode=attribute('layer','vec4').x.mul(grain(125).mul(.57).add(.64))
+moss.normalNode=bumpMap(grain(171),.29)
+scene.add(new Mesh(mergeGeometries(tufts),moss))
+for(const g of tufts)g.dispose()
 // Locate exposed crevices on the actual bank, keeping the roots embedded.
-const fronds=[]
+const fronds=[],wind=uniform(0)
 for(const side of [-1,1])for(let i=0;i<11;i++){
   const z=.23+i*.259+.113*Math.cos(i*17+side)
   ray.ray.origin.set(side*1.35,1.37+.74*Math.sin(i*2.7+side),z)
   ray.ray.direction.set(side,-.62,0).normalize()
   const contact=ray.intersectObject(canyon,false).find(hit=>hit.point.y>.12&&Math.abs(hit.point.x)>1.63)
   if(!contact)continue
-  const g=createPlantGeometry('ostrichFern',{variant:i%3,lod:'stand'})
-  const size=.124+.161*Math.cos(i*1.71+side)**2
-  g.scale(size,size,size).rotateY(7*i).rotateZ(side*.52)
-  fronds.push(g.translate(contact.point.x+.035*side,contact.point.y-.03,z))
+  for(let j=0;j<3;j++){
+    const g=createPlantGeometry('ostrichFern',{variant:(i+j)%3,lod:'stand'})
+    const size=(.132+.162*Math.cos(i*1.71+side)**2)*(1-.18*j)
+    g.scale(size,size,size).rotateY(7*i+2.35*j).rotateZ(side*(.33+.31*j))
+    const pos=g.attributes.position,weight=new Float32Array(pos.count)
+    for(let k=0;k<weight.length;k++)
+      weight[k]=Math.min(1,Math.hypot(pos.getX(k),pos.getY(k),pos.getZ(k))/.34)**2
+    g.setAttribute('flex',new BufferAttribute(weight,1))
+    fronds.push(g.translate(contact.point.x+.035*side,contact.point.y-.03,z+.038*j))
+  }
 }
 if(fronds.length){
   const leaves=new MeshStandardNodeMaterial({side:DoubleSide,vertexColors:true,color:0xb0b075,roughness:.7})
+  leaves.positionNode=wgslFn(`
+fn draft(p:vec3f,w:f32,t:f32)->vec3f{
+  let gust=sin(4.1*t-3.*p.z+1.6*p.x)+.31*sin(11.*t-7.*p.z+p.y*8.);
+  return p+w*gust*vec3f(.007*sign(p.x),-.008,.021);
+}`)(positionLocal,attribute('flex','float'),wind)
   scene.add(new Mesh(mergeGeometries(fronds),leaves))
   for(const g of fronds)g.dispose()
 }
@@ -223,6 +281,7 @@ function draw(t,name){
   const c=cameras[name]
   camera.position.set(c[0],c[1],c[2])
   camera.lookAt(c[3],c[4],c[5])
+  wind.value=t
   fall.update(t,camera)
   render()
 }
