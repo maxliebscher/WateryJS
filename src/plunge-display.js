@@ -25,15 +25,16 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
   let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.8)))),98.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
-  let film=abs(pattern.y+.32*pattern.x+.18*pattern.z);
-  let lace=1.-smoothstep(.04,.18,film);
-  let gaps=smoothstep(.01,.49,detail+data.x*.61);
-  var raft=mix(lace,gaps,.64);
-  if(head+free<.5 && data.x>.006){
-    let pockets=mix(cells(first,pattern),cells(second,pattern),blend);
-    raft=mix(.16*lace+.58*pockets+.31*gaps,1.,smoothstep(.42,1.3,data.x+.29*detail));
-  }
-  let froth=smoothstep(.005,.37,data.x)*(.11+.89*raft);
+  // Rafts open as the transported age increases. Two correlated scales
+  // of elongated voids break through the thinner perimeter first.
+  let mature=smoothstep(.16,2.4,data.z);
+  let mass=data.x*(1.-.24*mature);
+  let holesField=pattern.x*.46+pattern.y*.24+grain*.42+pattern.z*.21;
+  let edge=mass+holesField*(.58+.28*mature);
+  let raft=smoothstep(.31,.67,edge);
+  let flecks=smoothstep(.23,.77,pattern.z+.33*grain-.28*pattern.x);
+  let collapse=smoothstep(-.25,.18,pattern.y+.21*sin(13.*data.z+6.*grain));
+  let froth=smoothstep(.018,.28,mass)*mix(raft,(.4+.6*collapse)*flecks,.33*(1.-raft));
   let white=smoothstep(.29,.84,grain*.67+pattern.y*.28+min(.42,data.x*.58));
   let runway=white*smoothstep(.04,.51,data.x+data.z*.45);
   let scattering=mix(mix(froth,runway,head),smoothstep(.045,.65,data.x),free);
@@ -48,24 +49,6 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
-}
-// Difference between the nearest two nuclei gives a continuous thin
-// wall. The two backtraced charts shear, stretch and then renew the cells.
-fn cells(p:vec2f,warp:vec3f)->f32{
-  let u=p*vec2f(18.,10.)+warp.xy*.6;
-  let cell=floor(u);
-  var first=5.;var second=5.;
-  for(var z=-1;z<=1;z++){
-    for(var x=-1;x<=1;x++){
-      let i=vec2f(f32(x),f32(z));
-      let h=fract((cell+i)*vec2f(.1693,.3181));
-      let nucleus=fract(h*(h.yx+11.7)*31.);
-      let d=distance(fract(u),i+nucleus);
-      second=min(second,max(first,d));
-      first=min(first,d);
-    }
-  }
-  return (1.-smoothstep(.025,.19,second-first))*smoothstep(-.55,.18,warp.x+.5*warp.z);
 }
 fn textureBands(p:vec2f,fall:f32)->vec3f{
   let q=p*vec2f(1.,mix(1.,.51,fall));
@@ -220,7 +203,7 @@ fn tuftNoise(p:vec2f)->f32{
     const x=positionWorld.x.sub(spill.centre-spill.width/2).div(cell).clamp(0,nx-1)
     const z=positionWorld.z.sub(spill.start).div(cell).clamp(0,pool-1)
     const c=textureLoad(atlas,ivec2(x.add(nx),z.add(river)))
-    const wet=positionWorld.y.sub(spill.level).sub(c.z.mul(.55)).smoothstep(-.04,.12)
+    const wet=positionWorld.y.sub(spill.level).sub(c.x.clamp(0,1).mul(.55)).smoothstep(-.04,.12)
     return vec3(base).mul(wet.mul(.48).add(.52)).mul(c.y.clamp(.4,2).mul(.6).add(.4))
   }
   return {object,atlas,receiver,clock,dispose(){

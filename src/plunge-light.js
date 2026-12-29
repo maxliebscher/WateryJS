@@ -98,7 +98,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let dome=.36*wave.w+.16*around;
       y+=wave.x/(1.+8.*abs(wave.x))+dome*(.112+.034*churn)+foam.x*.014*churn;
       air+=wave.w*1.35;
-      wet=max(wave.w,foam.y);
+      wet=foam.w/max(.001,foam.x);
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
     }
     if(j==R-1 && s.x>.0001){

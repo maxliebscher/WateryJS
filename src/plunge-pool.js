@@ -69,8 +69,10 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   let foam=old[F+k];
   let l=nearCell(i-1,j); let r=nearCell(i+1,j);
   let u=nearCell(i,j-1); let d=nearCell(i,j+1);
-  let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].x-foam.x)
-         +abs(vel.y)*(old[F+select(d,u,vel.y>0.)].x-foam.x);
+  // Advect both coverage and its first age moment. New foam starts at
+  // age zero. Decay, diffusion and saturation act on both quantities.
+  let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].xw-foam.xw)
+         +abs(vel.y)*(old[F+select(d,u,vel.y>0.)].xw-foam.xw);
   // A damped short-wave residual carries the unsteady part of the jet
   // beyond the breaking zone. The conserved depth stays in the FV grid.
   let wave=old[W+k];
@@ -81,8 +83,11 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   next[W+k]=vec4f(wave.x+dt*vertical,vertical,mix(wave.z,jet.z,dt*4.),boil);
   let bank=1.-smoothstep(0.,.39,dx*f32(min(i,X-1-i)));
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
-  let froth=(foam.x+dt*(adv/dx+rise*11.+jet.z*5.+8.9*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(.55-.32*bank+.35*stretch));
-  next[F+k]=vec4f(select(0.,min(1.,froth),a.x>.001),max(foam.y-dt*.12,min(1.,jet.z)),foam.z+dt*dx*out.x,0);
+  let diffusion=old[F+l].xw+old[F+r].xw+old[F+u].xw+old[F+d].xw-4.*foam.xw;
+  let source=vec2f(rise*9.+jet.z*5.,foam.x);
+  let froth=max(vec2f(0),(foam.xw+dt*(adv/dx+source+4.3*diffusion))/(1.+dt*(.73-.38*bank+.35*stretch)));
+  let keep=select(0.,1./max(1.,froth.x),a.x>.001);
+  next[F+k]=vec4f(froth.x*keep,max(foam.y-dt*.42,min(1.,jet.z)),foam.z+dt*dx*out.x,froth.y*keep);
 }
 
 fn layer(k:i32,y:i32)->vec4f{return old[B+k+M*clamp(y,0,L-1)];}
