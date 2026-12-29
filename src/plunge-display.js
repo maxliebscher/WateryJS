@@ -264,7 +264,15 @@ fn tuftNoise(p:vec2f)->f32{
     const z=positionWorld.z.sub(spill.start).div(cell).clamp(0,pool-1)
     const c=textureLoad(atlas,ivec2(x.add(nx),z.add(river)))
     const wet=positionWorld.y.sub(spill.level).sub(c.x.clamp(0,1).mul(.55)).smoothstep(-.04,.12)
-    return vec3(base).mul(wet.mul(.48).add(.52)).mul(c.y.clamp(.4,2).mul(.6).add(.4))
+    // The projected energy belongs to the pool. Clamping off-grid rocks
+    // to its first row would paint whole vertical bands up to the lip.
+    const height=positionWorld.y.sub(spill.level)
+    const receiverWeight=height.smoothstep(-.05,.27).oneMinus()
+      .mul(positionWorld.z.sub(spill.start).smoothstep(-cell,cell))
+      .mul(positionWorld.x.sub(spill.centre).abs().smoothstep(spill.width/2-cell,spill.width/2).oneMinus())
+      .mul(positionWorld.z.sub(spill.start).smoothstep((pool-2)*cell,(pool-1)*cell).oneMinus())
+    const irradiance=c.y.clamp(.4,2).sub(1).mul(.6).mul(receiverWeight).add(1)
+    return vec3(base).mul(wet.mul(.48).add(.52)).mul(irradiance)
   }
   return {object,atlas,receiver,clock,dispose(){
     for(const s of sheets)s.dispose()

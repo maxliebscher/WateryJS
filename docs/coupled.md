@@ -44,11 +44,13 @@ The example uses a 256-byte uniform stride. The host also uses a 64³ R8 noise t
 
 | Tier | Samples | Compute buffers in bytes | RGBA16F atlas |
 |---|---:|---:|---|
-| High | 49,152 | 5,309,184 | 168 × 1342 |
-| Medium | 32,768 | 4,489,984 | 168 × 1050 |
-| Low | 18,432 | 3,773,184 | 168 × 794 |
+| High | 49,152 | 5,309,312 | 168 × 1342 |
+| Medium | 32,768 | 4,490,112 | 168 × 1050 |
+| Low | 18,432 | 3,773,312 | 168 × 794 |
 
-Each 1/240 s tick dispatches reach, arrival, pool and bubbles. Each view adds six dispatches for photons, extinction, particles, publication, prefix and scatter. At eight steps per film frame this gives 38 dispatches for one view and 50 for all three. The previous hardware medians for the pool were 12.0, 8.4 and 6.5 ms. The revised 7, 5 and 3 ms budgets require a new hardware capture.
+Each 1/240 s tick uses two dispatches. Supply updates the reach and tests all possible arrivals in parallel across each lane. The river writes the age-zero slot. The landing groups only read ages 1–239. Eight 32-bit masks record crossings and a single writer visits the set bits in increasing age order. The second dispatch advances the pool and bubbles from the same old state into separate ranges. The diagnostic mode preserves the four individual kernels for comparison.
+
+Each view needs six further dispatches. At eight steps per film frame that gives 22 dispatches for one view and 34 for all three at the same instant, down from 38 and 50. The 1080p hardware baseline supplied for the previous revision measured 5.2 ms side, 5.6 ms pool and 4.3 ms lip at High. Compute was reported at 3.5 ms. The revised compute targets below 2.5 ms at High and below 1.5 ms at Low still require hardware measurement.
 
 The film example renders opaque geometry and the hydraulic surfaces to a 1920 × 1080 RGBA16F target with depth. A separate RGBA16F spray target is 960 × 540 for High and Medium and 640 × 360 for Low. The four-tap composite compares linear depths before blending premultiplied samples. Nominal colour storage is 15.82 MiB plus 3.96 MiB (1.76 MiB for Low). The example also uses a 512² fracture tile and a static 512² bank shadow target with depth. An ordinary library draw keeps the inline full-resolution particle path. The reduced-resolution pass is wired in the example, which owns the scene and the output targets.
 
@@ -61,13 +63,26 @@ The standard film command profiles all three tiers first and writes `gpu-times.j
 - **batched** measures the production compute batch and each render pass in submission order, including host geometry. A depth copy can restart a render pass. The reported sum excludes inter-pass gaps, copy commands outside passes, readback and PNG work. The sum only describes GPU pass costs.
 - **diagnostic** uses alternate frames, splitting each dispatch into its own pass and summing repeated invocations of each kernel within one frame. It includes extra pass overhead. Browser timer quantization can produce zero for short passes. Use means across samples for those kernels.
 
+### Where the compute time goes
+
+Compare `tiers.high.compute.productionMs.median` and `tiers.low.compute.productionMs.median` with the compute budgets. The four entries in `compute.diagnosticPercent` divide the measured mean diagnostic compute time as follows.
+
+| JSON field | Work per frame at 30 Hz |
+|---|---|
+| launch | Eight river steps and eight sets of flight-window tests. Each lane needs four rounds of 64 parallel tests. |
+| basin | Eight surface and foam steps over 4,032 cells and eight gas updates across 24,192 voxels. |
+| lightAndSurface | Refracted packet deposition, shadow weights and publication of the river, pool and falling grid. |
+| sprayAndOrdering | Particle generation, depth-bin scans, light accumulation and ordered atlas writes. Counts scale from 49,152 to 18,432. |
+
+Low retains the same hydraulic and bubble grids. Its largest reduction is in the last group. A parallel scan in each of 32 bins replaces the serial workgroup-count walk. Two 32-bit masks per bin give each sample its stable local rank. Alongside the scan, one invocation per light column accumulates eight optical weights in place. Every subsequent surface or particle sample reads one transmittance value. This reuses the extinction storage and costs 128 additional bytes for bin totals. Diagnostic shares include extra dispatch and timestamp costs. Use the production batch for acceptance.
+
 The capture code scopes render timestamp instrumentation to the synchronous draw and restores it before readback. The interactive demo does not install it. Timing and PNG export allocate and synchronize outside the simulation loop.
 
-`await fall.measure()` reads back cubic metres in the reach, pool, flight and cumulative outlet. Their sum should equal the initial water plus integrated supply. At tick 620 the final software pair measured a residual of −4.33 × 10⁻⁷ m³ on 20.68227 m³. The prior pause and replay check returned identical ledger values. Readback is asynchronous and allocates only on request. The independent CPU tests include a resting shelf and exposed boulder, Ritter's dry dam break, transport delay, volume, buoyant escape, foam transport, refraction energy and resume.
+`await fall.measure()` reads back cubic metres in the reach, pool, flight and cumulative outlet. Their sum should equal the initial water plus integrated supply. At tick 620 the High software pair measured a residual of −4.33 × 10⁻⁷ m³ on 20.68227 m³. The Low capture at tick 612 measured −4.33 × 10⁻⁷ m³ on 20.64690 m³ and returned identical values after pausing and replaying. Readback is asynchronous and allocates only on request. The independent CPU tests include a resting shelf and exposed boulder, Ritter's dry dam break, transport delay, volume, buoyant escape, foam transport, refraction energy and resume.
 
 ## Software review
 
-The example uses a 3.25 m head, a 4.2 m wide crest and generated basalt. Only the example imports the rock generator. The following review used software WebGPU.
+The example uses a 3.25 m head, a 4.2 m wide crest and generated basalt and granite. Only the example imports the rock generator. The following review used software WebGPU.
 
 | Study | Finding and revision |
 |---|---|
@@ -117,10 +132,17 @@ Each comparison used consecutive 30 Hz software frames at 640 × 360. The first 
 | Medium at 2.4 s | Checked the transition from sunlight to bank shadow and the visibility of the shelf spray. |
 | High at 2.55 s | Added short splash trajectories from the ledge and bubble rims at the pool surface. Checked the side and pool cameras again. Fine drops are soft at this preview resolution. |
 
+### Fifth review
+
+Consecutive software frames at 704 × 396 were compared at 30 Hz. At the lip, proximity to the stone bed, velocity and the height difference ahead control bow crests and breaking patches. Dry cells under the rocks extend material displacement as well as elevation. The last two river rows only inspect bed heights in their own lane. This removed a spurious white line across the crest. The upper reach and the end of the sill are screened by rock.
+
+At the pool, a sample of the strike history drives radial crests with trailing depressions. These are display displacements. The foam age and coverage still come from the transport pass. The crown splats use a 1/60 s shutter interval, a transparent core and a lit rim. The foam detail and disturbed mist edge are statistical. The bank includes detached blocks with matching fracture faces. The first inserts obscured a shelf in the side view and were moved back. The Low check exposed a vertical stripe on the upstream boulder. The receiver now fades the pool's projected energy at the basin limits and above the pool. At reduced resolution individual droplets can still merge into the spray.
+
 ## Technical references
 
 These are references for the underlying methods. External article retrieval was blocked in the development environment. The empirical closures and tuning in this implementation are local approximations.
 
+- Blelloch (1990), *Prefix Sums and Their Applications*. Parallel scan and stable offset construction.
 - Kopf, Cohen, Lischinski and Uyttendaele (2007), *Joint Bilateral Upsampling*. The example uses a compact depth-guided reconstruction.
 - Mikkelsen (2010), *Bump Mapping Unparametrized Surfaces on the GPU*. Surface relief on the host rocks.
 - Worley (1996), [A Cellular Texture Basis Function](https://doi.org/10.1145/237170.237267). Earlier cellular foam study, superseded in the fourth review.
