@@ -11,7 +11,7 @@ export async function createCoupledCascade({renderer,spill,bed,
   await renderer.init()
   if(!renderer.backend?.device)return createCascade({spill,bed})
   const {createDisplay}=await import('./plunge-display.js')
-  const nx=Math.ceil(spill.width/.075),cell=spill.width/nx
+  const nx=Math.ceil(spill.width/.075-1e-8),cell=spill.width/nx
   const layers=6,rate=240,history=240,particles=quality==='high'?4096:2048
   if(cell<.05 || nx>512 || spill.stage-spill.level>3.5 ||
     ![river,pool].every(n=>Number.isInteger(n)&&n>=4&&n<=512))
@@ -91,6 +91,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     function update(seconds,camera){
       if(disposed)throw Error('Disposed cascade')
       const target=swashTick(seconds,rate)
+      display.clock.value=target/rate
       if(target<tick)reset()
       camera.updateWorldMatrix(true,false)
       const v=camera.matrixWorldInverse.elements

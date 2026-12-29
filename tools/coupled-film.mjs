@@ -25,7 +25,7 @@ try{
   const views=['side','lip','pool']
   for(const name of views)await mkdir(dir+'/'+name,{recursive:true})
   for(let i=0;i<(software?1:300);i++)for(const name of views){
-    const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?.85:3)+i/30,name])
+    const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||.85):3)+i/30,name])
     if(failure)throw Error(failure)
     await writeFile(dir+'/'+name+'/'+String(i).padStart(4,'0')+'.png',Buffer.from(data,'base64'))
     if(failure)throw Error(failure)

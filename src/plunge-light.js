@@ -105,10 +105,13 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let noise=mix(hash(seed),hash(seed+X),smoothstep(0.,1.,fract(phase)))-.5;
   let neck=pinch(p.z,t);
   let strand=smoothstep(.0,.018,p.z);
-  let air=min(1.,p.w+neck+(1.-strand)*t*2.+t*t*(.28+noise*.48)*a.w);
-  let pos=vec3f(lane(i)+noise*t*.078,max(level-.05,p.y),p.x+noise*t*.18);
-  let cover=smoothstep(.0001,.003,p.z)*(1.-neck)*smoothstep(level-.05,level,p.y);
-  storeVertex(i,j,vec4f(pos,cover),vec4f(air,visibility(pos),neck,p.z));
+  let air=min(1.,p.w+neck+(1.-strand)*t*2.+t*t*(.6+noise*.95)*a.w/(.7+14.*p.z));
+  let pos=vec3f(lane(i)+noise*t*.078+neck*dx*(.5-f32(i%2))*.8,max(level-.05,p.y),p.x+noise*t*.18);
+  // Contract the material strip into a ligament before breakup.
+  // Multiply its optical thickness by the inverse surviving width.
+  let width=max(.06,1.-neck);
+  let cover=smoothstep(.0001,.003,p.z)*width*smoothstep(level-.05,level,p.y);
+  storeVertex(i,j,vec4f(pos,cover),vec4f(air,visibility(pos),neck,p.z/width));
 }
 
 // Histogram by workgroup and camera-space depth. A local rank preserves

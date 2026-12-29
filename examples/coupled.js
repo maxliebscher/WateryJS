@@ -1,7 +1,7 @@
 import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
 import {color,positionWorld} from 'three/tsl'
 import {Scene,PerspectiveCamera,Color,HemisphereLight,DirectionalLight,Mesh,
-  PlaneGeometry,BoxGeometry,IcosahedronGeometry} from 'three'
+  DoubleSide,PlaneGeometry,BoxGeometry,IcosahedronGeometry} from 'three'
 import {createSpillway} from '../src/plunge.js'
 import {createCoupledCascade} from '../src/coupled.js'
 
@@ -39,8 +39,8 @@ function rock(x,y,z,a,b,c,round=false){
   scene.add(mesh)
 }
 rock(0,-.8,1,6,.1,6)
-rock(0,.27,-1.69,2.1,1.01,1.62)
-rock(0,.1,5.6,4,.37,.45)
+rock(0,.22,-1.77,2.1,.89,1.52)
+for(let j=-5;j<=5;j++)rock(j*.57,.04,5.64,.71,.3+.2*Math.cos(j*11),.56,true)
 const ledge=new PlaneGeometry(4.2,3.2,112,12)
 ledge.rotateX(-Math.PI/2)
 const positions=ledge.attributes.position
@@ -49,19 +49,19 @@ for(let i=0;i<positions.count;i++){
   positions.setXYZ(i,x,spill.crest(x)-.012,z)
 }
 ledge.computeVertexNormals()
-const stone=new MeshStandardNodeMaterial()
+const stone=new MeshStandardNodeMaterial({side:DoubleSide})
 stone.colorNode=fall.receiver(color(0x655e51))
 scene.add(new Mesh(ledge,stone))
 for(let i=-9;i<=9;i++){
   const x=i*.225
-  rock(x,.22,-.43,.33,.94+.15*Math.sin(i*7),.38+.1*Math.cos(i*13),true)
+  rock(x,.22,-.43,.33,1.14+.09*Math.sin(i*7),.43+.06*Math.cos(i*13),true)
 }
 for(const s of stones)rock(...s,true)
 for(const side of [-1,1])for(let i=-6;i<9;i++)
   rock(side*(2.61+.16*Math.cos(i*5)),.04,i*.64,.77,
     .63+.25*Math.sin(i*4+side)+Math.max(0,1.12-i*.48),.82,true)
 const cameras={
-  lip:[1.42,2.37,-1.57,.14,1.43,-.14],
+  lip:[1.12,2.18,-1.32,.08,1.36,-.31],
   side:[1.58,1.33,3.42,0,.76,.35],
   pool:[-.98,.38,2.67,0,.21,.56]
 }
