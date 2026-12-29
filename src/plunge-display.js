@@ -4,6 +4,9 @@ import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,camera
   uv,select,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
 import {createWaterSheet} from './sheet.js'
 
+const configure=new WeakMap()
+export function bindSpray(object,depth){return configure.get(object)(depth)}
+
 const water=wgslFn(/* wgsl */`
 fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
   if(coverage<.01){discard;}
@@ -19,7 +22,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // their phase continuous when one chart resets behind the other.
   let grain=mix(ripple(first*vec2f(42.,11.)+pattern.x),ripple(second*vec2f(42.,11.)+pattern.x),blend);
   let rough=pattern+head*vec3f(grain,0.,pattern.y)*.71;
-  let micro=normalize(n+rough*(.11+.13*data.x+.055*free+.134*head));
+  let micro=normalize(n+rough*(.11+.13*data.x+.055*free+.089*head));
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
@@ -28,10 +31,10 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // Rafts open as the transported age increases. Two correlated scales
   // of elongated voids break through the thinner perimeter first.
   let mature=smoothstep(.16,2.4,data.z);
-  let mass=data.x*(1.-.24*mature);
+  let mass=min(1.,data.x)*(.89-.32*mature);
   let holesField=pattern.x*.46+pattern.y*.24+grain*.42+pattern.z*.21;
-  let edge=mass+holesField*(.58+.28*mature);
-  let raft=smoothstep(.31,.67,edge);
+  let edge=mass+holesField*(.81+.24*mature);
+  let raft=smoothstep(.23,.76,edge)*(.88+.12*pattern.z);
   let flecks=smoothstep(.23,.77,pattern.z+.33*grain-.28*pattern.x);
   let collapse=smoothstep(-.25,.18,pattern.y+.21*sin(13.*data.z+6.*grain));
   let froth=smoothstep(.018,.28,mass)*mix(raft,(.4+.6*collapse)*flecks,.33*(1.-raft));
@@ -41,11 +44,11 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let base=mix(vec3f(.008,.066,.059),vec3f(.033,.099,.063),head)*(.82+.41*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);
   let reflection=sky*(.42+.58*smoothstep(-.05,.72,r.y+.4*pattern.x));
-  let body=mix(base*light,mix(sky,reflection,head),min(1.,fresnel*.83+head*.19*mirror*mirror))+sun*light;
+  let body=mix(base*light,mix(sky,reflection,head),min(1.,fresnel*.83+head*.089*mirror*mirror))+sun*light;
   let foam=mix(vec3f(.38,.61,.66),vec3f(.94,.985,.99),smoothstep(.28,1.,light))*(.88+.12*detail);
   let thick=smoothstep(.025,.1,data.w);
   let absorption=1.-exp(-2.2*max(.001,data.w));
-  let alpha=mix(mix(.98,.39+.68*absorption+.4*scattering,head),.97-.56*thick*(1.-scattering),free);
+  let alpha=mix(mix(.98,.19+.81*absorption+.56*scattering,head),.97-.56*thick*(1.-scattering),free);
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
@@ -77,7 +80,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   atlas.needsUpdate=true
   renderer.initTexture(atlas)
   function sheet(offset,rows,free){
-    const refine=offset===river?Math.min(3,Math.floor(1023/Math.max(nx-1,rows-1))):1
+    const refine=!free?Math.min(3,Math.floor(1023/Math.max(nx-1,rows-1))):1
     const columns=(nx-1)*refine+1
     const s=createWaterSheet({columns,rows:(rows-1)*refine+1,sample(){}})
     const mesh=s.scene.children[0]
@@ -92,10 +95,19 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
       function basis(index){
         const u=index.toFloat().div(refine),center=u.add(.5).floor()
         const t=u.sub(center),a=t.negate().add(.5),b=t.add(.5)
-        return {center:center.toInt(),w:[a.mul(a).mul(.5),t.mul(t).negate().add(.75),b.mul(b).mul(.5)],
+        return {t,center:center.toInt(),w:[a.mul(a).mul(.5),t.mul(t).negate().add(.75),b.mul(b).mul(.5)],
           dw:[a.negate(),t.mul(-2),b]}
       }
       const x=basis(vertexIndex.mod(columns)),z=basis(vertexIndex.div(columns))
+      // Restore linear interpolation in the last upstream row so that
+      // subdivision traverses precisely the original launch segments.
+      if(offset===0){
+        const edge=vertexIndex.div(columns).toFloat().div(refine).sub(rows-2).clamp(0,1)
+        for(const axis of [x,z]){
+          const linear=[axis.t.negate().max(0),axis.t.abs().oneMinus(),axis.t.max(0)]
+          axis.w=axis.w.map((w,i)=>w.mul(edge.oneMinus()).add(linear[i].mul(edge)))
+        }
+      }
       let p=vec4(0),c=vec4(0),chart=vec4(0),du=vec3(0),dv=vec3(0)
       for(let j=0;j<3;j++)for(let i=0;i<3;i++){
         const a=x.center.add(i-1).clamp(0,nx-1)
@@ -109,7 +121,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
         chart=chart.add(textureLoad(atlas,ivec2(a,b.add(river+pool+history))).mul(w))
       }
       m.positionNode=p.xyz
-      m.fragmentNode=water(0,varying(chart),clock,varying(dv.cross(du).normalize()),positionWorld,cameraPosition,varying(c),varying(p.w),0)
+      m.fragmentNode=water(offset===0?1:0,varying(chart),clock,varying(dv.cross(du).normalize()),positionWorld,cameraPosition,varying(c),varying(p.w),0)
       mesh.renderOrder=1
       object.add(mesh)
       return
@@ -152,9 +164,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const surface=textureLoad(atlas,ivec2(px,pz.add(river))).y
   const delta=positionWorld.y.sub(varying(surface))
   const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.18),delta.smoothstep(-.025,.04))
-  const depthFade=viewportLinearDepth.sub(linearDepth()).mul(cameraFar).div(varying(p.w).add(.025)).clamp(0,1)
-  const fade=contact.mul(depthFade)
-  material.fragmentNode=wgslFn(`
+  const shade=wgslFn(`
 fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
   let q=uv*2.-1.;
   let seed=parcelData.x*69.;
@@ -194,7 +204,16 @@ fn tuftNoise(p:vec2f)->f32{
   let a=fract(j*.15237);
   let b=fract((a+.19)*(a+7.82)*41.4);
   return 2.*mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y)-1.;
-}`)(uv(),varying(shape.w).abs(),fade,varying(parcelData))
+}`)
+  function bind(depth){
+    const gap=depth.sub(linearDepth()).mul(cameraFar)
+    const fade=contact.mul(gap.div(varying(p.w).mul(1.45).add(.045)).clamp(0,1))
+    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData))
+    material.needsUpdate=true
+    return ball
+  }
+  bind(viewportLinearDepth)
+  configure.set(object,bind)
   material.transparent=true;material.depthWrite=false;material.side=DoubleSide;material.forceSinglePass=true
   ball.frustumCulled=false;ball.renderOrder=3
   object.add(ball)

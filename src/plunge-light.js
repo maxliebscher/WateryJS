@@ -1,6 +1,6 @@
 import {ior} from './lagoon/optics.js'
 
-export function fallLight({particles}){
+export function fallLight({particles,spill}){
   return /* wgsl */`
 const D=${particles};
 const groups=D/64;
@@ -115,23 +115,33 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let speed=s.z/s.x;
       let wake=select(0.,bed[k].y,j>0)*smoothstep(.25,1.42,length(s.yz)/s.x);
       let head= min(.053,.42*dot(s.yz,s.yz)/(g*s.x*s.x));
-      y+=wake*head*(.82+.37*fold);
+      let front=bed[min(N-1,k+X)].x-bed[k].x;
+      let upstream=smoothstep(.04,.24,front)*smoothstep(.0,.13,s.x);
+      let seam=min(1.,f32(R-1-j));
+      y+=seam*(wake*head*(.82+.37*fold)+upstream*min(.058,.024+head));
       air+=.53*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed)+.34*wake;
       wet=wake;
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
+    var coverage=smoothstep(0.,.003,s.x);
     if(s.x<.0001){
       var sum=0.;var count=0.;
-      for(var d=0;d<4;d++){
-        let b=k+array<i32,4>(-1,1,-X,X)[d];
-        if(b>=0 && b<N+M && (b<N)==(k<N) && abs(b%X-i)<=1 && old[b].x>.0001){
-          count+=1.;sum+=old[b].x+bed[b].x;
+      for(var dz0=-2;dz0<=2;dz0++){
+        for(var di=-2;di<=2;di++){
+          let b=k+di+X*dz0;
+          if(i+di>=0 && i+di<X && b>=0 && b<N+M && (b<N)==(k<N) && old[b].x>.003){
+            let w=1./f32(di*di+dz0*dz0);
+            count+=w;sum+=w*(old[b].x+bed[b].x);
+          }
         }
       }
-      if(count>0.){y=sum/count+.008;}
+      if(count>0.){
+        y=sum/count;
+        coverage=select(0.,1.,count>=1. && bed[k].x>=y);
+      }else{y=select(level,level+f32(${spill.stage-spill.level}),j<R);}
     }
     textureStore(atlas,vec2i(i,R+P+H+j),old[charts+k]);
-    storeVertex(i,j,vec4f(lane(i),y,z,smoothstep(0.,.003,s.x)),vec4f(air,light,wet,s.x));
+    storeVertex(i,j,vec4f(lane(i),y,z,coverage),vec4f(air,light,wet,s.x));
     return;
   }
   let age=j-R-P;
@@ -139,7 +149,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let t=f32(age)*dt;
   let a=lip[slot(i,age)];
   let birth=i32(clock.tick)-age;
-  let bundle=field(i,birth,38.);
+  let bundle=field(i,birth,38.); // launch-time coherence
   let air=entrained(a,p.z,t,bundle);
   let cover=smoothstep(.0001,.004,p.z)*(1.-smoothstep(.48,.98,air));
   // A dry lane must not pin the wet neighbour's flight to the crest.
@@ -191,16 +201,16 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let clump=.42+.72*tuft+.25*fine;
     // Exponential sampling gives each octave a share of the population.
     // Tearing lashes wide at the crest and contracts as the jet stretches.
-    let width=.0045*exp2((r-.405)*6.67)*clump*size;
+    let width=.0026*exp2((r-.405)*7.42)*clump*size;
     radius=select(width*(1.55-.68*split),.00014*exp2(r*14.),spray);
     tag=select(1.,0.,spray);
     let extent=mix(.004,.019,label*label)*(.5+tuft);
     axis=vec3f(vx+w*step.y*.81,vy+step.y*u*.61,vz+step.y)*select(extent,.0018,spray);
     opacity=smoothstep(.04,.64,air)*smoothstep(.001,.033,a.x)*select(.62,.44,spray);
-    if(r<.022){
+    if(r<.009){
       radius=.135+.13*draw;
       tag=2.;billow=t;axis=vec3f(0);
-      opacity=.024*split*smoothstep(.002,.084,a.x);
+      opacity=.043*split*smoothstep(.002,.084,a.x);
     }
     let gap=pos.y-surface(i32((pos.x-left)/dx),i32((pos.z-startZ)/dx));
     // Stop the projected leading end too, including the radius of the quad.
@@ -218,20 +228,22 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     label=hash(seed+479);
     let burst=field(i/3,now-age,23.);
     let kick=min(4.,sqrt(a.z)*(1.56+1.64*burst));
-    let theta=hash(seed+29)*6.283185;
+    let theta=6.283185*mix(hash(seed+29),field(i/2,now-age,19.),.69*burst);
     let speed=kick*(.34+hash(seed+81)*.64);
     let radial=vec2f(cos(theta),sin(theta))*speed*(.28+burst*.29);
     let z=a.y/max(.0001,a.x);
     let base=surface(i,i32((z-startZ)/dx));
     let arc=t*(speed-4.905*t);
     // Fronts from adjacent samples share a launch and form a broken crown.
-    let crown=r<.39;
+    let crown=hash(seed+85)<.24 && burst>.38;
     let rim=vec2f(cos(theta),sin(theta))*(.046+t*.65);
     let offset=select(radial*t,rim,crown);
     let lift=select(arc,t*(kick*(.67+.12*hash(seed+9))-4.905*t),crown);
     pos=vec3f(lane(i)+offset.x,base+lift,z+offset.y);
-    radius=select(.00035*exp2(5.3*r),.003+.009*label,crown);
-    axis=vec3f(radial.x,speed-9.81*t,radial.y)*.0027;
+    radius=.00016*exp2(6.8*r)*select(1.,1.24,crown);
+    let trajectory=select(vec3f(radial.x,speed-9.81*t,radial.y),
+      vec3f(.65*cos(theta),kick*(.67+.12*hash(seed+9))-9.81*t,.65*sin(theta)),crown);
+    axis=trajectory*(.003+.005*label);
     opacity=smoothstep(.02,.72,a.z)*smoothstep(.0,.04,lift)*(1.-smoothstep(.38,.64,t))*.81;
   }else if(k<D*63/64){
     // Long-lived drifting droplets are integrated as optically thin puffs.
@@ -247,10 +259,10 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let swirl=sin(t*2.7+phase)*min(1.,t);
     let z=a.y/max(.0001,a.x);
     let lift=t*(.14+.27*label)+.16*swirl;
-    let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach;
+    let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach*(.82+.31*min(1.,a.z));
     pos=vec3f(lane(i)+drift.x+.19*swirl,level+.12+lift,z+drift.y);
     radius=.16+.255*min(1.,t)+.095*label;
-    opacity=.026*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
+    opacity=select(0.,.068,k%3==0)*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
     tag=2.;billow=t;
   }else{
     let j=i32(hash(k)*f32(min(P,22)));

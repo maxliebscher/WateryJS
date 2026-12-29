@@ -1,0 +1,48 @@
+import {Scene,RenderTarget,DepthTexture,HalfFloatType,Color,NearestFilter} from 'three'
+import {NodeMaterial,QuadMesh} from 'three/webgpu'
+import {texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
+import {bindSpray} from '../src/plunge-display.js'
+
+// Fixed-size film compositor. Keep the opaque scene and all hydraulic
+// surfaces at output resolution. Sort once, then shade the spray separately.
+export function filmPass(renderer,scene,camera,object,w,h,quality){
+  const scale=quality==='low'?3:2
+  const size=vec2(Math.ceil(w/scale),Math.ceil(h/scale))
+  const full=new RenderTarget(w,h,{type:HalfFloatType,depthTexture:new DepthTexture(w,h)})
+  const spray=new RenderTarget(Math.ceil(w/scale),Math.ceil(h/scale),{
+    type:HalfFloatType,depthBuffer:false,minFilter:NearestFilter,magFilter:NearestFilter})
+  const veil=new Scene()
+  const depth=uv=>texture(full.depthTexture,uv).r
+  const particles=bindSpray(object,linearDepth(depth(screenUV)))
+  veil.add(particles)
+  const material=new NodeMaterial()
+  material.depthTest=material.depthWrite=false
+  // Compare metres, not perspective depth. Weight only taps on this side
+  // of a silhouette. A small spatial fallback avoids single-pixel gaps.
+  const z=uv=>perspectiveDepthToViewZ(depth(uv),camera.near,camera.far)
+  const center=z(screenUV),p=screenUV.mul(size).sub(.5),f=p.fract()
+  let sum=vec4(0),total
+  for(let i=0;i<4;i++){
+    const uv=p.floor().add(vec2((i&1)+.5,(i>>1)+.5)).div(size)
+    const spatial=(i&1?f.x:f.x.oneMinus()).mul(i&2?f.y:f.y.oneMinus())
+    const weight=spatial.mul(z(uv).sub(center).abs().smoothstep(.04,.38).mul(.96).oneMinus())
+    total=total?total.add(weight):weight
+    sum=sum.add(texture(spray.texture,uv).mul(weight))
+  }
+  const layer=sum.div(total.max(.04))
+  const base=texture(full.texture,screenUV)
+  material.fragmentNode=vec4(base.rgb.mul(layer.a.oneMinus()).add(layer.rgb),1)
+  const quad=new QuadMesh(material)
+  const color=new Color()
+  return function render(){
+    const target=renderer.getRenderTarget(),alpha=renderer.getClearAlpha()
+    renderer.getClearColor(color)
+    renderer.setRenderTarget(full)
+    renderer.render(scene,camera)
+    renderer.setRenderTarget(spray)
+    renderer.setClearColor(0,0)
+    try{renderer.render(veil,camera)}
+    finally{renderer.setRenderTarget(target);renderer.setClearColor(color,alpha)}
+    quad.render(renderer)
+  }
+}

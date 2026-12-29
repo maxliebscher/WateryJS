@@ -5,6 +5,7 @@ import {geometry} from 'geolojs/three'
 import {texture3D,vec4,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
 import {Scene,PerspectiveCamera,HemisphereLight,DirectionalLight,Mesh,
   Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
+import {filmPass} from './coupled-pass.js'
 import {createSpillway} from '../src/plunge.js'
 import {createCoupledCascade} from '../src/coupled.js'
 
@@ -44,10 +45,17 @@ const obstacles=stones.map(([x,y,z,a,b,c],i)=>{
   g.computeVertexNormals()
   return new Mesh(g)
 })
+// The high teeth are local to the crest. Carrying them up the full
+// reach creates lengthwise dry strips through the shallows.
+function channel(x,z){
+  const u=Math.min(1,Math.max(0,(spill.lipZ(x)-z)/.47))
+  const bed=3.022+.021*Math.sin(x*11+z*4)+.013*Math.sin(23*z-7*x)
+  return spill.crest(x)+(bed-spill.crest(x))*u*u*(3-2*u)
+}
 function riverBed(x,z){
   ray.ray.origin.set(x,5,z)
   const hit=ray.intersectObjects(obstacles,false)[0]
-  return Math.max(spill.crest(x),hit?.point.y??-Infinity)
+  return Math.max(channel(x,z),hit?.point.y??-Infinity)
 }
 const fall=await createCoupledCascade({renderer,spill,quality:params.get('quality')||'high',bed:()=>-.7,riverBed,
   ledges:[{left:-2.1,right:-1.22,top:1.41,front:1.04},{left:1.21,right:2.1,top:1.27,front:1.05}],
@@ -89,7 +97,7 @@ fn moisture(p:vec3f)->f32{
   let d=length((p-vec3f(0.,.42,.84))*vec3f(.37,.52,.56));
   return 1.-smoothstep(.66,1.35,d);
 }`)(positionWorld)
-stone.roughnessNode=wet.mul(-.45).add(.77)
+stone.roughnessNode=wet.mul(-.31).add(.82)
 stone.colorNode=stone.colorNode.mul(wet.mul(-.54).add(1))
 const blocks=[]
 let serial=0
@@ -107,12 +115,12 @@ function rock(x,y,z,a,b,c,round=false){
 rock(0,-1.1,1,7,.4,7)
 rock(0,.68,-1.8,2.6,1.42,1.52)
 for(let j=-5;j<=5;j++)rock(j*.57,.04,5.64,.71,.3+.2*Math.cos(j*11),.56,true)
-const ledge=new PlaneGeometry(4.2,3.2,112,12)
+const ledge=new PlaneGeometry(4.2,3.2,112,48)
 ledge.rotateX(-Math.PI/2)
 const positions=ledge.attributes.position
 for(let i=0;i<positions.count;i++){
   const x=positions.getX(i),z=positions.getZ(i)-1.6
-  positions.setXYZ(i,x,spill.crest(x)-.012,z+spill.lipZ(x))
+  positions.setXYZ(i,x,channel(x,z+spill.lipZ(x))-.014,z+spill.lipZ(x))
 }
 ledge.computeVertexNormals()
 const face=new PlaneGeometry(4.2,3.6,112,1)
@@ -127,7 +135,7 @@ const gravel=new MeshStandardNodeMaterial({roughness:.72})
 gravel.colorNode=wgslFn(`
 fn floorColor(tones:vec4f)->vec3f{
   let hue=dot(tones,vec4f(.41,.19,.3,.1));
-  let base=mix(vec3f(.041,.032,.014),vec3f(.105,.078,.042),smoothstep(.2,.83,hue));
+  let base=mix(vec3f(.041,.032,.014),vec3f(.155,.119,.052),smoothstep(.2,.83,hue));
   return base*(.59+.69*tones.z+.17*tones.w);
 }`)(vec4(grain(4.3),grain(18.9),grain(65.7),grain(181.3)))
 scene.add(new Mesh(ledge,gravel),new Mesh(face,stone))
@@ -156,12 +164,13 @@ const cameras={
   side:[1.22,1.46,5.68,0,1.47,.65],
   pool:[-.81,.67,3.62,0,.47,.93]
 }
+const render=filmPass(renderer,scene,camera,fall.object,w,w*9/16,params.get('quality'))
 function draw(t,name){
   const c=cameras[name]
   camera.position.set(c[0],c[1],c[2])
   camera.lookAt(c[3],c[4],c[5])
   fall.update(t,camera)
-  renderer.render(scene,camera)
+  render()
 }
 window.profile=async samples=>{
   const {benchmark}=await import('./coupled-timer.js')
