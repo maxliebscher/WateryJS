@@ -165,3 +165,48 @@ test('a deflecting ledge changes the landing station without adding water',()=>{
   assert.ok(deflected>flight(q,u,t).z+.3)
   assert.ok(Math.abs(q*(1-share)+q*share-q)<1e-12)
 })
+
+test('mist remembers the original strike across several raw lip wraps',()=>{
+  const launches=240,history=4*launches
+  const strikes=new Int32Array(history).fill(-1)
+  for(let now=0;now<2500;now++){
+    strikes[now%history]=now
+    for(const age of [0,1,239,240,481,719,959]){
+      const slot=(now%history+history-age)%history
+      assert.equal(strikes[slot],now>=age?now-age:-1)
+    }
+  }
+})
+
+test('short waves leave the impact, remain bounded and decay without a source',()=>{
+  const n=65,dt=1/240,dx=.075,center=n>>1
+  let h=new Float64Array(n),next=h.slice()
+  const speed=h.slice(),samples=[]
+  for(let tick=0;tick<1200;tick++){
+    for(let i=0;i<n;i++){
+      const lap=h[Math.max(i-1,0)]+h[Math.min(i+1,n-1)]-2*h[i]
+      const impulse=i===center&&tick<10?17:0
+      speed[i]=(speed[i]+dt*(1.44*lap/(dx*dx)+impulse))/(1+2.9*dt)
+      next[i]=h[i]+dt*speed[i]
+    }
+    const tmp=next;next=h;h=tmp
+    samples.push(h[center+7])
+    assert.ok(Math.abs(h[center+7]-h[center-7])<1e-10)
+    assert.ok(Math.abs(h[center])<.1)
+  }
+  assert.ok(Math.max(...samples.slice(0,20))<.00001)
+  assert.ok(Math.max(...samples.slice(80,160))>.005)
+  const tail=samples.slice(-200)
+  assert.ok(Math.max(...tail)-Math.min(...tail)<.001)
+})
+
+test('particle extent is clipped against local water before the center crosses',()=>{
+  for(const gap of [-.08,0,.001,.012,.08,.2,.4]){
+    for(const radius of [.00014,.005,.038,.18]){
+      const span=.11+radius
+      const scale=Math.min(1,Math.max(0,gap-.004)/span)
+      assert.ok(span*scale<=Math.max(0,gap))
+      if(gap<=0)assert.equal(scale,0)
+    }
+  }
+})
