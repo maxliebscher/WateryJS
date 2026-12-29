@@ -88,7 +88,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     entries.push({binding:8,visibility,storageTexture:{format:'rgba16float'}})
     const groupLayout=device.createBindGroupLayout({entries})
     const layout=device.createPipelineLayout({bindGroupLayouts:[groupLayout]})
-    const names=['reach','arrive','pool','bubbles','photons','extinction','particles','publish','prefix','scatter']
+    const names=['reach','arrive','pool','bubbles','photons','extinction','particles','publish','prefix','scatter','supply','receive']
     const profilerKey=Symbol.for('wateryjs.cascade.profile')
     const stages=await Promise.all(names
       .map(entryPoint=>device.createComputePipelineAsync({layout,compute:{module,entryPoint}})))
@@ -107,7 +107,7 @@ export async function createCoupledCascade({renderer,spill,bed,
       return device.createBindGroup({layout:groupLayout,entries})
     })
     queue.writeBuffer(floor,0,terrain)
-    const work=[n,nx*64,m,m*layers,m,nx*history,particles,n+m+nx*history,32*64,particles].map(x=>Math.ceil(x/64))
+    const work=[n,nx*64,m,m*layers,m,nx*history,particles,n+m+nx*history,32*64,particles,n+nx*64,m*(layers+1)].map(x=>Math.ceil(x/64))
     const commands=[null]
     function reset(){
       queue.writeBuffer(state[0],0,initial)
@@ -144,7 +144,11 @@ export async function createCoupledCascade({renderer,spill,bed,
           stamps[a]=j<count?tick:Math.max(0,tick-1)
           floats[a+4]=v[2];floats[a+5]=v[6];floats[a+6]=v[10];floats[a+7]=v[14]
           if(!split)pass.setBindGroup(0,groups[tick%2],offsets,j,1)
-          for(let f=j<count?0:4;f<(j<count?4:10);f++){
+          // Diagnostic frames keep separate timestamps for the four
+          // component kernels. Production has two dependent stages.
+          const first=j===count?4:split?0:10
+          const end=j===count?10:split?4:12
+          for(let f=first;f<end;f++){
             if(split){
               pass=encoder.beginComputePass(profile.stamp(names[f]))
               pass.setBindGroup(0,groups[tick%2],offsets,j,1)

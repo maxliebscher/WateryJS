@@ -120,16 +120,16 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let wake=select(0.,bed[k].y,j>0)*smoothstep(.25,1.42,length(s.yz)/s.x);
       let head= min(.053,.42*dot(s.yz,s.yz)/(g*s.x*s.x));
       let ahead=bed[min(N-1,k+X)].x;
-      let front=max(ahead,bed[min(N-1,k+2*X)].x-.048)-bed[k].x;
+      let front=max(ahead,bed[k+min(2,R-1-j)*X].x-.048)-bed[k].x;
       let shore=max(bed[k-min(i,1)].x,bed[k+min(1,X-1-i)].x);
       let collar=smoothstep(.04,.21,shore-y+.1)*smoothstep(.0,.08,s.x);
-      let upstream=smoothstep(.04,.24,front)*smoothstep(.0,.13,s.x);
-      let seam=min(1.,f32(R-1-j));
+      let upstream=smoothstep(.018,.19,front)*smoothstep(.0,.13,s.x);
+      let seam=smoothstep(0.,2.6,f32(R-1-j));
       let bow=upstream*smoothstep(.16,1.08,speed+.5*side);
       y+=seam*(wake*head*(.92+.37*fold)+bow*min(.084,.035+head)+.026*collar);
       y-=.024*seam*exp(-.55*f32(R-1-j));
       air+=.53*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed)+.34*wake;
-      wet=seam*min(1.,.53*wake+.91*bow+.85*collar);
+      wet=seam*min(1.,.68*wake+1.23*bow+1.12*collar);
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
     var coverage=smoothstep(0.,.003,s.x);
@@ -160,7 +160,9 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let birth=i32(clock.tick)-age;
   let bundle=field(i,birth,38.);
   let air=entrained(a,p.z,t,bundle);
-  let cover=smoothstep(.0001,.004,p.z)*(1.-smoothstep(.48,.98,air));
+  let shear=1.-a.w/max(.001,length(vec2f(a.w,g*travel(t))));
+  let tear=air+shear*(.16+.25*field(i,birth,17.));
+  let cover=smoothstep(.0001,.004,p.z)*(1.-smoothstep(.44,.94,tear));
   // A dry lane must not pin the wet neighbour's flight to the crest.
   var pos=vec3f(lane(i),p.y,p.x);
   if(a.x<.001){
@@ -189,19 +191,19 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let seed=k+birth*617;
     let r=hash(seed);let w=hash(seed+73)-.5;let u=hash(seed+145)-.5;
     let a=lip[slot(i,age)];
-    let s=parcel(i,age);
     let t=(f32(age)+hash(seed+30))*dt;
     let f=travel(t);
     let bundle=field(i,birth,38.);
     let tuft=.61*field(i,birth,11.)+.39*field(i/3,birth+87,21.);
     let fine=field(i,birth,2.);
-    let air=entrained(a,s.z,t,bundle);
+    let step=shelf(i,a,t);
+    let speed=length(vec2f(a.w*(1.-.34*f)+step.y,g*f));
+    let air=entrained(a,a.x/max(.001,speed),t,bundle);
     let draw=1.-a.w/max(.001,length(vec2f(a.w,g*f)));
     let split=air*draw;
     let spray=r<.405;
     label=hash(seed+431);
     let fan=select(.065+.15*tuft,.96,spray)*split;
-    let step=shelf(i,a,t);
     let vx=(bundle-.5)*.51+(tuft-.5)*.31+w*fan+.16*(field(i/4,birth,57.)-.5);
     let vz=a.w+split*((tuft-.5)*.42+u*fan);
     let vy=-g*f;

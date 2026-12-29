@@ -77,7 +77,10 @@ fn impactSlot(i:i32,age:i32)->i32{
 fn slot(i:i32,age:i32)->i32{return i+X*((i32(clock.tick%u32(H))+H-age)%H);}
 @compute @workgroup_size(64)
 fn reach(@builtin(global_invocation_id) id:vec3u){
-  let k=i32(id.x); if(k>=N){return;}
+  riverCell(i32(id.x));
+}
+fn riverCell(k:i32){
+  if(k>=N){return;}
   let i=k%X; let j=k/X;
   var source=vec4f(0);
   if(j==0){

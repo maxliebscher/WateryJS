@@ -13,7 +13,9 @@ var<workgroup> crossings:array<atomic<u32>,8>;
 var<workgroup> landed:array<vec4f,P>;
 @compute @workgroup_size(64)
 fn arrive(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) tid:u32){
-  let i=i32(group.x);
+  arrivals(i32(group.x),tid);
+}
+fn arrivals(i:i32,tid:u32){
   for(var age=i32(tid)+1;age<H;age+=64){
     let a=lip[slot(i,age)];
     let t=f32(age)*dt;
@@ -31,27 +33,27 @@ fn collect(i:i32){
   for(var word=0;word<8;word++){
     var mask=atomicLoad(&crossings[word]);
     while(mask!=0u){
-    let age=word*32+i32(firstTrailingBit(mask));
-    mask&=mask-1u;
-    let a=lip[slot(i,age)];
-    let t=f32(age)*dt;
-    let p=parcel(i,age);
-    let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
-    let row=i32(z);
-    let v=g*travel(t);
-    // The same birth labels that bunch up in the air modulate impulse,
-    // never volume. Preserve the mean impulse over a train of clumps.
-    let birth=i32(clock.tick)-age;
-    let pulse=.38+.84*field(i,birth,11.)+.4*field(i,birth,38.);
-    let packet=a.x*vec4f(1,a.w*exp(-.34*t)+shelf(i,a,t).y,v*pulse,min(1.,a.z+.035*v*v));
-    strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
-    // Linear subcell landing convolved with a compact binomial kernel.
-    // Fold off-grid weights back onto the wall. Sum remains exactly one.
-    for(var d=-2;d<=2;d++){
-      let weight=array<f32,5>(1,4,6,4,1)[d+2]/16.;
-      landed[clamp(row+d,0,P-1)]+=packet*(1.-fract(z))*weight;
-      landed[clamp(row+d+1,0,P-1)]+=packet*fract(z)*weight;
-    }
+      let age=word*32+i32(firstTrailingBit(mask));
+      mask&=mask-1u;
+      let a=lip[slot(i,age)];
+      let t=f32(age)*dt;
+      let p=parcel(i,age);
+      let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
+      let row=i32(z);
+      let v=g*travel(t);
+      // The same birth labels that bunch up in the air modulate impulse,
+      // never volume. Preserve the mean impulse over a train of clumps.
+      let birth=i32(clock.tick)-age;
+      let pulse=.38+.84*field(i,birth,11.)+.4*field(i,birth,38.);
+      let packet=a.x*vec4f(1,a.w*exp(-.34*t)+shelf(i,a,t).y,v*pulse,min(1.,a.z+.035*v*v));
+      strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
+      // Linear subcell landing convolved with a compact binomial kernel.
+      // Fold off-grid weights back onto the wall. Sum remains exactly one.
+      for(var d=-2;d<=2;d++){
+        let weight=array<f32,5>(1,4,6,4,1)[d+2]/16.;
+        landed[clamp(row+d,0,P-1)]+=packet*(1.-fract(z))*weight;
+        landed[clamp(row+d+1,0,P-1)]+=packet*fract(z)*weight;
+      }
     }
   }
   lip[impactSlot(i,0)]=strike;
@@ -65,7 +67,10 @@ fn impulse(i:i32,j:i32)->f32{return landing(clamp(i,0,X-1),j).z;}
 
 @compute @workgroup_size(64)
 fn pool(@builtin(global_invocation_id) id:vec3u){
-  let k=i32(id.x); if(k>=M){return;}
+  poolCell(i32(id.x));
+}
+fn poolCell(k:i32){
+  if(k>=M){return;}
   let i=k%X; let j=k/X;
   let jet=landing(i,j);
   let s=old[N+k];
@@ -111,7 +116,10 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
 fn layer(k:i32,y:i32)->vec4f{return old[B+k+M*clamp(y,0,L-1)];}
 @compute @workgroup_size(64)
 fn bubbles(@builtin(global_invocation_id) id:vec3u){
-  let index=i32(id.x); if(index>=L*M){return;}
+  gasCell(i32(id.x));
+}
+fn gasCell(index:i32){
+  if(index>=L*M){return;}
   let k=index%M; let y=index/M;
   let i=k%X; let j=k/X;
   let s=old[N+k];
@@ -129,5 +137,20 @@ fn bubbles(@builtin(global_invocation_id) id:vec3u){
   let force=vec4f(current.x*3.,g*c.w-jet.z,current.y*3.+jet.y,jet.w*(1.-c.w));
   next[B+index]=clamp((c+dt*(force+transport))/(1.+dt*vec4f(3,5,3,.46)),
     vec4f(-3,-3,-3,0),vec4f(3,2,3,1));
+}
+// Disjoint writes: only the river touches age zero. Arrivals read ages
+// 1..H-1 and publish a separate strike history. The dispatch boundary
+// then makes the packet footprint visible to both receiving grids.
+@compute @workgroup_size(64)
+fn supply(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) tid:u32){
+  let j=i32(group.x);
+  if(j<X){arrivals(j,tid);}
+  else{riverCell(64*(j-X)+i32(tid));}
+}
+@compute @workgroup_size(64)
+fn receive(@builtin(global_invocation_id) id:vec3u){
+  let k=i32(id.x);
+  if(k<M){poolCell(k);}
+  else{gasCell(k-M);}
 }
 `
