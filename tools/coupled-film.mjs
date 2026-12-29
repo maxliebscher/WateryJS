@@ -21,6 +21,9 @@ try{
     channel:process.env.CHROME?undefined:'chrome',headless:software})
   const page=await browser.newPage({viewport:{width,height:width*9/16}})
   let failure
+  await page.addInitScript(()=>{
+    addEventListener('unhandledrejection',event=>{window.captureError=String(event.reason)})
+  })
   page.on('console',m=>{console.log(m.text());if(m.type()==='error'||/GPUValidationError/.test(m.text()))failure=m.text()})
   page.on('pageerror',e=>{console.error(e);failure=e.message})
   const url=server.resolvedUrls.local[0]+'examples/coupled.html?film&width='+width+(software?'&quick':'')
@@ -59,28 +62,31 @@ try{
     }
   }
   if(!timingOnly){
-  console.log(await load(quality))
-  const views=study?['side']:['side','lip','pool']
-  for(const name of views)await mkdir(dir+'/'+name,{recursive:true})
-  for(let i=0;i<(motion?8:software?1:300);i++)for(const name of views){
-    const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||2.4):3)+i/(motion?3.5:30),name])
-    if(failure)throw Error(failure)
-    await writeFile(dir+'/'+name+'/'+String(i).padStart(4,'0')+'.png',Buffer.from(data,'base64'))
-    if(failure)throw Error(failure)
+    console.log(await load(quality))
+    const views=study?['side']:['side','lip','pool']
+    for(const name of views)await mkdir(dir+'/'+name,{recursive:true})
+    for(let i=0;i<(motion?8:software?1:300);i++)for(const name of views){
+      const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||2.4):3)+i/(motion?3.5:30),name])
+      if(failure)throw Error(failure)
+      if(!data)throw Error('Missing capture')
+      await writeFile(dir+'/'+name+'/'+String(i).padStart(4,'0')+'.png',Buffer.from(data,'base64'))
+      if(failure)throw Error(failure)
+    }
+    if(software&&!study){
+      const audit=await page.evaluate(()=>window.measure())
+      console.log(audit)
+      const repeat=await page.evaluate(async t=>{
+        window.frame(t,'pool')
+        const paused=await window.measure()
+        window.frame(0,'lip')
+        window.frame(t,'side')
+        return [paused,await window.measure()]
+      },Number(process.env.TIME||2.4))
+      if(repeat.some(m=>JSON.stringify(m)!==JSON.stringify(audit)))throw Error('Replay mismatch')
+      if(!(Math.abs(audit.error)<.0001*audit.expected))throw Error('Water balance failed')
+    }
   }
-  if(software&&!study){
-    const audit=await page.evaluate(()=>window.measure())
-    console.log(audit)
-    const repeat=await page.evaluate(async t=>{
-      window.frame(t,'pool')
-      const paused=await window.measure()
-      window.frame(0,'lip')
-      window.frame(t,'side')
-      return [paused,await window.measure()]
-    },Number(process.env.TIME||2.4))
-    if(repeat.some(m=>JSON.stringify(m)!==JSON.stringify(audit)))throw Error('Replay mismatch')
-    if(!(Math.abs(audit.error)<.0001*audit.expected))throw Error('Water balance failed')
-  }
-  }
+  const captureError=await page.evaluate(()=>window.captureError)
+  if(captureError)throw Error(captureError)
   if(failure)throw Error(failure)
 }finally{await browser?.close();await server.close()}

@@ -54,7 +54,7 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   next[N+k]=a;
   // Surface drift from the recent impact spreads rafts beyond the jet.
   let wake=old[F+k].y;
-  let vel=s.yz/max(.001,s.x)+.43*plume.xz+vec2f(0,.65*wake);
+  let vel=s.yz/max(.001,s.x)+.43*plume.xz+vec2f(0,.76*wake+.22*old[F+k].x);
   material(N+k,i,j,P,vel);
   let foam=old[F+k];
   let l=nearCell(i-1,j); let r=nearCell(i+1,j);
@@ -66,7 +66,7 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   let wave=old[W+k];
   let lap=old[W+l].x+old[W+r].x+old[W+u].x+old[W+d].x-4.*wave.x;
   let pulse=jet.z-wave.z;
-  let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+17.*pulse))/(1.+dt*2.9);
+  let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+22.*pulse))/(1.+dt*2.45);
   let boil=mix(wave.w,min(1.,.76*jet.z+rise),dt*13.);
   next[W+k]=vec4f(wave.x+dt*vertical,vertical,mix(wave.z,jet.z,dt*4.),boil);
   let bank=1.-smoothstep(0.,.39,dx*f32(min(i,X-1-i)));

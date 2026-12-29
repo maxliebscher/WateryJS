@@ -17,8 +17,18 @@ const scene=new Scene(),camera=new PerspectiveCamera(49,16/9,.02,60)
 scene.backgroundNode=wgslFn(`
 fn sky(d:vec3f)->vec3f{
   let sun=normalize(vec3f(-.48,1.,-.8));
-  return mix(vec3f(.5,.62,.65),vec3f(.26,.51,.73),smoothstep(.0,.85,d.y))
-    +pow(max(0.,dot(d,sun)),9.)*vec3f(.61,.5,.26);
+  let q=d.xz/max(.13,d.y+.18)*1.6;
+  let mass=cloud(q)+.48*cloud(q*2.7)+.21*cloud(q*6.9);
+  let skyColor=mix(vec3f(.42,.56,.64),vec3f(.14,.37,.61),smoothstep(.0,.85,d.y));
+  let soft=mix(skyColor,vec3f(.88,.9,.88),smoothstep(.61,1.26,mass));
+  return soft+pow(max(0.,dot(d,sun)),9.)*vec3f(.81,.71,.46);
+}
+fn cloud(q:vec2f)->f32{
+  let f=smoothstep(vec2f(0),vec2f(1),fract(q));
+  let v=dot(floor(q),vec2f(11.,89.))+vec4f(0,11,89,100);
+  let b=fract(v*.19831);
+  let c=fract(b*(b+12.56)*29.);
+  return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);
 }`)(positionWorldDirection)
 scene.add(new HemisphereLight(0xe4f6ff,0x6d806b,1.45))
 const sun=new DirectionalLight(0xfff0da,3.8)
@@ -44,13 +54,18 @@ const fall=await createCoupledCascade({renderer,spill,quality:params.get('qualit
   inflow:t=>.84+.37*Math.sin(t*2.7)})
 if(!fall.object)throw Error('This capture requires WebGPU')
 scene.add(fall.object)
+if(params.has('film')){
+  renderer.backend.device.addEventListener('uncapturederror',event=>{
+    window.captureError=event.error.message
+  })
+}
 const mineral=wgslFn(`
 fn cliff(p:vec3f,n:vec3f)->vec3f{
   let a=grain(p*3.)+.45*grain(p*12.)+.22*grain(p*42.)+.13*grain(p*153.);
-  let seam=sin(23.*p.y+3.*p.x+4.*a);
-  let moss=smoothstep(.73,1.19,a+.46*n.y-.22*abs(p.y-2.));
-  let base=vec3f(.096,.099,.098)*(.24+a*.81+.18*seam);
-  return mix(base,vec3f(.056,.079,.023)*a,moss)*(.47+.53*smoothstep(.0,1.4,p.y));
+  let grainy=grain(p*222.+a);
+  let moss=smoothstep(.86,1.34,a+.47*n.y+.24*grainy-.12*abs(p.y-2.));
+  let base=vec3f(.146,.141,.129)*(.16+a*.57+.49*grainy);
+  return mix(base,vec3f(.056,.079,.023)*a,moss)*(.63+.37*smoothstep(.0,1.4,p.y));
 }
 fn grain(p:vec3f)->f32{
   let i=floor(p);let f=smoothstep(vec3f(0),vec3f(1),fract(p));
@@ -58,14 +73,22 @@ fn grain(p:vec3f)->f32{
   for(var j=0;j<8;j++){
     let b=vec3f(f32(j&1),f32((j>>1)&1),f32(j>>2));
     let w=mix(1.-f,f,b);
-    let r=fract((i+b)*vec3f(.1271,.3313,.2149));
-    v+=w.x*w.y*w.z*fract(dot(r,r.yzx+17.)*12.);
+    let r=vec3u(vec3i(i+b));
+    var h=r.x*126883u+r.y*19260817u+r.z*734123u;
+    h=(h^(h>>13u))*1274126177u;
+    v+=w.x*w.y*w.z*f32(h>>8u)/16777216.;
   }
   return v;
 }`)
 const stone=new MeshStandardNodeMaterial({side:DoubleSide})
 stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld))
-stone.roughnessNode=positionWorld.y.smoothstep(.05,1.6).mul(.34).add(.48)
+const wet=wgslFn(`
+fn moisture(p:vec3f)->f32{
+  let d=length((p-vec3f(0.,.42,.84))*vec3f(.37,.52,.56));
+  return 1.-smoothstep(.66,1.35,d);
+}`)(positionWorld)
+stone.roughnessNode=wet.mul(-.53).add(.77)
+stone.colorNode=stone.colorNode.mul(wet.mul(-.54).add(1))
 const blocks=[]
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
@@ -73,7 +96,7 @@ function rock(x,y,z,a,b,c,round=false){
   const vertices=g.attributes.position
   for(let i=0;i<vertices.count;i++){
     const u=vertices.getX(i),v=vertices.getY(i),w=vertices.getZ(i)
-    const cut=.037*Math.sin(8*u+3*w)*Math.cos(9*v+2*w)+.013*Math.cos(21*w+24*u-4*v)
+    const cut=.041*Math.sin(7*u+4*w+v+serial)*Math.cos(3*v+5*w-u)+.012*Math.cos(23*w+21*u-19*v+serial)
     vertices.setXYZ(i,u+cut,v+cut*.6,w+cut)
   }
   g.computeVertexNormals()
@@ -97,7 +120,25 @@ for(let i=0;i<wall.count;i++){
   wall.setXYZ(i,x,spill.crest(x)-.012+(wall.getY(i)>0?0:-3.6),spill.lipZ(x)-.003)
 }
 face.computeVertexNormals()
-scene.add(new Mesh(ledge,stone),new Mesh(face,stone))
+// A granular bed stays visible through the shallow upper reach.
+const gravel=new MeshStandardNodeMaterial({roughness:.72})
+gravel.colorNode=wgslFn(`
+fn floorColor(p:vec3f)->vec3f{
+  let q=p.xz*26.;
+  let i=floor(q);let f=fract(q);
+  var d=2.;var hue=0.;
+  for(var z=-1;z<=1;z++){
+    for(var x=-1;x<=1;x++){
+      let o=vec2f(f32(x),f32(z));
+      let h=fract((i+o)*vec2f(.3183,.2471));
+      let r=fract(h*(h.yx+7.13)*29.3);
+      let dist=length(o+r-f);
+      if(dist<d){d=dist;hue=r.x;}
+    }
+  }
+  return mix(vec3f(.094,.067,.033),vec3f(.27,.204,.123),hue)*(.4+.6*(1.-smoothstep(.06,.68,d)));
+}`)(positionWorld)
+scene.add(new Mesh(ledge,gravel),new Mesh(face,stone))
 for(let j=0;j<6;j++)for(let i=-3;i<=3;i++)
   rock(i*.73+.19*Math.sin(j*4),.28+j*.48,-.41,.63,.36,.48+.14*Math.sin(i*9+j))
 for(const obstacle of obstacles){blocks.push(obstacle.geometry);obstacle.material.dispose()}

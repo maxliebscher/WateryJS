@@ -185,8 +185,8 @@ test('short waves leave the impact, remain bounded and decay without a source',(
   for(let tick=0;tick<1200;tick++){
     for(let i=0;i<n;i++){
       const lap=h[Math.max(i-1,0)]+h[Math.min(i+1,n-1)]-2*h[i]
-      const impulse=i===center&&tick<10?17:0
-      speed[i]=(speed[i]+dt*(1.44*lap/(dx*dx)+impulse))/(1+2.9*dt)
+      const impulse=i===center&&tick<10?22:0
+      speed[i]=(speed[i]+dt*(1.44*lap/(dx*dx)+impulse))/(1+2.45*dt)
       next[i]=h[i]+dt*speed[i]
     }
     const tmp=next;next=h;h=tmp

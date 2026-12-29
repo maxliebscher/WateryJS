@@ -109,7 +109,11 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       y+=.016*fold*min(1.,f32(R-1-j)*.5)*smoothstep(.03,.16,s.x);
       let side=abs(s.y)/s.x;
       let speed=s.z/s.x;
-      air+=.43*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed);
+      let wake=select(0.,bed[k].y,j>0)*smoothstep(.25,1.42,length(s.yz)/s.x);
+      let head= min(.053,.42*dot(s.yz,s.yz)/(g*s.x*s.x));
+      y+=wake*head*(.82+.37*fold);
+      air+=.53*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed)+.34*wake;
+      wet=wake;
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
     if(s.x<.0001){
@@ -168,9 +172,9 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let air=entrained(a,s.z,t,bundle);
     let draw=1.-a.w/max(.001,length(vec2f(a.w,g*f)));
     let split=air*draw;
-    let spray=r<.38;
+    let spray=r<.405;
     label=hash(seed+431);
-    let fan=select(.06+.13*tuft,.76,spray)*split;
+    let fan=select(.065+.15*tuft,.96,spray)*split;
     let step=shelf(i,a,t);
     let vx=(bundle-.5)*.6+(tuft-.5)*.116+w*fan;
     let vz=a.w+split*((tuft-.5)*.42+u*fan);
@@ -180,10 +184,10 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let clump=.42+.72*tuft+.25*fine;
     // Exponential sampling gives each octave a share of the population.
     // Tearing lashes wide at the crest and contracts as the jet stretches.
-    let width=.0048*exp2((r-.38)*5.97)*clump*size;
+    let width=.0045*exp2((r-.405)*6.67)*clump*size;
     radius=select(width*(1.55-.68*split),.00014*exp2(r*14.),spray);
     tag=select(1.,0.,spray);
-    let extent=mix(.005,.023,label*label)*(.5+tuft);
+    let extent=mix(.004,.019,label*label)*(.5+tuft);
     axis=vec3f(vx+w*step.y*.81,vy+step.y*u*.61,vz+step.y)*select(extent,.0018,spray);
     opacity=smoothstep(.04,.64,air)*smoothstep(.001,.033,a.x)*select(.62,.44,spray);
     if(r<.022){
@@ -238,7 +242,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let lift=t*(.14+.27*label)+.16*swirl;
     let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach;
     pos=vec3f(lane(i)+drift.x+.19*swirl,level+.12+lift,z+drift.y);
-    radius=.18+.24*min(1.,t)+.09*label;
+    radius=.16+.255*min(1.,t)+.095*label;
     opacity=.03*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
     tag=2.;billow=t;
   }else{

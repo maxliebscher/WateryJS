@@ -45,6 +45,22 @@ export async function createCoupledCascade({renderer,spill,bed,
       if(j<river&&moving)initial[k+2]=h*1.2
     }
   }
+  // Bake potential wake crests from the transverse edges of exposed
+  // obstacles. bed.y carries the inlet mask only on the first row.
+  for(let j=1;j<river-1;j++)for(let i=1;i<nx-1;i++){
+    const k=j*nx+i
+    if(initial[4*k]>0)continue
+    for(let side=-1;side<=1;side+=2){
+      if(initial[4*(k+side)]<=0)continue
+      for(let d=1;d<=16&&j+d<river-1;d++){
+        const center=i+side*(.8+.51*d)
+        for(let x=Math.max(0,Math.floor(center)-2);x<=Math.min(nx-1,Math.ceil(center)+2);x++){
+          const a=4*((j+d)*nx+x)+1
+          terrain[a]=Math.max(terrain[a],Math.exp(-((x-center)**2)*.82-d*.096))
+        }
+      }
+    }
+  }
   if(!wet)throw RangeError('Dry inlet')
   const {device}=renderer.backend,{queue}=device
   const batch=128,stride=Math.max(256,device.limits.minUniformBufferOffsetAlignment)

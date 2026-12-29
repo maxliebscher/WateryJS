@@ -23,23 +23,48 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
-  let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.8)))),160.);
+  let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.8)))),98.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
   let film=abs(pattern.y+.32*pattern.x+.18*pattern.z);
   let lace=1.-smoothstep(.04,.18,film);
   let gaps=smoothstep(.01,.49,detail+data.x*.61);
-  let raft=mix(lace,gaps,.64);
-  let froth=smoothstep(.004,.39,data.x)*(.06+.94*raft);
-  let scattering=mix(froth,smoothstep(.045,.65,data.x),free);
-  let base=vec3f(.013,.062,.066)*(.71+.4*detail);
+  var raft=mix(lace,gaps,.64);
+  if(head+free<.5 && data.x>.006){
+    let pockets=mix(cells(first,pattern),cells(second,pattern),blend);
+    raft=mix(.16*lace+.58*pockets+.31*gaps,1.,smoothstep(.42,1.3,data.x+.29*detail));
+  }
+  let froth=smoothstep(.005,.37,data.x)*(.11+.89*raft);
+  let white=smoothstep(.21,.62,grain+pattern.y*.23+data.x*.84);
+  let runway=white*smoothstep(.015,.39,data.x+data.z*.45);
+  let scattering=mix(mix(froth,runway,head),smoothstep(.045,.65,data.x),free);
+  let base=mix(vec3f(.008,.066,.059),vec3f(.033,.099,.063),head)*(.82+.41*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);
   let body=mix(base*light,sky,min(1.,fresnel*.83+head*.056*mirror))+sun*light;
-  let foam=vec3f(.78,.89,.97)*(.81+.15*detail)*light;
+  let foam=mix(vec3f(.38,.61,.66),vec3f(.94,.985,.99),smoothstep(.28,1.,light))*(.88+.12*detail);
   let thick=smoothstep(.025,.1,data.w);
-  let alpha=mix(.91-head*.18,.97-.56*thick*(1.-scattering),free);
+  let absorption=1.-exp(-2.2*max(.001,data.w));
+  let alpha=mix(mix(.91,.065+.65*absorption+.72*scattering,head),.97-.56*thick*(1.-scattering),free);
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
+}
+// Difference between the nearest two nuclei gives a continuous thin
+// wall. The two backtraced charts shear, stretch and then renew the cells.
+fn cells(p:vec2f,warp:vec3f)->f32{
+  let u=p*vec2f(18.,10.)+warp.xy*.6;
+  let cell=floor(u);
+  var first=5.;var second=5.;
+  for(var z=-1;z<=1;z++){
+    for(var x=-1;x<=1;x++){
+      let i=vec2f(f32(x),f32(z));
+      let h=fract((cell+i)*vec2f(.1693,.3181));
+      let nucleus=fract(h*(h.yx+11.7)*31.);
+      let d=distance(fract(u),i+nucleus);
+      second=min(second,max(first,d));
+      first=min(first,d);
+    }
+  }
+  return (1.-smoothstep(.025,.19,second-first))*smoothstep(-.55,.18,warp.x+.5*warp.z);
 }
 fn textureBands(p:vec2f,fall:f32)->vec3f{
   let q=p*vec2f(1.,mix(1.,.51,fall));
@@ -124,7 +149,7 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
   let core=max(0.,1.-dot(q,q));
   let pixel=fwidth(q);
   var mask=core*core;
-  var tint=mix(vec3f(.15,.32,.38),vec3f(1.,.992,.94),smoothstep(.49,.95,light));
+  var tint=mix(vec3f(.113,.26,.31),vec3f(1.,.992,.94),smoothstep(.49,.95,light));
   if(parcelData.y==1.){
     // v=1 is the leading end. Local coordinates travel with the parcel,
     // including the thread separation at the trailing edge.
@@ -135,11 +160,11 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
     let bands=1.-smoothstep(vec3f(.14),vec3f(.58),s*pixel.x);
     let streak=dot((.25-abs(freq-.5))*bands,vec3f(.87,.72,.69));
     let width=.39+.18*warp+.17*parcelData.x+.26*streak;
-    let edge=(1.-smoothstep(width-.22,width+.16,abs(thread)))*(1.-smoothstep(.72,1.,abs(q.x)));
+    let edge=(1.-smoothstep(width-.23,width+.22,abs(thread)))*(1.-smoothstep(.72,1.,abs(q.x)));
     let tail=smoothstep(-1.,-.05+warp*.31-.43*streak, q.y);
-    let leading=1.-smoothstep(.54,.85,q.y+.71*thread*thread-.09*warp);
+    let leading=1.-smoothstep(.58,.8,q.y+.86*thread*thread-.11*warp);
     mask=edge*tail*leading*clamp(.79+streak+.25*warp,.05,1.4);
-    tint*=1.+.14*streak+.08*q.y;
+    tint*=1.+.17*streak+.12*q.y+.15*smoothstep(.24,.57,abs(thread));
   }
   if(parcelData.y==2.){
     let u=q*1.9+vec2f(seed+parcelData.z*.32,-parcelData.z*.23);
