@@ -245,3 +245,58 @@ test('folded jet footprint conserves off-centre packets at all four corners',()=
     assert.ok(Math.max(...field)<.53)
   }
 })
+
+test('parallel arrival flags visit all overtaking releases once, including bit 31',()=>{
+  const flags=new Uint32Array(8),expected=[],visited=[]
+  for(let age=1;age<240;age++){
+    const start=flight(1,1,(age-1)/240).drop,end=flight(1,1,age/240).drop
+    const release=age%3===0?start:end
+    if(release>start&&release<=end)expected.push(age)
+  }
+  for(let lane=0;lane<64;lane++)for(let age=1+lane;age<240;age+=64){
+    if(age%3!==0)flags[age>>>5]|=1<<(age&31)
+  }
+  flags.forEach((value,i)=>{
+    while(value){
+      visited.push(i*32+31-Math.clz32(value&-value))
+      value&=value-1
+    }
+  })
+  assert.deepEqual(visited,expected)
+})
+
+test('depth scan is a stable permutation for sparse bins and every tier',()=>{
+  for(const size of [49152,32768,18432]){
+    const groups=size/64,span=Math.ceil(groups/128)
+    const keys=Uint8Array.from({length:size},(_,i)=>i%7===0?31:(i*i>>>4)%17)
+    const counts=new Uint32Array(32*groups),words=new Uint32Array(2*counts.length)
+    keys.forEach((bin,i)=>{
+      const slot=bin*groups+(i>>>6)
+      counts[slot]++
+      words[2*slot+((i>>>5)&1)]|=1<<(i&31)
+    })
+    let start=0
+    for(let b=0;b<32;b++){
+      const scan=new Uint32Array(128)
+      for(let j=0;j<groups;j++)scan[Math.floor(j/span)]+=counts[b*groups+j]
+      for(let d=1;d<128;d*=2)for(let k=127;k>=d;k--)scan[k]+=scan[k-d]
+      for(let k=0;k<128;k++){
+        let offset=start+(k===0?0:scan[k-1])
+        for(let j=k*span;j<Math.min(groups,(k+1)*span);j++){
+          const index=b*groups+j,n=counts[index]
+          counts[index]=offset
+          offset+=n
+        }
+      }
+      start+=scan[127]
+    }
+    const ids=new Uint32Array(size)
+    const bits=x=>{let n=0;while(x){n++;x&=x-1}return n}
+    keys.forEach((bin,i)=>{
+      const slot=bin*groups+(i>>>6),half=(i>>>5)&1
+      const rank=counts[slot]+bits(words[2*slot+half]&((1<<(i&31))-1))+(half?bits(words[2*slot]):0)
+      ids[rank]=i
+    })
+    assert.deepEqual(ids,Uint32Array.from(keys.keys()).sort((i,j)=>keys[i]-keys[j]))
+  }
+})

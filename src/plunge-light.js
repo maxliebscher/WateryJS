@@ -39,11 +39,7 @@ fn project(p:vec3f)->i32{
   return nearCell(i32(floor(uv.x)),i32(floor(uv.y)));
 }
 fn visibility(p:vec3f)->f32{
-  let k=project(p);var tau=0.;
-  for(var j=slice(p.y);j<8;j++){
-    tau+=f32(atomicLoad(&energy[M*(1+j)+k]))/65536.;
-  }
-  return exp(-tau*.53);
+  return bitcast<f32>(atomicLoad(&energy[M*(1+slice(p.y))+project(p)]));
 }
 fn lane(i:i32)->f32{return left+(f32(i)+.5)*dx;}
 fn hash(k:i32)->f32{
@@ -76,6 +72,29 @@ fn extinction(@builtin(global_invocation_id) id:vec3u){
     (2.+75.*p.w+16.*spray)*a.x*dt/dx);
 }
 
+// Radial surface response to a sampled family of strong impacts. An
+// expanding crest and trailing depression fade before the next release.
+fn upwelling(i:i32,z:f32)->vec2f{
+  var lift=vec2f(0);
+  for(var d=-1;d<=1;d++){
+    let group=i/5+d;
+    if(group<0 || 5*group>=X){continue;}
+    let now=i32(clock.tick);
+    let age=(now+group*73)%193;
+    let source=min(X-1,5*group+i32(5.*hash(now-age+group*31)));
+    let hit0=lip[impactSlot(source,age)];
+    if(hit0.x<=0.){continue;}
+    let t=f32(age)*dt;
+    let delta=vec2f(dx*f32(i-source),z-hit0.y/hit0.x-.23*t);
+    let r=length(delta);
+    let radius=.044+.76*t;
+    let u=(r-radius)/(.067+.096*t);
+    let weight=smoothstep(.04,1.3,hit0.z)*smoothstep(0.,.104,t)*(1.-smoothstep(.26,.79,t));
+    let crest=exp(-u*u);
+    lift+=weight*vec2f(.054*crest-.031*exp(-(u+1.45)*(u+1.45)),.57*crest);
+  }
+  return lift;
+}
 fn storeVertex(i:i32,j:i32,p:vec4f,c:vec4f){
   textureStore(atlas,vec2i(i,j),p);
   textureStore(atlas,vec2i(i+X,j),c);
@@ -91,7 +110,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
     var wet=0.;var light=1.;
     var z=bed[i].z+f32(j-R+1)*dx;
     if(j>=R){
-      z=startZ+f32(j-R)*dx;
+      z=startZ+f32(j-R)*dx-select(0.,dx*1.85,j==R);
       let foam=old[F+k-N];
       air+=foam.x+.38*old[B+k-N].w;
       let wave=old[W+k-N];
@@ -101,7 +120,9 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
         old[W+nearCell(i,m/X-1)].w+old[W+nearCell(i,m/X+1)].w;
       let dome=.36*wave.w+.16*around;
       y+=wave.x/(1.+8.*abs(wave.x))+dome*(.112+.034*churn)+foam.x*.014*churn;
-      air+=wave.w*1.35;
+      let ring=upwelling(i,z);
+      y+=ring.x;
+      air+=wave.w*1.35+ring.y;
       wet=foam.w/max(.001,foam.x);
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
     }
@@ -150,7 +171,10 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       }else{y=select(level,level+f32(${spill.stage-spill.level}),j<R);}
     }
     textureStore(atlas,vec2i(i,R+P+H+j),old[charts+k]);
-    storeVertex(i,j,vec4f(lane(i),y,z,coverage),vec4f(air,light,wet,s.x));
+    // Continue the outer half cells beneath the host bank.
+    let margin=select(0.,dx*.5,j>=R);
+    let x=lane(i)+select(0.,margin,i==X-1)-select(0.,margin,i==0);
+    storeVertex(i,j,vec4f(x,y,z,coverage),vec4f(air,light,wet,s.x));
     return;
   }
   let age=j-R-P;
@@ -269,10 +293,11 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let offset=select(radial*t,rim,crown);
     let lift=select(arc,t*(kick*(.67+.12*hash(seed+9))-4.905*t),crown);
     pos=vec3f(lane(i)+offset.x,base+lift,z+offset.y);
-    radius=.00016*exp2(6.8*r)*select(1.,1.24,crown);
+    radius=.000091*exp2(7.05*r)*select(1.,1.15,crown);
     let trajectory=select(vec3f(radial.x,speed-9.81*t,radial.y),
       vec3f(.65*cos(theta),kick*(.67+.12*hash(seed+9))-9.81*t,.65*sin(theta)),crown);
-    axis=trajectory*(.003+.005*label);
+    // One sixtieth second shutter. Each side of the quad spans half.
+    axis=trajectory/120.;
     opacity=smoothstep(.02,.72,a.z)*smoothstep(.0,.04,lift)*(1.-smoothstep(.38,.64,t))*.81;
   }else if(k<D*63/64){
     // Long-lived drifting droplets are integrated as optically thin puffs.
@@ -287,11 +312,12 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let reach=t*speed;
     let swirl=sin(t*2.7+phase)*min(1.,t);
     let z=a.y/max(.0001,a.x);
-    let lift=t*(.14+.27*label)+.16*swirl;
-    let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach*(.82+.31*min(1.,a.z));
+    let wind=smoothstep(.02,1.8,a.z);
+    let lift=t*(.11+.23*label+.074*wind)+.16*swirl;
+    let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach*(.73+.56*wind);
     pos=vec3f(lane(i)+drift.x+.19*swirl,level+.12+lift,z+drift.y);
-    radius=.16+.255*min(1.,t)+.095*label;
-    opacity=select(0.,.068,k%3==0)*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
+    radius=.15+(.18+.115*wind)*min(1.,t)+.119*label;
+    opacity=select(0.,.047,k%2==0)*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
     tag=2.;billow=t;
   }else{
     let j=i32(hash(k)*f32(min(P,22)));
@@ -328,6 +354,20 @@ const ends=counts+bins*groups;
 @compute @workgroup_size(128)
 fn prefix(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) tid:u32){
   let b=i32(group.x);
+  // Particle and surface lookups share the same light columns. The
+  // raw optical weights have no readers after the deposition passes.
+  if(b>=bins){
+    let k=(b-bins)*128+i32(tid);
+    if(k<M){
+      var tau=0.;
+      for(var layerIndex=8;layerIndex>0;layerIndex--){
+        let at=M*layerIndex+k;
+        tau+=f32(atomicLoad(&energy[at]))/65536.;
+        atomicStore(&energy[at],bitcast<u32>(exp(-tau*.53)));
+      }
+    }
+    return;
+  }
   let span=(groups+127)/128;
   let start=i32(tid)*span;
   let stop=min(start+span,groups);

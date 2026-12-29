@@ -88,7 +88,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     entries.push({binding:8,visibility,storageTexture:{format:'rgba16float'}})
     const groupLayout=device.createBindGroupLayout({entries})
     const layout=device.createPipelineLayout({bindGroupLayouts:[groupLayout]})
-    const names=['reach','arrive','pool','bubbles','photons','extinction','particles','publish','prefix','scatter','supply','receive']
+    const names=['reach','arrive','pool','bubbles','photons','extinction','particles','prefix','publish','scatter','supply','receive']
     const profilerKey=Symbol.for('wateryjs.cascade.profile')
     const stages=await Promise.all(names
       .map(entryPoint=>device.createComputePipelineAsync({layout,compute:{module,entryPoint}})))
@@ -107,7 +107,10 @@ export async function createCoupledCascade({renderer,spill,bed,
       return device.createBindGroup({layout:groupLayout,entries})
     })
     queue.writeBuffer(floor,0,terrain)
-    const work=[n,nx*64,m,m*layers,m,nx*history,particles,n+m+nx*history,32*64,particles,n+nx*64,m*(layers+1)].map(x=>Math.ceil(x/64))
+    const blocks=size=>Math.ceil(size/64)
+    const work=[blocks(n),nx,blocks(m),blocks(m*layers),blocks(m),blocks(nx*history),
+      blocks(particles),32+Math.ceil(m/128),blocks(n+m+nx*history),blocks(particles),
+      nx+blocks(n),blocks(m*(layers+1))]
     const commands=[null]
     function reset(){
       queue.writeBuffer(state[0],0,initial)
