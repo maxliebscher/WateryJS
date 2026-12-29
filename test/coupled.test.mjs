@@ -34,3 +34,52 @@ test('drag stretches thin parcels through capillary breakup without losing flux'
   assert.ok(p.pinch>12 && p.drop<.5*9.81*.6**2)
   assert.equal(p.speed*p.thickness,.012)
 })
+
+test('river to free sheet to receiving pool, including delayed impulse',()=>{
+  const n=32,rate=240,dx=.075,s=new Float64Array(3*n)
+  const river=flume(1,n,dx,rate,new Float64Array(n),s)
+  const pool=flume(1,n,dx,rate,new Float64Array(n),s)
+  const schedule=new Float64Array(1600)
+  let supply=0,aloft=0,first=-1,land=-1
+  function feed(t,a,b,lambda){
+    const q=t<240?.24:.08
+    supply+=q/rate
+    b[0]+=lambda*q
+    b[2]+=lambda*q*1.2
+    const k=3*n-3,h=a[k]
+    if(h<1e-10)return
+    const v=Math.min(dx*rate/4,Math.max(Math.sqrt(9.81*h),a[k+2]/h))
+    for(let i=k;i<=k+2;i++)b[i]-=lambda*a[i]*v
+    let age=1
+    while(flight(h*v,v,age/rate).drop<1+h)age++
+    if(first<0)first=t
+    schedule[t+age]+=h*v/rate
+    aloft+=h*v/rate
+  }
+  function receive(t,a,b){
+    if(schedule[t] && land<0)land=t
+    aloft-=schedule[t]
+    b[12]+=schedule[t]/dx
+  }
+  for(let i=1;i<=1200;i++){
+    const a=river(i/rate,feed),b=pool(i/rate,receive)
+    let sum=aloft
+    for(let k=0;k<3*n;k+=3)sum+=dx*(a[k]+b[k])
+    assert.ok(Math.abs(sum-supply)<1e-10)
+  }
+  assert.ok(first>0 && land-first>rate*.44)
+})
+
+test('descending current holds entrained gas down until buoyant escape feeds foam',()=>{
+  const a=new Float64Array(6),dt=1/240
+  a[3]=.8
+  let foam=0
+  for(let i=0;i<720;i++){
+    const speed=i<60?0:.31
+    foam=(foam+dt*18*speed*a[0])/(1+dt*.52)
+    for(let j=0;j<6;j++)a[j]+=dt*speed*((a[j+1]??0)-a[j])/.125
+    if(i===60)assert.equal(foam,0)
+  }
+  assert.ok(foam>.1 && a[3]<.001)
+})
+
