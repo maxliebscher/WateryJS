@@ -189,6 +189,9 @@ rock(-1.88,3.18,-.34,.62,.49,.59)
 rock(-.89,3.22,-3.04,1.44,.59,.48)
 rock(.96,3.28,-3.18,1.13,.77,.62)
 for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
+// Back the undercut shelf. Otherwise the horizontal slot exposes a
+// rectangular strip of spray through the front face from water level.
+rock(1.59,.795,.76,.53,.26,.43)
 const canyon=new Mesh(mergeGeometries(blocks),stone)
 scene.add(canyon)
 // Locate exposed crevices on the actual bank, keeping the roots embedded.

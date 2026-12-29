@@ -4,18 +4,19 @@ import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,camera
   uv,select,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
 import {createWaterSheet} from './sheet.js'
 
-const configure=new WeakMap()
+const configure=new WeakMap(),basins=new WeakMap()
+export function bindPool(object,shade){return basins.get(object)(shade)}
 export function bindSpray(object,depth,shadow,background){return configure.get(object)(depth,shadow,background)}
 
 const water=wgslFn(/* wgsl */`
-fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
+fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32,film:f32)->vec4f{
   if(coverage<.01){discard;}
   let view=normalize(eye-p);
   let n=normalize(gradient);
   let uv=vec2f(p.x,(t-data.z)*.74);
   let first=mix(p.xz+chart.xy,uv,free);
   let second=mix(p.xz+chart.zw,uv,free);
-  let blend=abs(2.*fract(t/1.4)-1.);
+  let blend=abs(2.*fract(t/mix(.5,1.4,head+free))-1.);
   let pattern=mix(textureBands(first,free),textureBands(second,free),blend);
   let detail=dot(pattern,vec3f(.52,.38,.32));
   // Stretch small capillary features with the two current charts. Keep
@@ -35,15 +36,16 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // Rafts open as the transported age increases. Two correlated scales
   // of elongated voids break through the thinner perimeter first.
   let mature=smoothstep(.16,2.4,data.z);
-  let mass=min(1.,data.x)*(.89-.32*mature);
+  let mass=smoothstep(.02,1.38,data.x)*(.91-.37*mature);
   let voids=mix(whorl(first,t),whorl(second,t),blend);
   let holesField=pattern.x*.24+pattern.y*.19+grain*.14+pattern.z*.18+voids*.66;
-  let edge=mass+holesField*(.81+.24*mature);
+  let bubbles=mix(lacuna(first,t),lacuna(second,t),blend);
+  let edge=mass+holesField*(.48+.23*mature)+.35*bubbles;
   let raft=smoothstep(.23,.76,edge)*(.88+.12*pattern.z);
   let flecks=smoothstep(.23,.77,pattern.z+.33*grain-.28*pattern.x);
   let collapse=smoothstep(-.25,.18,pattern.y+.21*sin(13.*data.z+6.*grain));
   let rim=(1.-smoothstep(.02,.12,abs(edge-.36)))*smoothstep(-.4,.4,pattern.z+voids);
-  let froth=smoothstep(.01,.19,mass)*min(1.,.46*rim+mix(raft,(.4+.6*collapse)*flecks,.33*(1.-raft)));
+  let froth=smoothstep(.0,.11,mass)*min(1.,.29*rim+mix(raft,(.4+.6*collapse)*flecks,.24*(1.-raft)));
   let aeration=data.z*.89+min(.32,data.x*.38);
   let veil=pattern.z*.21+grain*.13+cap.y*.13;
   // A stagnation patch stays attached to the boulder while individual
@@ -61,7 +63,18 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let alpha=mix(mix(.98,.16+.72*absorption+.72*scattering,head),.97-.56*thick*(1.-scattering),free);
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
+  if(film>.5){
+    let boil=foam*(.85+.17*bubbles+.19*cap.x+.16*micro.z);
+    return vec4f(micro.xz,boil.g,froth*coverage);
+  }
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
+}
+// Smooth cavities of several diameters in the transported bubble layer.
+fn lacuna(q:vec2f,t:f32)->f32{
+  let u=q+vec2f(ripple(9.*q+.73*t),ripple(12.*q.yx-.65*t))*.027;
+  let a=ripple(28.*u);
+  let b=ripple(64.*vec2f(u.x+.7*u.y,u.y-.7*u.x)+.32*a);
+  return .69*a+.44*b+.24*ripple(u*162.+.4*b);
 }
 fn whorl(q:vec2f,t:f32)->f32{
   let curl=vec2f(ripple(6.*q+t*.22),ripple(8.*q.yx-.35*t));
@@ -104,6 +117,17 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   atlas.generateMipmaps=atlas.flipY=false
   atlas.needsUpdate=true
   renderer.initTexture(atlas)
+  function shadeSurface(mesh,head,chart,n,data,coverage,free){
+    const m=mesh.material
+    const color=film=>water(head,chart,clock,n,positionWorld,cameraPosition,data,coverage,free,film)
+    m.fragmentNode=color(0)
+    if(!head&&!free)basins.set(object,shade=>{
+      m.fragmentNode=shade(color(1))
+      m.depthWrite=true
+      m.needsUpdate=true
+      return mesh
+    })
+  }
   function sheet(offset,rows,free){
     const refine=!free?Math.min(3,Math.floor(1023/Math.max(nx-1,rows-1))):1
     const columns=(nx-1)*refine+1
@@ -146,7 +170,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
         chart=chart.add(textureLoad(atlas,ivec2(a,b.add(river+pool+history))).mul(w))
       }
       m.positionNode=p.xyz
-      m.fragmentNode=water(offset===0?1:0,varying(chart),clock,varying(dv.cross(du).normalize()),positionWorld,cameraPosition,varying(c),varying(p.w),0)
+      shadeSurface(mesh,offset===0?1:0,varying(chart),varying(dv.cross(du).normalize()),varying(c),varying(p.w),0)
       mesh.renderOrder=1
       object.add(mesh)
       return
@@ -160,7 +184,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
     const along=pos(x0,y0.add(1).min(offset+rows-1)).sub(pos(x0,y0.sub(1).max(offset)))
     const gradient=along.cross(across).add(vec3(0,1e-10,0)).normalize()
     const chart=free?vec4(0):varying(textureLoad(atlas,ivec2(x,y.add(river+pool+history))))
-    m.fragmentNode=water(offset===0?1:0,chart,clock,varying(gradient),positionWorld,cameraPosition,varying(c),varying(p.w),free)
+    shadeSurface(mesh,offset===0?1:0,chart,varying(gradient),varying(c),varying(p.w),free)
     mesh.renderOrder=free?2:1
     object.add(mesh)
   }
@@ -263,7 +287,7 @@ fn tuftNoise(p:vec2f)->f32{
   function bind(depth,shadow,background){
     const gap=depth.sub(linearDepth()).mul(cameraFar)
     const fade=contact.mul(gap.div(varying(p.w).mul(1.96).add(.045)).smoothstep(0,1))
-    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),varying(view.dot(vec3(-1.32,.82,.59).normalize())),shadow?varying(shadow(p.xyz)):1,
+    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),cameraPosition.sub(positionWorld).normalize().dot(vec3(-1.32,.82,.59).normalize()),shadow?varying(shadow(p.xyz)):1,
       background?background(uv(),varying(parcelData)):vec4(0))
     material.needsUpdate=true
     return ball

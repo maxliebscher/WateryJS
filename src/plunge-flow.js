@@ -66,8 +66,9 @@ fn material(k:i32,i:i32,j:i32,rows:i32,v:vec2f){
   let a=old[off+select(min(1,X-1-i),-min(i,1),v.x>0.)];
   let b=old[off+X*select(min(1,rows-1-j),-min(j,1),v.y>0.)];
   let d=c+dt*((abs(v.x)*(a-c)+abs(v.y)*(b-c))/dx-vec4f(v,v));
-  let phase=(clock.tick+1u)%336u;
-  next[off]=vec4f(select(d.xy,vec2f(0),phase==0u),select(d.zw,vec2f(0),phase==168u));
+  let cycle=select(336u,120u,k>=N);
+  let phase=(clock.tick+1u)%cycle;
+  next[off]=vec4f(select(d.xy,vec2f(0),phase==0u),select(d.zw,vec2f(0),phase==cycle/2u));
 }
 // Secondary mist keeps four seconds of impacts. The water ledger still
 // has one second of raw launches and never counts a splash twice.
