@@ -13,7 +13,7 @@ export async function createCoupledCascade({renderer,spill,bed,
   const {createDisplay}=await import('./plunge-display.js')
   if(!['high','medium'].includes(quality))throw RangeError('Unknown cascade quality')
   const nx=Math.ceil(spill.width/.075-1e-8),cell=spill.width/nx
-  const layers=6,rate=240,history=240,particles=quality==='high'?4096:2048
+  const layers=6,rate=240,history=240,particles=quality==='high'?49152:32768
   if(cell<.05 || nx>512 || spill.stage-spill.level>3.5 ||
     ![river,pool].every(n=>Number.isInteger(n)&&n>=4&&n<=512))
     throw RangeError('Outside coupled cascade domain')
@@ -72,7 +72,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     const readable=U.STORAGE|U.COPY_DST|U.COPY_SRC
     const state=[buffer(initial.byteLength,readable),buffer(initial.byteLength,readable)]
     const lip=buffer(nx*history*32,readable),hit=buffer(m*16)
-    const energy=buffer(4*(m*9+particles/2)),drops=buffer(16*particles)
+    const energy=buffer(4*(m*9+particles/2)),drops=buffer(32*particles)
     display=createDisplay(renderer,domain)
     const view=renderer.backend.get(display.atlas).texture.createView()
     const groups=state.map((s,i)=>{

@@ -61,7 +61,7 @@ stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld))
 stone.roughnessNode=positionWorld.y.smoothstep(.05,1.6).mul(.47).add(.24)
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
-  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],segments:12}))
+  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],segments:16}))
   g.computeVertexNormals()
   const mesh=new Mesh(g,stone)
   mesh.position.set(x,y,z)
@@ -91,15 +91,15 @@ for(let j=0;j<6;j++)for(let i=-3;i<=3;i++)
 for(const s of stones)rock(...s,true)
 for(const side of [-1,1]){
   for(let i=-4;i<5;i++)for(let j=0;j<5;j++){
-    const slope=3.45-i*.83+j*.17
-    rock(side*(2.64+.13*Math.cos(i*7+j)),j*slope*.24,i*.86,.93,.21+slope*.16,.98)
+    const slope=3.05-i*.69+j*.17
+    rock(side*(2.83+.23*Math.cos(i*7+j)),j*slope*.24,i*.86,.93,.21+slope*.16,.98)
   }
   rock(side*1.78,1.22,.15,.65,.24,.82)
   rock(side*1.51,.46,.54,.52,.33,.79,true)
 }
 const cameras={
   lip:[1.12,3.93,-1.32,.08,3.06,-.31],
-  side:[1.45,1.24,5.08,0,1.57,.58],
+  side:[1.22,1.46,5.68,0,1.47,.65],
   pool:[-.85,.41,3.03,0,.46,.84]
 }
 window.frame=(t,name)=>{

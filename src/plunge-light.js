@@ -6,7 +6,7 @@ const D=${particles};
 const groups=D/64;
 const bins=32;
 const counts=M*9;
-const sun=vec3f(-.48,1.,-.28);
+const sun=vec3f(-.48,1.,-.8);
 @group(0) @binding(6) var<storage,read_write> energy:array<atomic<u32>>;
 @group(0) @binding(7) var<storage,read_write> drops:array<vec4f>;
 @group(0) @binding(8) var atlas:texture_storage_2d<rgba16float,write>;
@@ -29,7 +29,7 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
   deposit(nearCell(a.x,a.y+1),(1.-f.x)*f.y);
   deposit(nearCell(a.x+1,a.y+1),f.x*f.y);
 }
-fn slice(y:f32)->i32{return clamp(i32((y-level)*4.),0,7);}
+fn slice(y:f32)->i32{return clamp(i32((y-level)*2.),0,7);}
 fn project(p:vec3f)->i32{
   let uv=(p.xz-(p.y-level)*sun.xz-vec2f(left,startZ))/dx;
   return nearCell(i32(floor(uv.x)),i32(round(uv.y)));
@@ -47,6 +47,18 @@ fn hash(k:i32)->f32{
   h=(h^(h>>13u))*1442695041u;
   return f32(h>>8u)/16777216.;
 }
+// A label is fixed to a strand and its release instant through the whole flight.
+fn field(i:i32,birth:i32,span:f32)->f32{
+  let u=f32(birth)/span;
+  let k=i+X*i32(floor(u));
+  return mix(hash(k),hash(k+X),smoothstep(0.,1.,fract(u)));
+}
+fn entrained(a:vec4f,h:f32,t:f32,density:f32)->f32{
+  let draw=max(0.,a.x/max(.00001,a.w*h)-1.);
+  let shear=g*travel(t);
+  let strain=draw*shear/(1.+15.*h);
+  return 1.-(1.-a.z)*exp(-strain*(.11+.19*density)-pinch(h,t));
+}
 @compute @workgroup_size(64)
 fn extinction(@builtin(global_invocation_id) id:vec3u){
   let k=i32(id.x); if(k>=X*H){return;}
@@ -55,9 +67,9 @@ fn extinction(@builtin(global_invocation_id) id:vec3u){
   if(a.x<=0.){return;}
   let p=parcel(i,age);
   if(p.y<level){return;}
-  let spray=pinch(p.z,f32(age)*dt);
+  let spray=entrained(a,p.z,f32(age)*dt,.5);
   deposit(M*(1+slice(p.y))+project(vec3f(lane(i),p.y,p.x)),
-    (2.+75.*p.w+28.*spray)*a.x*dt/dx);
+    (2.+75.*p.w+16.*spray)*a.x*dt/dx);
 }
 
 fn storeVertex(i:i32,j:i32,p:vec4f,c:vec4f){
@@ -100,78 +112,106 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let p=parcel(i,age);
   let t=f32(age)*dt;
   let a=lip[slot(i,age)];
-  let phase=(f32(clock.tick)-f32(age))/21.;
-  let seed=i+X*i32(floor(phase));
-  let noise=mix(hash(seed),hash(seed+X),smoothstep(0.,1.,fract(phase)))-.5;
-  let neck=pinch(p.z,t);
-  let strand=smoothstep(.0,.018,p.z);
-  let air=min(1.,p.w+neck+(1.-strand)*t*2.+t*t*(.6+noise*.95)*a.w/(.7+14.*p.z));
-  let pos=vec3f(lane(i)+noise*t*.078+neck*dx*(.5-f32(i%2))*.8,max(level-.05,p.y),p.x+noise*t*.18);
-  // Contract the material strip into a ligament before breakup.
-  // Multiply its optical thickness by the inverse surviving width.
-  let width=max(.06,1.-neck);
-  let cover=smoothstep(.0001,.003,p.z)*(1.-neck)*smoothstep(level-.05,level,p.y);
-  storeVertex(i,j,vec4f(pos,cover),vec4f(air,visibility(pos),neck,p.z/width));
+  let birth=i32(clock.tick)-age;
+  let bundle=field(i,birth,29.);
+  let air=entrained(a,p.z,t,bundle);
+  let cover=smoothstep(.0001,.004,p.z)*(1.-smoothstep(.42,.88,air));
+  let pos=vec3f(lane(i),p.y,p.x);
+  storeVertex(i,j,vec4f(pos,cover),vec4f(air,visibility(pos),t,p.z));
 }
 
-// Histogram by workgroup and camera-space depth. A local rank preserves
-// the input order inside each bin even on replay.
 fn bin(p:vec3f)->i32{return clamp(i32(dot(clock.view,vec4f(p,1))*3.+32.),0,bins-1);}
 @compute @workgroup_size(64)
 fn particles(@builtin(global_invocation_id) id:vec3u){
-  let k=i32(id.x); let i=k%X; let r=hash(k);
-  var p=vec4f(0);
-  if(k<D/4){
-    let age=1+(i32(clock.tick)+k/X*13+i*7)%(H-1);
+  let k=i32(id.x); let i=k%X;let now=i32(clock.tick);
+  let row=k/X;
+  var pos=vec3f(0);var axis=vec3f(0);var radius=0.;var opacity=0.;
+  if(k< D*2/3){
+    let age=(now+row)%H;
+    let birth=now-age;
+    let seed=k+birth*617;
+    let r=hash(seed);let w=hash(seed+73)-.5;let u=hash(seed+145)-.5;
+    let a=lip[slot(i,age)];
     let s=parcel(i,age);
-    let t=f32(age)*dt;
-    let broken=pinch(s.z,t);
-    let volume=lip[slot(i,age)].x*dx*dt*broken;
-    p=vec4f(lane(i)+(r-.5)*t*.36,s.y,s.x+(hash(k+1)-.5)*t*.48,
-        select(0.,min(.006,pow(volume*.23873,1./3.)),s.y>level));
-  }else if(k<3*D/4){
-    let period=96;
-    let age=(i32(clock.tick)+i32(96.*r))%period;
+    let t=(f32(age)+hash(seed+30))*dt;
+    let f=travel(t);
+    let bundle=field(i,birth,29.);
+    let tuft=field(i,birth,8.);
+    let fine=field(i,birth,2.);
+    let air=entrained(a,s.z,t,bundle);
+    let draw=1.-a.w/max(.001,length(vec2f(a.w,g*f)));
+    let split=air*draw;
+    let spray=r<.38;
+    let fan=select(.13,1.02,spray)*split;
+    let vx=(bundle-.5)*.49+(tuft-.5)*.17+w*fan;
+    let vz=a.w+split*((tuft-.5)*.42+u*fan);
+    let vy=-g*f;
+    pos=vec3f(lane(i)+f*vx+dx*w*(1.-.8*split),a.y-descent(t),bed[i].z+f*vz);
+    let size=clamp(sqrt(a.x/.17),.1,1.5);
+    let clump=.42+.72*tuft+.25*fine;
+    radius=select(.022*clump*(.43+.75*r*r)*size,.0018+.005*r/.38,spray);
+    axis=vec3f(vx,vy,vz)*select(.005+.008*tuft,.004,spray);
+    opacity=smoothstep(.04,.63,air)*smoothstep(.001,.033,a.x)*select(.82,.47,spray);
+    opacity*=smoothstep(-.05,.05,pos.y-surface(i,i32((pos.z-startZ)/dx)));
+  }else if(k< D*31/32){
+    let age=(now+i32(hash(k)*156.))%156;
     let t=f32(age)*dt;
     let a=lip[H*X+slot(i,age)];
-    let kick=sqrt(a.z)*1.8;
-    let v=kick*(.34+hash(k+3));
+    let seed=k+271*(now-age);
+    let r=hash(seed+4);
+    let mist=r<.19;
+    let kick=min(3.8,sqrt(a.z)*2.35);
+    let theta=hash(seed+29)*6.283185;
+    let speed=kick*(.23+hash(seed+81)*.63);
+    let radial=vec2f(cos(theta),sin(theta))*speed*.66;
     let z=a.y/max(.0001,a.x);
-    let y=t*(v-4.905*t);
-    p=vec4f(lane(i)+(hash(k+89)-.5)*t*2.,surface(i,i32((z-startZ)/dx))+y,z+t*(hash(k+1)*2.-.5),
-      select(0.,.002+.004*hash(k+9),y>.0 && kick>.4 && hash(k+41)<min(.9,a.z)));
+    let base=surface(i,i32((z-startZ)/dx));
+    let arc=t*(speed-4.905*t);
+    let rise=select(arc,t*(.55+hash(seed+88)),mist);
+    let drift=select(radial,radial*.46+vec2f(.44,.19),mist);
+    pos=vec3f(lane(i)+drift.x*t,base+rise,z+drift.y*t);
+    radius=select(.003+.026*pow(r,5.),.073+.22*t,mist);
+    axis=select(vec3f(radial.x,speed-9.81*t,radial.y)*.012,vec3f(0,.04,0),mist);
+    opacity=smoothstep(.02,.72,a.z)*smoothstep(-.02,.04,rise)*(1.-smoothstep(.38,.64,t))*select(.78,.064,mist);
   }else{
-    let j=i32(r*f32(min(P,20)));
-    let m=j*X+i;
+    let j=i32(hash(k)*f32(min(P,22)));
     let depth=hash(k+31)*.42;
-    let gas=layer(m,i32(depth/dz));
-    let offset=fract(f32(clock.tick)*dt*(.31+gas.y)+r);
-    p=vec4f(lane(i)+(hash(k+7)-.5)*dx,surface(i,j)-depth+dx*(offset-.5),
-      startZ+f32(j)*dx,.006*smoothstep(.015,.25,gas.w));
+    let gas=layer(j*X+i,i32(depth/dz));
+    pos=vec3f(lane(i)+(hash(k+7)-.5)*dx,surface(i,j)-depth+dx*fract(f32(now)*dt*(.31+gas.y)),startZ+f32(j)*dx);
+    radius=.009;opacity=smoothstep(.01,.19,gas.w);
   }
-  if(k>=D/4 && k<3*D/4 && p.w>0.){
-    // Project the sphere cross sections of secondary spray samples.
-    // The sample weight compensates for thinning at medium quality.
-    let opacity=3.141593*p.w*p.w*(4096./f32(D))/(dx*dx);
-    deposit(M*(1+slice(p.y))+project(p.xyz),opacity);
-  }
-  drops[k]=p;
-  atomicAdd(&energy[counts+bin(p.xyz)*groups+k/64],1u);
+  if(opacity<.0005){radius=0.;axis=vec3f(0);}
+  drops[2*k]=vec4f(pos,radius);
+  drops[2*k+1]=vec4f(axis,opacity);
+  atomicAdd(&energy[counts+bin(pos)*groups+k/64],1u);
 }
-@compute @workgroup_size(1)
-fn prefix(){
+
+// Compute independent bin totals before scanning the groups within each bin.
+var<workgroup> totals:array<u32,32>;
+@compute @workgroup_size(32)
+fn prefix(@builtin(local_invocation_index) id:u32){
+  let first=counts+i32(id)*groups;
   var total=0u;
-  for(var j=0;j<bins*groups;j++){
-    total+=atomicExchange(&energy[counts+j],total);
-  }
+  for(var j=0;j<groups;j++){total+=atomicLoad(&energy[first+j]);}
+  totals[id]=total;
+  workgroupBarrier();
+  var base=0u;
+  for(var i=0u;i<id;i++){base+=totals[i];}
+  for(var j=0;j<groups;j++){base+=atomicExchange(&energy[first+j],base);}
 }
+var<workgroup> bucket:array<i32,64>;
 @compute @workgroup_size(64)
 fn scatter(@builtin(global_invocation_id) id:vec3u){
-  let k=i32(id.x); let p=drops[k];let b=bin(p.xyz);
+  let k=i32(id.x);let p=drops[2*k];let b=bin(p.xyz);
+  bucket[k%64]=b;
+  workgroupBarrier();
   var rank=i32(atomicLoad(&energy[counts+b*groups+k/64]));
-  for(var j=k/64*64;j<k;j++){rank+=select(0,1,bin(drops[j].xyz)==b);}
-  let scale=sqrt(4096./f32(D));
-  textureStore(atlas,vec2i(rank%X,R+P+H+rank/X),vec4f(p.xyz,p.w*scale));
+  for(var j=0;j<k%64;j++){rank+=select(0,1,bucket[j]==b);}
+  let shape=drops[2*k+1];
+  let light=.65+.23*visibility(p.xyz)+.085*hash(k)+.11*(1.-smoothstep(.05,1.05,p.y-level));
+  let alpha=clamp(shape.w*49152./f32(D),0.,1.);
+  let packed=floor(alpha*31.+.5)*32.+floor(light*31.);
+  storeVertex(rank%X,R+P+H+rank/X,p,vec4f(shape.xyz,packed));
 }
 `
 }

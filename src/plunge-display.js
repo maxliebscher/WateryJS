@@ -1,32 +1,43 @@
-import {Group,DoubleSide,HalfFloatType,IcosahedronGeometry,InstancedMesh} from 'three'
+import {Group,DoubleSide,HalfFloatType,PlaneGeometry,InstancedBufferGeometry,Mesh} from 'three'
 import {StorageTexture,NodeMaterial} from 'three/webgpu'
 import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,cameraPosition,
-  uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
+  uv,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
 import {createWaterSheet} from './sheet.js'
 
 const water=wgslFn(/* wgsl */`
 fn water(t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
   let view=normalize(eye-p);
   let n=normalize(gradient);
-  let q=vec2f(p.x,mix(p.z,1.6-p.y,free)-t*mix(.48,2.1,free));
-  let warp=vec2f(sin(dot(q,vec2f(12.,7.))),sin(dot(q,vec2f(-17.,4.))));
-  let a=q*vec2f(63.,mix(52.,9.,free))+warp*1.7;
-  let b=vec2f(a.x+a.y,a.y-a.x*.6);
-  let eddy=sin(dot(q,vec2f(11.,6.))+sin(q.y*13.))*cos(dot(q,vec2f(-8.,17.)));
-  let detail=sin(a.x+cos(b.y)+eddy*3.)*.52+cos(b.x*.83+sin(a.y))*.27+eddy*.46;
-  let rough=vec3f(detail,sin(b.y*1.6),cos(b.x+detail*2.));
+  let q=mix(p.xz-vec2f(0.,t*.38),vec2f(p.x,(t-data.z)*.74),free);
+  let large=ripple(q*vec2f(6.,4.));
+  let medium=ripple(q*vec2f(23.,12.)+large);
+  let detail=large*.63+medium*.49+ripple(q*vec2f(74.,49.)+medium)*.31;
+  let rough=vec3f(medium,detail,large);
   let micro=normalize(n+rough*(.045+.08*data.x+.065*free));
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
   let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.28)))),160.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
-  let islands=mix(smoothstep(-.47,.38,eddy+.6*detail+data.x*.44),1.,free);
-  let scattering=1.-exp(-data.x*(1.+islands*2.3+detail+22.*data.w*free));
-  let base=mix(vec3f(.019,.115,.121),vec3f(.18,.39,.39),free);
-  let body=mix(base*light*(1.+detail*.087),sky,fresnel)+sun*light;
-  let foam=vec3f(.8,.92,.93)*(.7+.24*abs(micro.y)+.11*detail)*light;
-  return vec4f(mix(body,foam,scattering),coverage*min(1.,.72-.43*free+scattering+fresnel));
+  let lace=smoothstep(.15,.55,detail+data.x*.56);
+  let froth=smoothstep(.02,.85,data.x)*(.19+.81*lace);
+  let scattering=mix(froth,smoothstep(.045,.65,data.x),free);
+  let base=vec3f(.013,.062,.066)*(.71+.4*detail);
+  let body=mix(base*light,sky,fresnel*.72)+sun*light;
+  let foam=vec3f(.78,.89,.97)*(.81+.15*detail)*light;
+  let thick=smoothstep(.025,.1,data.w);
+  let alpha=mix(.92,.97-.56*thick*(1.-scattering),free);
+  return vec4f(mix(body,foam,scattering),coverage*min(1.,alpha+fresnel));
+}
+fn ripple(q:vec2f)->f32{
+  let i=floor(q);let f=smoothstep(vec2f(0),vec2f(1),fract(q));
+  var v=0.;
+  for(var j=0;j<4;j++){
+    let b=vec2f(f32(j&1),f32(j>>1));let w=mix(1.-f,f,b);
+    let r=fract((i+b)*vec2f(.12377,.3191));
+    v+=w.x*w.y*fract(dot(r,r.yx+18.47)*14.833);
+  }
+  return 2.*v-1.;
 }`)
 
 export function createDisplay(renderer,{nx,river,pool,history,particles,spill,cell}){
@@ -61,11 +72,35 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   sheet(river,pool,0)
   sheet(river+pool,history,1)
   const material=new NodeMaterial()
-  const ball=new InstancedMesh(new IcosahedronGeometry(1,0),material,particles)
-  const p=textureLoad(atlas,ivec2(instanceIndex.mod(nx),instanceIndex.div(nx).add(height)))
-  material.positionNode=p.xyz.add(positionLocal.mul(p.w))
-  material.fragmentNode=vec4(.8,.95,1,.44)
-  material.transparent=true;material.depthWrite=false
+  // One quad per projected parcel. The major axis follows world velocity.
+  const quad=new PlaneGeometry(2,2)
+  const geometry=new InstancedBufferGeometry()
+  geometry.setIndex(quad.index)
+  geometry.setAttribute('position',quad.attributes.position)
+  geometry.setAttribute('uv',quad.attributes.uv)
+  geometry.instanceCount=particles
+  const ball=new Mesh(geometry,material)
+  const x=instanceIndex.mod(nx),y=instanceIndex.div(nx).add(height)
+  const p=textureLoad(atlas,ivec2(x,y)),shape=textureLoad(atlas,ivec2(x.add(nx),y))
+  const view=cameraPosition.sub(p.xyz).normalize()
+  const across=view.cross(shape.xyz.add(vec3(0,1e-6,0))).normalize()
+  const along=across.cross(view)
+  material.positionNode=p.xyz.add(across.mul(positionLocal.x.mul(p.w)))
+    .add(along.mul(positionLocal.y.mul(p.w.add(shape.xyz.dot(along)))))
+  const px=p.x.sub(spill.centre-spill.width/2).div(cell).clamp(0,nx-1)
+  const pz=p.z.sub(spill.start).div(cell).clamp(0,pool-1)
+  const surface=textureLoad(atlas,ivec2(px,pz.add(river))).y
+  const contact=positionWorld.y.sub(varying(surface)).smoothstep(-.025,.04)
+  const fade=contact.mul(viewportLinearDepth.sub(linearDepth()).mul(cameraFar)).div(varying(p.w).add(.025)).clamp(0,1)
+  material.fragmentNode=wgslFn(`
+fn sampleSpray(uv:vec2f,packed:f32,fade:f32)->vec4f{
+  let q=uv*2.-1.;
+  let a=max(0.,1.-dot(q,q));
+  let light=(packed%32.)/31.;
+  let tint=mix(vec3f(.31,.43,.51),vec3f(1.,1.,.98),smoothstep(.54,.96,light));
+  return vec4f(tint,fade*a*a*floor(packed/32.)/31.);
+}`)(uv(),varying(shape.w),fade)
+  material.transparent=true;material.depthWrite=false;material.side=DoubleSide;material.forceSinglePass=true
   ball.frustumCulled=false;ball.renderOrder=3
   object.add(ball)
   // Node for the host's rock material. Atlas coordinates are in world metres.
@@ -78,6 +113,6 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   }
   return {object,atlas,receiver,clock,dispose(){
     for(const s of sheets)s.dispose()
-    atlas.dispose();ball.dispose();ball.geometry.dispose();material.dispose()
+    atlas.dispose();ball.geometry.dispose();material.dispose()
   }}
 }
