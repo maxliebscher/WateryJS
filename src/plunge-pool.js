@@ -81,4 +81,3 @@ fn bubbles(@builtin(global_invocation_id) id:vec3u){
     vec4f(-3,-3,-3,0),vec4f(3,2,3,1));
 }
 `
-

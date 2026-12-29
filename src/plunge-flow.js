@@ -86,4 +86,3 @@ fn pinch(thickness:f32,t:f32)->f32{
 }
 `
 }
-

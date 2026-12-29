@@ -46,7 +46,7 @@ Each 1/240 s tick dispatches reach, arrival, pool and bubbles. Each view adds si
 
 Run `node tools/coupled-film.mjs fall-frames` with dependencies and desktop Chrome installed. Set the CHROME environment variable to use another Chromium executable. After three seconds of simulated warmup the tool writes 300 PNGs per directory at 1920 × 1080 and 30 samples per second. It rejects a reported fallback adapter. The optional `--software` flag writes one 768 × 432 frame per view, checks the ledger, holds time and replays. TIME sets its test instant in seconds.
 
-`await fall.measure()` reads back cubic metres in the reach, pool, flight and cumulative outlet. Their sum should equal the initial water plus integrated supply. At 720 software ticks the measured residual was −3.97 × 10⁻⁷ m³ on 20.40463 m³. Readback is asynchronous and allocates only on request. The independent CPU tests include a resting shelf and exposed boulder, Ritter's dry dam break, transport delay, volume, buoyant escape, foam transport, refraction energy and resume.
+`await fall.measure()` reads back cubic metres in the reach, pool, flight and cumulative outlet. Their sum should equal the initial water plus integrated supply. At 720 software ticks the measured residual was −3.97 × 10⁻⁷ m³ on 20.40463 m³. At tick 3,112 (the last capture instant) it was +1.61 × 10⁻⁶ m³ on 28.86759 m³. Both instants produced identical ledger values after a pause and a replay from zero. Readback is asynchronous and allocates only on request. The independent CPU tests include a resting shelf and exposed boulder, Ritter's dry dam break, transport delay, volume, buoyant escape, foam transport, refraction energy and resume.
 
 ## Software review
 
@@ -70,4 +70,3 @@ These are references for the underlying methods. External article retrieval was 
 - Chanson (1997), *Air Bubble Entrainment in Free-Surface Turbulent Shear Flows*. Plunging jets, air and bubble transport.
 - Jensen (1996), *Global Illumination using Photon Maps*. Energy carried by photon samples.
 - Lokovic and Veach (2000), [Deep Shadow Maps](https://doi.org/10.1145/344779.344958). Depth-dependent transmission.
-

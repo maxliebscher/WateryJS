@@ -158,4 +158,3 @@ export async function createCoupledCascade({renderer,spill,bed,
       domain,bufferBytes:bytes,get tick(){return tick}}
   }catch(error){dispose();throw error}
 }
-

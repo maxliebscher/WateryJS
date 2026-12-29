@@ -81,4 +81,3 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
     atlas.dispose();ball.dispose();ball.geometry.dispose();material.dispose()
   }}
 }
-
