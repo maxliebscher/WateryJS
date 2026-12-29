@@ -20,7 +20,7 @@ try{
   let failure
   page.on('console',m=>{console.log(m.text());if(m.type()==='error'||/GPUValidationError/.test(m.text()))failure=m.text()})
   page.on('pageerror',e=>{console.error(e);failure=e.message})
-  await page.goto(server.resolvedUrls.local[0]+'examples/coupled.html?film&width='+width)
+  await page.goto(server.resolvedUrls.local[0]+'examples/coupled.html?film&width='+width+(process.argv.includes('--medium')?'&quality=medium':''))
   if(failure)throw Error(failure)
   await page.waitForFunction(()=>window.stats)
   const stats=await page.evaluate(()=>window.stats)
@@ -29,7 +29,7 @@ try{
   const views=study?['side']:['side','lip','pool']
   for(const name of views)await mkdir(dir+'/'+name,{recursive:true})
   for(let i=0;i<(motion?8:software?1:300);i++)for(const name of views){
-    const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||.85):3)+i/(motion?3.5:30),name])
+    const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||2.4):3)+i/(motion?3.5:30),name])
     if(failure)throw Error(failure)
     await writeFile(dir+'/'+name+'/'+String(i).padStart(4,'0')+'.png',Buffer.from(data,'base64'))
     if(failure)throw Error(failure)
@@ -43,7 +43,7 @@ try{
       window.frame(0,'lip')
       window.frame(t,'side')
       return [paused,await window.measure()]
-    },Number(process.env.TIME||.85))
+    },Number(process.env.TIME||2.4))
     if(repeat.some(m=>JSON.stringify(m)!==JSON.stringify(audit)))throw Error('Replay mismatch')
     if(!(Math.abs(audit.error)<.0001*audit.expected))throw Error('Water balance failed')
   }

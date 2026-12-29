@@ -1,4 +1,5 @@
 import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {piece} from 'geolojs'
 import {geometry} from 'geolojs/three'
 import {positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
@@ -33,7 +34,7 @@ function riverBed(x,z){
   }
   return y
 }
-const fall=await createCoupledCascade({renderer,spill,bed:()=>-.7,riverBed,
+const fall=await createCoupledCascade({renderer,spill,quality:params.get('quality')||'high',bed:()=>-.7,riverBed,
   ledges:[{left:-2.1,right:-1.22,top:1.41,front:1.04},{left:1.21,right:2.1,top:1.27,front:1.05}],
   inflow:t=>.84+.37*Math.sin(t*2.7)})
 if(!fall.object)throw Error('This capture requires WebGPU')
@@ -60,6 +61,7 @@ fn grain(p:vec3f)->f32{
 const stone=new MeshStandardNodeMaterial({side:DoubleSide})
 stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld))
 stone.roughnessNode=positionWorld.y.smoothstep(.05,1.6).mul(.34).add(.48)
+const blocks=[]
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
   const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],segments:24}))
@@ -70,9 +72,7 @@ function rock(x,y,z,a,b,c,round=false){
     vertices.setXYZ(i,u+cut,v+cut*.6,w+cut)
   }
   g.computeVertexNormals()
-  const mesh=new Mesh(g,stone)
-  mesh.position.set(x,y,z)
-  scene.add(mesh)
+  blocks.push(g.translate(x,y,z))
 }
 rock(0,-1.1,1,7,.4,7)
 rock(0,1,-1.8,2.6,1.8,1.52)
@@ -108,10 +108,13 @@ for(const side of [-1,1]){
   rock(side*1.78,1.13-side*.07,.65,.65,.24,.55)
   rock(side*1.51,.46,.54,.52,.33,.79,true)
 }
+for(let j=-4;j<=4;j++)rock(j*1.5,.4,7.2,1.41,1.67+.78*Math.cos(j*2.7),1.18)
+scene.add(new Mesh(mergeGeometries(blocks),stone))
+for(const block of blocks)block.dispose()
 const cameras={
-  lip:[1.12,3.93,-1.32,.08,3.06,-.31],
+  lip:[1.36,3.81,-.95,.05,3.08,-.08],
   side:[1.22,1.46,5.68,0,1.47,.65],
-  pool:[-.85,.41,3.03,0,.46,.84]
+  pool:[-.82,.56,3.46,0,.45,.93]
 }
 window.frame=(t,name)=>{
   const c=cameras[name]

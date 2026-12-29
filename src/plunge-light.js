@@ -89,11 +89,21 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
     if(j>=R){
       z=startZ+f32(j-R)*dx;
       let foam=old[F+k-N];
-      air+=foam.x+.45*old[B+k-N].w;
+      air+=foam.x+.38*old[B+k-N].w;
       let churn=field(i,i32(clock.tick)+41*j,34.)-.5;
-      y+=foam.x*(.085*churn+.046*foam.y)+.018*old[B+k-N].y;
+      y+=foam.x*(.13*churn+.056*foam.y)+.018*old[B+k-N].y;
       wet=foam.y;
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
+    }
+    if(j==R-1 && s.x>.0001){
+      // Use the exact same elevation for both sides of the launch seam.
+      let a=lip[slot(i,0)];
+      if(a.x>0.){y=a.y;}
+    }
+    if(j<R && s.x>.001){
+      let side=abs(s.y)/s.x;
+      let speed=s.z/s.x;
+      air+=.37*smoothstep(.24,1.1,side)*smoothstep(.42,1.63,speed);
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
     if(s.x<.0001){
@@ -172,26 +182,31 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let a=lip[H*X+slot(i,age)];
     let seed=k+271*(now-age);
     let r=hash(seed+4);
-    let mist=r<.34;
-    let kick=min(3.8,sqrt(a.z)*2.12);
+    let mist=r<.26;
+    let burst=field(i/3,now-age,23.);
+    let kick=min(4.,sqrt(a.z)*(1.43+1.55*burst));
     let theta=hash(seed+29)*6.283185;
-    let speed=kick*(.23+hash(seed+81)*.63);
-    let radial=vec2f(cos(theta),sin(theta))*speed*.66;
+    let speed=kick*(.41+hash(seed+81)*.53);
+    let radial=vec2f(cos(theta),sin(theta))*speed*(.28+burst*.29);
     let z=a.y/max(.0001,a.x);
     let base=surface(i,i32((z-startZ)/dx));
     let arc=t*(speed-4.905*t);
     let rise=select(arc,t*(.68+hash(seed+88)),mist);
     let drift=select(radial,radial*.46+vec2f(.44,.19),mist);
     pos=vec3f(lane(i)+drift.x*t,base+rise,z+drift.y*t);
-    radius=select(.002+.015*pow(r,5.),.063+.2*t,mist);
+    radius=select(.002+.011*pow(r,5.),.074+.225*t,mist);
     axis=select(vec3f(radial.x,speed-9.81*t,radial.y)*.008,vec3f(0,.04,0),mist);
-    opacity=smoothstep(.02,.72,a.z)*smoothstep(-.02,.04,rise)*(1.-smoothstep(.38,.64,t))*select(.57,.03,mist);
+    opacity=smoothstep(.02,.72,a.z)*smoothstep(-.02,.04,rise)*(1.-smoothstep(.38,.64,t))*select(.61,.021,mist);
   }else{
     let j=i32(hash(k)*f32(min(P,22)));
-    let depth=hash(k+31)*.42;
+    let depth=.036+.29*fract(hash(k+31)-f32(now)*dt*.83);
     let gas=layer(j*X+i,i32(depth/dz));
-    pos=vec3f(lane(i)+(hash(k+7)-.5)*dx,surface(i,j)-depth+dx*fract(f32(now)*dt*(.31+gas.y)),startZ+f32(j)*dx);
-    radius=.009;opacity=smoothstep(.01,.19,gas.w);
+    pos=vec3f(lane(i)+(hash(k+7)-.5)*dx,surface(i,j)-depth,startZ+f32(j)*dx);
+    radius=.003+.004*hash(k+47);opacity=smoothstep(.03,.25,gas.w);
+  }
+  if(k>=D*2/3 && k<D*31/32 && opacity>0.){
+    let crossSection=3.141593*radius*radius*opacity*(49152./f32(D));
+    deposit(M*(1+slice(pos.y))+project(pos),crossSection/(dx*dx));
   }
   if(opacity<.0005){radius=0.;axis=vec3f(0);}
   drops[2*k]=vec4f(pos,radius);
@@ -225,7 +240,10 @@ fn scatter(@builtin(global_invocation_id) id:vec3u){
   let alpha=clamp(shape.w*49152./f32(D),0.,1.);
   let magnitude=floor(sqrt(alpha)*63.+.5)*32.+floor(min(1.,light)*31.);
   let packed=select(magnitude,-magnitude,k>=D*31/32);
-  storeVertex(rank%X,2*(R+P)+H+rank/X,p,vec4f(shape.xyz,packed));
+  let pitch=max(i32(X),32);
+  let coord=vec2i(rank%pitch,2*(R+P)+H+rank/pitch);
+  textureStore(atlas,coord,p);
+  textureStore(atlas,coord+vec2i(pitch,0),vec4f(shape.xyz,packed));
 }
 `
 }
