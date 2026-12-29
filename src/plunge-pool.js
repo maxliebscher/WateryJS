@@ -4,6 +4,7 @@ export const receiving=/* wgsl */`
 @group(0) @binding(5) var<storage,read_write> hit:array<vec4f>;
 const B=N+M;
 const F=B+L*M;
+const W=charts+N+M;
 const dz=.125;
 
 // One writer per streamline, including when a thicker parcel overtakes
@@ -21,12 +22,16 @@ fn arrive(@builtin(global_invocation_id) id:vec3u){
     let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
     let k=i+X*i32(z);
     let v=g*travel(t);
-    let packet=a.x*vec4f(1,a.w*exp(-.34*t)+shelf(i,a,t).y,v,min(1.,a.z+.035*v*v));
-    strike+=a.x*vec4f(1,p.x,v,a.z);
+    // The same birth labels that bunch up in the air modulate impulse,
+    // never volume. Preserve the mean impulse over a train of clumps.
+    let birth=i32(clock.tick)-age;
+    let pulse=.38+.84*field(i,birth,11.)+.4*field(i,birth,38.);
+    let packet=a.x*vec4f(1,a.w*exp(-.34*t)+shelf(i,a,t).y,v*pulse,min(1.,a.z+.035*v*v));
+    strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
     hit[k]+=packet*(1.-fract(z));
     hit[k+X]+=packet*fract(z);
   }
-  lip[H*X+slot(i,0)]=strike;
+  lip[impactSlot(i,0)]=strike;
 }
 fn nearCell(i:i32,j:i32)->i32{return clamp(i,0,X-1)+X*clamp(j,0,P-1);}
 fn impulse(i:i32,j:i32)->f32{return hit[nearCell(i,j)].z;}
@@ -49,15 +54,24 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   next[N+k]=a;
   // Surface drift from the recent impact spreads rafts beyond the jet.
   let wake=old[F+k].y;
-  let vel=s.yz/max(.001,s.x)+.43*plume.xz+vec2f(0,.39*wake);
+  let vel=s.yz/max(.001,s.x)+.43*plume.xz+vec2f(0,.65*wake);
   material(N+k,i,j,P,vel);
   let foam=old[F+k];
   let l=nearCell(i-1,j); let r=nearCell(i+1,j);
   let u=nearCell(i,j-1); let d=nearCell(i,j+1);
   let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].x-foam.x)
          +abs(vel.y)*(old[F+select(d,u,vel.y>0.)].x-foam.x);
+  // A damped short-wave residual carries the unsteady part of the jet
+  // beyond the breaking zone. The conserved depth stays in the FV grid.
+  let wave=old[W+k];
+  let lap=old[W+l].x+old[W+r].x+old[W+u].x+old[W+d].x-4.*wave.x;
+  let pulse=jet.z-wave.z;
+  let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+17.*pulse))/(1.+dt*2.9);
+  let boil=mix(wave.w,min(1.,.76*jet.z+rise),dt*13.);
+  next[W+k]=vec4f(wave.x+dt*vertical,vertical,mix(wave.z,jet.z,dt*4.),boil);
+  let bank=1.-smoothstep(0.,.39,dx*f32(min(i,X-1-i)));
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
-  let froth=(foam.x+dt*(adv/dx+rise*12.+jet.z*4.+7.2*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(.7+.42*stretch));
+  let froth=(foam.x+dt*(adv/dx+rise*11.+jet.z*5.+8.9*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(.55-.32*bank+.35*stretch));
   next[F+k]=vec4f(select(0.,min(1.,froth),a.x>.001),max(foam.y-dt*.12,min(1.,jet.z)),foam.z+dt*dx*out.x,0);
 }
 

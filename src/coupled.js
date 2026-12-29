@@ -11,16 +11,16 @@ export async function createCoupledCascade({renderer,spill,bed,
   await renderer.init?.()
   if(!renderer.backend?.device)return createCascade({spill,bed})
   const {createDisplay}=await import('./plunge-display.js')
-  if(!['high','medium'].includes(quality))throw RangeError('Unknown cascade quality')
+  if(!['high','medium','low'].includes(quality))throw RangeError('Unknown cascade quality')
   const nx=Math.ceil(spill.width/.075-1e-8),cell=spill.width/nx
-  const layers=6,rate=240,history=240,particles=quality==='high'?49152:32768
+  const layers=6,rate=240,history=240,particles=quality==='high'?49152:quality==='medium'?32768:18432
   if(cell<.05 || nx>512 || spill.stage-spill.level>3.5 ||
     ![river,pool].every(n=>Number.isInteger(n)&&n>=4&&n<=512))
     throw RangeError('Outside coupled cascade domain')
   const domain={spill,nx,cell,river,pool,rate,history,layers,particles}
   const moving=inflow(0)>0
   const n=nx*river,m=nx*pool
-  const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(2*n+(3+layers)*m))
+  const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(2*n+(4+layers)*m))
   let wet=0,stored=0,supplied=0
   for(let i=0;i<nx;i++){
     const x=spill.centre-spill.width/2+(i+.5)*cell,z=spill.lipZ(x)
@@ -72,14 +72,16 @@ export async function createCoupledCascade({renderer,spill,bed,
     entries.push({binding:8,visibility,storageTexture:{format:'rgba16float'}})
     const groupLayout=device.createBindGroupLayout({entries})
     const layout=device.createPipelineLayout({bindGroupLayouts:[groupLayout]})
-    const stages=await Promise.all(['reach','arrive','pool','bubbles','photons','extinction','particles','publish','prefix','scatter']
+    const names=['reach','arrive','pool','bubbles','photons','extinction','particles','publish','prefix','scatter']
+    const profilerKey=Symbol.for('wateryjs.cascade.profile')
+    const stages=await Promise.all(names
       .map(entryPoint=>device.createComputePipelineAsync({layout,compute:{module,entryPoint}})))
     const uniform=buffer(stamps.byteLength,U.UNIFORM|U.COPY_DST)
     const floor=buffer(terrain.byteLength)
     const readable=U.STORAGE|U.COPY_DST|U.COPY_SRC
     const state=[buffer(initial.byteLength,readable),buffer(initial.byteLength,readable)]
-    const lip=buffer(nx*history*32,readable),hit=buffer(m*16)
-    const energy=buffer(4*(m*9+particles/2)),drops=buffer(32*particles)
+    const lip=buffer(nx*history*16*5,readable),hit=buffer(m*16)
+    const energy=buffer(4*(m*9+particles/2)),drops=buffer(48*particles)
     display=createDisplay(renderer,domain)
     const view=renderer.backend.get(display.atlas).texture.createView()
     const groups=state.map((s,i)=>{
@@ -116,19 +118,27 @@ export async function createCoupledCascade({renderer,spill,bed,
         }
         const encoder=device.createCommandEncoder()
         if(last)encoder.clearBuffer(energy)
-        const pass=encoder.beginComputePass()
+        // Only the capture tool splits the batch for diagnostic timing.
+        const profile=renderer.backend[profilerKey]
+        const split=profile?.split
+        let pass=split?null:encoder.beginComputePass(profile?.stamp('compute'))
         for(let j=0;j<=count;j++){
           if(j===count&&!last)break
           const a=j*stride/4
           stamps[a]=j<count?tick:Math.max(0,tick-1)
           floats[a+4]=v[2];floats[a+5]=v[6];floats[a+6]=v[10];floats[a+7]=v[14]
-          pass.setBindGroup(0,groups[tick%2],offsets,j,1)
+          if(!split)pass.setBindGroup(0,groups[tick%2],offsets,j,1)
           for(let f=j<count?0:4;f<(j<count?4:10);f++){
+            if(split){
+              pass=encoder.beginComputePass(profile.stamp(names[f]))
+              pass.setBindGroup(0,groups[tick%2],offsets,j,1)
+            }
             pass.setPipeline(stages[f]);pass.dispatchWorkgroups(work[f])
+            if(split)pass.end()
           }
           if(j<count){supplied+=floats[a+1]*wet*cell/rate;tick++}
         }
-        pass.end()
+        if(!split)pass.end()
         queue.writeBuffer(uniform,0,stamps,0,(count+Number(last))*stride/4)
         commands[0]=encoder.finish();queue.submit(commands)
       }while(tick<target)

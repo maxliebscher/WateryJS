@@ -25,8 +25,11 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
   let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.8)))),160.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
-  let lace=smoothstep(.08,.47,detail+data.x*.54+.24*abs(pattern.z));
-  let froth=smoothstep(.004,.39,data.x)*(.14+.86*lace);
+  let film=abs(pattern.y+.32*pattern.x+.18*pattern.z);
+  let lace=1.-smoothstep(.04,.18,film);
+  let gaps=smoothstep(.01,.49,detail+data.x*.61);
+  let raft=mix(lace,gaps,.64);
+  let froth=smoothstep(.004,.39,data.x)*(.06+.94*raft);
   let scattering=mix(froth,smoothstep(.045,.65,data.x),free);
   let base=vec3f(.013,.062,.066)*(.71+.4*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);
@@ -34,7 +37,9 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let foam=vec3f(.78,.89,.97)*(.81+.15*detail)*light;
   let thick=smoothstep(.025,.1,data.w);
   let alpha=mix(.91-head*.18,.97-.56*thick*(1.-scattering),free);
-  return vec4f(mix(body,foam,scattering),coverage*min(1.,alpha+fresnel));
+  let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
+  let ragged=1.-free*holes;
+  return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
 }
 fn textureBands(p:vec2f,fall:f32)->vec3f{
   let q=p*vec2f(1.,mix(1.,.51,fall));
@@ -57,7 +62,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const clock=uniform(0)
   const pitch=Math.max(32,nx)
   const height=2*(river+pool)+history,object=new Group(),sheets=[]
-  const atlas=new StorageTexture(pitch*2,height+Math.ceil(particles/pitch))
+  const atlas=new StorageTexture(pitch*3,height+Math.ceil(particles/pitch))
   atlas.type=HalfFloatType
   atlas.generateMipmaps=atlas.flipY=false
   atlas.needsUpdate=true
@@ -97,6 +102,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const ball=new Mesh(geometry,material)
   const x=instanceIndex.mod(pitch),y=instanceIndex.div(pitch).add(height)
   const p=textureLoad(atlas,ivec2(x,y)),shape=textureLoad(atlas,ivec2(x.add(pitch),y))
+  const parcelData=textureLoad(atlas,ivec2(x.add(2*pitch),y))
   const view=cameraPosition.sub(p.xyz).normalize()
   const across=view.cross(shape.xyz.add(vec3(0,1e-6,0))).normalize()
   const along=across.cross(view)
@@ -110,18 +116,46 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const depthFade=viewportLinearDepth.sub(linearDepth()).mul(cameraFar).div(varying(p.w).add(.025)).clamp(0,1)
   const fade=contact.mul(depthFade)
   material.fragmentNode=wgslFn(`
-fn sampleSpray(uv:vec2f,packed:f32,fade:f32,size:f32)->vec4f{
+fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
   let q=uv*2.-1.;
-  let core=1.-dot(q,q);
-  let seed=fract(size*437.);
-  let filaments=fract(vec3f(2.7,5.1,8.3)*(q.x+seed)+q.y*vec3f(.33,.56,.14));
-  let visible=1.-smoothstep(vec3f(.18),vec3f(.58),vec3f(2.7,5.1,8.3)*fwidth(q.x));
-  let streak=dot((.25-abs(filaments-.5))*visible,vec3f(.9,.6,.35));
-  let a=max(0.,core)*(1.+streak*smoothstep(.006,.019,size)*(1.-smoothstep(.04,.068,size)));
+  let seed=parcelData.x*69.;
   let light=(packed%32.)/31.;
-  let tint=mix(vec3f(.28,.399,.47),vec3f(1.,1.,.98),smoothstep(.54,.955,light));
-  return vec4f(tint,min(1.,fade*a*a*pow(floor(packed/32.)/63.,2.)));
-}`)(uv(),varying(shape.w).abs(),fade,varying(p.w))
+  let alpha=pow(floor(packed/32.)/63.,2.);
+  let core=max(0.,1.-dot(q,q));
+  let pixel=fwidth(q);
+  var mask=core*core;
+  var tint=mix(vec3f(.15,.32,.38),vec3f(1.,.992,.94),smoothstep(.49,.95,light));
+  if(parcelData.y==1.){
+    // v=1 is the leading end. Local coordinates travel with the parcel,
+    // including the thread separation at the trailing edge.
+    let warp=tuftNoise(vec2f(seed+q.y*2.7,q.x*1.7));
+    let thread=q.x+.29*warp+.22*q.y*(parcelData.x-.5);
+    let s=vec3f(2.1,5.3,13.7);
+    let freq=fract(s*thread+seed+q.y*vec3f(.24,.18,.44));
+    let bands=1.-smoothstep(vec3f(.14),vec3f(.58),s*pixel.x);
+    let streak=dot((.25-abs(freq-.5))*bands,vec3f(.87,.72,.69));
+    let width=.39+.18*warp+.17*parcelData.x+.26*streak;
+    let edge=(1.-smoothstep(width-.22,width+.16,abs(thread)))*(1.-smoothstep(.72,1.,abs(q.x)));
+    let tail=smoothstep(-1.,-.05+warp*.31-.43*streak, q.y);
+    let leading=1.-smoothstep(.54,.85,q.y+.71*thread*thread-.09*warp);
+    mask=edge*tail*leading*clamp(.79+streak+.25*warp,.05,1.4);
+    tint*=1.+.14*streak+.08*q.y;
+  }
+  if(parcelData.y==2.){
+    let u=q*1.9+vec2f(seed+parcelData.z*.32,-parcelData.z*.23);
+    let curl=tuftNoise(u);
+    mask=core*core*max(.06,1.+curl*.64+.4*tuftNoise(u*2.7+curl));
+    tint=mix(vec3f(.23,.41,.53),vec3f(.91,.967,1.),light);
+  }
+  return vec4f(tint,min(1.,fade*mask*alpha));
+}
+fn tuftNoise(p:vec2f)->f32{
+  let i=floor(p);let f=smoothstep(vec2f(0),vec2f(1),fract(p));
+  let j=vec4f(0,1,71,72)+dot(i,vec2f(1.,71.));
+  let a=fract(j*.15237);
+  let b=fract((a+.19)*(a+7.82)*41.4);
+  return 2.*mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y)-1.;
+}`)(uv(),varying(shape.w).abs(),fade,varying(parcelData))
   material.transparent=true;material.depthWrite=false;material.side=DoubleSide;material.forceSinglePass=true
   ball.frustumCulled=false;ball.renderOrder=3
   object.add(ball)

@@ -59,6 +59,11 @@ fn material(k:i32,i:i32,j:i32,rows:i32,v:vec2f){
   let phase=(clock.tick+1u)%336u;
   next[off]=vec4f(select(d.xy,vec2f(0),phase==0u),select(d.zw,vec2f(0),phase==168u));
 }
+// Secondary mist keeps three seconds of impacts. The water ledger still
+// has one second of raw launches and never counts a splash twice.
+fn impactSlot(i:i32,age:i32)->i32{
+  return H*X+i+X*((i32(clock.tick%u32(4*H))+4*H-age)%(4*H));
+}
 fn slot(i:i32,age:i32)->i32{return i+X*((i32(clock.tick%u32(H))+H-age)%H);}
 @compute @workgroup_size(64)
 fn reach(@builtin(global_invocation_id) id:vec3u){
