@@ -26,7 +26,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
-  let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.8)))),98.);
+  let sun=pow(max(0.,dot(r,normalize(vec3f(-1.32,.82,.59)))),98.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
   // Rafts open as the transported age increases. Two correlated scales
   // of elongated voids break through the thinner perimeter first.
@@ -48,7 +48,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let foam=mix(vec3f(.38,.61,.66),vec3f(.94,.985,.99),smoothstep(.28,1.,light))*(.88+.12*detail);
   let thick=smoothstep(.025,.1,data.w);
   let absorption=1.-exp(-2.2*max(.001,data.w));
-  let alpha=mix(mix(.98,.19+.81*absorption+.56*scattering,head),.97-.56*thick*(1.-scattering),free);
+  let alpha=mix(mix(.98,.25+.79*absorption+.56*scattering,head),.97-.56*thick*(1.-scattering),free);
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   return vec4f(mix(body,foam,scattering),ragged*coverage*min(1.,alpha+fresnel));
@@ -165,7 +165,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const delta=positionWorld.y.sub(varying(surface))
   const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.18),delta.smoothstep(-.025,.04))
   const shade=wgslFn(`
-fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
+fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32)->vec4f{
   let q=uv*2.-1.;
   let seed=parcelData.x*69.;
   let light=(packed%32.)/31.;
@@ -178,7 +178,7 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
     // v=1 is the leading end. Local coordinates travel with the parcel,
     // including the thread separation at the trailing edge.
     let warp=tuftNoise(vec2f(seed+q.y*2.7,q.x*1.7));
-    let thread=q.x+.29*warp+.22*q.y*(parcelData.x-.5);
+    let thread=q.x+.39*warp+.45*q.y*(parcelData.x-.5);
     let s=vec3f(2.1,5.3,13.7);
     let freq=fract(s*thread+seed+q.y*vec3f(.24,.18,.44));
     let bands=1.-smoothstep(vec3f(.14),vec3f(.58),s*pixel.x);
@@ -186,7 +186,7 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
     let width=.39+.18*warp+.17*parcelData.x+.26*streak;
     let edge=(1.-smoothstep(width-.23,width+.22,abs(thread)))*(1.-smoothstep(.72,1.,abs(q.x)));
     let tail=smoothstep(-1.,-.05+warp*.31-.43*streak, q.y);
-    let leading=1.-smoothstep(.58,.8,q.y+.86*thread*thread-.11*warp);
+    let leading=1.-smoothstep(.53,.83,q.y+.86*thread*thread-.11*warp);
     mask=edge*tail*leading*clamp(.79+streak+.25*warp,.05,1.4);
     tint*=1.+.17*streak+.12*q.y+.15*smoothstep(.24,.57,abs(thread));
   }
@@ -194,7 +194,10 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f)->vec4f{
     let u=q*1.9+vec2f(seed+parcelData.z*.32,-parcelData.z*.23);
     let curl=tuftNoise(u);
     mask=core*core*max(.06,1.+curl*.64+.4*tuftNoise(u*2.7+curl));
-    tint=mix(vec3f(.23,.41,.53),vec3f(.91,.967,1.),light);
+    tint=mix(vec3f(.18,.32,.49),vec3f(1.,.935,.78),light);
+    // Primary bow near the antisolar cone, broadened by the drop ensemble.
+    let deviation=(vec3f(cosine)-vec3f(.741,.75,.759))*107.;
+    tint+=.24*light*exp(-deviation*deviation);
   }
   return vec4f(tint,min(1.,fade*mask*alpha));
 }
@@ -208,7 +211,7 @@ fn tuftNoise(p:vec2f)->f32{
   function bind(depth){
     const gap=depth.sub(linearDepth()).mul(cameraFar)
     const fade=contact.mul(gap.div(varying(p.w).mul(1.45).add(.045)).clamp(0,1))
-    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData))
+    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),varying(view.dot(vec3(-1.32,.82,.59).normalize())))
     material.needsUpdate=true
     return ball
   }

@@ -6,7 +6,7 @@ const D=${particles};
 const groups=D/64;
 const bins=32;
 const counts=M*9;
-const sun=vec3f(-.48,1.,-.8);
+const sun=vec3f(-1.32,.82,.59);
 @group(0) @binding(6) var<storage,read_write> energy:array<atomic<u32>>;
 @group(0) @binding(7) var<storage,read_write> drops:array<vec4f>;
 @group(0) @binding(8) var atlas:texture_storage_2d<rgba16float,write>;
@@ -31,7 +31,7 @@ fn photons(@builtin(global_invocation_id) id:vec3u){
 }
 fn slice(y:f32)->i32{return clamp(i32((y-level)*2.),0,7);}
 fn project(p:vec3f)->i32{
-  let uv=(p.xz-(p.y-level)*sun.xz-vec2f(left,startZ))/dx;
+  let uv=(p.xz-(p.y-level)*sun.xz/sun.y-vec2f(left,startZ))/dx;
   return nearCell(i32(floor(uv.x)),i32(round(uv.y)));
 }
 fn visibility(p:vec3f)->f32{
@@ -184,7 +184,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let t=(f32(age)+hash(seed+30))*dt;
     let f=travel(t);
     let bundle=field(i,birth,38.);
-    let tuft=field(i,birth,11.);
+    let tuft=.61*field(i,birth,11.)+.39*field(i/3,birth+87,21.);
     let fine=field(i,birth,2.);
     let air=entrained(a,s.z,t,bundle);
     let draw=1.-a.w/max(.001,length(vec2f(a.w,g*f)));
@@ -193,7 +193,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     label=hash(seed+431);
     let fan=select(.065+.15*tuft,.96,spray)*split;
     let step=shelf(i,a,t);
-    let vx=(bundle-.5)*.6+(tuft-.5)*.116+w*fan;
+    let vx=(bundle-.5)*.51+(tuft-.5)*.31+w*fan+.16*(field(i/4,birth,57.)-.5);
     let vz=a.w+split*((tuft-.5)*.42+u*fan);
     let vy=-g*f;
     pos=vec3f(lane(i)+f*vx+dx*w*(1.-.8*split)+w*step.x*.81,a.y-descent(t)+step.x*u*.61,bed[i].z+f*vz+step.x*(1.+u*.56));

@@ -20,7 +20,7 @@ export function filmPass(renderer,scene,camera,object,w,h,quality){
   // Compare metres, not perspective depth. Weight only taps on this side
   // of a silhouette. A small spatial fallback avoids single-pixel gaps.
   const z=uv=>perspectiveDepthToViewZ(depth(uv),camera.near,camera.far)
-  const center=z(screenUV),p=screenUV.mul(size).sub(.5),f=p.fract()
+  const center=z(screenUV),p=screenUV.mul(size).sub(.5),f=p.fract().smoothstep(.05,.95)
   let sum=vec4(0),total
   for(let i=0;i<4;i++){
     const uv=p.floor().add(vec2((i&1)+.5,(i>>1)+.5)).div(size)

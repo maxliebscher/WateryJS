@@ -1,10 +1,11 @@
 import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {piece} from 'geolojs'
+import {createPlantGeometry} from 'weedsjs/geometry'
+import {piece,fractureData} from 'geolojs'
 import {geometry} from 'geolojs/three'
-import {texture3D,vec4,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
+import {texture,texture3D,vec4,bumpMap,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
 import {Scene,PerspectiveCamera,HemisphereLight,DirectionalLight,Mesh,
-  Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
+  DoubleSide,DataTexture,Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
 import {filmPass} from './coupled-pass.js'
 import {createSpillway} from '../src/plunge.js'
 import {createCoupledCascade} from '../src/coupled.js'
@@ -17,11 +18,11 @@ document.body.append(renderer.domElement)
 const scene=new Scene(),camera=new PerspectiveCamera(49,16/9,.02,60)
 scene.backgroundNode=wgslFn(`
 fn sky(d:vec3f)->vec3f{
-  let sun=normalize(vec3f(-.48,1.,-.8));
+  let sun=normalize(vec3f(-1.32,.82,.59));
   let q=vec2f(3.2*d.x+2.6*d.z,7.3*d.y+.89*d.z);
   let mass=cloud(q)+.48*cloud(q*2.7)+.21*cloud(q*6.9);
-  let skyColor=mix(vec3f(.42,.56,.64),vec3f(.14,.37,.61),smoothstep(.0,.85,d.y));
-  let soft=mix(skyColor,vec3f(.88,.9,.88),smoothstep(.61,1.26,mass)*smoothstep(-.28,.21,d.y));
+  let skyColor=mix(vec3f(.79,.56,.36),vec3f(.086,.235,.42),smoothstep(-.16,.54,d.y));
+  let soft=mix(skyColor,vec3f(.97,.795,.604),smoothstep(.61,1.26,mass)*smoothstep(-.28,.21,d.y));
   return soft+pow(max(0.,dot(d,sun)),9.)*vec3f(.81,.71,.46);
 }
 fn cloud(q:vec2f)->f32{
@@ -31,9 +32,9 @@ fn cloud(q:vec2f)->f32{
   let c=fract(b*(b+12.56)*29.);
   return mix(mix(c.x,c.y,f.x),mix(c.z,c.w,f.x),f.y);
 }`)(positionWorldDirection)
-scene.add(new HemisphereLight(0xe4f6ff,0x6d806b,1.45))
-const sun=new DirectionalLight(0xfff0da,3.8)
-sun.position.set(-.48,1,-.8)
+scene.add(new HemisphereLight(0xcce3ff,0x68735e,1.2))
+const sun=new DirectionalLight(0xffd6a1,3.45)
+sun.position.set(-1.32,.82,.59)
 scene.add(sun)
 const spill=createSpillway({centre:0,width:4.2,start:0,stage:3.25,lip:x=>.067*Math.sin(x*5)+.043*Math.sin(13*x)})
 const stones=[[-.54,3.08,-1.2,.38,.55,.49],[.84,3.09,-.64,.27,.39,.33]]
@@ -85,7 +86,8 @@ const mineral=wgslFn(`
 fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
   let a=dot(tones,vec4f(1.,.45,.22,.13));
   let grainy=tones.w;
-  let moss=smoothstep(.86,1.34,a+.47*n.y+.24*grainy-.12*abs(p.y-2.));
+  let damp=1.-smoothstep(.76,2.44,abs(p.z-.6)+.28*abs(p.y-1.5));
+  let moss=damp*smoothstep(.86,1.36,a+.47*n.y+.24*grainy-.12*abs(p.y-2.));
   let base=vec3f(.146,.141,.129)*(.16+a*.57+.49*grainy);
   return mix(base,vec3f(.056,.079,.023)*a,moss)*(.63+.37*smoothstep(.0,1.4,p.y));
 }
@@ -99,15 +101,26 @@ fn moisture(p:vec3f)->f32{
 }`)(positionWorld)
 stone.roughnessNode=wet.mul(-.31).add(.82)
 stone.colorNode=stone.colorNode.mul(wet.mul(-.54).add(1))
+// The same fracture field cuts the colour and perturbs the reflected light.
+const cracks=new DataTexture(fractureData(512,517),512,512)
+cracks.wrapS=cracks.wrapT=RepeatWrapping
+cracks.minFilter=cracks.magFilter=LinearFilter
+cracks.needsUpdate=true
+const relief=texture(cracks,positionWorld.xy.add(positionWorld.z.mul(.69)).mul(.46))
+stone.colorNode=stone.colorNode.mul(relief.r.mul(-.69).add(1).add(relief.g.mul(.34)))
+stone.normalNode=bumpMap(relief.g.sub(relief.r).add(grain(57).mul(.36)),.42)
 const blocks=[]
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
-  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],segments:24}))
+  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.76,segments:c<1.4&&a>.45?32:16}))
   const vertices=g.attributes.position
   for(let i=0;i<vertices.count;i++){
     const u=vertices.getX(i),v=vertices.getY(i),w=vertices.getZ(i)
     const cut=.041*Math.sin(7*u+4*w+v+serial)*Math.cos(3*v+5*w-u)+.012*Math.cos(23*w+21*u-19*v+serial)
-    vertices.setXYZ(i,u+cut,v+cut*.6,w+cut)
+    const q=13*u+21*w+9*v+serial
+    const split=Math.abs(Math.sin(q+1.6*Math.cos(12*v-7*w)))
+    const ledge=cut+.029*(split-.6)-.038*Math.exp(-19*split)
+    vertices.setXYZ(i,u+ledge,v+cut*.6,w+ledge)
   }
   g.computeVertexNormals()
   blocks.push(g.translate(x,y,z))
@@ -140,7 +153,7 @@ fn floorColor(tones:vec4f)->vec3f{
 }`)(vec4(grain(4.3),grain(18.9),grain(65.7),grain(181.3)))
 scene.add(new Mesh(ledge,gravel),new Mesh(face,stone))
 for(let j=0;j<6;j++)for(let i=-3;i<=3;i++)
-  rock(i*.73+.19*Math.sin(j*4),.28+j*.48,-.41,.63,.36,.48+.14*Math.sin(i*9+j))
+  rock(i*.73+.19*Math.sin(j*4),.28+j*.436,-.41,.63,.36,.48+.14*Math.sin(i*9+j))
 for(const obstacle of obstacles){blocks.push(obstacle.geometry);obstacle.material.dispose()}
 for(const side of [-1,1]){
   for(let i=-4;i<5;i++)for(let j=0;j<5;j++){
@@ -157,7 +170,26 @@ for(const side of [-1,1]){
   rock(side*1.51,.46,.54,.52,.33,.79,true)
 }
 for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
-scene.add(new Mesh(mergeGeometries(blocks),stone))
+const canyon=new Mesh(mergeGeometries(blocks),stone)
+scene.add(canyon)
+// Locate exposed crevices on the actual bank, keeping the roots embedded.
+const fronds=[]
+for(const side of [-1,1])for(let i=0;i<11;i++){
+  const z=.38+i*.255
+  ray.ray.origin.set(side*1.35,1.37+.74*Math.sin(i*2.7+side),z)
+  ray.ray.direction.set(side,-.62,0).normalize()
+  const contact=ray.intersectObject(canyon,false).find(hit=>hit.point.y>.12&&Math.abs(hit.point.x)>1.63)
+  if(!contact)continue
+  const g=createPlantGeometry('ostrichFern',{variant:i%3,lod:'stand'})
+  const size=.19+.13*Math.cos(i*1.57+side)**2
+  g.scale(size,size,size).rotateY(7*i).rotateZ(side*.52)
+  fronds.push(g.translate(contact.point.x+.035*side,contact.point.y-.03,z))
+}
+if(fronds.length){
+  const leaves=new MeshStandardNodeMaterial({side:DoubleSide,vertexColors:true,color:0xb6cf84,roughness:.7})
+  scene.add(new Mesh(mergeGeometries(fronds),leaves))
+  for(const g of fronds)g.dispose()
+}
 for(const block of blocks)block.dispose()
 const cameras={
   lip:[1.16,4.14,-1.54,-.05,3.15,-.29],
