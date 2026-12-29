@@ -6,7 +6,7 @@ import {bindSpray} from '../src/plunge-display.js'
 // Fixed-size film compositor. Keep the opaque scene and all hydraulic
 // surfaces at output resolution. Sort once, then shade the spray separately.
 export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
-  const scale=quality==='low'?3:2
+  const scale=quality==='low'?3:quality==='medium'?2:1
   const size=vec2(Math.ceil(w/scale),Math.ceil(h/scale))
   const full=new RenderTarget(w,h,{type:HalfFloatType,depthTexture:new DepthTexture(w,h)})
   const spray=new RenderTarget(Math.ceil(w/scale),Math.ceil(h/scale),{
@@ -33,7 +33,13 @@ export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
     const uv=q.xy.mul(vec2(.5,-.5)).add(.5)
     return texture(map.depthTexture,uv).level(0).r.sub(q.z).smoothstep(-.018,.001)
   }
-  const particles=bindSpray(object,linearDepth(depth(screenUV)),shadow)
+  const behind=(uv,data)=>{
+    const q=uv.mul(2).sub(1)
+    const bend=q.y.mul(7).add(data.x.mul(51)).sin().mul(.36)
+    const delta=vec2(q.x.add(bend),q.y.mul(.35)).mul(.009)
+    return vec4(texture(full.texture,screenUV.add(delta)).rgb,1)
+  }
+  const particles=bindSpray(object,linearDepth(depth(screenUV)),shadow,behind)
   veil.add(particles)
   const material=new NodeMaterial()
   material.depthTest=material.depthWrite=false
@@ -49,7 +55,7 @@ export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
     total=total?total.add(weight):weight
     sum=sum.add(texture(spray.texture,uv).mul(weight))
   }
-  const layer=sum.div(total.max(.04))
+  const layer=scale===1?texture(spray.texture,screenUV):sum.div(total.max(.04))
   const base=texture(full.texture,screenUV)
   material.fragmentNode=vec4(base.rgb.mul(layer.a.oneMinus()).add(layer.rgb),1)
   const quad=new QuadMesh(material)

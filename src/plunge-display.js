@@ -5,7 +5,7 @@ import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,camera
 import {createWaterSheet} from './sheet.js'
 
 const configure=new WeakMap()
-export function bindSpray(object,depth,shadow){return configure.get(object)(depth,shadow)}
+export function bindSpray(object,depth,shadow,background){return configure.get(object)(depth,shadow,background)}
 
 const water=wgslFn(/* wgsl */`
 fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32)->vec4f{
@@ -190,7 +190,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const delta=positionWorld.y.sub(varying(surface))
   const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.52),delta.smoothstep(-.025,.04))
   const shade=wgslFn(`
-fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)->vec4f{
+fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,behind:vec4f)->vec4f{
   let q=uv*2.-1.;
   let seed=parcelData.x*69.;
   let light=(packed%32.)/31.;
@@ -198,12 +198,14 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)
   let core=max(0.,1.-dot(q,q));
   let pixel=fwidth(q);
   var mask=core*core;
-  var tint=mix(vec3f(.113,.26,.31),vec3f(1.,.992,.94),smoothstep(.49,.95,light));
+  let sunlit=clamp(.65*lit+.35*light,0.,1.);
+  var tint=mix(vec3f(.33,.405,.456),vec3f(1.09,1.08,1.04),light*light);
   if(parcelData.y==0.){
-    let edge=1.-smoothstep(.06,.32,abs(dot(q,q)-.59));
-    let shine=smoothstep(.32,.68,q.y-.66*q.x);
-    mask=core*(.14+edge*(.51+1.46*shine));
-    tint=mix(vec3f(.42,.64,.78),vec3f(1.38,1.34,1.22),edge*shine);
+    // Integrate an open highlight along the exposure segment.
+    let width=max(.145,min(.65,pixel.x));
+    let glint=1.-smoothstep(.0,width,abs(q.x+.19-.16*q.y));
+    mask=glint*core*(.41+.55*smoothstep(-.8,.51,q.y));
+    tint=vec3f(1.18,1.17,1.14)*(.53+.47*sunlit);
   }
   if(parcelData.y==1.){
     // v=1 is the leading end. Local coordinates travel with the parcel,
@@ -214,12 +216,24 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)
     let freq=fract(s*thread+seed+q.y*vec3f(.24,.18,.44));
     let bands=1.-smoothstep(vec3f(.14),vec3f(.58),s*pixel.x);
     let streak=dot((.25-abs(freq-.5))*bands,vec3f(.87,.72,.69));
-    let width=.39+.18*warp+.17*parcelData.x+.26*streak;
-    let edge=(1.-smoothstep(width-.23,width+.22,abs(thread)))*(1.-smoothstep(.72,1.,abs(q.x)));
-    let tail=smoothstep(-1.,-.05+warp*.31-.43*streak, q.y);
-    let leading=1.-smoothstep(.53,.83,q.y+.86*thread*thread-.11*warp);
-    mask=edge*tail*leading*clamp(.79+streak+.25*warp,.05,1.4);
-    tint*=1.+.17*streak+.12*q.y+.15*smoothstep(.24,.57,abs(thread));
+    let fiber=tuftNoise(vec2f(18.*thread+seed,3.8*q.y+warp));
+    let bundle=tuftNoise(vec2f(6.*thread-seed,1.8*q.y));
+    let boundary=.41+.095*warp+.11*bundle+.13*parcelData.x+.24*streak;
+    let aa=clamp(pixel.x*1.1,.008,.23);
+    let margin=boundary-abs(thread)+.042*fiber;
+    let edge=smoothstep(-aa,aa,margin)*(1.-smoothstep(.84,1.,abs(q.x)));
+    let tail=smoothstep(-1.,-.53,q.y+.12*fiber);
+    let front=1.-smoothstep(.66-aa,.67+aa,q.y+.76*thread*thread-.12*bundle);
+    let net=.38+streak+.26*bundle+.22*fiber+.19*q.y;
+    let strands=smoothstep(.04-aa,.08+aa,net);
+    let optical=parcelData.w*clamp(net+.29,.04,1.45);
+    let trans=exp(-optical);
+    let rim=1.-smoothstep(.0,.105,abs(margin));
+    mask=edge*tail*front*strands*min(1.,.51+net);
+    let shadow=exp(-.63*optical*clamp(.58+thread+.26*bundle,0.,1.));
+    let scatter=tint*(.61+.56*shadow+.18*streak+.13*fiber);
+    let glint=vec3f(1.12,1.09,1.02)*sunlit*(.35*rim+.37*trans);
+    tint=mix(scatter,behind.rgb,.76*trans*behind.a)+glint;
   }
   if(parcelData.y==3.){
     let ring=1.-smoothstep(.03,.36,abs(dot(q,q)-.53));
@@ -231,12 +245,12 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)
     let eddy=tuftNoise(u*2.7+curl);
     let cloud=max(0.,core+.29*curl+.16*eddy);
     mask=core*cloud*cloud*(1.+.38*eddy);
-    tint=mix(vec3f(.18,.32,.49),vec3f(1.,.935,.78),light);
+    tint=mix(vec3f(.38,.435,.48),vec3f(.95,.94,.9),light);
     // Primary bow near the antisolar cone, broadened by the drop ensemble.
     let deviation=(vec3f(cosine)-vec3f(.741,.75,.759))*107.;
-    tint+=.24*lit*light*exp(-deviation*deviation);
+    tint+=.048*lit*light*exp(-deviation*deviation);
   }
-  tint*=mix(vec3f(.55,.69,.79),vec3f(1.,.98,.93),lit);
+  tint*=mix(vec3f(.77,.83,.88),vec3f(1.03,1.,.96),sunlit);
   return vec4f(tint,min(1.,fade*mask*alpha));
 }
 fn tuftNoise(p:vec2f)->f32{
@@ -246,10 +260,11 @@ fn tuftNoise(p:vec2f)->f32{
   let b=fract((a+.19)*(a+7.82)*41.4);
   return 2.*mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y)-1.;
 }`)
-  function bind(depth,shadow){
+  function bind(depth,shadow,background){
     const gap=depth.sub(linearDepth()).mul(cameraFar)
     const fade=contact.mul(gap.div(varying(p.w).mul(1.96).add(.045)).smoothstep(0,1))
-    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),varying(view.dot(vec3(-1.32,.82,.59).normalize())),shadow?varying(shadow(p.xyz)):1)
+    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),varying(view.dot(vec3(-1.32,.82,.59).normalize())),shadow?varying(shadow(p.xyz)):1,
+      background?background(uv(),varying(parcelData)):vec4(0))
     material.needsUpdate=true
     return ball
   }

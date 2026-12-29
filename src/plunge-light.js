@@ -211,7 +211,7 @@ fn bin(p:vec3f)->i32{return clamp(i32(dot(clock.view,vec4f(p,1))*3.+32.),0,bins-
 fn particles(@builtin(global_invocation_id) id:vec3u){
   let k=i32(id.x); let i=k%X;let now=i32(clock.tick);
   let row=k/X;
-  var tag=0.;var label=hash(k);var billow=0.;
+  var tag=0.;var label=hash(k);var billow=0.;var tau=0.;
   var pos=vec3f(0);var axis=vec3f(0);var radius=0.;var opacity=0.;
   if(k< D*2/3){
     // 149 is coprime to 240. Partial groups cover the entire flight.
@@ -228,6 +228,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let step=shelf(i,a,t);
     let speed=length(vec2f(a.w*(1.-.34*f)+step.y,g*f));
     let air=entrained(a,a.x/max(.001,speed),t,bundle);
+    tau=clamp(air*2.7+a.x/max(.001,speed)*8.,.08,4.);
     let draw=1.-a.w/max(.001,length(vec2f(a.w,g*f)));
     let split=air*draw;
     let spray=r<.405;
@@ -266,8 +267,8 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
       let up=.42+1.24*label;
       pos.y=top+.021+jetTime*(up-4.905*jetTime);
       pos.z=contactZ+speed*ageOnStone;
-      radius=.0011*exp2(4.4*label);
-      axis=.007*vec3f(vx,select(0.,up-9.81*jetTime,jetTime>0.),speed);
+      radius=.00036*exp2(4.1*label);
+      axis=.004*vec3f(vx,select(0.,up-9.81*jetTime,jetTime>0.),speed);
       opacity*=1.-smoothstep(.06,.19,jetTime);
     }
     let gap=pos.y-surface(i32((pos.x-left)/dx),i32((pos.z-startZ)/dx));
@@ -298,11 +299,12 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let offset=select(radial*t,rim,crown);
     let lift=select(arc,t*(kick*(.67+.12*hash(seed+9))-4.905*t),crown);
     pos=vec3f(lane(i)+offset.x,base+lift,z+offset.y);
-    radius=.000091*exp2(7.05*r)*select(1.,1.15,crown);
+    radius=.000079*exp2(6.34*r)*select(1.,1.15,crown);
     let trajectory=select(vec3f(radial.x,speed-9.81*t,radial.y),
       vec3f(.65*cos(theta),kick*(.67+.12*hash(seed+9))-9.81*t,.65*sin(theta)),crown);
     // One sixtieth second shutter. Each side of the quad spans half.
     axis=trajectory/120.;
+    if(label<.24){radius=0.;axis=vec3f(0);}
     opacity=smoothstep(.02,.72,a.z)*smoothstep(.0,.04,lift)*(1.-smoothstep(.38,.64,t))*.81;
   }else if(k<D*63/64){
     // Long-lived drifting droplets are integrated as optically thin puffs.
@@ -348,7 +350,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
   if(opacity<.0005){radius=0.;axis=vec3f(0);}
   drops[3*k]=vec4f(pos,radius);
   drops[3*k+1]=vec4f(axis,opacity);
-  drops[3*k+2]=vec4f(label,tag,billow,0);
+  drops[3*k+2]=vec4f(label,tag,billow,tau);
   atomicAdd(&energy[counts+bin(pos)*groups+k/64],1u);
 }
 
@@ -407,7 +409,7 @@ fn scatter(@builtin(global_invocation_id) id:vec3u,@builtin(local_invocation_ind
   rank+=i32(countOneBits(atomicLoad(&members[word])&(bit-1u)));
   if(tid>=32u){rank+=i32(countOneBits(atomicLoad(&members[word-1])));}
   let shape=drops[3*k+1];
-  let light=.626+.25*visibility(p.xyz)+.077*hash(k)+.061*(1.-smoothstep(.05,1.05,p.y-level));
+  let light=.58+.32*visibility(p.xyz)+.06*hash(k)+.062*(1.-smoothstep(.05,1.05,p.y-level));
   let alpha=clamp(shape.w*49152./f32(D),0.,1.);
   let magnitude=floor(sqrt(alpha)*63.+.5)*32.+floor(min(1.,light)*31.);
   let packed=select(magnitude,-magnitude,k>=D*63/64);
