@@ -39,6 +39,8 @@ function rock(x,y,z,a,b,c,round=false){
   scene.add(mesh)
 }
 rock(0,-.8,1,6,.1,6)
+rock(0,.27,-1.69,2.1,1.01,1.62)
+rock(0,.1,5.6,4,.37,.45)
 const ledge=new PlaneGeometry(4.2,3.2,112,12)
 ledge.rotateX(-Math.PI/2)
 const positions=ledge.attributes.position
@@ -59,7 +61,7 @@ for(const side of [-1,1])for(let i=-6;i<9;i++)
   rock(side*(2.61+.16*Math.cos(i*5)),.04,i*.64,.77,
     .63+.25*Math.sin(i*4+side)+Math.max(0,1.12-i*.48),.82,true)
 const cameras={
-  lip:[1.26,2.54,-1.34,0,1.32,-.24],
+  lip:[1.42,2.37,-1.57,.14,1.43,-.14],
   side:[1.58,1.33,3.42,0,.76,.35],
   pool:[-.98,.38,2.67,0,.21,.56]
 }

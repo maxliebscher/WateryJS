@@ -78,6 +78,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       z=startZ+f32(j-R)*dx;
       let foam=old[F+k-N];
       air+=foam.x+old[B+k-N].w;
+      y+=.024*foam.x*(hash(k)-.5);
       wet=foam.y;
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
     }
@@ -129,13 +130,13 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let period=96;
     let age=(i32(clock.tick)+i32(96.*r))%period;
     let t=f32(age)*dt;
-    let a=lip[slot(i,min(H-1,age+130))];
-    let kick=sqrt(a.x)*4.;
+    let a=lip[H*X+slot(i,age)];
+    let kick=sqrt(a.z)*1.8;
     let v=kick*(.34+hash(k+3));
-    let z=bed[i].z+a.w*travel(.55);
+    let z=a.y/max(.0001,a.x);
     let y=t*(v-4.905*t);
-    p=vec4f(lane(i)+(hash(k+89)-.5)*t*2.,level+y,z+t*(hash(k+1)*2.-.5),
-      select(0.,.002+.004*hash(k+9),y>.0 && kick>.4));
+    p=vec4f(lane(i)+(hash(k+89)-.5)*t*2.,surface(i,i32((z-startZ)/dx))+y,z+t*(hash(k+1)*2.-.5),
+      select(0.,.002+.004*hash(k+9),y>.0 && kick>.4 && hash(k+41)<min(.9,a.z)));
   }else{
     let j=i32(r*f32(min(P,20)));
     let m=j*X+i;

@@ -67,7 +67,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     const uniform=buffer(stamps.byteLength,U.UNIFORM|U.COPY_DST)
     const floor=buffer(terrain.byteLength)
     const state=[buffer(initial.byteLength),buffer(initial.byteLength)]
-    const lip=buffer(nx*history*16),hit=buffer(m*16)
+    const lip=buffer(nx*history*32),hit=buffer(m*16)
     const energy=buffer(4*(m*9+particles/2)),drops=buffer(16*particles)
     display=createDisplay(renderer,domain)
     const view=renderer.backend.get(display.atlas).texture.createView()

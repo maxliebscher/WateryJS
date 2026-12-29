@@ -12,6 +12,7 @@ const dz=.125;
 fn arrive(@builtin(global_invocation_id) id:vec3u){
   let i=i32(id.x); if(i>=X){return;}
   for(var j=0;j<P;j++){hit[j*X+i]=vec4f(0);}
+  var strike=vec4f(0);
   for(var age=1;age<H;age++){
     let a=lip[slot(i,age)];
     let t=f32(age)*dt;
@@ -21,9 +22,11 @@ fn arrive(@builtin(global_invocation_id) id:vec3u){
     let k=i+X*i32(z);
     let v=g*travel(t);
     let packet=a.x*vec4f(1,a.w*exp(-.34*t),v,min(1.,a.z+.035*v*v));
+    strike+=a.x*vec4f(1,p.x,v,a.z);
     hit[k]+=packet*(1.-fract(z));
     hit[k+X]+=packet*fract(z);
   }
+  lip[H*X+slot(i,0)]=strike;
 }
 fn nearCell(i:i32,j:i32)->i32{return clamp(i,0,X-1)+X*clamp(j,0,P-1);}
 fn impulse(i:i32,j:i32)->f32{return hit[nearCell(i,j)].z;}
@@ -51,7 +54,7 @@ fn pool(@builtin(global_invocation_id) id:vec3u){
   let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].x-foam.x)
          +abs(vel.y)*(old[F+select(d,u,vel.y>0.)].x-foam.x);
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
-  let froth=(foam.x+dt*(adv/dx+rise*36.+jet.z*3.))/(1.+dt*(.52+stretch));
+  let froth=(foam.x+dt*(adv/dx+rise*40.+jet.z*8.+1.4*(old[F+l].x+old[F+r].x+old[F+u].x+old[F+d].x-4.*foam.x)))/(1.+dt*(.42+.34*stretch));
   next[F+k]=vec4f(select(0.,min(1.,froth),a.x>.001),max(foam.y-dt*.12,min(1.,jet.z)),vel);
 }
 
