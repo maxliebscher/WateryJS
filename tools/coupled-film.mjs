@@ -15,6 +15,23 @@ function summarize(rows){
   return summary
 }
 
+// Keep the production batch and the instrumented breakdown separate.
+// Percentages use means to include kernels below timer resolution.
+function computeBudget(summary){
+  const kernels=summary.diagnostic
+  const cost=names=>names.reduce((ms,key)=>ms+kernels[key].mean,0)
+  const groups={
+    launch:cost(['reach','arrive']),
+    basin:cost(['pool','bubbles']),
+    lightAndSurface:cost(['photons','extinction','publish']),
+    sprayAndOrdering:cost(['particles','prefix','scatter'])
+  }
+  const total=Object.values(groups).reduce((a,b)=>a+b,0)
+  const shares={}
+  for(const key of Object.keys(groups))shares[key]=total?100*groups[key]/total:null
+  return {productionMs:summary.batched.compute,diagnosticMeanMs:groups,diagnosticPercent:shares}
+}
+
 const software=process.argv.includes('--software')
 const timingOnly=process.argv.includes('--timings-only')
 const study=process.argv.includes('--side')
@@ -53,7 +70,7 @@ try{
   if(timingOnly||(!software&&!study)){
     await mkdir(dir,{recursive:true})
     const report={width,height:width*9/16,software,unit:'ms',ticksPerFrame:8,
-      notes:'Batched sums include the host scene and exclude inter-pass gaps, copies and PNG encoding. Diagnostic passes split dispatches on alternate frames and sum each kernel over the frame. Zeros can reflect timer quantization.',
+      notes:'Batched sums include the host scene and exclude inter-pass gaps, copies and PNG encoding. Diagnostic frames separate the paired hydraulic kernels. Prefix includes cumulative light columns. Diagnostic totals include extra pass overhead. Zeros can reflect timer quantization.',
       tiers:{}}
     for(const tier of tiers){
       const info=await load(tier)
@@ -68,7 +85,10 @@ try{
           byCamera[mode][view]=summarize(rows.filter(row=>row.view===view))
         }
       }
-      report.tiers[tier]={...info,...result,summary,byCamera}
+      const compute=result.available?computeBudget(summary):null
+      report.tiers[tier]={...info,...result,summary,byCamera,compute}
+      if(compute)console.log(tier,'compute median (ms)',compute.productionMs.median,
+        'diagnostic shares (%)',compute.diagnosticPercent)
       console.log(tier,result.available?'timestamps collected':result.reason)
       await writeFile(dir+'/gpu-times.json',JSON.stringify(report,null,2))
     }
