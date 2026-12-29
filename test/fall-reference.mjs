@@ -1,7 +1,7 @@
 import {swashTick} from '../src/swash/solver.js'
 
 // Independent double precision reference, including closed flume boundaries.
-export function flume(nx,nz,dx,rate,bed,initial){
+export function flume(nx,nz,dx,rate,bed,initial,basin=false){
   let state=Float64Array.from(initial),next=state.slice(),tick=0
   const lambda=1/(rate*dx)
   function face(i,j,nx,nz){
@@ -11,11 +11,18 @@ export function flume(nx,nz,dx,rate,bed,initial){
     const w=state[3*j+1]/Math.max(d,1e-5),z=state[3*j+2]/Math.max(d,1e-5)
     const l=u*nx+v*nz,r=w*nx+z*nz
     const s=Math.max(Math.abs(l)+Math.sqrt(9.81*a),Math.abs(r)+Math.sqrt(9.81*c))
-    const out=a*Math.min(.25,lambda*(s+l)/2),into=c*Math.min(.25,lambda*(s-r)/2)
+    const spill=basin?.095*Math.max(0,Math.abs(a-c)-.58*dx):0
+    const out=Math.min(a*.25,a*lambda*(s+l)/2+(a>c?spill:0))
+    const into=Math.min(c*.25,c*lambda*(s-r)/2+(c>a?spill:0))
     const p=lambda*9.81*(c*c-a*a)/4
     next[3*i]+=into-out
     next[3*i+1]+=into*w-out*u-p*nx
     next[3*i+2]+=into*z-out*v-p*nz
+  }
+  function wall(k,axis,sign){
+    const h=state[3*k],index=3*k+axis
+    const approach=Math.max(0,sign*state[index]/Math.max(.00001,h))
+    next[index]-=lambda*sign*h*approach*(approach+Math.sqrt(9.81*h))
   }
   function advance(time,edge){
     const goal=swashTick(time,rate)
@@ -26,6 +33,9 @@ export function flume(nx,nz,dx,rate,bed,initial){
         if(i<nx-1)face(k,k+1,1,0)
         if(j)face(k,k-nx,0,-1)
         if(j<nz-1)face(k,k+nx,0,1)
+        if(!i)wall(k,1,-1)
+        if(i===nx-1)wall(k,1,1)
+        if(basin&&!j)wall(k,2,-1)
       }
       edge?.(tick,state,next,lambda)
       const temp=state;state=next;next=temp;tick++

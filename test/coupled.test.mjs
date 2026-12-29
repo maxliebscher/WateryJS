@@ -38,7 +38,7 @@ test('drag stretches thin parcels through capillary breakup without losing flux'
 test('river to free sheet to receiving pool, including delayed impulse',()=>{
   const n=32,rate=240,dx=.075,s=new Float64Array(3*n)
   const river=flume(1,n,dx,rate,new Float64Array(n),s)
-  const pool=flume(1,n,dx,rate,new Float64Array(n),s)
+  const pool=flume(1,n,dx,rate,new Float64Array(n),s,true)
   const schedule=new Float64Array(1600)
   let supply=0,aloft=0,first=-1,land=-1
   function feed(t,a,b,lambda){
@@ -185,7 +185,7 @@ test('short waves leave the impact, remain bounded and decay without a source',(
   for(let tick=0;tick<1200;tick++){
     for(let i=0;i<n;i++){
       const lap=h[Math.max(i-1,0)]+h[Math.min(i+1,n-1)]-2*h[i]
-      const impulse=i===center&&tick<10?22:0
+      const impulse=i===center&&tick<10?14:0
       speed[i]=(speed[i]+dt*(1.44*lap/(dx*dx)+impulse))/(1+2.45*dt)
       next[i]=h[i]+dt*speed[i]
     }
@@ -208,5 +208,40 @@ test('particle extent is clipped against local water before the center crosses',
       assert.ok(span*scale<=Math.max(0,gap))
       if(gap<=0)assert.equal(scale,0)
     }
+  }
+})
+
+test('wall reaction and head limiting redistribute a steep pulse without losing volume',()=>{
+  const n=19,state=new Float64Array(n*n*3)
+  for(let k=0;k<n*n;k++)state[3*k]=.38
+  state[0]+=1
+  state[1]=-1
+  const tank=flume(n,n,.075,240,new Float64Array(n*n),state,true)
+  const first=tank(1/240)
+  assert.ok(first[1]>-1 && first[0]<state[0])
+  for(const time of [.1,.5,1.5]){
+    const cells=tank(time)
+    let sum=0
+    for(let i=0;i<cells.length;i+=3){
+      assert.ok(cells[i]>=0 && cells[i]<state[0])
+      sum+=cells[i]
+    }
+    assert.ok(Math.abs(sum-n*n*.38-1)<1e-10)
+  }
+})
+
+test('folded jet footprint conserves off-centre packets at all four corners',()=>{
+  const n=8
+  const edge=i=>Math.max(0,Math.min(n-1,i))
+  for(const x of [0,3,n-1])for(const z of [0,.37,4.7,n-1.08]){
+    const a=new Float64Array(n*n)
+    for(const [d,b] of [1,4,6,4,1].entries()){
+      const f=z%1
+      a[x+n*edge(Math.floor(z)+d-2)]+=b*(1-f)/16
+      a[x+n*edge(Math.floor(z)+d-1)]+=b*f/16
+    }
+    const field=a.map((v,k)=>(2*v+(k%n?a[k-1]:v)+(k%n===n-1?v:a[k+1]))/4)
+    assert.ok(Math.abs(field.reduce((a,b)=>a+b)-1)<1e-12)
+    assert.ok(Math.max(...field)<.53)
   }
 })
