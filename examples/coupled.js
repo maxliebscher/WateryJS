@@ -123,12 +123,19 @@ const cameras={
   side:[1.22,1.46,5.68,0,1.47,.65],
   pool:[-.81,.67,3.62,0,.47,.93]
 }
-window.frame=(t,name)=>{
+function draw(t,name){
   const c=cameras[name]
   camera.position.set(c[0],c[1],c[2])
   camera.lookAt(c[3],c[4],c[5])
   fall.update(t,camera)
   renderer.render(scene,camera)
+}
+window.profile=async samples=>{
+  const {benchmark}=await import('./coupled-timer.js')
+  return benchmark(renderer,draw,samples,params.has('quick')?1:3)
+}
+window.frame=(t,name)=>{
+  draw(t,name)
   if(params.has('film'))return renderer.domElement.toDataURL('image/png').split(',')[1]
 }
 window.measure=fall.measure

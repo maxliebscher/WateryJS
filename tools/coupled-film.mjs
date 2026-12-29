@@ -3,10 +3,13 @@ import {createServer} from 'vite'
 import {mkdir,writeFile} from 'node:fs/promises'
 
 const software=process.argv.includes('--software')
+const timingOnly=process.argv.includes('--timings-only')
 const study=process.argv.includes('--side')
 const motion=study&&process.argv.includes('--motion')
 const width=motion?512:software?864:1920
-const dir=process.argv[2]||'fall-frames'
+const dir=process.argv.slice(2).find(arg=>!arg.startsWith('--'))||'fall-frames'
+const tiers=['high','medium','low']
+const quality=tiers.find(q=>process.argv.includes('--'+q))||'high'
 const server=await createServer({server:{host:'127.0.0.1'}})
 let browser
 try{
@@ -20,12 +23,43 @@ try{
   let failure
   page.on('console',m=>{console.log(m.text());if(m.type()==='error'||/GPUValidationError/.test(m.text()))failure=m.text()})
   page.on('pageerror',e=>{console.error(e);failure=e.message})
-  await page.goto(server.resolvedUrls.local[0]+'examples/coupled.html?film&width='+width+(process.argv.includes('--medium')?'&quality=medium':''))
-  if(failure)throw Error(failure)
-  await page.waitForFunction(()=>window.stats)
-  const stats=await page.evaluate(()=>window.stats)
-  console.log(stats)
-  if(!software && stats[0])throw Error('Software adapter detected during hardware capture')
+  const url=server.resolvedUrls.local[0]+'examples/coupled.html?film&width='+width+(software?'&quick':'')
+  async function load(tier){
+    await page.goto(url+'&quality='+tier)
+    if(failure)throw Error(failure)
+    await page.waitForFunction(()=>window.stats)
+    const [fallback,bufferBytes,atlasWidth,atlasHeight]=await page.evaluate(()=>window.stats)
+    if(!software&&fallback)throw Error('Software adapter detected during hardware capture')
+    return {fallback,bufferBytes,atlasWidth,atlasHeight}
+  }
+  if(timingOnly||(!software&&!study)){
+    await mkdir(dir,{recursive:true})
+    const report={width,height:width*9/16,software,unit:'ms',ticksPerFrame:8,
+      notes:'Batched sums include the host scene and exclude inter-pass gaps, copies and PNG encoding. Diagnostic passes split dispatches on alternate frames and sum each kernel over the frame. Zeros can reflect timer quantization.',
+      tiers:{}}
+    for(const tier of tiers){
+      const info=await load(tier)
+      const result=await page.evaluate(n=>window.profile(n),software?1:20)
+      if(failure)throw Error(failure)
+      const summary={}
+      if(result.available)for(const mode of ['batched','diagnostic']){
+        const rows=result[mode]
+        const fields=new Set(rows.flatMap(r=>Object.keys(r.passes)))
+        fields.add('sumMs')
+        summary[mode]={}
+        for(const key of fields){
+          const times=rows.map(r=>key==='sumMs'?r.sumMs:r.passes[key]??0).sort((a,b)=>a-b)
+          summary[mode][key]={mean:times.reduce((a,b)=>a+b)/times.length,
+            median:times[Math.floor(times.length/2)],p95:times[Math.ceil(times.length*.95)-1]}
+        }
+      }
+      report.tiers[tier]={...info,...result,summary}
+      console.log(tier,result.available?'timestamps collected':result.reason)
+      await writeFile(dir+'/gpu-times.json',JSON.stringify(report,null,2))
+    }
+  }
+  if(!timingOnly){
+  console.log(await load(quality))
   const views=study?['side']:['side','lip','pool']
   for(const name of views)await mkdir(dir+'/'+name,{recursive:true})
   for(let i=0;i<(motion?8:software?1:300);i++)for(const name of views){
@@ -47,4 +81,6 @@ try{
     if(repeat.some(m=>JSON.stringify(m)!==JSON.stringify(audit)))throw Error('Replay mismatch')
     if(!(Math.abs(audit.error)<.0001*audit.expected))throw Error('Water balance failed')
   }
+  }
+  if(failure)throw Error(failure)
 }finally{await browser?.close();await server.close()}
