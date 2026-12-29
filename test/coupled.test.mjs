@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {flume,flight} from './fall-reference.mjs'
+import {flume,flight,tank} from './fall-reference.mjs'
 
 test('lake at rest with exposed boulder and submerged shelves',()=>{
   const b=Float64Array.from({length:400},(_,i)=>Math.sin(i)*1.3)
@@ -97,4 +97,28 @@ test('fixed-point photon deposition conserves packet energy through folds',()=>{
   }
   assert.ok(Math.max(...light)>2*65536)
   assert.ok(Math.abs(light.reduce((a,b)=>a+b)/65536-n*n)<2*n*n/65536)
+})
+
+test('subsurface flow turns upward after shutoff and foam travels with the current',()=>{
+  const step=tank(12,5,6),jet=new Float64Array(60)
+  jet[26]=1
+  let state
+  for(let i=0;i<120;i++)state=step(jet,.36)
+  assert.ok(state.a[4*26+1]<0 && state.a[4*(26+60)+3]>0)
+  jet.fill(0)
+  for(let i=0;i<180;i++)state=step(jet,.36)
+  assert.ok(state.a[4*26+1]>0)
+  assert.ok(state.foam[29]>state.foam[25])
+  assert.ok(state.foam.every(x=>x>=0&&x<=1))
+})
+
+test('WebGL2 preserves the existing reduced cascade contract',async()=>{
+  const {createCoupledCascade}=await import('../src/coupled.js')
+  const {createSpillway}=await import('../src/plunge.js')
+  const spill=createSpillway()
+  const fall=await createCoupledCascade({renderer:{isWebGLRenderer:true},spill,bed:()=>-.7})
+  assert.equal(fall.spill,spill)
+  assert.ok(fall.scene.isScene && fall.plume && fall.track)
+  fall.update(.4)
+  fall.dispose()
 })

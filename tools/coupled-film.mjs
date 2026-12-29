@@ -21,7 +21,9 @@ try{
   await page.goto(server.resolvedUrls.local[0]+'examples/coupled.html?film&width='+width)
   if(failure)throw Error(failure)
   await page.waitForFunction(()=>window.stats)
-  console.log(await page.evaluate(()=>window.stats))
+  const stats=await page.evaluate(()=>window.stats)
+  console.log(stats)
+  if(!software && stats[0])throw Error('Software adapter detected during hardware capture')
   const views=['side','lip','pool']
   for(const name of views)await mkdir(dir+'/'+name,{recursive:true})
   for(let i=0;i<(software?1:300);i++)for(const name of views){
@@ -33,6 +35,14 @@ try{
   if(software){
     const audit=await page.evaluate(()=>window.measure())
     console.log(audit)
+    const repeat=await page.evaluate(async t=>{
+      window.frame(t,'pool')
+      const paused=await window.measure()
+      window.frame(0,'lip')
+      window.frame(t,'side')
+      return [paused,await window.measure()]
+    },Number(process.env.TIME||.85))
+    if(repeat.some(m=>JSON.stringify(m)!==JSON.stringify(audit)))throw Error('Replay mismatch')
     if(!(Math.abs(audit.error)<.0001*audit.expected))throw Error('Water balance failed')
   }
 }finally{await browser?.close();await server.close()}

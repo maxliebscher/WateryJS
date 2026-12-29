@@ -8,15 +8,17 @@ import {fallLight} from './plunge-light.js'
 export async function createCoupledCascade({renderer,spill,bed,
   riverBed=(x,z)=>spill.crest(x),inflow=t=>1.2*Math.max(0,spill.head(t)-spill.stage+.17),
   quality='high',river=40,pool=72}){
-  await renderer.init()
+  await renderer.init?.()
   if(!renderer.backend?.device)return createCascade({spill,bed})
   const {createDisplay}=await import('./plunge-display.js')
+  if(!['high','medium'].includes(quality))throw RangeError('Unknown cascade quality')
   const nx=Math.ceil(spill.width/.075-1e-8),cell=spill.width/nx
   const layers=6,rate=240,history=240,particles=quality==='high'?4096:2048
   if(cell<.05 || nx>512 || spill.stage-spill.level>3.5 ||
     ![river,pool].every(n=>Number.isInteger(n)&&n>=4&&n<=512))
     throw RangeError('Outside coupled cascade domain')
   const domain={spill,nx,cell,river,pool,rate,history,layers,particles}
+  const moving=inflow(0)>0
   const n=nx*river,m=nx*pool
   const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(n+(2+layers)*m))
   let wet=0,stored=0,supplied=0
@@ -33,7 +35,7 @@ export async function createCoupledCascade({renderer,spill,bed,
       if(!j&&h>0){wet++;terrain[k+1]=1}
       initial[k]=h
       stored+=initial[k]*cell*cell
-      if(j<river)initial[k+2]=h*1.2
+      if(j<river&&moving)initial[k+2]=h*1.2
     }
   }
   if(!wet)throw RangeError('Dry inlet')
@@ -63,7 +65,7 @@ export async function createCoupledCascade({renderer,spill,bed,
     entries.push({binding:8,visibility,storageTexture:{format:'rgba16float'}})
     const groupLayout=device.createBindGroupLayout({entries})
     const layout=device.createPipelineLayout({bindGroupLayouts:[groupLayout]})
-    const stages=await Promise.all(['reach','arrive','pool','bubbles','photons','extinction','publish','particles','prefix','scatter']
+    const stages=await Promise.all(['reach','arrive','pool','bubbles','photons','extinction','particles','publish','prefix','scatter']
       .map(entryPoint=>device.createComputePipelineAsync({layout,compute:{module,entryPoint}})))
     const uniform=buffer(stamps.byteLength,U.UNIFORM|U.COPY_DST)
     const floor=buffer(terrain.byteLength)
@@ -80,7 +82,7 @@ export async function createCoupledCascade({renderer,spill,bed,
       return device.createBindGroup({layout:groupLayout,entries})
     })
     queue.writeBuffer(floor,0,terrain)
-    const work=[n,nx*2,m,m*layers,m,nx*history,n+m+nx*history,particles,1,particles].map(x=>Math.ceil(x/64))
+    const work=[n,nx*2,m,m*layers,m,nx*history,particles,n+m+nx*history,1,particles].map(x=>Math.ceil(x/64))
     const commands=[null]
     function reset(){
       queue.writeBuffer(state[0],0,initial)
@@ -93,12 +95,18 @@ export async function createCoupledCascade({renderer,spill,bed,
     function update(seconds,camera){
       if(disposed)throw Error('Disposed cascade')
       const target=swashTick(seconds,rate)
+      if(target>0x7fffffff)throw RangeError('Cascade clock overflow')
       display.clock.value=target/rate
       if(target<tick)reset()
       camera.updateWorldMatrix(true,false)
       const v=camera.matrixWorldInverse.elements
       do{
         const count=Math.min(batch-1,target-tick),last=tick+count===target
+        for(let j=0;j<count;j++){
+          const a=j*stride/4
+          floats[a+1]=inflow((tick+j)/rate)/(wet*cell)
+          if(!(floats[a+1]>=0&&floats[a+1]<=2))throw RangeError('Invalid inflow')
+        }
         const encoder=device.createCommandEncoder()
         if(last)encoder.clearBuffer(energy)
         const pass=encoder.beginComputePass()
@@ -106,8 +114,6 @@ export async function createCoupledCascade({renderer,spill,bed,
           if(j===count&&!last)break
           const a=j*stride/4
           stamps[a]=j<count?tick:Math.max(0,tick-1)
-          floats[a+1]=j<count?inflow(tick/rate)/(wet*cell):0
-          if(!(floats[a+1]>=0&&floats[a+1]<=2))throw RangeError('Invalid inflow')
           floats[a+4]=v[2];floats[a+5]=v[6];floats[a+6]=v[10];floats[a+7]=v[14]
           pass.setBindGroup(0,groups[tick%2],offsets,j,1)
           for(let f=j<count?0:4;f<(j<count?4:10);f++){

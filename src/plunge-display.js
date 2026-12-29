@@ -12,7 +12,8 @@ fn water(t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32
   let warp=vec2f(sin(dot(q,vec2f(12.,7.))),sin(dot(q,vec2f(-17.,4.))));
   let a=q*vec2f(63.,mix(52.,9.,free))+warp*1.7;
   let b=vec2f(a.x+a.y,a.y-a.x*.6);
-  let detail=sin(a.x+cos(b.y))*.65+cos(b.x*.83+sin(a.y))*.35;
+  let eddy=sin(dot(q,vec2f(11.,6.))+sin(q.y*13.))*cos(dot(q,vec2f(-8.,17.)));
+  let detail=sin(a.x+cos(b.y)+eddy*3.)*.52+cos(b.x*.83+sin(a.y))*.27+eddy*.46;
   let rough=vec3f(detail,sin(b.y*1.6),cos(b.x+detail*2.));
   let micro=normalize(n+rough*(.045+.08*data.x+.065*free));
   let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
@@ -20,7 +21,8 @@ fn water(t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,coverage:f32,free:f32
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
   let sun=pow(max(0.,dot(r,normalize(vec3f(-.48,1.,-.28)))),160.);
   let light=.34+.66*mix(clamp(data.y,.72,1.22),data.y,free);
-  let scattering=1.-exp(-data.x*(3.+detail+22.*data.w*free));
+  let islands=mix(smoothstep(-.47,.38,eddy+.6*detail+data.x*.44),1.,free);
+  let scattering=1.-exp(-data.x*(1.+islands*2.3+detail+22.*data.w*free));
   let base=mix(vec3f(.019,.115,.121),vec3f(.18,.39,.39),free);
   let body=mix(base*light*(1.+detail*.087),sky,fresnel)+sun*light;
   let foam=vec3f(.8,.92,.93)*(.7+.24*abs(micro.y)+.11*detail)*light;

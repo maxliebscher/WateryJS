@@ -63,6 +63,7 @@ for(let i=-9;i<=9;i++){
   const x=i*.225
   rock(x,.22,-.43,.33,1.14+.09*Math.sin(i*7),.43+.06*Math.cos(i*13),true)
 }
+rock(1.12,1.18,-.21,.31,.31,.19,true)
 for(const s of stones)rock(...s,true)
 for(const side of [-1,1])for(let i=-6;i<9;i++)
   rock(side*(2.61+.16*Math.cos(i*5)),.04,i*.64,.77,
@@ -81,8 +82,14 @@ window.frame=(t,name)=>{
   if(params.has('film'))return renderer.domElement.toDataURL('image/png').split(',')[1]
 }
 window.measure=fall.measure
-window.stats=[fall.bufferBytes,fall.atlas.image.width,fall.atlas.image.height]
+window.stats=[renderer.backend.device.adapterInfo?.isFallbackAdapter,fall.bufferBytes,fall.atlas.image.width,fall.atlas.image.height]
 if(!params.has('film')){
-  const start=performance.now()
-  renderer.setAnimationLoop(()=>window.frame((performance.now()-start)/1000,params.get('camera')||'side'))
+  const view=params.get('camera')||'side'
+  let time=0,last=performance.now()
+  document.addEventListener('visibilitychange',()=>{last=performance.now()})
+  renderer.setAnimationLoop(now=>{
+    if(!document.hidden)time+=Math.max(0,now-last)/1000
+    last=now
+    window.frame(time,view)
+  })
 }

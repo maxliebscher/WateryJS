@@ -149,6 +149,12 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     p=vec4f(lane(i)+(hash(k+7)-.5)*dx,surface(i,j)-depth+dx*(offset-.5),
       startZ+f32(j)*dx,.006*smoothstep(.015,.25,gas.w));
   }
+  if(k>=D/4 && k<3*D/4 && p.w>0.){
+    // Project the sphere cross sections of secondary spray samples.
+    // The sample weight compensates for thinning at medium quality.
+    let opacity=3.141593*p.w*p.w*(4096./f32(D))/(dx*dx);
+    deposit(M*(1+slice(p.y))+project(p.xyz),opacity);
+  }
   drops[k]=p;
   atomicAdd(&energy[counts+bin(p.xyz)*groups+k/64],1u);
 }
@@ -164,7 +170,8 @@ fn scatter(@builtin(global_invocation_id) id:vec3u){
   let k=i32(id.x); let p=drops[k];let b=bin(p.xyz);
   var rank=i32(atomicLoad(&energy[counts+b*groups+k/64]));
   for(var j=k/64*64;j<k;j++){rank+=select(0,1,bin(drops[j].xyz)==b);}
-  textureStore(atlas,vec2i(rank%X,R+P+H+rank/X),p);
+  let scale=sqrt(4096./f32(D));
+  textureStore(atlas,vec2i(rank%X,R+P+H+rank/X),vec4f(p.xyz,p.w*scale));
 }
 `
 }
