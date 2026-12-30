@@ -1,8 +1,7 @@
 import {WebGPURenderer,MeshStandardNodeMaterial} from 'three/webgpu'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {createPlantGeometry,createSurfaceField,getSurfaceData} from 'weedsjs/geometry'
-import {piece,fractureData,outcrop} from 'geolojs'
-import {geometry} from 'geolojs/three'
+import {waterRocks,fractureData} from 'geolojs'
 import {uniform,attribute,positionLocal,texture,texture3D,vec3,vec4,bumpMap,positionWorld,normalWorld,wgslFn,positionWorldDirection} from 'three/tsl'
 import {Scene,PerspectiveCamera,HemisphereLight,DirectionalLight,Mesh,
   DoubleSide,BufferGeometry,BufferAttribute,DataTexture,Data3DTexture,LinearFilter,RepeatWrapping,RedFormat,PlaneGeometry,Raycaster,Vector3} from 'three'
@@ -21,24 +20,34 @@ const sun=new DirectionalLight(0xffd6a1,3.45)
 sun.position.set(-1.32,.82,.59)
 scene.add(sun)
 const spill=createSpillway({centre:0,width:4.2,start:0,stage:3.25,lip:x=>.067*Math.sin(x*5)+.043*Math.sin(13*x)})
-const stones=[[-.54,3.08,-1.2,.38,.55,.49],[.84,3.09,-.64,.27,.39,.33]]
+const stones=[[-.54,3.1,-1.2,.39,.5,.5],[.84,3.04,-.64,.31,.38,.38]]
 // Sample the same stone triangles that meet the water in the image.
 const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
-const obstacles=stones.map(([x,y,z,a,b,c],i)=>{
-  const g=geometry(piece({rock:'basalt',kind:'boulder',seed:984+i,size:[2*a,2*b,2*c],segments:24}))
-  // Flare the buried foot into the gravel. The same vertices are
-  // raycast by the flow solver and rasterized through the shallow film.
-  const v=g.attributes.position
-  for(let j=0;j<v.count;j++){
-    const depth=Math.max(0,Math.min(.31,3.32-y-v.getY(j)))
-    const apron=depth*depth*3.7
-    v.setX(j,v.getX(j)*(1+apron/a))
-    v.setZ(j,v.getZ(j)*(1+apron/c))
-  }
-  g.translate(x,y,z)
+// Both builders return indexed cells. Preserve the joints of each range,
+// including duplicated vertices on the two sides of a fracture.
+const site=place=>waterRocks({place,seed:463,lod:'mid'}).site.cells[0]
+const gorge=site('gorge'),shore=site('coast')
+const cobbles=shore.ranges.filter(r=>r.id.startsWith('pocket/')).sort((a,b)=>b.vertices-a.vertices)
+function section(cell,id){
+  const r=typeof id==='string'?cell.ranges.find(r=>r.id===id):id
+  const g=new BufferGeometry()
+  const xyz=cell.positions.slice(3*r.vertex,3*(r.vertex+r.vertices))
+  g.setAttribute('position',new BufferAttribute(xyz,3))
+  // Keep the original material coordinates when a slab is moved.
+  const source=cell.rockPositions??cell.positions
+  g.setAttribute('strata',new BufferAttribute(source.slice(3*r.vertex,3*(r.vertex+r.vertices)),3))
+  const indices=cell.indices.slice(r.start,r.start+r.count).map(i=>i-r.vertex)
+  g.setIndex(new BufferAttribute(indices,1))
   g.computeVertexNormals()
-  return new Mesh(g)
-})
+  return g
+}
+function fit(g,x,y,z,a,b,c){
+  g.center()
+  const size=g.boundingBox.getSize(new Vector3())
+  return g.scale(2*a/size.x,2*b/size.y,2*c/size.z).translate(x,y,z)
+}
+const pebble=(i,...bounds)=>fit(section(shore,cobbles[i]).rotateY(i*2.39),...bounds)
+const obstacles=stones.map((bounds,i)=>new Mesh(pebble(i?9:10,...bounds)))
 // The high teeth are local to the crest. Carrying them up the full
 // reach creates lengthwise dry strips through the shallows.
 function channel(x,z){
@@ -104,12 +113,12 @@ fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
   let grainy=tones.w;
   let damp=1.-smoothstep(.76,2.44,abs(p.z-.6)+.28*abs(p.y-1.5));
   let apron=1.-smoothstep(.25,1.18,abs(p.y-.68+.53*(tones.x-.5)));
-  let moss=damp*apron*(.32+.68*apron)*smoothstep(.72,1.17,a+.49*n.y+.15*grainy+.32*apron);
+  let moss=(1.-smoothstep(1.91,2.52,abs(p.x)))*damp*apron*(.32+.68*apron)*smoothstep(.72,1.17,a+.49*n.y+.15*grainy+.32*apron);
   let base=vec3f(.146,.141,.129)*(.16+a*.57+.49*grainy);
   return mix(base,vec3f(.051,.101,.017)*a,moss)*(.63+.37*smoothstep(.0,1.4,p.y));
 }
 `)
-const stone=new MeshStandardNodeMaterial()
+const stone=new MeshStandardNodeMaterial({side:DoubleSide})
 const tones=vec4(grain(3.13),grain(11.9),grain(43.7),grain(167.3))
 stone.colorNode=mineral(positionWorld,normalWorld,tones)
 const wet=wgslFn(`
@@ -135,75 +144,46 @@ const cracks=new DataTexture(fractureData(512,517),512,512)
 cracks.wrapS=cracks.wrapT=RepeatWrapping
 cracks.minFilter=cracks.magFilter=LinearFilter
 cracks.needsUpdate=true
-const relief=texture(cracks,positionWorld.xy.add(positionWorld.z.mul(.69)).mul(.64))
+const strata=attribute('strata','vec3')
+const relief=texture(cracks,strata.xy.add(strata.z.mul(.69)).mul(.38))
 const seams=wgslFn(`
 fn bedding(p:vec3f,rough:f32,chips:f32)->f32{
-  let depth=dot(p,vec3f(.53,3.8,-.81));
+  let depth=dot(p,vec3f(-.061,1.14,.017));
   let h=depth+.27*sin(1.7*depth)+.35*rough+.06*chips;
   let fracture=.56+.44*sin(17.2*floor(h)+p.x+.73*p.z);
   let seam=abs(fract(h)-.5);
   let shallow=abs(fract(h*3.17+.18*rough)-.5);
   return (1.-smoothstep(.0,.089,seam))*fracture*smoothstep(.15,.55,rough)*(.25+.75*chips)+
     .16*(1.-smoothstep(.0,.11,shallow))*rough;
-}`)(positionWorld,tones.x,grain(27.5))
+}`)(strata,tones.x,grain(27.5))
 stone.colorNode=stone.colorNode.mul(seams.mul(-.61).add(1))
 stone.colorNode=stone.colorNode.mul(relief.r.mul(-.69).add(1).add(relief.g.mul(.34)))
-stone.normalNode=bumpMap(relief.g.sub(relief.r).sub(seams).add(grain(57).mul(.52)),wet.mul(-.64).add(.89))
+stone.normalNode=bumpMap(relief.g.sub(relief.r).sub(seams).add(grain(57).mul(.52)),wet.mul(-.28).add(.41))
 const blocks=[],tufts=[],shelves=[]
-let serial=0
-function rock(x,y,z,a,b,c,round=false){
-  const bank=Math.abs(x)>1.65 && z>=-.1 && z<2.8 && y<3.6
-  const segments=bank?32:a<.45||z<-.5||z>3.1||y>3.6?16:24
-  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.32,segments}))
-  const vertices=g.attributes.position
-  for(let i=0;i<vertices.count;i++){
-    const u=vertices.getX(i),v=vertices.getY(i),w=vertices.getZ(i)
-    const cut=.041*Math.sin(7*u+4*w+v+serial)*Math.cos(3*v+5*w-u)+.012*Math.cos(23*w+21*u-19*v+serial)
-    const q=13*u+21*w+9*v+serial
-    const split=Math.abs(Math.sin(q+1.6*Math.cos(12*v-7*w)))
-    const ledge=cut+(bank ? .27:1)*(.029*(split-.6)-.038*Math.exp(-19*split))
-    // Cut into both exposed faces at bedding joints.
-    const h=.53*(x+u)+3.8*(y+v)-.81*(z+w)+.04*Math.sin(13*u+17*w)
-    const layer=h+.27*Math.sin(1.7*h)+.17
-    const notch=round?0:(bank ? .024 : .059)*Math.exp(-9*Math.abs(layer-Math.floor(layer)-.5))
-    vertices.setXYZ(i,u+ledge-Math.tanh(7*u)*notch,v+cut*.48,w+ledge-Math.tanh(7*w)*notch)
-  }
-  if(bank){
-    // Smooth only short edges. The large bedding breaks keep their form.
-    const index=g.index.array,sum=new Float32Array(4*vertices.count)
-    for(let i=0;i<index.length;i++){
-      const k=index[i],other=index[i%3===2?i-2:i+1]
-      sum[4*k]+=vertices.getX(other)
-      sum[4*k+1]+=vertices.getY(other)
-      sum[4*k+2]+=vertices.getZ(other)
-      sum[4*k+3]++
-    }
-    for(let i=0;i<vertices.count;i++){
-      const count=sum[4*i+3]
-      if(!count)continue
-      for(let j=0;j<3;j++){
-        const d=sum[4*i+j]/count-vertices.array[3*i+j]
-        vertices.array[3*i+j]+=.57*Math.max(-.057,Math.min(.057,d))
-      }
-    }
-  }
-  g.computeVertexNormals()
-  blocks.push(g.translate(x,y,z))
-  if(y>.05&&y<1.6&&z>.25&&z<2.5&&Math.abs(x)>1.5&&Math.abs(x)<2.35){
-    const carpet=createSurfaceField({geometry:g,spacing:.055,seed:337+serial,species:'cushionMoss',
-      coverage:.62,habitatAt:(x,y,z,n)=>({density:n.y>.19&&y>.31&&Math.abs(x)>1.59?.83:.015,moisture:.79})})
-    const data=getSurfaceData(carpet,{lod:'mid'})
-    const {position,root}=data.attributes
-    for(let i=0;i<position.length;i++)position[i]=root[i]+.47*(position[i]-root[i])
-    const patch=new BufferGeometry().setIndex(new BufferAttribute(data.index,1))
-    for(const key of ['position','normal','color','layer'])
-      patch.setAttribute(key,new BufferAttribute(data.attributes[key],key==='layer'?4:3))
-    tufts.push(patch)
-  }
+const walls=section(gorge,'face').scale(.399,.275,.52).translate(0,0,-5.3)
+const backing=section(shore,'face').scale(.24,.17,.22).translate(0,-.8,-2.12)
+const floor=new PlaneGeometry(32,28).rotateX(-Math.PI/2).translate(0,-.7,1.9)
+floor.deleteAttribute('uv')
+floor.setAttribute('strata',floor.attributes.position.clone())
+const farWall=section(shore,'face').scale(.23,.24,.31).rotateY(Math.PI).translate(0,-.81,8.48)
+blocks.push(walls,backing,floor,farWall)
+const banks=[]
+function bank(index,...bounds){
+  const g=pebble(index,...bounds)
+  blocks.push(g)
+  banks.push(new Mesh(g,stone))
 }
-rock(0,-1.1,1,7,.4,7)
-rock(0,.68,-1.8,2.6,1.42,1.52)
-for(let j=-5;j<=5;j++)rock(j*.57,.04,5.64,.71,.3+.2*Math.cos(j*11),.56,true)
+function grow(g,serial){
+  const carpet=createSurfaceField({geometry:g,spacing:.055,seed:337+serial,species:'cushionMoss',
+    coverage:.46,habitatAt:(x,y,z,n)=>({density:n.y>.19&&y>.31&&Math.abs(x)>1.59&&Math.abs(x)<2.13?.72:0,moisture:.79})})
+  const data=getSurfaceData(carpet,{lod:'mid'})
+  const {position,root}=data.attributes
+  for(let i=0;i<position.length;i++)position[i]=root[i]+.47*(position[i]-root[i])
+  const patch=new BufferGeometry().setIndex(new BufferAttribute(data.index,1))
+  for(const key of ['position','normal','color','layer'])
+    patch.setAttribute(key,new BufferAttribute(data.attributes[key],key==='layer'?4:3))
+  if(data.index.length)tufts.push(patch)
+}
 const ledge=new PlaneGeometry(4.8,3.8,144,72)
 ledge.rotateX(-Math.PI/2)
 const positions=ledge.attributes.position
@@ -219,6 +199,7 @@ for(let i=0;i<wall.count;i++){
   wall.setXYZ(i,x,spill.crest(x)-.012+(wall.getY(i)>0?0:-3.6),spill.lipZ(x)-.003)
 }
 face.computeVertexNormals()
+face.setAttribute('strata',wall.clone())
 // A granular bed stays visible through the shallow upper reach.
 const gravel=new MeshStandardNodeMaterial({roughness:.72})
 gravel.colorNode=wgslFn(`
@@ -228,8 +209,6 @@ fn floorColor(tones:vec4f)->vec3f{
   return base*(.59+.69*tones.z+.17*tones.w);
 }`)(tones)
 scene.add(new Mesh(ledge,gravel),new Mesh(face,stone))
-for(let j=0;j<6;j++)for(let i=-3;i<=3;i++)
-  rock(i*.73+.19*Math.sin(j*4),.28+j*.436,-.41,.63,.36,.48+.14*Math.sin(i*9+j))
 // Match the gravel normal at the buried intersection. Blending albedo
 // alone leaves a sharp line where a steep boulder meets a sunlit bed.
 for(const obstacle of obstacles){
@@ -247,48 +226,38 @@ for(const obstacle of obstacles){
   obstacle.material.dispose()
 }
 for(const side of [-1,1]){
-  for(let i=-4;i<5;i++)for(let j=0;j<5;j++){
-    const slope=3.05-i*.69+j*.17
-    rock(side*(2.83+.23*Math.cos(i*7+j)),j*slope*.24,i*.86,.93,.21+slope*.16,.98)
+  const slab=fit(section(gorge,'slab/'+side).rotateY(Math.PI/2),side*1.72,1.14-side*.07,.97,.66,.21,.61)
+  shelves.push(new Mesh(slab,stone))
+  blocks.push(slab)
+  grow(slab,side)
+  const foot=fit(section(gorge,'slab/'+side).rotateY(1.59),side*1.98,.37,.71,.81,.8,.69)
+  banks.push(new Mesh(foot,stone))
+  blocks.push(foot)
+  for(let i=0;i<8;i++){
+    const scale=.34+.14*Math.cos(i*3+side)
+    bank(12+i*2+(side+1)/2,side*(2.08+.085*Math.sin(5*i)),.017,i*.58,scale,.22+scale*.35,.49)
   }
-  for(let i=0;i<9;i++){
-    const scale=.18+.19*Math.sin(i*17)**2
-    rock(side*(2.18+.28*Math.sin(i*7)),.15+.09*Math.sin(i*5),i*.36,scale,.17,scale*.86,true)
-  }
-  // Match a detached block to its own cut face. Open the joint toward
-  // the stream without moving the procedural boulders at the crest.
-  const wall=outcrop({rock:'granite',form:'wall',cut:true,lod:'mid',seed:574,
-    detach:{source:[0,1.8,1.15],size:[1.4,1.4,1.7]}})
-  for(const part of [wall,wall.detached]){
-    const g=geometry(part)
-    if(part===wall.detached)g.rotateX(.067).translate(.046,-.093,.24)
-    g.scale(.39,.73,.46).rotateY(-side*1.63).rotateZ(side*.072)
-      .translate(side*2.88,.17,2.52)
-    g.computeVertexNormals()
-    blocks.push(g)
-  }
-  rock(side*1.96,.084,2.29,.34,.23,.49,true)
-  rock(side*1.91,.042,1.08,.44,.28,.61,true)
-  rock(side*1.89,3.23,-.16,.47,.42,.49,true)
-  rock(side*2.08,3.04,-.96,.51,.56,1.31)
-  rock(side*2.08,3.07,-2.14,.42,.48,1.12,true)
-  rock(side*1.78,1.13-side*.07,.72,.65,.24,.62)
-  shelves.push(new Mesh(blocks.at(-1),stone))
-  rock(side*1.51,.46,.46,.52,.33,.65,true)
+  // Embed the outer lip in the same bedding as the ledge. Sample
+  // the buttress as part of the upstream bank.
+  const spur=fit(section(gorge,'slab/'+side).rotateZ(side*1.48),
+    side*2.29,2.18,-.34,.57,1.35,.96)
+  blocks.push(spur)
+  obstacles.push(new Mesh(spur,stone))
 }
-// Screen the upstream end and the far corner of the crest from grazing views.
-rock(-1.88,3.18,-.34,.62,.49,.59)
-rock(-.89,3.22,-3.04,1.44,.59,.48)
-rock(.96,3.28,-3.18,1.13,.77,.62)
-for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
-// Back the undercut shelf. Otherwise the horizontal slot exposes a
-// rectangular strip of spray through the front face from water level.
-rock(1.59,.795,.68,.53,.26,.40)
+// Screen the upstream limit and the far bank.
+blocks.push(pebble(3,-.89,3.22,-3.04,1.44,.59,.48),pebble(4,.96,3.28,-3.18,1.13,.77,.62))
+for(let j=-4;j<=4;j++)bank(41+j,j*.59,.01,5.63,.65,.38,.55)
+function basinBed(x,z){
+  if(Math.abs(x)<1.16&&z<5.05)return -.7
+  ray.ray.origin.set(x,1.29,z)
+  return Math.max(-.7,ray.intersectObjects(banks,false)[0]?.point.y??-.7)
+}
 // Sample only the existing contact surfaces at startup. A running
 // envelope lets a stream bridge a recess without passing through stone.
 const faces=[]
 for(const block of blocks){
   block.computeBoundingBox()
+  if(block===walls||block===backing||block===farWall)continue
   const b=block.boundingBox
   if(b.max.z>.6&&b.min.z<1.7&&b.min.y<1.7&&b.max.y>.12)faces.push(new Mesh(block,stone))
 }
@@ -304,19 +273,20 @@ const lanes=Math.ceil(spill.width/.075-1e-8),pitch=spill.width/lanes
 for(let i=0;i<lanes;i++){
   const x=spill.centre+(i+.5)*pitch-spill.width/2
   if(Math.abs(x)<.94)continue
-  let top=0,front=0
-  for(let j=0;j<=32;j++){
+  let top=0,front=0,rim=0
+  for(let j=0;j<=39;j++){
     const z=.31+j*.035
-    // Include a half-cell footprint where a lane straddles the rock.
-    ray.ray.origin.set(x+Math.sign(x)*.48*pitch,2,z)
+    // Retain the last wet elevation separately from the top of the slab.
+    ray.ray.origin.set(x,2,z)
     const hit=ray.intersectObjects(shelves,false)[0]
     if(!hit)continue
     top=Math.max(top,hit.point.y)
+    rim=hit.point.y
     front=z
   }
-  if(front>.65)ledges.push({left:x-.49*pitch,right:x+.49*pitch,top:top+.032,front:front+.045,profile})
+  if(front>.65)ledges.push({left:x-.49*pitch,right:x+.49*pitch,top:top+.009,rim:rim+.009,front:front+.014,profile})
 }
-const fall=await createCoupledCascade({renderer,spill,quality:params.get('quality')||'high',bed:()=>-.7,riverBed,
+const fall=await createCoupledCascade({renderer,spill,quality:params.get('quality')||'high',bed:basinBed,riverBed,
   ledges,
   inflow:t=>.84+.37*Math.sin(t*2.7)})
 if(!fall.object)throw Error('This capture requires WebGPU')
@@ -334,25 +304,36 @@ scene.add(canyon)
 const moss=new MeshStandardNodeMaterial({vertexColors:true,alphaTest:.35,color:0x87988a,roughness:.92})
 moss.opacityNode=attribute('layer','vec4').x.mul(grain(125).mul(.57).add(.64))
 moss.normalNode=bumpMap(grain(171),.29)
-scene.add(new Mesh(mergeGeometries(tufts),moss))
+if(tufts.length)scene.add(new Mesh(mergeGeometries(tufts),moss))
 for(const g of tufts)g.dispose()
 // Locate exposed crevices on the actual bank, keeping the roots embedded.
 const fronds=[],wind=uniform(0)
-for(const side of [-1,1])for(let i=0;i<11;i++){
-  const z=.23+i*.259+.113*Math.cos(i*17+side)
-  ray.ray.origin.set(side*1.35,1.37+.74*Math.sin(i*2.7+side),z)
-  ray.ray.direction.set(side,-.62,0).normalize()
-  const contact=ray.intersectObject(canyon,false).find(hit=>hit.point.y>.12&&Math.abs(hit.point.x)>1.63)
-  if(!contact)continue
-  for(let j=0;j<3;j++){
-    const g=createPlantGeometry('ostrichFern',{variant:(i+j)%3,lod:'stand'})
-    const size=(.132+.162*Math.cos(i*1.71+side)**2)*(1-.18*j)
-    g.scale(size,size,size).rotateY(7*i+2.35*j).rotateZ(side*(.33+.31*j))
+for(const side of [-1,1]){
+  const cracks=[]
+  ray.ray.direction.set(side,0,0)
+  function distance(y,z){
+    ray.ray.origin.set(side*1.48,y,z)
+    return ray.intersectObject(canyon,false)[0]?.distance??Infinity
+  }
+  for(let i=0;i<25;i++){
+    const z=.23+(i%5)*.51+.08*Math.cos(i*17+side)
+    const y=.42+Math.floor(i/5)*.39+.14*Math.sin(i+side)
+    const d=distance(y,z)
+    if(d>1.16)continue
+    const ledge=d-distance(y-.13,z)
+    const joint=d-Math.min(distance(y+.13,z),distance(y,z+.12))
+    if(ledge>.012&&joint>.009)cracks.push({x:side*(1.48+d),y,z,score:Math.min(ledge,joint)})
+  }
+  cracks.sort((a,b)=>b.score-a.score)
+  for(const [i,root] of cracks.slice(0,3).entries()){
+    const g=createPlantGeometry('ostrichFern',{variant:(i+1+side)%3,lod:'stand'})
+    const size=.16+.18*Math.cos(4.3*root.z+root.y)**2
+    g.scale(size,size,size).rotateY(7*root.y+2.35*root.z).rotateZ(side*(.21+.34*i))
     const pos=g.attributes.position,weight=new Float32Array(pos.count)
     for(let k=0;k<weight.length;k++)
       weight[k]=Math.min(1,Math.hypot(pos.getX(k),pos.getY(k),pos.getZ(k))/.34)**2
     g.setAttribute('flex',new BufferAttribute(weight,1))
-    fronds.push(g.translate(contact.point.x+.035*side,contact.point.y-.03,z+.038*j))
+    fronds.push(g.translate(root.x+side*.009,root.y-.008,root.z))
   }
 }
 if(fronds.length){

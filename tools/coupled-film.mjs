@@ -61,7 +61,7 @@ try{
   page.on('pageerror',e=>{console.error(e);failure=e.message})
   const url=server.resolvedUrls.local[0]+'examples/coupled.html?film&width='+width+(software?'&quick':'')
   async function load(tier){
-    await page.goto(url+'&quality='+tier)
+    await page.goto(url+'&quality='+tier,{timeout:120000})
     if(failure)throw Error(failure)
     await page.waitForFunction(()=>window.stats||window.captureError,null,{timeout:120000})
     const error=await page.evaluate(()=>window.captureError)
