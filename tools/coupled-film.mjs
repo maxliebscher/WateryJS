@@ -1,6 +1,7 @@
+import {resolve} from 'node:path'
 import {chromium} from 'playwright'
 import {createServer} from 'vite'
-import {mkdir,writeFile} from 'node:fs/promises'
+import {mkdir,readFile,writeFile} from 'node:fs/promises'
 
 function summarize(rows){
   const summary={}
@@ -36,8 +37,10 @@ const software=process.argv.includes('--software')
 const timingOnly=process.argv.includes('--timings-only')
 const study=process.argv.includes('--side')
 const motion=study&&process.argv.includes('--motion')
-const width=motion?512:software&&timingOnly?320:software?864:1920
+const reference=process.argv.find(a=>a.startsWith('--compare='))?.slice(10)
+const width=motion?512:process.argv.includes('--native')?1920:software&&timingOnly?320:software?864:1920
 const dir=process.argv.slice(2).find(arg=>!arg.startsWith('--'))||'fall-frames'
+if(reference&&resolve(reference)===resolve(dir))throw Error('Use a separate output directory for comparisons')
 const tiers=['high','medium','low']
 const quality=tiers.find(q=>process.argv.includes('--'+q))||'high'
 const server=await createServer({server:{host:'127.0.0.1'}})
@@ -86,12 +89,58 @@ try{
         }
       }
       const compute=result.available?computeBudget(summary):null
-      report.tiers[tier]={...info,...result,summary,byCamera,compute}
+      const belowTarget=result.available&&tier==='high'
+        ?Object.values(byCamera.batched).every(view=>view.sumMs.median<3):null
+      report.tiers[tier]={...info,...result,summary,byCamera,compute,belowTarget:software?null:belowTarget}
       if(compute)console.log(tier,'compute median (ms)',compute.productionMs.median,
         'diagnostic shares (%)',compute.diagnosticPercent)
       console.log(tier,result.available?'timestamps collected':result.reason)
       await writeFile(dir+'/gpu-times.json',JSON.stringify(report,null,2))
     }
+  }
+  // Pixel comparisons use the actual encoded frames. No zoom, second
+  // simulation or readback inside a timestamp interval.
+  const comparisons=[]
+  async function compare(frame,name){
+    const paths=['side','pool'].map(view=>'/'+view+'/'+name)
+    const inputs=reference?[...paths.map(p=>reference+p),...paths.map(p=>dir+p)]:paths.map(p=>dir+p)
+    const files=await Promise.all(inputs.map(path=>readFile(path,'base64')))
+    const result=await page.evaluate(async files=>{
+      const canvas=document.createElement('canvas')
+      const metrics=[]
+      let sourceWidth,sourceHeight
+      for(let i=0;i<files.length;i++){
+        const image=new Image()
+        image.src='data:image/png;base64,'+files[i]
+        await image.decode()
+        const w=image.width,h=image.height
+        const a=Math.round(w*.42),b=Math.round(h*.58)
+        if(!i){
+          sourceWidth=w;sourceHeight=h
+          canvas.width=a*files.length;canvas.height=b
+        }
+        if(w!==sourceWidth||h!==sourceHeight)throw Error('Use matching capture resolutions')
+        const ctx=canvas.getContext('2d',{willReadFrequently:true})
+        const x=Math.round(w*(i%2 ? .436 : .341)),y=Math.round(h*(i%2 ? .145 : .238))
+        ctx.drawImage(image,x,y,a,b,a*i,0,a,b)
+        const pixels=ctx.getImageData(a*i,0,a,b).data
+        let white=0,edge=0,change=0
+        const prior=i>=2?ctx.getImageData(a*(i-2),0,a,b).data:null
+        for(let j=0;j<pixels.length;j+=4){
+          const l=(pixels[j]+2*pixels[j+1]+pixels[j+2])/4
+          if(l>220)white++
+          if((j/4)%a)edge+=Math.abs(l-(pixels[j-4]+2*pixels[j-3]+pixels[j-2])/4)
+          if(prior)change+=Math.abs(l-(prior[j]+2*prior[j+1]+prior[j+2])/4)
+        }
+        metrics.push({view:i%2?'pool':'side',reference:i<files.length-2,x,y,width:a,height:b,
+          brightFraction:white/(a*b),horizontalContrast:edge/((a-1)*b),meanAbsoluteDifference:prior?change/(a*b):null})
+      }
+      return {metrics,png:canvas.toDataURL('image/png').split(',')[1]}
+    },files)
+    await mkdir(dir+'/near',{recursive:true})
+    await writeFile(dir+'/near/'+name,Buffer.from(result.png,'base64'))
+    comparisons.push({frame,metrics:result.metrics})
+    await writeFile(dir+'/near/comparison.json',JSON.stringify({quality,width,comparisons},null,2))
   }
   if(!timingOnly){
     console.log(await load(quality))
@@ -101,7 +150,9 @@ try{
       const data=await page.evaluate(([t,view])=>window.frame(t,view),[(software?Number(process.env.TIME||2.4):3)+i/(motion?3.5:30),name])
       if(failure)throw Error(failure)
       if(!data)throw Error('Missing capture')
-      await writeFile(dir+'/'+name+'/'+String(i).padStart(4,'0')+'.png',Buffer.from(data,'base64'))
+      const file=String(i).padStart(4,'0')+'.png'
+      await writeFile(dir+'/'+name+'/'+file,Buffer.from(data,'base64'))
+      if(name==='pool'&&(i%60===0||i===299))await compare(i,file)
       if(failure)throw Error(failure)
     }
     if(software&&!study){
