@@ -14,16 +14,19 @@ fn curtain(q:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: text
   let air=water.x;
   let age=water.z;
   let x=family.x;
-  let warp=filament(vec2f(x*26.,q.y*36.));
-  let fray=filament(vec2f(x*79.+1.2*warp,q.y*71.)+.53*family.z+.65*warp);
-  let fibre=filament(vec2f(x*187.+1.6*fray,q.y*132.)+.39*fray);
+  let warp=filament(vec2f(x*26.,q.y*25.));
+  let fray=filament(vec2f(x*79.+.71*warp,q.y*52.)+.53*family.z+.65*warp);
+  let fibre=filament(vec2f(x*187.+.92*fray,q.y*96.)+.39*fray);
   let fine=1.-smoothstep(.002,.008,fwidth(x));
-  let relief=family.y+.35*fray+.23*fibre*fine+.21*warp;
+  let relief=family.y+.27*fray+.17*fibre*fine+.21*warp;
   let stretch=smoothstep(.06,.68,age);
   let breakup=smoothstep(.05,.81,air);
   let mass=.79+relief-.55*breakup*stretch;
   let aa=clamp(fwidth(mass),.022,.19);
-  let opening=mix(1.,smoothstep(-aa,aa+.09,mass),breakup);
+  // Fine tears modulate transmission before they cut a hole through
+  // a rope. Only a sustained deficit across the bundle opens a gap.
+  let thread=.24+family.y+.19*warp+.11*family.z;
+  let opening=mix(1.,smoothstep(-aa-.06,aa+.08,max(mass,thread)),breakup);
   let mask=coverage*opening*smoothstep(.0,.043,gap);
   if(mask<.001){discard;}
   let depth=water.w*clamp(1.+relief,.035,1.8);
@@ -32,7 +35,12 @@ fn curtain(q:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: text
   let light=clamp(.65*lit+.35*water.y,0.,1.);
   let sky=vec3f(.46,.555,.603)*(.69+.56*ridge);
   let sun=vec3f(.76,.625,.47)*light*(.32+.67*ridge+.23*family.z);
-  let scatter=(sky+sun)*(.82+.24*fray+.16*fibre*fine);
+  // Roll off the peak before compositing. Preserve colour ratios and
+  // leave room for the narrow specular reflection of the sun.
+  let radiance=(sky+sun)*(.83+.24*fray+.16*fibre*fine);
+  let peak=max(radiance.x,max(radiance.y,radiance.z));
+  let excess=max(0.,peak-.61);
+  let scatter=radiance*(1.-excess/peak*(1.-1./(1.+2.45*excess)));
   let dims=vec2f(textureDimensions(scene));
   let bend=vec2f(family.z+.49*fray,.31*fibre)*min(.021,.12*depth);
   let sample=vec2i(clamp((uv+bend)*dims,vec2f(0),dims-1.));
