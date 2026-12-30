@@ -151,12 +151,18 @@ fn descent(t:f32)->f32{return g*(t-travel(t))/.34;}
 // Path coordinates (z, y) and their time derivatives. Distance dropped
 // by the free jet parametrises the detour, keeping the landing tick exact.
 // The run consumes at most 43% of the remaining flight distance.
+// Surface adhesion diverts the normal momentum of shallow marginal
+// trickles after release. Preserve the measured discharge and launch head.
+fn peel(i:i32,a:vec4f)->f32{
+  let bank=1.-smoothstep(0.,.52,dx*(.5+f32(min(i,X-1-i))));
+  return a.w*(1.-.86*bank*(1.-smoothstep(.012,.097,a.x/max(.001,a.w))));
+}
 fn contactZ(i:i32,a:vec4f)->f32{
   let top=bed[i].w;
   let estimate=sqrt(2.*max(0.,a.y-top)/g);
   let guess=estimate*(1.+.34*estimate/6.);
   let contact=guess+(a.y-top-descent(guess))/max(.001,g*travel(guess));
-  return bed[i].z+a.w*travel(contact);
+  return bed[i].z+peel(i,a)*travel(contact);
 }
 // A fast launch can clear the entire ledge. Such parcels still land
 // in their source column, even if neighbours drain into a notch.
@@ -171,7 +177,8 @@ fn outlet(i:i32,a:vec4f)->i32{
 fn path(i:i32,a:vec4f,t:f32)->vec4f{
   let f=travel(t);
   let y=a.y-descent(t);
-  let free=vec4f(bed[i].z+a.w*f,y,a.w*(1.-.34*f),-g*f);
+  let speed=peel(i,a);
+  let free=vec4f(bed[i].z+speed*f,y,speed*(1.-.34*f),-g*f);
   let top=bed[i].w;
   if(top<=level || top>=a.y || y>top){return free;}
   let start=contactZ(i,a);

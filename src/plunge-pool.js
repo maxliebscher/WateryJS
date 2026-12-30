@@ -58,10 +58,12 @@ fn collect(column:i32){
         let pulse=.09+1.47*tuft+.35*field(i,birth,38.);
         let packet=a.x*vec4f(1,p.z,v*pulse,min(1.,a.z+.035*v*v));
         strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
-        // Linear subcell landing convolved with a compact binomial kernel.
+        // Widen the unit-sum landing kernel with vertical arrival speed.
         // Fold off-grid weights back onto the wall. Sum remains exactly one.
+        let s=smoothstep(1.,8.,v);
+        let kernel=array<f32,3>(12.-6.*s,2.+2.*s,s);
         for(var d=-2;d<=2;d++){
-          let weight=array<f32,5>(1,4,6,4,1)[d+2]/16.;
+          let weight=kernel[abs(d)]/16.;
           landed[clamp(row+d,0,P-1)]+=packet*(1.-fract(z))*weight;
           landed[clamp(row+d+1,0,P-1)]+=packet*fract(z)*weight;
         }
@@ -105,7 +107,7 @@ fn poolCell(k:i32){
   // Surface outflow points away from local upwellings. Use the previous
   // tick on both sides so every face sees the same impulse.
   let spread=vec2f(old[W+l].w-old[W+r].w,old[W+u].w-old[W+d].w);
-  let drift=s.yz/max(.001,s.x)+.58*plume.xz+.85*spread+vec2f(0,.59*wake+.31*old[F+k].x);
+  let drift=s.yz/max(.001,s.x)+.58*plume.xz+1.14*spread+vec2f(0,.77*wake+.38*old[F+k].x);
   let vel=vec2f(select(drift.x,0.,i==0||i==X-1),select(drift.y,0.,j==0));
   material(N+k,i,j,P,vel/(1.+3.*old[W+k].w));
   let foam=old[F+k];
@@ -121,13 +123,13 @@ fn poolCell(k:i32){
   // A uniform displacement has zero Laplacian. Restore this mode too,
   // otherwise transient forcing leaves a broad permanent mound.
   let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+14.*pulse-20.*wave.x))/(1.+dt*3.2);
-  let boil=mix(wave.w,smoothstep(.047,.69,jet.z)+.18*rise,dt*22.);
+  let boil=mix(wave.w,smoothstep(.12,1.14,jet.z)+.18*rise,dt*22.);
   next[W+k]=vec4f(wave.x+dt*vertical,vertical,mix(wave.z,jet.z,dt*4.),boil);
   let bank=1.-smoothstep(0.,.39,dx*f32(min(i,X-1-i)));
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
   let diffusion=old[F+l].xw+old[F+r].xw+old[F+u].xw+old[F+d].xw-4.*foam.xw;
-  let source=vec2f(rise*6.8+jet.z*5.45*smoothstep(.025,.35,jet.z),foam.x);
-  let froth=max(vec2f(0),(foam.xw+dt*(adv/dx+source+4.3*diffusion))/(1.+dt*(.73-.38*bank+.35*stretch)));
+  let source=vec2f(rise*6.8+jet.z*4.6*smoothstep(.025,.35,jet.z),foam.x);
+  let froth=max(vec2f(0),(foam.xw+dt*(adv/dx+source+3.1*diffusion))/(1.+dt*(.81-.38*bank+.46*stretch)));
   let keep=select(0.,1./max(1.,froth.x),a.x>.001);
   next[F+k]=vec4f(froth.x*keep,max(foam.y-dt*.42,min(1.,jet.z)),foam.z+dt*dx*out.x,froth.y*keep);
 }

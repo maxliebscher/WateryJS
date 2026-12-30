@@ -316,19 +316,39 @@ test('wall reaction and head limiting redistribute a steep pulse without losing 
   }
 })
 
+function footprint(speed){
+  const u=Math.max(0,Math.min(1,(speed-1)/7))
+  const f=u*u*(3-2*u)
+  return [f,2+2*f,12-6*f,2+2*f,f]
+}
+
+test('deeper falls accelerate and distribute the same volume over a wider footprint',()=>{
+  let speed=0,variance=0
+  for(const time of [.14,.31,.56,.82]){
+    const p=flight(.19,1.1,time)
+    const vertical=9.81*(-Math.expm1(-.34*time)/.34)
+    const weights=footprint(vertical)
+    const moment=weights.reduce((sum,w,i)=>sum+w*(i-2)**2,0)/16
+    assert.ok(p.speed>speed && moment>variance)
+    assert.ok(Math.abs(p.speed*p.thickness-.19)<1e-12)
+    speed=p.speed
+    variance=moment
+  }
+})
+
 test('folded jet footprint conserves off-centre packets at all four corners',()=>{
   const n=8
   const edge=i=>Math.max(0,Math.min(n-1,i))
-  for(const x of [0,3,n-1])for(const z of [0,.37,4.7,n-1.08]){
+  for(const speed of [1,4,8])for(const x of [0,3,n-1])for(const z of [0,.37,4.7,n-1.08]){
     const a=new Float64Array(n*n)
-    for(const [d,b] of [1,4,6,4,1].entries()){
+    for(const [d,b] of footprint(speed).entries()){
       const f=z%1
       a[x+n*edge(Math.floor(z)+d-2)]+=b*(1-f)/16
       a[x+n*edge(Math.floor(z)+d-1)]+=b*f/16
     }
     const field=a.map((v,k)=>(2*v+(k%n?a[k-1]:v)+(k%n===n-1?v:a[k+1]))/4)
     assert.ok(Math.abs(field.reduce((a,b)=>a+b)-1)<1e-12)
-    assert.ok(Math.max(...field)<.53)
+    assert.ok(Math.max(...field)<=(speed===8?.53:.66))
   }
 })
 
