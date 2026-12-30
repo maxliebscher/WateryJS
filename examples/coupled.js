@@ -19,7 +19,22 @@ scene.add(new HemisphereLight(0xcce3ff,0x68735e,1.2))
 const sun=new DirectionalLight(0xffd6a1,3.45)
 sun.position.set(-1.32,.82,.59)
 scene.add(sun)
-const spill=createSpillway({centre:0,width:4.2,start:0,stage:3.25,lip:x=>.067*Math.sin(x*5)+.043*Math.sin(13*x)})
+// Erosion cuts back the plan line at the same stations that lower the
+// hydraulic sill. Leave narrow shoulders at the two banks.
+const cuts=[[-1.58,.17,.105],[-.96,.29,.135],[-.18,.15,.087],[.43,.31,.149],[1.19,.28,.138],[1.65,.145,.084]]
+function incision(x){
+  let depth=0
+  for(const [center,width,drop] of cuts){
+    const u=(x-center)/width
+    depth+=drop*Math.exp(-u*u)
+  }
+  return depth
+}
+const spill=createSpillway({centre:0,width:4.2,start:0,stage:3.25,
+  lip:x=>.083*Math.sin(4.3*x)+.045*Math.sin(11*x)-.76*incision(x),
+  sill:x=>3.094+.062*Math.sin(7.7*x)+.032*Math.cos(16*x)-incision(x)
+    +.101*Math.exp(-(((x+.56)/.15)**2))-.065*Math.exp(-(((x-.87)/.22)**2))
+    +.21*Math.min(1,Math.max(0,(Math.abs(x)-1.55)/.54))**2})
 const stones=[[-.54,3.1,-1.2,.39,.5,.5],[.84,3.04,-.64,.31,.38,.38]]
 // Sample the same stone triangles that meet the water in the image.
 const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
@@ -36,7 +51,17 @@ function section(cell,id){
   // Keep the original material coordinates when a slab is moved.
   const source=cell.rockPositions??cell.positions
   g.setAttribute('strata',new BufferAttribute(source.slice(3*r.vertex,3*(r.vertex+r.vertices)),3))
-  const indices=cell.indices.slice(r.start,r.start+r.count).map(i=>i-r.vertex)
+  let indices=cell.indices.slice(r.start,r.start+r.count).map(i=>i-r.vertex)
+  // The study continues far beyond the cameras and the shadow map.
+  if(cell===gorge&&id==='face'){
+    let count=0
+    for(let k=0;k<indices.length;k+=3){
+      const a=indices[k],b=indices[k+1],c=indices[k+2]
+      if(Math.min(xyz[3*a+2],xyz[3*b+2],xyz[3*c+2])>36)continue
+      indices[count++]=a;indices[count++]=b;indices[count++]=c
+    }
+    indices=indices.subarray(0,count)
+  }
   g.setIndex(new BufferAttribute(indices,1))
   g.computeVertexNormals()
   return g
@@ -47,11 +72,47 @@ function fit(g,x,y,z,a,b,c){
   return g.scale(2*a/size.x,2*b/size.y,2*c/size.z).translate(x,y,z)
 }
 const pebble=(i,...bounds)=>fit(section(shore,cobbles[i]).rotateY(i*2.39),...bounds)
-const obstacles=stones.map((bounds,i)=>new Mesh(pebble(i?9:10,...bounds)))
+// Bisect each shared edge once. Interpolate the two tangent planes
+// at its midpoint so the outline rounds too. Keep the source bedding.
+function worn(g){
+  const pos=g.attributes.position,n=g.attributes.normal
+  const xyz=Array.from(pos.array),rock=Array.from(g.attributes.strata.array)
+  const edges=new Map(),index=[]
+  const a=new Vector3(),b=new Vector3(),delta=new Vector3(),start=new Vector3()
+  function midpoint(i,j){
+    const key=Math.min(i,j)*pos.count+Math.max(i,j)
+    if(edges.has(key))return edges.get(key)
+    const m=xyz.length/3
+    edges.set(key,m)
+    a.fromBufferAttribute(n,i)
+    b.fromBufferAttribute(n,j)
+    delta.fromBufferAttribute(pos,j).sub(start.fromBufferAttribute(pos,i))
+    a.multiplyScalar(-.125*a.dot(delta))
+    b.multiplyScalar(.125*b.dot(delta))
+    for(let k=0;k<3;k++){
+      xyz.push(.5*(xyz[3*i+k]+xyz[3*j+k])+a.getComponent(k)+b.getComponent(k))
+      rock.push(.5*(rock[3*i+k]+rock[3*j+k]))
+    }
+    return m
+  }
+  const ids=g.index.array
+  for(let k=0;k<ids.length;k+=3){
+    const i=ids[k],j=ids[k+1],l=ids[k+2]
+    const u=midpoint(i,j),v=midpoint(j,l),w=midpoint(l,i)
+    index.push(i,u,w,u,j,v,w,v,l,u,v,w)
+  }
+  const result=new BufferGeometry().setIndex(index)
+  result.setAttribute('position',new BufferAttribute(new Float32Array(xyz),3))
+  result.setAttribute('strata',new BufferAttribute(new Float32Array(rock),3))
+  result.computeVertexNormals()
+  g.dispose()
+  return result
+}
+const obstacles=stones.map((bounds,i)=>new Mesh(worn(worn(pebble(i?9:10,...bounds)))))
 // The high teeth are local to the crest. Carrying them up the full
 // reach creates lengthwise dry strips through the shallows.
 function channel(x,z){
-  const u=Math.min(1,Math.max(0,(spill.lipZ(x)-z)/.47))
+  const u=Math.min(1,Math.max(0,(spill.lipZ(x)-z)/.58))
   const bed=3.022+.021*Math.sin(x*11+z*4)+.013*Math.sin(23*z-7*x)
   return spill.crest(x)+(bed-spill.crest(x))*u*u*(3-2*u)
 }
@@ -125,8 +186,8 @@ const wet=wgslFn(`
 fn moisture(p:vec3f,streak:f32)->f32{
   let d=length((p-vec3f(0.,.42,.84))*vec3f(.37,.52,.56));
   let spray=1.-smoothstep(.58,1.34,d);
-  let rim=1.-smoothstep(3.29,3.35,p.y+.068*(streak-.5));
-  let upper=rim*smoothstep(2.84,3.06,p.y)*(1.-smoothstep(.02,.23,p.z));
+  let rim=1.-smoothstep(3.321,3.373,p.y+.075*(streak-.5)+.031*p.z);
+  let upper=rim*smoothstep(2.84,3.18,p.y)*(1.-smoothstep(.02,.23,p.z));
   let seep=1.-smoothstep(.31,.41,p.y-.29*streak-.57*spray);
   let film=(1.-smoothstep(1.43,2.24,abs(p.x)+.21*streak))*
     (1.-smoothstep(.72,1.58,abs(p.z-.47)))*(1.-smoothstep(2.84,3.28,p.y));
@@ -192,11 +253,15 @@ for(let i=0;i<positions.count;i++){
   positions.setXYZ(i,x,channel(x,z+spill.lipZ(x))-.014,z+spill.lipZ(x))
 }
 ledge.computeVertexNormals()
-const face=new PlaneGeometry(4.2,3.6,112,1)
+const face=new PlaneGeometry(4.2,3.6,112,9)
 const wall=face.attributes.position
 for(let i=0;i<wall.count;i++){
   const x=wall.getX(i)
-  wall.setXYZ(i,x,spill.crest(x)-.012+(wall.getY(i)>0?0:-3.6),spill.lipZ(x)-.003)
+  const h=1.8-wall.getY(i)
+  // Start flush with the bed. Recess the fractured face below the
+  // launch so no projection intrudes into the computed free flight.
+  const wear=(1-Math.exp(-h*4))*(.15+.069*Math.sin(5*x+3*h)+.047*Math.cos(11*x-h))
+  wall.setXYZ(i,x,spill.crest(x)-.012-h,spill.lipZ(x)-.003-wear)
 }
 face.computeVertexNormals()
 face.setAttribute('strata',wall.clone())
@@ -237,12 +302,13 @@ for(const side of [-1,1]){
     const scale=.34+.14*Math.cos(i*3+side)
     bank(12+i*2+(side+1)/2,side*(2.08+.085*Math.sin(5*i)),.017,i*.58,scale,.22+scale*.35,.49)
   }
-  // Embed the outer lip in the same bedding as the ledge. Sample
-  // the buttress as part of the upstream bank.
-  const spur=fit(section(gorge,'slab/'+side).rotateZ(side*1.48),
-    side*2.29,2.18,-.34,.57,1.35,.96)
-  blocks.push(spur)
-  obstacles.push(new Mesh(spur,stone))
+  // A staggered bank supports the lip without a vertical cut face.
+  for(let j=0;j<3;j++){
+    const spur=worn(pebble(48+3*side+j,side*(2.44+.18*Math.sin(side+2*j)),
+      1.52+.74*j+.076*side,.18-.18*j-.12*side,.78+.068*side,.79-.085*j,.91))
+    blocks.push(spur)
+    obstacles.push(new Mesh(spur,stone))
+  }
 }
 // Screen the upstream limit and the far bank.
 blocks.push(pebble(3,-.89,3.22,-3.04,1.44,.59,.48),pebble(4,.96,3.28,-3.18,1.13,.77,.62))
@@ -293,7 +359,7 @@ if(!fall.object)throw Error('This capture requires WebGPU')
 scene.add(fall.object)
 // Below the shallow reach blend the submerged part of the stones into
 // the same gravel as the bed, instead of exposing a cut material edge.
-const submerged=positionWorld.y.smoothstep(3.069,3.225).oneMinus()
+const submerged=positionWorld.y.smoothstep(3.042,3.157).oneMinus()
   .mul(positionWorld.y.smoothstep(2.92,3.01))
   .mul(positionWorld.z.smoothstep(-.19,.04).oneMinus())
   .mul(positionWorld.x.abs().smoothstep(1.76,2.1).oneMinus())
