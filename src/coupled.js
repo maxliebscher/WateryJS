@@ -9,7 +9,8 @@ export async function createCoupledCascade({renderer,spill,bed,
   riverBed=(x,z)=>spill.crest(x),inflow=t=>1.2*Math.max(0,spill.head(t)-spill.stage+.17),
   ledges=[],quality='high',river=40,pool=72}){
   await renderer.init?.()
-  if(!renderer.backend?.device)return createCascade({spill,bed})
+  if(renderer.isWebGLRenderer||renderer.backend?.isWebGLBackend||!renderer.backend?.device)
+    return createCascade({spill,bed})
   const {createDisplay}=await import('./plunge-display.js')
   if(!['high','medium','low'].includes(quality))throw RangeError('Unknown cascade quality')
   const nx=Math.ceil(spill.width/.075-1e-8),cell=spill.width/nx
@@ -29,6 +30,15 @@ export async function createCoupledCascade({renderer,spill,bed,
       if(x>=ledge.left && x<=ledge.right){
         terrain[4*i+3]=ledge.top
         terrain[4*(i+nx)+3]=ledge.front
+        // Lower rows carry the optional sampled wall instead of requiring
+        // any host meshes or geometry imports in the water module.
+        let front=ledge.front
+        for(let j=0;j<pool;j++){
+          const y=ledge.top-j*cell
+          if(ledge.profile&&y>=spill.level)front=Math.max(front,ledge.profile(x,y))
+          if(!Number.isFinite(front))throw RangeError('Invalid shelf profile')
+          terrain[4*(n+j*nx+i)+3]=front
+        }
       }
     }
     for(let j=0;j<river+pool;j++){
@@ -58,6 +68,20 @@ export async function createCoupledCascade({renderer,spill,bed,
           const a=4*((j+d)*nx+x)+1
           terrain[a]=Math.max(terrain[a],Math.exp(-((x-center)**2)*.82-d*.096))
         }
+      }
+    }
+  }
+  // Signed stream function for the two separating edges of a boulder.
+  // Reserve the first two rows of bed.w for the shelf dimensions.
+  for(let j=1;j<river-2;j++)for(let i=1;i<nx-1;i++){
+    const k=j*nx+i
+    if(initial[4*k]>0||initial[4*(k+nx)]<=0)continue
+    for(let side=-1;side<=1;side+=2){
+      if(initial[4*(k+side)]<=0&&initial[4*(k+side+nx)]<=0)continue
+      for(let d=1;d<=10&&j+d<river-1;d++)for(let x=Math.max(0,i-4);x<=Math.min(nx-1,i+4);x++){
+        const a=4*((j+d)*nx+x)+3
+        const radial=(x-i-side*.85)**2+.58*(d-3.5)**2
+        terrain[a]+=side*Math.exp(-.32*radial)
       }
     }
   }

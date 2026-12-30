@@ -89,9 +89,9 @@ fn upwelling(i:i32,z:f32)->vec2f{
     let r=length(delta);
     let radius=.044+.76*t;
     let u=(r-radius)/(.067+.096*t);
-    let weight=(1.-smoothstep(8.*dx,10.*dx,r))*smoothstep(.04,1.12,hit0.z)*smoothstep(0.,.104,t)*(1.-smoothstep(.26,.79,t));
+    let weight=(1.-smoothstep(8.*dx,10.*dx,r))*smoothstep(.41,2.1,hit0.z)*smoothstep(0.,.104,t)*(1.-smoothstep(.26,.79,t));
     let crest=exp(-u*u);
-    lift+=weight*vec2f(.082*crest-.044*exp(-(u+1.45)*(u+1.45)),.74*crest);
+    lift+=weight*vec2f(.055*crest-.035*exp(-(u+1.45)*(u+1.45)),.46*crest);
   }
   return lift;
 }
@@ -118,11 +118,12 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let m=k-N;
       let around=old[W+nearCell(i-1,m/X)].w+old[W+nearCell(i+1,m/X)].w+
         old[W+nearCell(i,m/X-1)].w+old[W+nearCell(i,m/X+1)].w;
-      let dome=.36*wave.w+.16*around;
-      y+=wave.x/(1.+8.*abs(wave.x))+dome*(.112+.034*churn)+foam.x*.014*churn;
+      let fresh=.58*wave.w+.105*around;
+      let dome=smoothstep(.05,.81,fresh);
+      y+=wave.x/(1.+8.*abs(wave.x))+dome*(.088+.036*churn)+fresh*.016*churn;
       let ring=upwelling(i,z);
       y+=ring.x;
-      air+=wave.w*1.35+ring.y;
+      air=air*(.72+.28*smoothstep(.04,.28,foam.w))+.94*fresh+ring.y;
       wet=foam.w/max(.001,foam.x);
       light=f32(atomicLoad(&energy[k-N]))/65536.*visibility(vec3f(lane(i),y,z));
     }
@@ -138,7 +139,8 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       y+=.016*fold*min(1.,f32(R-1-j)*.5)*smoothstep(.03,.16,s.x);
       let side=abs(s.y)/s.x;
       let speed=s.z/s.x;
-      let wake=select(0.,bed[k].y,j>0)*smoothstep(.25,1.42,length(s.yz)/s.x);
+      let eddy=select(0.,min(1.,abs(bed[k].w)),j>1);
+      let wake=max(eddy,select(0.,bed[k].y,j>0))*smoothstep(.16,1.08,length(s.yz)/s.x);
       let head= min(.053,.42*dot(s.yz,s.yz)/(g*s.x*s.x));
       let ahead=bed[min(N-1,k+X)].x;
       let front=max(ahead,bed[k+min(2,R-1-j)*X].x-.048)-bed[k].x;
@@ -147,11 +149,11 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let collar=smoothstep(-.046,.107,edge-y)*smoothstep(.0,.056,s.x);
       let upstream=smoothstep(.018,.19,front)*smoothstep(.0,.13,s.x);
       let seam=smoothstep(0.,2.6,f32(R-1-j));
-      let bow=upstream*smoothstep(.16,1.08,speed+.5*side);
-      y+=seam*(wake*head*(.92+.37*fold)+bow*min(.084,.035+head)+.042*collar);
+      let bow=upstream*smoothstep(.06,.84,speed+.68*side);
+      y+=seam*(wake*(.013+head)*(.73+.88*fold)+bow*min(.09,.048+head)+.044*collar);
       y-=.024*seam*exp(-.55*f32(R-1-j));
       air+=.53*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed)+.34*wake;
-      wet=seam*min(1.,.68*wake+1.23*bow+1.12*collar);
+      wet=seam*min(1.,.84*wake+1.06*bow+.96*collar);
     }
     // Extend neighbouring wet elevations through the host's rock mesh.
     var displacement=old[charts+k];
@@ -225,8 +227,8 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let bundle=field(i,birth,38.);
     let tuft=.61*field(i,birth,11.)+.39*field(i/3,birth+87,21.);
     let fine=field(i,birth,2.);
-    let step=shelf(i,a,t);
-    let speed=length(vec2f(a.w*(1.-.34*f)+step.y,g*f));
+    let stream=path(i,a,t);
+    let speed=length(stream.zw);
     let air=entrained(a,a.x/max(.001,speed),t,bundle);
     tau=clamp(air*2.7+a.x/max(.001,speed)*8.,.08,4.);
     let draw=1.-a.w/max(.001,length(vec2f(a.w,g*f)));
@@ -235,9 +237,8 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     label=hash(seed+431);
     let fan=select(.065+.15*tuft,.96,spray)*split;
     let vx=(bundle-.5)*.51+(tuft-.5)*.31+w*fan+.16*(field(i/4,birth,57.)-.5);
-    let vz=a.w+split*((tuft-.5)*.42+u*fan);
-    let vy=-g*f;
-    pos=vec3f(lane(i)+f*vx+dx*w*(1.-.8*split)+w*step.x*.81,a.y-descent(t)+step.x*u*.61,bed[i].z+f*vz+step.x*(1.+u*.56));
+    let spread=split*((tuft-.5)*.42+u*fan);
+    pos=vec3f(lane(i)+f*vx+dx*w*(1.-.8*split),stream.y,stream.x+f*spread);
     let size=clamp(sqrt(a.x/.17),.1,1.5);
     let clump=.42+.72*tuft+.25*fine;
     // Exponential sampling gives each octave a share of the population.
@@ -249,30 +250,26 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     // Mist uses this same channel for drift time.
     billow=a.x/max(.001,speed);
     let extent=mix(.004,.019,label*label)*(.5+tuft);
-    axis=vec3f(vx+w*step.y*.81,vy+step.y*u*.61,vz+step.y)*select(extent,.0018,spray);
+    axis=vec3f(vx,stream.w,stream.z+spread)*select(extent,.0018,spray);
     opacity=smoothstep(.04,.64,air)*smoothstep(.001,.033,a.x)*select(.62,.44,spray);
     if(r<.009){
       radius=.135+.13*draw;
       tag=2.;billow=t;axis=vec3f(0);
       opacity=.043*split*smoothstep(.002,.084,a.x);
     }
-    // At a projecting shelf keep part of the fan on the stone before
-    // it clears the nose. These tracers reuse releases already in flight.
-    // The undivided packet still deposits exactly once at the pool.
-    if(step.y>0. && r<.26 && r>=.009){
-      let top=bed[i].w;
-      let free=sqrt(2.*(a.y-top)/g);
-      let ageOnStone=max(0.,t-free*(1.+.34*free/6.));
-      let contactZ=bed[i].z+a.w*travel(t-ageOnStone);
-      let nose=bed[i+X].w;
-      let speed=max(.4,a.w+step.y);
-      let jetTime=max(0.,ageOnStone-(nose-contactZ)/speed);
-      let up=.42+1.24*label;
-      pos.y=top+.021+jetTime*(up-4.905*jetTime);
-      pos.z=contactZ+speed*ageOnStone;
-      radius=.00036*exp2(4.1*label);
-      axis=.004*vec3f(vx,select(0.,up-9.81*jetTime,jetTime>0.),speed);
-      opacity*=1.-smoothstep(.06,.19,jetTime);
+    // Converge on the film at the stone. Branches retain their release
+    // label as they peel away, with a matching tangent on each ribbon.
+    let top=bed[i].w;
+    if(top>level && stream.y<=top && stream.w!= -g*f){
+      let drop=top-stream.y;
+      let exit=max(0.,drop-.19*(top-level));
+      let branch=vec2f(.23*w,.14*u+.075*(tuft-.5));
+      let slope=2.*exit/max(.01,top-level);
+      let offset=branch*(.19+exit*slope*.5);
+      pos.x=mix(pos.x,lane(i)+dx*w,.72)+offset.x;
+      pos.z=stream.x+.038+offset.y;
+      axis=vec3f(vx-branch.x*slope*stream.w,stream.w,stream.z-branch.y*slope*stream.w)
+        *select(min(extent,.011),.002,spray);
     }
     let gap=pos.y-surface(i32((pos.x-left)/dx),i32((pos.z-startZ)/dx));
     // Stop the projected leading end too, including the radius of the quad.
@@ -288,7 +285,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let seed=k+271*(now-age);
     let r=hash(seed+4);
     label=hash(seed+479);
-    let burst=field(i/3,now-age,23.);
+    let burst=field(i/3,now-age,23.)*smoothstep(.16,1.52,a.z);
     let kick=min(4.,sqrt(a.z)*(1.56+1.64*burst));
     let theta=6.283185*mix(hash(seed+29),field(i/2,now-age,19.),.69*burst);
     let speed=kick*(.34+hash(seed+81)*.64);
@@ -308,7 +305,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     // One sixtieth second shutter. Each side of the quad spans half.
     axis=trajectory/120.;
     if(label<.24){radius=0.;axis=vec3f(0);}
-    opacity=smoothstep(.02,.72,a.z)*smoothstep(.0,.04,lift)*(1.-smoothstep(.38,.64,t))*.81;
+    opacity=smoothstep(.21,1.01,a.z)*smoothstep(.0,.04,lift)*(1.-smoothstep(.38,.64,t))*.81;
   }else if(k<D*63/64){
     // Long-lived drifting droplets are integrated as optically thin puffs.
     // A label and its source stay fixed for the entire four-second orbit.

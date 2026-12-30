@@ -120,8 +120,15 @@ test('WebGL2 preserves the existing reduced cascade contract',async()=>{
   const fall=await createCoupledCascade({renderer:{isWebGLRenderer:true},spill,bed:()=>-.7})
   assert.equal(fall.spill,spill)
   assert.ok(fall.scene.isScene && fall.plume && fall.track)
-  fall.update(.4)
-  fall.dispose()
+  const fallback=await createCoupledCascade({renderer:{isWebGPURenderer:true,backend:{isWebGLBackend:true}},spill,bed:()=>-.7})
+  try{
+    for(const t of [.4,.4,1.3,0]){
+      fall.update(t)
+      fallback.update(t)
+      assert.deepEqual(fallback.geometry.attributes.position.array,fall.geometry.attributes.position.array)
+      assert.deepEqual(fallback.stats,fall.stats)
+    }
+  }finally{fall.dispose();fallback.dispose()}
 })
 
 test('release labels survive a history wrap and elongate under gravity',()=>{
@@ -158,9 +165,28 @@ test('a deflecting ledge changes the landing station without adding water',()=>{
   const free=Math.sqrt(2*(height-ledge)/9.81)
   const contact=free*(1+.34*free/6)
   assert.ok(Math.abs(flight(q,u,contact).drop-height+ledge)<.015)
-  const kick=Math.min(2.8,.47*9.81*(-Math.expm1(-.34*contact)/.34))
+  const start=flight(q,u,contact).z,front=1.04
+  const run=Math.min(.43*ledge,front-start)
+  function path(drop){
+    if(drop<run){
+      const f=drop/run
+      return [start+(front-start)*f*(1+.8*f*(1-f)),ledge]
+    }
+    const f=(drop-run)/(ledge-run)
+    return [front+ledge*(.13*f+.34*Math.max(0,f-.27)**2),ledge*(1-f*(.68+.32*f))]
+  }
+  assert.deepEqual(path(0),[start,ledge])
+  assert.deepEqual(path(run),[front,ledge])
+  let last=path(0)
+  for(let i=1;i<=240;i++){
+    const current=path(ledge*i/240)
+    assert.ok(current[0]>=last[0]&&current[1]<=last[1])
+    assert.ok(Math.hypot(current[0]-last[0],current[1]-last[1])<.018)
+    last=current
+  }
+  const [deflected,y]=path(ledge)
+  assert.ok(Math.abs(y)<1e-10)
   const t=.86
-  const deflected=flight(q,u,t).z+flight(q,kick,t-contact).z
   const z=deflected/.075
   const share=z-Math.floor(z)
   assert.ok(deflected>flight(q,u,t).z+.3)
@@ -187,7 +213,7 @@ test('short waves leave the impact, remain bounded and decay without a source',(
     for(let i=0;i<n;i++){
       const lap=h[Math.max(i-1,0)]+h[Math.min(i+1,n-1)]-2*h[i]
       const impulse=i===center&&tick<10?14:0
-      speed[i]=(speed[i]+dt*(1.44*lap/(dx*dx)+impulse))/(1+2.45*dt)
+      speed[i]=(speed[i]+dt*(1.44*lap/(dx*dx)+impulse-20*h[i]))/(1+3.2*dt)
       next[i]=h[i]+dt*speed[i]
     }
     const tmp=next;next=h;h=tmp
@@ -199,6 +225,7 @@ test('short waves leave the impact, remain bounded and decay without a source',(
   assert.ok(Math.max(...samples.slice(80,160))>.005)
   const tail=samples.slice(-200)
   assert.ok(Math.max(...tail)-Math.min(...tail)<.001)
+  assert.ok(Math.abs(h.reduce((a,b)=>a+b)/n)<.00001)
 })
 
 test('particle extent is clipped against local water before the center crosses',()=>{

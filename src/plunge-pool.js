@@ -44,8 +44,9 @@ fn collect(i:i32){
       // The same birth labels that bunch up in the air modulate impulse,
       // never volume. Preserve the mean impulse over a train of clumps.
       let birth=i32(clock.tick)-age;
-      let pulse=.38+.84*field(i,birth,11.)+.4*field(i,birth,38.);
-      let packet=a.x*vec4f(1,a.w*exp(-.34*t)+shelf(i,a,t).y,v*pulse,min(1.,a.z+.035*v*v));
+      let tuft=.61*field(i,birth,11.)+.39*field(i/3,birth+87,21.);
+      let pulse=.09+1.47*tuft+.35*field(i,birth,38.);
+      let packet=a.x*vec4f(1,path(i,a,t).z,v*pulse,min(1.,a.z+.035*v*v));
       strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
       // Linear subcell landing convolved with a compact binomial kernel.
       // Fold off-grid weights back onto the wall. Sum remains exactly one.
@@ -74,11 +75,13 @@ fn poolCell(k:i32){
   let i=k%X; let j=k/X;
   let jet=landing(i,j);
   let s=old[N+k];
-  let drain=min(.25*dx/dt*s.x,2.*max(0.,bed[N+k].x+s.x-level));
+  let drain=min(.25*dx/dt*s.x,5.6*max(0.,bed[N+k].x+s.x-level));
   let out=select(vec4f(0),s*drain/max(.00001,s.x),j==P-1);
   // Convert the vertical impulse into a radial pressure gradient.
   let push=vec2f(impulse(i-1,j)-impulse(i+1,j),impulse(i,j-1)-impulse(i,j+1));
-  let force=vec4f(jet.x,vec2f(0,jet.y)+.125*push,0)-out;
+  // Most horizontal impulse plunges with the jet (gasCell). Only
+  // the surface fraction contributes to the depth-averaged setup.
+  let force=vec4f(jet.x,vec2f(0,.29*jet.y)+.094*push,0)-out;
   var a=evolve(N+k,i,j,P,force);
   let plume=old[B+k];
   let rise=max(0.,plume.y+.31)*plume.w;
@@ -101,13 +104,15 @@ fn poolCell(k:i32){
   let wave=old[W+k];
   let lap=old[W+l].x+old[W+r].x+old[W+u].x+old[W+d].x-4.*wave.x;
   let pulse=jet.z-wave.z;
-  let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+14.*pulse))/(1.+dt*2.45);
-  let boil=mix(wave.w,min(1.,.76*jet.z+rise),dt*13.);
+  // A uniform displacement has zero Laplacian. Restore this mode too,
+  // otherwise transient forcing leaves a broad permanent mound.
+  let vertical=(wave.y+dt*(1.44*lap/(dx*dx)+14.*pulse-20.*wave.x))/(1.+dt*3.2);
+  let boil=mix(wave.w,smoothstep(.047,.69,jet.z)+.18*rise,dt*22.);
   next[W+k]=vec4f(wave.x+dt*vertical,vertical,mix(wave.z,jet.z,dt*4.),boil);
   let bank=1.-smoothstep(0.,.39,dx*f32(min(i,X-1-i)));
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
   let diffusion=old[F+l].xw+old[F+r].xw+old[F+u].xw+old[F+d].xw-4.*foam.xw;
-  let source=vec2f(rise*9.+jet.z*5.,foam.x);
+  let source=vec2f(rise*6.+jet.z*4.7*smoothstep(.025,.35,jet.z),foam.x);
   let froth=max(vec2f(0),(foam.xw+dt*(adv/dx+source+4.3*diffusion))/(1.+dt*(.73-.38*bank+.35*stretch)));
   let keep=select(0.,1./max(1.,froth.x),a.x>.001);
   next[F+k]=vec4f(froth.x*keep,max(foam.y-dt*.42,min(1.,jet.z)),foam.z+dt*dx*out.x,froth.y*keep);

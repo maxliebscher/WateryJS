@@ -42,11 +42,7 @@ function riverBed(x,z){
   const hit=ray.intersectObjects(obstacles,false)[0]
   return Math.max(channel(x,z),hit?.point.y??-Infinity)
 }
-const fall=await createCoupledCascade({renderer,spill,quality:params.get('quality')||'high',bed:()=>-.7,riverBed,
-  ledges:[{left:-2.1,right:-1.22,top:1.41,front:1.04},{left:1.21,right:2.1,top:1.27,front:1.05}],
-  inflow:t=>.84+.37*Math.sin(t*2.7)})
-if(!fall.object)throw Error('This capture requires WebGPU')
-scene.add(fall.object)
+await renderer.init()
 if(params.has('film')){
   renderer.backend.device.addEventListener('uncapturederror',event=>{
     window.captureError=event.error.message
@@ -105,7 +101,7 @@ fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
 }
 `)
 const stone=new MeshStandardNodeMaterial()
-stone.colorNode=fall.receiver(mineral(positionWorld,normalWorld,vec4(grain(3.13),grain(11.9),grain(43.7),grain(167.3))))
+stone.colorNode=mineral(positionWorld,normalWorld,vec4(grain(3.13),grain(11.9),grain(43.7),grain(167.3)))
 const wet=wgslFn(`
 fn moisture(p:vec3f,streak:f32)->f32{
   let d=length((p-vec3f(0.,.42,.84))*vec3f(.37,.52,.56));
@@ -234,6 +230,25 @@ for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
 // Back the undercut shelf. Otherwise the horizontal slot exposes a
 // rectangular strip of spray through the front face from water level.
 rock(1.59,.795,.76,.53,.26,.43)
+// Sample only the existing contact surfaces at startup. A running
+// envelope lets a stream bridge a recess without passing through stone.
+const faces=[]
+for(const block of blocks){
+  block.computeBoundingBox()
+  const b=block.boundingBox
+  if(b.max.z>.92&&b.min.z<1.38&&b.min.y<1.48&&b.max.y>.12)faces.push(new Mesh(block,stone))
+}
+const probe=new Raycaster(new Vector3(),new Vector3(0,0,-1),0,.57)
+function profile(x,y){
+  probe.ray.origin.set(x,y,1.52)
+  return probe.intersectObjects(faces,false)[0]?.point.z??.95
+}
+const fall=await createCoupledCascade({renderer,spill,quality:params.get('quality')||'high',bed:()=>-.7,riverBed,
+  ledges:[{left:-2.1,right:-1.22,top:1.41,profile,front:1.04},{left:1.21,right:2.1,top:1.27,profile,front:1.05}],
+  inflow:t=>.84+.37*Math.sin(t*2.7)})
+if(!fall.object)throw Error('This capture requires WebGPU')
+scene.add(fall.object)
+stone.colorNode=fall.receiver(stone.colorNode)
 const canyon=new Mesh(mergeGeometries(blocks),stone)
 scene.add(canyon)
 const moss=new MeshStandardNodeMaterial({vertexColors:true,alphaTest:.35,color:0x87988a,roughness:.92})

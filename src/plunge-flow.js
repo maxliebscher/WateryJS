@@ -99,31 +99,60 @@ fn riverCell(k:i32){
   let shear=length(a.yz-s.yz)/max(.001,a.x);
   a.w=min(a.x,a.w*(1.-dt)+a.x*.04*max(0.,shear-.012));
   next[k]=a;
-  material(k,i,j,R,a.yz/max(.001,a.x));
+  // Only the subgrid tracers turn in these eddies. The finite-volume
+  // discharges and measured lip flux remain the transport authority.
+  let current=a.yz/max(.001,a.x);
+  var drift=current;
+  if(j>2 && j<R-1 && i>0 && i<X-1){
+    let curl=vec2f(bed[k+X].w-bed[k-X].w,bed[k-1].w-bed[k+1].w);
+    drift+=clamp(curl,vec2f(-1),vec2f(1))*min(.78,length(current));
+  }
+  material(k,i,j,R,drift);
 }
 // Exact integral of dv/dt = gravity - beta*v.
 fn travel(t:f32)->f32{return (1.-exp(-.34*t))/.34;}
 fn descent(t:f32)->f32{return g*(t-travel(t))/.34;}
-// A projecting shelf turns part of the falling impulse downstream.
-// The vertical clock stays common to the water ledger and the display.
-fn shelf(i:i32,a:vec4f,t:f32)->vec2f{
-  let h=bed[i].w;
-  if(h<=level || h>=a.y){return vec2f(0);}
-  let free=sqrt(2.*(a.y-h)/g);
-  let contact=free*(1.+.34*free/6.);
-  let time=t-contact;
-  let gap=bed[i+X].w-bed[i].z-a.w*travel(contact);
-  if(time<0. || gap<=0.){return vec2f(0);}
-  let kick=min(2.8,.47*g*travel(contact))*smoothstep(0.,.14,gap);
-  return vec2f(kick*travel(time),kick*exp(-.34*time));
+// Path coordinates (z, y) and their time derivatives. Distance dropped
+// by the free jet parametrises the detour, keeping the landing tick exact.
+// The run consumes at most 43% of the remaining flight distance.
+fn path(i:i32,a:vec4f,t:f32)->vec4f{
+  let f=travel(t);
+  let y=a.y-descent(t);
+  let free=vec4f(bed[i].z+a.w*f,y,a.w*(1.-.34*f),-g*f);
+  let top=bed[i].w;
+  if(top<=level || top>=a.y || y>top){return free;}
+  let estimate=sqrt(2.*(a.y-top)/g);
+  let contact=estimate*(1.+.34*estimate/6.);
+  let start=bed[i].z+a.w*travel(contact);
+  let front=max(bed[i+X].w,bed[N+i].w);
+  let gap=front-start;
+  if(gap<=0.){return free;}
+  let height=top-level;
+  let run=min(height*.43,gap);
+  let fall=top-y;
+  if(fall<run){
+    let u=fall/run;
+    let z=start+gap*u*(1.+.8*u*(1.-u));
+    return vec4f(z,top,g*f*(gap/run)*(1.+1.6*u-2.4*u*u),0.);
+  }
+  let u=(fall-run)/(height-run);
+  let v=g*f*height/(height-run);
+  // A thin film clings to the face before the lower break.
+  let exit=max(0.,u-.27);
+  let drop=height*u*(.68+.32*u);
+  let row=min(f32(P-1),drop/dx);
+  let j=min(P-2,i32(row));
+  let a0=bed[N+j*X+i].w;
+  let a1=bed[N+(j+1)*X+i].w;
+  let wall=mix(a0,a1,row-f32(j));
+  let vy=-v*(.68+.64*u);
+  return vec4f(wall+height*(.052*u+.29*exit*exit),top-drop,
+    v*(.052+.58*exit)-vy*(a1-a0)/dx,vy);
 }
 fn parcel(i:i32,age:i32)->vec4f{
   let a=lip[slot(i,age)];
-  let t=f32(age)*dt;
-  let f=travel(t);
-  let step=shelf(i,a,t);
-  let speed=length(vec2f(a.w*(1.-.34*f)+step.y,g*f));
-  return vec4f(bed[i].z+a.w*f+step.x,a.y-descent(t),a.x/max(.001,speed),a.z);
+  let p=path(i,a,f32(age)*dt);
+  return vec4f(p.xy,a.x/max(.001,length(p.zw)),a.z);
 }
 fn pinch(thickness:f32,t:f32)->f32{
   let radius=max(.0002,.5*thickness);
