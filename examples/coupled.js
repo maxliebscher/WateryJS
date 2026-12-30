@@ -124,7 +124,11 @@ fn moisture(p:vec3f,streak:f32)->f32{
   return max(film,max(upper,max(seep,spray*(.45+.55*streak))));
 }`)(positionWorld,texture3D(volume,positionWorld.mul(vec3(.144,.019,.117))).r.mul(.7).add(grain(31).mul(.3)))
 // Broad glints on rough fractured faces, tight reflections on wet planes.
-stone.roughnessNode=wet.mul(-.61).add(.88).add(normalWorld.y.abs().oneMinus().mul(wet).mul(.17))
+// Vertical faces drain in rivulets. Their unresolved slopes broaden
+// the solar lobe, while a continuous film stays glossy on top.
+const draining=normalWorld.y.smoothstep(.35,.91).oneMinus()
+  .mul(positionWorld.y.smoothstep(1.38,1.9).oneMinus())
+stone.roughnessNode=wet.mul(-.61).add(.88).max(draining.mul(.74))
 stone.colorNode=stone.colorNode.mul(wet.mul(-.69).add(1))
 // The same fracture field cuts the colour and perturbs the reflected light.
 const cracks=new DataTexture(fractureData(512,517),512,512)
@@ -324,7 +328,7 @@ const submerged=positionWorld.y.smoothstep(3.069,3.225).oneMinus()
   .mul(positionWorld.z.smoothstep(-.19,.04).oneMinus())
   .mul(positionWorld.x.abs().smoothstep(1.76,2.1).oneMinus())
 stone.roughnessNode=submerged.mix(stone.roughnessNode,.72)
-stone.colorNode=fall.receiver(submerged.mix(stone.colorNode,gravel.colorNode))
+stone.colorNode=submerged.mix(stone.colorNode,gravel.colorNode)
 const canyon=new Mesh(mergeGeometries(blocks),stone)
 scene.add(canyon)
 const moss=new MeshStandardNodeMaterial({vertexColors:true,alphaTest:.35,color:0x87988a,roughness:.92})
@@ -367,7 +371,7 @@ const cameras={
   side:[1.22,1.46,5.68,0,1.47,.65],
   pool:[-.81,.67,3.62,0,.47,.93]
 }
-const render=filmPass(renderer,scene,camera,fall.object,w,w*9/16,params.get('quality'),canyon,sun)
+const render=filmPass(renderer,scene,camera,fall.object,w,w*9/16,params.get('quality'),canyon,sun,fall.receiver)
 function draw(t,name){
   const c=cameras[name]
   camera.position.set(c[0],c[1],c[2])

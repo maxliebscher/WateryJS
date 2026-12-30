@@ -1,11 +1,11 @@
 import {OrthographicCamera,Mesh,MeshBasicMaterial,Matrix4,Scene,RenderTarget,DepthTexture,HalfFloatType,Color,LinearFilter,NearestFilter} from 'three'
 import {NodeMaterial,QuadMesh} from 'three/webgpu'
-import {wgslFn,positionWorld,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,cameraFar,uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
+import {wgslFn,output,diffuseColor,positionWorld,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,cameraFar,uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
 import {bindPool,bindSpray,bindCurtain} from '../src/plunge-display.js'
 
 // Fixed-size film compositor. Keep the opaque scene and all hydraulic
 // surfaces at output resolution. Sort once, then shade the spray separately.
-export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
+export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun,receiver){
   const scale=quality==='low'?3:quality==='medium'?2:1
   const size=vec2(Math.ceil(w/scale),Math.ceil(h/scale))
   const full=new RenderTarget(w,h,{type:HalfFloatType,depthTexture:new DepthTexture(w,h)})
@@ -34,6 +34,15 @@ export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
     const uv=q.xy.mul(vec2(.5,-.5)).add(.5)
     return texture(map.depthTexture,uv).level(0).r.sub(q.z).smoothstep(-.018,.001)
   }
+  // The host lamp otherwise shines through the overhang onto every
+  // wet facet below it. Resolve only the sheltered part of the bank
+  // against the same baked depth used by the film and the spray.
+  const sheltered=positionWorld.y.smoothstep(1.48,1.96).oneMinus()
+    .mul(positionWorld.x.abs().smoothstep(1.79,2.38).oneMinus())
+    .mul(positionWorld.z.smoothstep(1.41,1.96).oneMinus())
+  const occluded=shadow(positionWorld).oneMinus().mul(sheltered)
+  const ambient=diffuseColor.rgb.mul(vec4(.32,.39,.45,1).rgb)
+  canyon.material.outputNode=vec4(receiver(occluded.mix(output.rgb,ambient)),output.a)
   const sceneDepth=linearDepth(depth(screenUV))
   veil.add(bindCurtain(object,sceneDepth,shadow,full.texture))
   veil.add(bindSpray(object,sceneDepth,shadow))

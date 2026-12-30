@@ -160,6 +160,14 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let wave=old[W+k-N];
       let churn=field(i/2,i32(clock.tick)+19*j,53.)-.5;
       let m=k-N;
+      // Pack the lower two metres of the light volume in the unused
+      // third atlas column above the curtain. The receiver interpolates
+      // between the four slab centres on the sheltered rocks.
+      let through=vec4f(bitcast<f32>(atomicLoad(&energy[M+m])),
+        bitcast<f32>(atomicLoad(&energy[2*M+m])),
+        bitcast<f32>(atomicLoad(&energy[3*M+m])),
+        bitcast<f32>(atomicLoad(&energy[4*M+m])));
+      textureStore(atlas,vec2i(2*X+i,j-R),through);
       let around=old[W+nearCell(i-1,m/X)].w+old[W+nearCell(i+1,m/X)].w+
         old[W+nearCell(i,m/X-1)].w+old[W+nearCell(i,m/X+1)].w;
       let fresh=.64*wave.w+.09*around;

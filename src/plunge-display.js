@@ -30,8 +30,17 @@ fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec2f,water:vec4f,coverage:f32,li
   let relief=family.y+.27*fray+.17*fibre*fine+.21*warp;
   let stretch=smoothstep(.06,.68,age);
   let breakup=smoothstep(.05,.81,air);
-  var split=0.;
-  if(shelf.y>0.){split=filament(vec2f(67.*q.x+.71*warp,29.*q.y)+.5*fray);}
+  // A short secondary fall spans only a fraction of the release
+  // history. Resolve its thin necks in the same coordinates, filtered
+  // by their projected footprint before they become subpixel.
+  let footprint=fwidth(q);
+  let resolved=1.-smoothstep(.38,1.3,max(footprint.x*226.,footprint.y*310.));
+  var split=0.;var neck=0.;
+  if(shelf.y>0.){
+    split=filament(vec2f(67.*q.x+.71*warp,29.*q.y)+.5*fray);
+    let branch=filament(q*vec2f(116.,143.)+vec2f(.54*split+.42*warp,fray));
+    neck=.73*branch+.51*resolved*filament(q*vec2f(226.,310.)+.61*branch);
+  }
   let lace=shelf.y*(.32+.41*split+.21*warp)+.38*(1.-dilution);
   let mass=.79+relief-.55*breakup*stretch-lace;
   let aa=clamp(fwidth(mass),.022,.19);
@@ -39,10 +48,10 @@ fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec2f,water:vec4f,coverage:f32,li
   // a rope. Only a sustained deficit across the bundle opens a gap.
   let thread=.24+family.y+.19*warp+.11*family.z-lace;
   let opening=mix(1.,smoothstep(-aa-.06,aa+.08,max(mass,thread)),breakup);
-  let rivulet=smoothstep(-.37,.13,split+.26*fray+.15*family.z);
+  let rivulet=smoothstep(-.37,.13,split+.26*fray+.15*family.z+.55*neck);
   let mask=coverage*opening*mix(1.,rivulet,shelf.y)*smoothstep(.0,.081,gap);
   if(mask<.001){discard;}
-  let depth=dilution*mix(water.w,min(.021,water.w),clear)*clamp(1.+relief,.035,1.8);
+  let depth=dilution*(1.-shelf.y*(.26-.47*neck))*mix(water.w,min(.021,water.w),clear)*clamp(1.+relief,.035,1.8);
   let trans=exp(-depth*(1.9+air*126.));
   let ridge=smoothstep(-.43,.68,relief);
   let light=clamp(.65*lit+.35*water.y,0.,1.);
@@ -50,7 +59,7 @@ fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec2f,water:vec4f,coverage:f32,li
   let sun=vec3f(.76,.625,.47)*light*(.32+.67*ridge+.23*family.z);
   // Roll off the peak before compositing. Preserve colour ratios and
   // leave room for the narrow specular reflection of the sun.
-  let radiance=(sky+sun)*(1.-shelf.y*(.31-.23*split-.16*fibre*fine))*(.83+.24*fray+.16*fibre*fine);
+  let radiance=(sky+sun)*(1.-shelf.y*(.36-.13*split-.11*fibre*fine-.32*neck))*(.83+.24*fray+.16*fibre*fine);
   let peak=max(radiance.x,max(radiance.y,radiance.z));
   let excess=max(0.,peak-.61);
   let scatter=radiance*(1.-excess/peak*(1.-1./(1.+2.45*excess)));
@@ -410,7 +419,23 @@ fn tuftNoise(p:vec2f)->f32{
     const sample=at(age.mul(240).clamp(0,history-1).add(river+pool))
     const distance=sample.xyz.sub(positionWorld).length()
     const splash=distance.smoothstep(.04,.54).oneMinus().mul(sample.w.smoothstep(0,.35))
-    return vec3(base).mul(splash.mul(-.61).add(1)).mul(wet.mul(.48).add(.52)).mul(irradiance).mul(band.mul(-.42).add(1))
+    // Same solar projection as the optical depth deposit. Blend out
+    // of the four sampled slabs before reaching the upper river.
+    const slope=vec2(.82/1.32,.59/1.32)
+    const offset=positionWorld.x.sub(spill.centre-spill.width/2)
+    const projected=vec2(height,positionWorld.z.sub(spill.start)).add(slope.mul(offset))
+      .div(vec2(4,cell*pool).add(slope.mul(spill.width)))
+    const grid=vec2(nx,pool)
+    const coords=projected.mul(grid).clamp(vec2(.5),grid.sub(.5)).add(vec2(2*nx,0))
+    const column=texture(atlas,coords.div(atlasSize)).level(0)
+    const layer=height.mul(2).sub(.5)
+    const light=layer.clamp(0,1).mix(column.x,column.y)
+    const high=layer.sub(2).clamp(0,1).mix(column.z,column.w)
+    const transmission=layer.sub(1).clamp(0,1).mix(light,high)
+    const inside=projected.min(projected.oneMinus()).smoothstep(vec2(0),vec2(.06))
+    const shade=height.smoothstep(1.38,1.98).oneMinus().mul(inside.x).mul(inside.y)
+    const filtered=shade.mul(transmission.oneMinus()).mix(vec3(1),vec3(.21,.32,.39))
+    return vec3(base).mul(filtered).mul(splash.mul(-.61).add(1)).mul(wet.mul(.48).add(.52)).mul(irradiance).mul(band.mul(-.42).add(1))
   }
   return {object,atlas,receiver,clock,dispose(){
     for(const s of sheets)s.dispose()
