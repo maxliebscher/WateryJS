@@ -26,6 +26,15 @@ const stones=[[-.54,3.08,-1.2,.38,.55,.49],[.84,3.09,-.64,.27,.39,.33]]
 const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0))
 const obstacles=stones.map(([x,y,z,a,b,c],i)=>{
   const g=geometry(piece({rock:'basalt',kind:'boulder',seed:984+i,size:[2*a,2*b,2*c],segments:24}))
+  // Flare the buried foot into the gravel. The same vertices are
+  // raycast by the flow solver and rasterized through the shallow film.
+  const v=g.attributes.position
+  for(let j=0;j<v.count;j++){
+    const depth=Math.max(0,Math.min(.31,3.32-y-v.getY(j)))
+    const apron=depth*depth*3.7
+    v.setX(j,v.getX(j)*(1+apron/a))
+    v.setZ(j,v.getZ(j)*(1+apron/c))
+  }
   g.translate(x,y,z)
   g.computeVertexNormals()
   return new Mesh(g)
@@ -101,7 +110,8 @@ fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
 }
 `)
 const stone=new MeshStandardNodeMaterial()
-stone.colorNode=mineral(positionWorld,normalWorld,vec4(grain(3.13),grain(11.9),grain(43.7),grain(167.3)))
+const tones=vec4(grain(3.13),grain(11.9),grain(43.7),grain(167.3))
+stone.colorNode=mineral(positionWorld,normalWorld,tones)
 const wet=wgslFn(`
 fn moisture(p:vec3f,streak:f32)->f32{
   let d=length((p-vec3f(0.,.42,.84))*vec3f(.37,.52,.56));
@@ -128,26 +138,47 @@ fn bedding(p:vec3f,rough:f32,chips:f32)->f32{
   let shallow=abs(fract(h*3.17+.18*rough)-.5);
   return (1.-smoothstep(.0,.089,seam))*fracture*smoothstep(.15,.55,rough)*(.25+.75*chips)+
     .16*(1.-smoothstep(.0,.11,shallow))*rough;
-}`)(positionWorld,grain(3.1),grain(27.5))
+}`)(positionWorld,tones.x,grain(27.5))
 stone.colorNode=stone.colorNode.mul(seams.mul(-.61).add(1))
 stone.colorNode=stone.colorNode.mul(relief.r.mul(-.69).add(1).add(relief.g.mul(.34)))
 stone.normalNode=bumpMap(relief.g.sub(relief.r).sub(seams).add(grain(57).mul(.52)),.89)
 const blocks=[],tufts=[]
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
-  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.32,segments:a<.45||z<-.5||z>3.1||y>3.6?16:24}))
+  const bank=Math.abs(x)>1.65 && z>=-.1 && z<2.8 && y<3.6
+  const segments=bank?32:a<.45||z<-.5||z>3.1||y>3.6?16:24
+  const g=geometry(piece({rock:'basalt',kind:round?'boulder':'slab',seed:369+serial++,size:[2*a,2*b,2*c],lod:'near',weathering:.32,segments}))
   const vertices=g.attributes.position
   for(let i=0;i<vertices.count;i++){
     const u=vertices.getX(i),v=vertices.getY(i),w=vertices.getZ(i)
     const cut=.041*Math.sin(7*u+4*w+v+serial)*Math.cos(3*v+5*w-u)+.012*Math.cos(23*w+21*u-19*v+serial)
     const q=13*u+21*w+9*v+serial
     const split=Math.abs(Math.sin(q+1.6*Math.cos(12*v-7*w)))
-    const ledge=cut+.029*(split-.6)-.038*Math.exp(-19*split)
+    const ledge=cut+(bank ? .27:1)*(.029*(split-.6)-.038*Math.exp(-19*split))
     // Cut into both exposed faces at bedding joints.
     const h=.53*(x+u)+3.8*(y+v)-.81*(z+w)+.04*Math.sin(13*u+17*w)
     const layer=h+.27*Math.sin(1.7*h)+.17
-    const notch=round?0:.059*Math.exp(-12*Math.abs(layer-Math.floor(layer)-.5))
-    vertices.setXYZ(i,u+ledge-Math.sign(u)*notch,v+cut*.48,w+ledge-Math.sign(w)*notch)
+    const notch=round?0:(bank ? .024 : .059)*Math.exp(-9*Math.abs(layer-Math.floor(layer)-.5))
+    vertices.setXYZ(i,u+ledge-Math.tanh(7*u)*notch,v+cut*.48,w+ledge-Math.tanh(7*w)*notch)
+  }
+  if(bank){
+    // Smooth only short edges. The large bedding breaks keep their form.
+    const index=g.index.array,sum=new Float32Array(4*vertices.count)
+    for(let i=0;i<index.length;i++){
+      const k=index[i],other=index[i%3===2?i-2:i+1]
+      sum[4*k]+=vertices.getX(other)
+      sum[4*k+1]+=vertices.getY(other)
+      sum[4*k+2]+=vertices.getZ(other)
+      sum[4*k+3]++
+    }
+    for(let i=0;i<vertices.count;i++){
+      const count=sum[4*i+3]
+      if(!count)continue
+      for(let j=0;j<3;j++){
+        const d=sum[4*i+j]/count-vertices.array[3*i+j]
+        vertices.array[3*i+j]+=.57*Math.max(-.057,Math.min(.057,d))
+      }
+    }
   }
   g.computeVertexNormals()
   blocks.push(g.translate(x,y,z))
@@ -166,11 +197,11 @@ function rock(x,y,z,a,b,c,round=false){
 rock(0,-1.1,1,7,.4,7)
 rock(0,.68,-1.8,2.6,1.42,1.52)
 for(let j=-5;j<=5;j++)rock(j*.57,.04,5.64,.71,.3+.2*Math.cos(j*11),.56,true)
-const ledge=new PlaneGeometry(4.2,3.2,112,48)
+const ledge=new PlaneGeometry(4.8,3.8,144,72)
 ledge.rotateX(-Math.PI/2)
 const positions=ledge.attributes.position
 for(let i=0;i<positions.count;i++){
-  const x=positions.getX(i),z=positions.getZ(i)-1.6
+  const x=positions.getX(i),z=positions.getZ(i)-1.9
   positions.setXYZ(i,x,channel(x,z+spill.lipZ(x))-.014,z+spill.lipZ(x))
 }
 ledge.computeVertexNormals()
@@ -188,11 +219,26 @@ fn floorColor(tones:vec4f)->vec3f{
   let hue=dot(tones,vec4f(.41,.19,.3,.1));
   let base=mix(vec3f(.041,.032,.014),vec3f(.155,.119,.052),smoothstep(.2,.83,hue));
   return base*(.59+.69*tones.z+.17*tones.w);
-}`)(vec4(grain(4.3),grain(18.9),grain(65.7),grain(181.3)))
+}`)(tones)
 scene.add(new Mesh(ledge,gravel),new Mesh(face,stone))
 for(let j=0;j<6;j++)for(let i=-3;i<=3;i++)
   rock(i*.73+.19*Math.sin(j*4),.28+j*.436,-.41,.63,.36,.48+.14*Math.sin(i*9+j))
-for(const obstacle of obstacles){blocks.push(obstacle.geometry);obstacle.material.dispose()}
+// Match the gravel normal at the buried intersection. Blending albedo
+// alone leaves a sharp line where a steep boulder meets a sunlit bed.
+for(const obstacle of obstacles){
+  const {position,normal}=obstacle.geometry.attributes
+  const n=new Vector3(),slope=new Vector3()
+  for(let i=0;i<position.count;i++){
+    const x=position.getX(i),z=position.getZ(i),h=position.getY(i)-channel(x,z)
+    if(h>.15)continue
+    slope.set(channel(x-.01,z)-channel(x+.01,z),.02,channel(x,z-.01)-channel(x,z+.01)).normalize()
+    const f=Math.max(0,h/.15)
+    n.fromBufferAttribute(normal,i).lerp(slope,1-f*f*(3-2*f)).normalize()
+    normal.setXYZ(i,n.x,n.y,n.z)
+  }
+  blocks.push(obstacle.geometry)
+  obstacle.material.dispose()
+}
 for(const side of [-1,1]){
   for(let i=-4;i<5;i++)for(let j=0;j<5;j++){
     const slope=3.05-i*.69+j*.17
@@ -248,7 +294,14 @@ const fall=await createCoupledCascade({renderer,spill,quality:params.get('qualit
   inflow:t=>.84+.37*Math.sin(t*2.7)})
 if(!fall.object)throw Error('This capture requires WebGPU')
 scene.add(fall.object)
-stone.colorNode=fall.receiver(stone.colorNode)
+// Below the shallow reach blend the submerged part of the stones into
+// the same gravel as the bed, instead of exposing a cut material edge.
+const submerged=positionWorld.y.smoothstep(3.069,3.225).oneMinus()
+  .mul(positionWorld.y.smoothstep(2.92,3.01))
+  .mul(positionWorld.z.smoothstep(-.19,.04).oneMinus())
+  .mul(positionWorld.x.abs().smoothstep(1.76,2.1).oneMinus())
+stone.roughnessNode=submerged.mix(stone.roughnessNode,.72)
+stone.colorNode=fall.receiver(submerged.mix(stone.colorNode,gravel.colorNode))
 const canyon=new Mesh(mergeGeometries(blocks),stone)
 scene.add(canyon)
 const moss=new MeshStandardNodeMaterial({vertexColors:true,alphaTest:.35,color:0x87988a,roughness:.92})
