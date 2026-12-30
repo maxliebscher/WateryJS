@@ -245,6 +245,9 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let width=.0026*exp2((r-.405)*7.42)*clump*size;
     radius=select(width*(1.55-.68*split),.00014*exp2(r*14.),spray);
     tag=select(1.,0.,spray);
+    // Keep liquid thickness independent of the air extinction estimate.
+    // Mist uses this same channel for drift time.
+    billow=a.x/max(.001,speed);
     let extent=mix(.004,.019,label*label)*(.5+tuft);
     axis=vec3f(vx+w*step.y*.81,vy+step.y*u*.61,vz+step.y)*select(extent,.0018,spray);
     opacity=smoothstep(.04,.64,air)*smoothstep(.001,.033,a.x)*select(.62,.44,spray);

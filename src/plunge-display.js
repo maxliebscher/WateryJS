@@ -1,7 +1,7 @@
 import {Group,DoubleSide,HalfFloatType,PlaneGeometry,InstancedBufferGeometry,Mesh} from 'three'
 import {StorageTexture,NodeMaterial} from 'three/webgpu'
 import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,cameraPosition,
-  uv,select,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
+  uv,select,cameraProjectionMatrix,cameraViewMatrix,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
 import {createWaterSheet} from './sheet.js'
 
 const configure=new WeakMap(),basins=new WeakMap()
@@ -214,8 +214,13 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const surface=textureLoad(atlas,ivec2(px,pz.add(river))).y
   const delta=positionWorld.y.sub(varying(surface))
   const contact=select(varying(shape.w).lessThan(0),delta.smoothstep(-.12,0).mul(.52),delta.smoothstep(-.025,.04))
+  // Vertical screen fraction of a one metre length at the parcel centre.
+  // Normalised by viewport height so reduced tiers fade at the same range.
+  const distance=cameraViewMatrix.mul(vec4(p.xyz,1)).z.negate().max(.01)
+  const scale=cameraProjectionMatrix.element(1).y.mul(.5).div(distance)
+  const close=varying(scale.smoothstep(.285,.438))
   const shade=wgslFn(`
-fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,behind:vec4f)->vec4f{
+fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,detail:f32,behind:vec4f)->vec4f{
   let q=uv*2.-1.;
   let seed=parcelData.x*69.;
   let light=(packed%32.)/31.;
@@ -259,6 +264,29 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,
     let scatter=tint*(.61+.56*shadow+.18*streak+.13*fiber);
     let glint=vec3f(1.12,1.09,1.02)*sunlit*(.35*rim+.37*trans);
     tint=mix(scatter,behind.rgb,.76*trans*behind.a)+glint;
+    // Resolve a translucent film, aerated spine and pinching fibres within
+    // this same release. The parcel silhouette and sort key stay fixed.
+    if(detail>0. && mask>.0001){
+      let scale=detail*(1.-smoothstep(.17,.53,pixel.x));
+      let neck=tuftNoise(vec2f(seed+thread*9.,q.y*5.7+fiber*.3));
+      let phase=thread*6.4+.22*neck+seed;
+      let strand=abs(fract(phase)-.5);
+      let waist=.095+.068*neck+.055*bundle;
+      let footprint=clamp(pixel.x*3.2,.015,.42);
+      let yarn=1.-smoothstep(waist-footprint,waist+footprint,strand);
+      let bead=length(vec2f(strand,fract(3.1*q.y+seed+floor(phase)*.31)-.5));
+      let beads=(1.-smoothstep(.09-footprint,.18+footprint,bead))*(1.-smoothstep(.12,.4,footprint));
+      let ligament=max(yarn,beads);
+      let h=parcelData.z*max(.025,.18+.57*net+.31*neck+.28*bundle);
+      let airDepth=max(0.,parcelData.w-8.*parcelData.z);
+      let depth=h*(16.+48.*airDepth)*(.26+1.6*ligament);
+      let clear=exp(-depth);
+      let sheen=(.12+.55*ligament+.42*beads)*(.38+.62*sunlit);
+      let refracted=mix(scatter,behind.rgb,.92*behind.a)+sheen*vec3f(.83,.94,1.);
+      let coreLight=scatter*(.79+.31*ligament+.12*neck)+glint;
+      tint=mix(tint,mix(coreLight,refracted,clear),scale);
+      mask*=mix(1.,(.29+.71*(1.-clear))*(.72+.35*ligament),scale);
+    }
   }
   if(parcelData.y==3.){
     let gleam=q-vec2f(-.19,.33);
@@ -288,7 +316,7 @@ fn tuftNoise(p:vec2f)->f32{
   function bind(depth,shadow,background){
     const gap=depth.sub(linearDepth()).mul(cameraFar)
     const fade=contact.mul(gap.div(varying(p.w).mul(1.96).add(.045)).smoothstep(0,1))
-    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),cameraPosition.sub(positionWorld).normalize().dot(vec3(-1.32,.82,.59).normalize()),shadow?varying(shadow(p.xyz)):1,
+    material.fragmentNode=shade(uv(),varying(shape.w).abs(),fade,varying(parcelData),cameraPosition.sub(positionWorld).normalize().dot(vec3(-1.32,.82,.59).normalize()),shadow?varying(shadow(p.xyz)):1,close,
       background?background(uv(),varying(parcelData)):vec4(0))
     material.needsUpdate=true
     return ball
