@@ -1,6 +1,6 @@
 import {Group,DoubleSide,HalfFloatType,PlaneGeometry,InstancedBufferGeometry,Mesh} from 'three'
 import {StorageTexture,NodeMaterial} from 'three/webgpu'
-import {textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,cameraPosition,
+import {texture,vec2,textureLoad,vertexIndex,instanceIndex,positionLocal,positionWorld,cameraPosition,
   uv,select,cameraProjectionMatrix,cameraViewMatrix,viewportLinearDepth,linearDepth,cameraFar,uniform,varying,ivec2,vec3,vec4,wgslFn} from 'three/tsl'
 import {createWaterSheet} from './sheet.js'
 
@@ -212,8 +212,10 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const view=cameraPosition.sub(p.xyz).normalize()
   const across=view.cross(shape.xyz.add(vec3(0,1e-6,0))).normalize()
   const along=across.cross(view)
-  material.positionNode=p.xyz.add(across.mul(positionLocal.x.mul(p.w)))
-    .add(along.mul(positionLocal.y.mul(p.w.add(shape.xyz.dot(along)))))
+  // Trim the optically negligible fringe of large mist billboards.
+  const extent=select(parcelData.y.equal(2),p.w.mul(.82),p.w)
+  material.positionNode=p.xyz.add(across.mul(positionLocal.x.mul(extent)))
+    .add(along.mul(positionLocal.y.mul(extent.add(shape.xyz.dot(along)))))
   const px=p.x.sub(spill.centre-spill.width/2).div(cell).clamp(0,nx-1)
   const pz=p.z.sub(spill.start).div(cell).clamp(0,pool-1)
   const surface=textureLoad(atlas,ivec2(px,pz.add(river))).y
@@ -226,12 +228,13 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
   const close=varying(scale.smoothstep(.285,.438))
   const shade=wgslFn(`
 fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,detail:f32,behind:vec4f)->vec4f{
-  let q=uv*2.-1.;
+  let q=(uv*2.-1.)*select(1.,.82,parcelData.y==2.);
   let seed=parcelData.x*69.;
   let light=(packed%32.)/31.;
   let alpha=pow(floor(packed/32.)/63.,2.);
   let core=max(0.,1.-dot(q,q));
   let pixel=fwidth(q);
+  if(fade*alpha<.0002 || (parcelData.y!=1. && core==0.)){discard;}
   var mask=core*core;
   let sunlit=clamp(.65*lit+.35*light,0.,1.);
   var tint=mix(vec3f(.33,.405,.456),vec3f(1.09,1.08,1.04),light*light);
@@ -265,13 +268,14 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,
     let trans=exp(-optical);
     let rim=1.-smoothstep(.0,.105,abs(margin));
     mask=edge*tail*front*strands*min(1.,.51+net);
+    if(mask<.0004){discard;}
     let shadow=exp(-.63*optical*clamp(.58+thread+.26*bundle,0.,1.));
     let scatter=tint*(.61+.56*shadow+.18*streak+.13*fiber);
     let glint=vec3f(1.12,1.09,1.02)*sunlit*(.35*rim+.37*trans);
     tint=mix(scatter,behind.rgb,.76*trans*behind.a)+glint;
     // Resolve a translucent film, aerated spine and pinching fibres within
     // this same release. The parcel silhouette and sort key stay fixed.
-    if(detail>0. && mask>.0001){
+    if(detail>0.){
       let scale=detail*(1.-smoothstep(.17,.53,pixel.x));
       let neck=tuftNoise(vec2f(seed+thread*9.,q.y*5.7+fiber*.3));
       let phase=thread*6.4+.22*neck+seed;
@@ -284,13 +288,14 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,
       let ligament=max(yarn,beads);
       let h=parcelData.z*max(.025,.18+.57*net+.31*neck+.28*bundle);
       let airDepth=max(0.,parcelData.w-8.*parcelData.z);
-      let depth=h*(16.+48.*airDepth)*(.26+1.6*ligament);
+      let spine=smoothstep(.04,.44,margin+.14*neck);
+      let depth=h*(16.+48.*airDepth)*(.26+1.34*ligament+1.28*spine);
       let clear=exp(-depth);
       let sheen=(.12+.55*ligament+.42*beads)*(.38+.62*sunlit);
       let refracted=mix(scatter,behind.rgb,.92*behind.a)+sheen*vec3f(.83,.94,1.);
-      let coreLight=scatter*(.79+.31*ligament+.12*neck)+glint;
+      let coreLight=scatter*(.8+.21*ligament+.11*neck+.15*spine)+glint;
       tint=mix(tint,mix(coreLight,refracted,clear),scale);
-      mask*=mix(1.,(.29+.71*(1.-clear))*(.72+.35*ligament),scale);
+      mask*=mix(1.,(.29+.71*(1.-clear))*(.75+.25*ligament+.14*spine),scale);
     }
   }
   if(parcelData.y==3.){
@@ -302,7 +307,7 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32,
     let curl=tuftNoise(u);
     let eddy=tuftNoise(u*2.7+curl);
     let cloud=max(0.,core+.29*curl+.16*eddy);
-    mask=core*cloud*cloud*(1.+.38*eddy);
+    mask=core*cloud*cloud*(1.+.38*eddy)*smoothstep(.33,.51,core);
     tint=mix(vec3f(.38,.435,.48),vec3f(.95,.94,.9),light);
     // Primary bow near the antisolar cone, broadened by the drop ensemble.
     let deviation=(vec3f(cosine)-vec3f(.741,.75,.759))*107.;
@@ -347,13 +352,15 @@ fn tuftNoise(p:vec2f)->f32{
     const irradiance=c.y.clamp(.4,2).sub(1).mul(.6).mul(receiverWeight).add(1)
     // Sample the local waterline on the approach, including the bow.
     const middle=x.sub(.5).max(0)
-    const lip=textureLoad(atlas,ivec2(middle,river-1)).z
+    const atlasSize=vec2(atlas.image.width,atlas.image.height)
+    const at=row=>texture(atlas,vec2(middle,row).add(.5).div(atlasSize)).level(0)
+    const lip=at(river-1).z
     const row=positionWorld.z.sub(lip).div(cell).add(river-1)
-    const line=textureLoad(atlas,ivec2(middle,row.clamp(0,river-1))).y
+    const line=at(row.clamp(0,river-1)).y
     const band=row.smoothstep(-1,1).mul(row.smoothstep(river-1,river+1).oneMinus())
       .mul(positionWorld.x.sub(spill.centre).abs().smoothstep(spill.width/2-cell,spill.width/2).oneMinus())
       .mul(positionWorld.y.sub(line).smoothstep(.025,.114).oneMinus())
-    return vec3(base).mul(wet.mul(.48).add(.52)).mul(irradiance).mul(band.mul(-.53).add(1))
+    return vec3(base).mul(wet.mul(.48).add(.52)).mul(irradiance).mul(band.mul(-.42).add(1))
   }
   return {object,atlas,receiver,clock,dispose(){
     for(const s of sheets)s.dispose()

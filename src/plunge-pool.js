@@ -89,7 +89,7 @@ fn poolCell(k:i32){
   next[N+k]=a;
   // Surface drift from the recent impact spreads rafts beyond the jet.
   let wake=old[F+k].y;
-  let drift=s.yz/max(.001,s.x)+.43*plume.xz+vec2f(0,.76*wake+.22*old[F+k].x);
+  let drift=s.yz/max(.001,s.x)+.58*plume.xz+vec2f(0,.91*wake+.36*old[F+k].x);
   let vel=vec2f(select(drift.x,0.,i==0||i==X-1),select(drift.y,0.,j==0));
   material(N+k,i,j,P,vel);
   let foam=old[F+k];
@@ -112,7 +112,7 @@ fn poolCell(k:i32){
   let bank=1.-smoothstep(0.,.39,dx*f32(min(i,X-1-i)));
   let stretch=max(0.,old[B+r].x-old[B+l].x+old[B+d].z-old[B+u].z)/dx;
   let diffusion=old[F+l].xw+old[F+r].xw+old[F+u].xw+old[F+d].xw-4.*foam.xw;
-  let source=vec2f(rise*6.+jet.z*4.7*smoothstep(.025,.35,jet.z),foam.x);
+  let source=vec2f(rise*6.8+jet.z*5.45*smoothstep(.025,.35,jet.z),foam.x);
   let froth=max(vec2f(0),(foam.xw+dt*(adv/dx+source+4.3*diffusion))/(1.+dt*(.73-.38*bank+.35*stretch)));
   let keep=select(0.,1./max(1.,froth.x),a.x>.001);
   next[F+k]=vec4f(froth.x*keep,max(foam.y-dt*.42,min(1.,jet.z)),foam.z+dt*dx*out.x,froth.y*keep);

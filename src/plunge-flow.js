@@ -105,7 +105,7 @@ fn riverCell(k:i32){
   var drift=current;
   if(j>2 && j<R-1 && i>0 && i<X-1){
     let curl=vec2f(bed[k+X].w-bed[k-X].w,bed[k-1].w-bed[k+1].w);
-    drift+=clamp(curl,vec2f(-1),vec2f(1))*min(.78,length(current));
+    drift+=clamp(curl,vec2f(-1),vec2f(1))*min(.31,.44*length(current));
   }
   material(k,i,j,R,drift);
 }

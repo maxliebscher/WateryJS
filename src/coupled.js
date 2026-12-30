@@ -39,6 +39,12 @@ export async function createCoupledCascade({renderer,spill,bed,
           if(!Number.isFinite(front))throw RangeError('Invalid shelf profile')
           terrain[4*(n+j*nx+i)+3]=front
         }
+        // Anticipate a projecting lower stone. A single high probe
+        // must not turn a whole ribbon sideways within one grid cell.
+        for(let j=pool-2;j>=0;j--){
+          const k=4*(n+j*nx+i)+3
+          terrain[k]=Math.max(terrain[k],terrain[k+4*nx]-.34*cell)
+        }
       }
     }
     for(let j=0;j<river+pool;j++){
