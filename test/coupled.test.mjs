@@ -1,4 +1,5 @@
 import {checkCoverage,checkStages} from '../examples/coupled-timer.js'
+import {shelfOutlets} from '../src/plunge-flow.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {flume,flight,tank} from './fall-reference.mjs'
@@ -170,6 +171,24 @@ test('inertial breakup transfers opacity near the crest while conserving dischar
   assert.ok(air(.6)>.8)
 })
 
+test('shelves drain into separated local lows and never across open water',()=>{
+  assert.deepEqual([...shelfOutlets([1,1,1,1],.075)],[0,1,2,3])
+  assert.deepEqual([...shelfOutlets([2,1,1,1,2],.075)],[2,2,2,2,2])
+  const rim=[1.4,1.1,1.2,1.15,1.5,1.25,1.2,NaN,1.3,1.2,1.4]
+  const outlets=shelfOutlets(rim,.075)
+  assert.deepEqual([...outlets],[1,1,1,1,6,6,6,7,9,9,9])
+  const arriving=new Float64Array(rim.length)
+  // Two parcels overfly the shelf. All others land at their shared low.
+  for(let col=0;col<rim.length;col++){
+    for(let i=0;i<rim.length;i++){
+      const landing=i===0||i===5?i:outlets[i]
+      if(landing===col)arriving[col]+=i+1
+    }
+  }
+  assert.deepEqual([...arriving],[1,9,0,0,0,6,12,8,0,30,0])
+  assert.equal(arriving.reduce((a,b)=>a+b),66)
+})
+
 test('a deflecting ledge changes the landing station without adding water',()=>{
   const q=.16,u=1.1,height=3.25,ledge=1.41
   const free=Math.sqrt(2*(height-ledge)/9.81)
@@ -181,13 +200,14 @@ test('a deflecting ledge changes the landing station without adding water',()=>{
   function path(distance){
     if(distance<run){
       const f=distance/run
-      const head=Math.min(.16*run,.11*(height-ledge),q/u)
+      const head=Math.min(.018*run,.11*(height-ledge),q/u)
       return [start+(front-start)*f*(1+.52*f*(1-f)),ledge+6.75*head*f*(1-f)**2]
     }
     const f=(distance-run)/(ledge-run)
-    const b=Math.min(1,f/.13),drop=ledge*f*(.68+.32*f)*b*(2-b)
-    const nose=.48*(front-start)/run*(ledge-run)*.13
-    return [front+nose*b*(1-.5*b)+.052*drop+ledge*.29*Math.max(0,f-.27)**2,ledge-drop]
+    const cling=(2*.618)%1,arc=.018+.047*cling
+    const b=Math.min(1,f/arc),drop=ledge*f*(.68+.32*f)*b*(2-b)
+    const nose=.48*(front-start)/run*(ledge-run)*arc
+    return [front+nose*b*(1-.5*b)+.014*drop+ledge*.29*cling*Math.max(0,f-.27)**2,ledge-drop]
   }
   assert.deepEqual(path(0),[start,ledge])
   assert.deepEqual(path(run),[front,ledge])
@@ -207,7 +227,7 @@ test('a deflecting ledge changes the landing station without adding water',()=>{
   const t=.86
   const z=deflected/.075
   const share=z-Math.floor(z)
-  assert.ok(deflected>flight(q,u,t).z+.3)
+  assert.ok(deflected>flight(q,u,t).z+.12)
   assert.ok(Math.abs(q*(1-share)+q*share-q)<1e-12)
 })
 

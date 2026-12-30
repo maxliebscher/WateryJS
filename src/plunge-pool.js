@@ -17,10 +17,11 @@ fn arrive(@builtin(workgroup_id) group:vec3u,@builtin(local_invocation_index) ti
 }
 fn arrivals(i:i32,tid:u32){
   for(var age=i32(tid)+1;age<H;age+=64){
-    let a=lip[slot(i,age)];
-    let t=f32(age)*dt;
-    if(a.x>0. && a.y<=level+descent(t) && a.y>level+descent(f32(age-1)*dt)){
-      atomicOr(&crossings[age/32],1u<<u32(age%32));
+    for(var src=i32(bed[N+i].z);src<=i32(bed[N+X+i].z);src++){
+      if(crosses(src,age)){
+        atomicOr(&crossings[age/32],1u<<u32(age%32));
+        break;
+      }
     }
   }
   workgroupBarrier();
@@ -28,36 +29,46 @@ fn arrivals(i:i32,tid:u32){
   workgroupBarrier();
   for(var j=i32(tid);j<P;j+=64){hit[j*X+i]=landed[j];}
 }
-fn collect(i:i32){
+fn crosses(i:i32,age:i32)->bool{
+  let a=lip[slot(i,age)];
+  return a.x>0. && a.y<=level+descent(f32(age)*dt) && a.y>level+descent(f32(age-1)*dt);
+}
+fn collect(column:i32){
   var strike=vec4f(0);
   for(var word=0;word<8;word++){
     var mask=atomicLoad(&crossings[word]);
     while(mask!=0u){
       let age=word*32+i32(firstTrailingBit(mask));
       mask&=mask-1u;
-      let a=lip[slot(i,age)];
-      let t=f32(age)*dt;
-      let p=parcel(i,age);
-      let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
-      let row=i32(z);
-      let v=g*travel(t);
-      // The same birth labels that bunch up in the air modulate impulse,
-      // never volume. Preserve the mean impulse over a train of clumps.
-      let birth=i32(clock.tick)-age;
-      let tuft=.61*field(i,birth,11.)+.39*field(i/3,birth+87,21.);
-      let pulse=.09+1.47*tuft+.35*field(i,birth,38.);
-      let packet=a.x*vec4f(1,path(i,a,t).z,v*pulse,min(1.,a.z+.035*v*v));
-      strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
-      // Linear subcell landing convolved with a compact binomial kernel.
-      // Fold off-grid weights back onto the wall. Sum remains exactly one.
-      for(var d=-2;d<=2;d++){
-        let weight=array<f32,5>(1,4,6,4,1)[d+2]/16.;
-        landed[clamp(row+d,0,P-1)]+=packet*(1.-fract(z))*weight;
-        landed[clamp(row+d+1,0,P-1)]+=packet*fract(z)*weight;
+      // Several lanes may arrive at one notch on the same tick.
+      // Only its owning workgroup deposits each parcel.
+      for(var i=i32(bed[N+column].z);i<=i32(bed[N+X+column].z);i++){
+        if(!crosses(i,age)){continue;}
+        let a=lip[slot(i,age)];
+        if(outlet(i,a)!=column){continue;}
+        let t=f32(age)*dt;
+        let p=path(i,a,t);
+        let z=clamp((p.x-startZ)/dx,0.,f32(P-2));
+        let row=i32(z);
+        let v=g*travel(t);
+        // The same birth labels that bunch up in the air modulate impulse,
+        // never volume. Preserve the mean impulse over a train of clumps.
+        let birth=i32(clock.tick)-age;
+        let tuft=.61*field(i,birth,11.)+.39*field(i/3,birth+87,21.);
+        let pulse=.09+1.47*tuft+.35*field(i,birth,38.);
+        let packet=a.x*vec4f(1,p.z,v*pulse,min(1.,a.z+.035*v*v));
+        strike+=a.x*vec4f(1,p.x,v*pulse,a.z);
+        // Linear subcell landing convolved with a compact binomial kernel.
+        // Fold off-grid weights back onto the wall. Sum remains exactly one.
+        for(var d=-2;d<=2;d++){
+          let weight=array<f32,5>(1,4,6,4,1)[d+2]/16.;
+          landed[clamp(row+d,0,P-1)]+=packet*(1.-fract(z))*weight;
+          landed[clamp(row+d+1,0,P-1)]+=packet*fract(z)*weight;
+        }
       }
     }
   }
-  lip[impactSlot(i,0)]=strike;
+  lip[impactSlot(column,0)]=strike;
 }
 fn nearCell(i:i32,j:i32)->i32{return clamp(i,0,X-1)+X*clamp(j,0,P-1);}
 // A clamped three-tap gather is symmetric, including the end columns.

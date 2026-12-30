@@ -1,3 +1,39 @@
+// Sampled rim elevations, with gaps between separate rock shelves.
+// Merge minima within a jet footprint and divide at intervening ridges.
+export function shelfOutlets(rim,spacing){
+  const to=Int32Array.from(rim,(_,i)=>i)
+  for(let i=0;i<rim.length;){
+    if(!Number.isFinite(rim[i])){i++;continue}
+    const start=i
+    while(Number.isFinite(rim[i]))i++
+    const lows=[]
+    for(let k=start;k<i;){
+      const first=k++
+      while(k<i&&rim[k]===rim[first])k++
+      if(first===start&&k===i)break // no preferred drain on a flat sill
+      if((first===start||rim[first]<rim[first-1])&&(k===i||rim[first]<rim[k])){
+        lows.push(Math.floor((first+k-1)/2))
+      }
+    }
+    const outlets=[]
+    for(const k of lows.sort((a,b)=>rim[a]-rim[b])){
+      if(outlets.every(j=>Math.abs(k-j)*spacing>=.24))outlets.push(k)
+    }
+    outlets.sort((a,b)=>a-b)
+    let left=start
+    for(const [j,k] of outlets.entries()){
+      let end=i
+      if(j+1<outlets.length){
+        end=k+1
+        for(let l=end;l<outlets[j+1];l++)if(rim[l]>rim[end])end=l
+      }
+      to.fill(k,left,end)
+      left=end
+    }
+  }
+  return to
+}
+
 // Hydrostatic reconstruction. A cell sees its own hydrostatic pressure
 // subtracted on every face, including walls. State = h, hu, hw, h*air.
 export function hydraulics({nx,river,pool,cell,rate,history,spill,layers}){
@@ -115,23 +151,36 @@ fn descent(t:f32)->f32{return g*(t-travel(t))/.34;}
 // Path coordinates (z, y) and their time derivatives. Distance dropped
 // by the free jet parametrises the detour, keeping the landing tick exact.
 // The run consumes at most 43% of the remaining flight distance.
+fn contactZ(i:i32,a:vec4f)->f32{
+  let top=bed[i].w;
+  let estimate=sqrt(2.*max(0.,a.y-top)/g);
+  let guess=estimate*(1.+.34*estimate/6.);
+  let contact=guess+(a.y-top-descent(guess))/max(.001,g*travel(guess));
+  return bed[i].z+a.w*travel(contact);
+}
+// A fast launch can clear the entire ledge. Such parcels still land
+// in their source column, even if neighbours drain into a notch.
+fn drain(i:i32,start:f32)->i32{
+  let dest=i32(bed[N+i].y);
+  return select(i,dest,min(bed[N+i].w,bed[N+dest].w)-start>=dx);
+}
+fn outlet(i:i32,a:vec4f)->i32{
+  if(i32(bed[N+i].y)==i || a.y<=bed[i].w){return i;}
+  return drain(i,contactZ(i,a));
+}
 fn path(i:i32,a:vec4f,t:f32)->vec4f{
   let f=travel(t);
   let y=a.y-descent(t);
   let free=vec4f(bed[i].z+a.w*f,y,a.w*(1.-.34*f),-g*f);
   let top=bed[i].w;
   if(top<=level || top>=a.y || y>top){return free;}
-  let estimate=sqrt(2.*(a.y-top)/g);
-  let guess=estimate*(1.+.34*estimate/6.);
-  let contact=guess+(a.y-top-descent(guess))/max(.001,g*travel(guess));
-  let start=bed[i].z+a.w*travel(contact);
-  let front=max(bed[i+X].w,bed[N+i].w);
-  let gap=front-start;
+  let start=contactZ(i,a);
+  let dest=drain(i,start);
+  let gap=bed[N+dest].w-start;
   if(gap<=0.){return free;}
-  // A jet that just grazes the nose only transfers part of its
-  // momentum. Fade to the free trajectory without a station jump.
   let catchment=smoothstep(.0,dx,gap);
-  let height=top-level;
+  let rim=bed[N+X+dest].y;
+  let height=rim-level;
   let run=min(height*.43,gap);
   let fall=top-y;
   // A fraction of the incoming kinetic head piles up on the stone
@@ -139,30 +188,31 @@ fn path(i:i32,a:vec4f,t:f32)->vec4f{
   if(fall<run){
     let u=fall/run;
     let z=start+gap*u*(1.+.52*u*(1.-u));
-    let head=min(.16*run,min(.11*(a.y-top),a.x/max(.01,a.w)));
+    let head=min(.018*run,min(.11*(a.y-top),a.x/max(.01,a.w)));
     let mound=6.75*head*u*(1.-u)*(1.-u);
-    let rise=6.75*head*(1.-u)*(1.-3.*u)*g*f/run;
-    return mix(free,vec4f(z,top+mound,g*f*(gap/run)*(1.+1.04*u-1.56*u*u),rise),catchment);
+    let rise=(rim-top)*6.*u*(1.-u)*g*f/run+6.75*head*(1.-u)*(1.-3.*u)*g*f/run;
+    return mix(free,vec4f(z,mix(top,rim,u*u*(3.-2.*u))+mound,g*f*(gap/run)*(1.+1.04*u-1.56*u*u),rise),catchment);
   }
-  let u=(fall-run)/(height-run);
-  let v=g*f*height/(height-run);
+  let u=(fall-run)/(top-level-run);
+  let v=g*f*height/(top-level-run);
   // A thin film clings to the face before the lower break.
   let exit=max(0.,u-.27);
   // Match the horizontal tangent and speed at release. Blend into
   // the falling film over the first part of the secondary descent.
-  let arc=.13;
+  let cling=fract(f32(dest)*.618);
+  let arc=.018+.047*cling;
   let b=min(1.,u/arc);
   let drop=height*u*(.68+.32*u)*b*(2.-b);
-  let nose=.48*gap/run*(height-run)*arc;
+  let nose=.48*gap/run*(top-level-run)*arc;
   let turn=nose*b*(1.-.5*b);
   let row=min(f32(P-1),drop/dx);
   let j=min(P-2,i32(row));
-  let a0=bed[N+j*X+i].w;
-  let a1=bed[N+(j+1)*X+i].w;
+  let a0=bed[N+j*X+dest].w;
+  let a1=bed[N+(j+1)*X+dest].w;
   let wall=mix(a0,a1,row-f32(j));
   let vy=-v*((.68+.64*u)*b*(2.-b)+2.*b*(1.-b)*(.68+.32*u));
-  return mix(free,vec4f(wall+turn+.052*drop+height*.29*exit*exit,top-drop,
-    g*f*.48*gap/run*(1.-b)+v*.58*exit-vy*(.052+(a1-a0)/dx),vy),catchment);
+  return mix(free,vec4f(wall+turn+.014*drop+height*.29*cling*exit*exit,rim-drop,
+    g*f*.48*gap/run*(1.-b)+v*.58*cling*exit-vy*(.014+(a1-a0)/dx),vy),catchment);
 }
 fn parcel(i:i32,age:i32)->vec4f{
   let a=lip[slot(i,age)];

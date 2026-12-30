@@ -1,6 +1,6 @@
 import {createCascade} from './plunge.js'
 import {swashTick} from './swash/solver.js'
-import {hydraulics} from './plunge-flow.js'
+import {hydraulics,shelfOutlets} from './plunge-flow.js'
 import {receiving} from './plunge-pool.js'
 import {fallLight} from './plunge-light.js'
 
@@ -22,19 +22,24 @@ export async function createCoupledCascade({renderer,spill,bed,
   const moving=inflow(0)>0
   const n=nx*river,m=nx*pool
   const terrain=new Float32Array(4*(n+m)),initial=new Float32Array(4*(2*n+(4+layers)*m))
+  const rim=new Float64Array(nx).fill(NaN)
   let wet=0,stored=0,supplied=0
   for(let i=0;i<nx;i++){
     const x=spill.centre-spill.width/2+(i+.5)*cell,z=spill.lipZ(x)
     terrain[4*i+3]=spill.level
     for(const ledge of ledges){
       if(x>=ledge.left && x<=ledge.right){
+        if(ledge.top>spill.level&&ledge.rim!=null){
+          if(!Number.isFinite(ledge.rim)||ledge.rim<=spill.level)throw RangeError('Invalid shelf rim')
+          rim[i]=Math.min(ledge.top,ledge.rim)
+        }
         terrain[4*i+3]=ledge.top
         terrain[4*(i+nx)+3]=ledge.front
         // Lower rows carry the optional sampled wall instead of requiring
         // any host meshes or geometry imports in the water module.
         let front=ledge.front
         for(let j=0;j<pool;j++){
-          const y=ledge.top-j*cell
+          const y=(Number.isFinite(rim[i])?rim[i]:ledge.top)-j*cell
           if(ledge.profile&&y>=spill.level)front=Math.max(front,ledge.profile(x,y))
           if(!Number.isFinite(front))throw RangeError('Invalid shelf profile')
           terrain[4*(n+j*nx+i)+3]=front
@@ -60,6 +65,20 @@ export async function createCoupledCascade({renderer,spill,bed,
       stored+=initial[k]*cell*cell
       if(j<river&&moving)initial[k+2]=h*1.2
     }
+  }
+  // Spare components of the pool bed hold the destination, the first
+  // and last possible contributor, and the rim elevation for each lane.
+  const outlets=shelfOutlets(rim,cell)
+  for(let i=0;i<nx;i++){
+    const k=4*(n+i)
+    terrain[k+1]=outlets[i]
+    terrain[k+2]=terrain[k+4*nx+2]=i
+    terrain[k+4*nx+1]=Number.isFinite(rim[i])?rim[i]:terrain[4*i+3]
+  }
+  for(const [i,dest] of outlets.entries()){
+    const k=4*(n+dest)+2
+    terrain[k]=Math.min(i,terrain[k])
+    terrain[k+4*nx]=Math.max(i,terrain[k+4*nx])
   }
   // Bake potential wake crests from the transverse edges of exposed
   // obstacles. bed.y carries the inlet mask only on the first row.
