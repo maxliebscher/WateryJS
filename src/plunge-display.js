@@ -85,8 +85,8 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // Outside the boil the grid already resolves the travelling ring
   // slopes. Add two crossing chop trains, attenuated downstream.
   let distance=max(0.,p.z-.83);
-  let attenuation=1./(1.+distance*distance*.61);
-  let crossSea=vec2f(ripple(p.xz*4.3-vec2f(.3,1.45)*t),ripple(p.zx*7.6-vec2f(2.7,-.5)*t));
+  let attenuation=1./(1.+distance*distance*.32);
+  let crossSea=vec2f(ripple(p.xz*4.3-vec2f(.3,1.45)*t),ripple(p.zx*10.6-vec2f(2.7,-.5)*t));
   let oblique=vec2f(p.x+.73*p.z,p.z-.41*p.x);
   let broken=ripple(3.1*oblique+crossSea*.62-vec2f(.67,1.39)*t);
   let chop=(1.34*crossSea+vec2f(.82,-.93)*broken)*attenuation;
