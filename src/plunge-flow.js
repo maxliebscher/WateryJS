@@ -122,32 +122,42 @@ fn path(i:i32,a:vec4f,t:f32)->vec4f{
   let top=bed[i].w;
   if(top<=level || top>=a.y || y>top){return free;}
   let estimate=sqrt(2.*(a.y-top)/g);
-  let contact=estimate*(1.+.34*estimate/6.);
+  let guess=estimate*(1.+.34*estimate/6.);
+  let contact=guess+(a.y-top-descent(guess))/max(.001,g*travel(guess));
   let start=bed[i].z+a.w*travel(contact);
   let front=max(bed[i+X].w,bed[N+i].w);
   let gap=front-start;
   if(gap<=0.){return free;}
+  // A jet that just grazes the nose only transfers part of its
+  // momentum. Fade to the free trajectory without a station jump.
+  let catchment=smoothstep(.0,dx,gap);
   let height=top-level;
   let run=min(height*.43,gap);
   let fall=top-y;
   if(fall<run){
     let u=fall/run;
-    let z=start+gap*u*(1.+.8*u*(1.-u));
-    return vec4f(z,top,g*f*(gap/run)*(1.+1.6*u-2.4*u*u),0.);
+    let z=start+gap*u*(1.+.52*u*(1.-u));
+    return mix(free,vec4f(z,top,g*f*(gap/run)*(1.+1.04*u-1.56*u*u),0.),catchment);
   }
   let u=(fall-run)/(height-run);
   let v=g*f*height/(height-run);
   // A thin film clings to the face before the lower break.
   let exit=max(0.,u-.27);
-  let drop=height*u*(.68+.32*u);
+  // Match the horizontal tangent and speed at release. Blend into
+  // the falling film over the first part of the secondary descent.
+  let arc=.13;
+  let b=min(1.,u/arc);
+  let drop=height*u*(.68+.32*u)*b*(2.-b);
+  let nose=.48*gap/run*(height-run)*arc;
+  let turn=nose*b*(1.-.5*b);
   let row=min(f32(P-1),drop/dx);
   let j=min(P-2,i32(row));
   let a0=bed[N+j*X+i].w;
   let a1=bed[N+(j+1)*X+i].w;
   let wall=mix(a0,a1,row-f32(j));
-  let vy=-v*(.68+.64*u);
-  return vec4f(wall+height*(.052*u+.29*exit*exit),top-drop,
-    v*(.052+.58*exit)-vy*(a1-a0)/dx,vy);
+  let vy=-v*((.68+.64*u)*b*(2.-b)+2.*b*(1.-b)*(.68+.32*u));
+  return mix(free,vec4f(wall+turn+.052*drop+height*.29*exit*exit,top-drop,
+    g*f*.48*gap/run*(1.-b)+v*.58*exit-vy*(.052+(a1-a0)/dx),vy),catchment);
 }
 fn parcel(i:i32,age:i32)->vec4f{
   let a=lip[slot(i,age)];

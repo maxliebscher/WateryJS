@@ -104,7 +104,7 @@ fn cliff(p:vec3f,n:vec3f,tones:vec4f)->vec3f{
   let grainy=tones.w;
   let damp=1.-smoothstep(.76,2.44,abs(p.z-.6)+.28*abs(p.y-1.5));
   let apron=1.-smoothstep(.25,1.18,abs(p.y-.68+.53*(tones.x-.5)));
-  let moss=damp*(.32+.68*apron)*smoothstep(.72,1.17,a+.49*n.y+.15*grainy+.32*apron);
+  let moss=damp*apron*(.32+.68*apron)*smoothstep(.72,1.17,a+.49*n.y+.15*grainy+.32*apron);
   let base=vec3f(.146,.141,.129)*(.16+a*.57+.49*grainy);
   return mix(base,vec3f(.051,.101,.017)*a,moss)*(.63+.37*smoothstep(.0,1.4,p.y));
 }
@@ -119,9 +119,12 @@ fn moisture(p:vec3f,streak:f32)->f32{
   let rim=1.-smoothstep(3.29,3.35,p.y+.068*(streak-.5));
   let upper=rim*smoothstep(2.84,3.06,p.y)*(1.-smoothstep(.02,.23,p.z));
   let seep=1.-smoothstep(.31,.41,p.y-.29*streak-.57*spray);
-  return max(upper,max(seep,spray*(.45+.55*streak)));
+  let film=(1.-smoothstep(1.43,2.24,abs(p.x)+.21*streak))*
+    (1.-smoothstep(.72,1.58,abs(p.z-.47)))*(1.-smoothstep(2.84,3.28,p.y));
+  return max(film,max(upper,max(seep,spray*(.45+.55*streak))));
 }`)(positionWorld,texture3D(volume,positionWorld.mul(vec3(.144,.019,.117))).r.mul(.7).add(grain(31).mul(.3)))
-stone.roughnessNode=wet.mul(-.56).add(.85)
+// Broad glints on rough fractured faces, tight reflections on wet planes.
+stone.roughnessNode=wet.mul(-.61).add(.88).add(normalWorld.y.abs().oneMinus().mul(wet).mul(.17))
 stone.colorNode=stone.colorNode.mul(wet.mul(-.69).add(1))
 // The same fracture field cuts the colour and perturbs the reflected light.
 const cracks=new DataTexture(fractureData(512,517),512,512)
@@ -141,8 +144,8 @@ fn bedding(p:vec3f,rough:f32,chips:f32)->f32{
 }`)(positionWorld,tones.x,grain(27.5))
 stone.colorNode=stone.colorNode.mul(seams.mul(-.61).add(1))
 stone.colorNode=stone.colorNode.mul(relief.r.mul(-.69).add(1).add(relief.g.mul(.34)))
-stone.normalNode=bumpMap(relief.g.sub(relief.r).sub(seams).add(grain(57).mul(.52)),.89)
-const blocks=[],tufts=[]
+stone.normalNode=bumpMap(relief.g.sub(relief.r).sub(seams).add(grain(57).mul(.52)),wet.mul(-.64).add(.89))
+const blocks=[],tufts=[],shelves=[]
 let serial=0
 function rock(x,y,z,a,b,c,round=false){
   const bank=Math.abs(x)>1.65 && z>=-.1 && z<2.8 && y<3.6
@@ -265,8 +268,9 @@ for(const side of [-1,1]){
   rock(side*1.89,3.23,-.16,.47,.42,.49,true)
   rock(side*2.08,3.04,-.96,.51,.56,1.31)
   rock(side*2.08,3.07,-2.14,.42,.48,1.12,true)
-  rock(side*1.78,1.13-side*.07,.65,.65,.24,.55)
-  rock(side*1.51,.46,.54,.52,.33,.79,true)
+  rock(side*1.78,1.13-side*.07,.72,.65,.24,.62)
+  shelves.push(new Mesh(blocks.at(-1),stone))
+  rock(side*1.51,.46,.46,.52,.33,.65,true)
 }
 // Screen the upstream end and the far corner of the crest from grazing views.
 rock(-1.88,3.18,-.34,.62,.49,.59)
@@ -275,22 +279,40 @@ rock(.96,3.28,-3.18,1.13,.77,.62)
 for(let j=-4;j<=4;j++)rock(j*1.5,.8,7.2,1.41,2.18+.58*Math.cos(j*2.7),1.18)
 // Back the undercut shelf. Otherwise the horizontal slot exposes a
 // rectangular strip of spray through the front face from water level.
-rock(1.59,.795,.76,.53,.26,.43)
+rock(1.59,.795,.68,.53,.26,.40)
 // Sample only the existing contact surfaces at startup. A running
 // envelope lets a stream bridge a recess without passing through stone.
 const faces=[]
 for(const block of blocks){
   block.computeBoundingBox()
   const b=block.boundingBox
-  if(b.max.z>.92&&b.min.z<1.38&&b.min.y<1.48&&b.max.y>.12)faces.push(new Mesh(block,stone))
+  if(b.max.z>.6&&b.min.z<1.7&&b.min.y<1.7&&b.max.y>.12)faces.push(new Mesh(block,stone))
 }
-const probe=new Raycaster(new Vector3(),new Vector3(0,0,-1),0,.57)
+const probe=new Raycaster(new Vector3(),new Vector3(0,0,-1),0,1.18)
 function profile(x,y){
-  probe.ray.origin.set(x,y,1.52)
-  return probe.intersectObjects(faces,false)[0]?.point.z??.95
+  probe.ray.origin.set(x,y,1.76)
+  return probe.intersectObjects(faces,false)[0]?.point.z??.6
+}
+// Follow the cross-section of the actual shelf under each launch
+// lane. Keep the probes local so a far bank cannot pull the jet forward.
+const ledges=[]
+const lanes=Math.ceil(spill.width/.075-1e-8),pitch=spill.width/lanes
+for(let i=0;i<lanes;i++){
+  const x=spill.centre+(i+.5)*pitch-spill.width/2
+  if(Math.abs(x)<1.17)continue
+  let top=0,front=0
+  for(let j=0;j<=32;j++){
+    const z=.31+j*.035
+    ray.ray.origin.set(x,2,z)
+    const hit=ray.intersectObjects(shelves,false)[0]
+    if(!hit)continue
+    top=Math.max(top,hit.point.y)
+    front=z
+  }
+  if(front>.65)ledges.push({left:x-.49*pitch,right:x+.49*pitch,top:top+.032,front:front+.045,profile})
 }
 const fall=await createCoupledCascade({renderer,spill,quality:params.get('quality')||'high',bed:()=>-.7,riverBed,
-  ledges:[{left:-2.1,right:-1.22,top:1.41,profile,front:1.04},{left:1.21,right:2.1,top:1.27,profile,front:1.05}],
+  ledges,
   inflow:t=>.84+.37*Math.sin(t*2.7)})
 if(!fall.object)throw Error('This capture requires WebGPU')
 scene.add(fall.object)
