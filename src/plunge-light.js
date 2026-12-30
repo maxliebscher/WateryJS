@@ -95,7 +95,9 @@ fn extinction(@builtin(global_invocation_id) id:vec3u){
   let p=parcel(i,age);
   if(p.y<level){return;}
   let spray=entrained(a,p.z,f32(age)*dt,.5);
-  deposit(M*(1+slice(p.y))+project(vec3f(lane(i),p.y,p.x)),
+  var x=lane(i);
+  if(bed[i].w>level && p.y<=bed[i].w){x=lane(outlet(i,a));}
+  deposit(M*(1+slice(p.y))+project(vec3f(x,p.y,p.x)),
     (2.+75.*p.w+16.*spray)*a.x*dt/dx);
 }
 
@@ -266,21 +268,34 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let drift=travel(t)*smoothstep(.0,.23,t);
   pos.x+=drift*.088*sweep;
   pos.z+=drift*(.047*sweep+.023*(bundle-.5));
-  // A parcel delayed vertically by a real shelf spreads into a
-  // thin film at its nose. Keep its original release label throughout.
+  // Clear the air from the running film. A launch missing the slab
+  // retains its free-flight opacity all the way to the pool.
   let height=bed[i].w;
-  let front=bed[N+i].w;
-  let hit=smoothstep(.0,.052,p.y-a.y+descent(t));
-  let edge=hit*smoothstep(-.28,-.015,p.x-front);
-  let drop=max(0.,height-p.y);
-  let film=hit*(.44+.56*edge)*(1.-smoothstep(.025,.25,drop));
-  let torn=edge*smoothstep(.025,.28,drop);
-  let fill=min(.088,p.z)*(.71+.52*bundle);
-  pos.y+=hit*(fill+.02*sweep)*(1.-smoothstep(.0,.35,drop));
-  pos.z+=edge*(.037+.036*sweep+.041*bundle);
-  pos.x+=torn*.049*(bundle-.5);
-  textureStore(atlas,vec2i(i+2*X,j),vec4f(film,torn,0,0));
-  let clearance=pos.y-surface(i,i32((pos.z-startZ)/dx));
+  var film=0.;var torn=0.;var jet=1.;
+  var dest=i;
+  if(height>level && a.y>height && a.y-descent(t)<height){
+    let start=contactZ(i,a);
+    dest=drain(i,start);
+    let rim=bed[N+X+dest].y;
+    let gap=bed[N+dest].w-start;
+    let hit=smoothstep(.0,dx,gap);
+    let run=min((rim-level)*.43,gap);
+    let fall=height-a.y+descent(t);
+    let edge=hit*smoothstep(.0,max(.001,run),fall);
+    let drop=max(0.,rim-p.y);
+    film=hit*smoothstep(.0,.038,fall)*(1.-smoothstep(.012,.14,drop));
+    torn=edge*smoothstep(.012,.14,drop);
+    // Gather the wetted width into the notch before peeling off.
+    // The metre-scale launch coordinate stays intact for advection.
+    let width=.046+.18*smoothstep(.015,.31,a.x)*(.38+.62*bundle);
+    let strand=lane(dest)+(lane(i)-lane(dest))*width;
+    pos.x=mix(pos.x,strand+.016*sweep+.013*torn*(bundle-.5),edge);
+    pos.z=mix(pos.z,p.x+.007*sweep,edge);
+    let lengthM=.074+.28*hash(dest+369)+.19*bundle;
+    jet=1.-hit*smoothstep(.36*lengthM,lengthM,drop);
+  }
+  textureStore(atlas,vec2i(i+2*X,j),vec4f(film,torn,jet,lane(dest)));
+  let clearance=pos.y-surface(dest,i32((pos.z-startZ)/dx));
   storeVertex(i,j,vec4f(pos,cover*smoothstep(.0,.09,clearance)),vec4f(air,visibility(pos),t,p.z));
 }
 
@@ -334,20 +349,26 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
       opacity*=smoothstep(.0,.018,lift);
     }
     if(top>level && stream.y<=top && stream.w!= -g*f){
-      let drop=top-stream.y;
+      let dest=outlet(i,a);
+      let drop=max(0.,bed[N+X+dest].y-stream.y);
       let exit=max(0.,drop-.19*(top-level));
-      let branch=vec2f(.23*w,.14*u+.045*edge.z);
+      let branch=vec2f(.32*w+.043*sweep,.17*u+.045*edge.z);
       let slope=2.*exit/max(.01,top-level);
       let offset=branch*(.19+exit*slope*.5);
-      pos.x=mix(pos.x,lane(i)+dx*w,.72)+offset.x;
-      pos.z=stream.x+.038+offset.y;
+      pos.x=lane(dest)+dx*w*.29+offset.x;
+      pos.z=stream.x+.009+offset.y;
       axis=vec3f(vx-branch.x*slope*stream.w,stream.w,stream.z-branch.y*slope*stream.w)
-        *.0026;
+        *(.00063+.00119*r);
       // The pinned film flattens against the stone. Do not project its
       // full falling cross section sideways across the shelf.
       let cling=1.-smoothstep(.0,.11,drop);
-      opacity*=1.-.56*cling;
-      radius*=1.-.39*cling;
+      // The wide mist samples must never inherit bead opacity.
+      if(tag==0.){
+        opacity=mix(opacity,.79*smoothstep(.001,.12,a.x),.74)*(1.-cling);
+      }else{
+        opacity*=.18;
+      }
+      radius*=1.33-.58*cling;
     }
     let gap=pos.y-surface(i32((pos.x-left)/dx),i32((pos.z-startZ)/dx));
     // Stop the projected leading end too, including the radius of the quad.

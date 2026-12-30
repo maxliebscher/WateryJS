@@ -9,7 +9,7 @@ const curtains=new WeakMap()
 export function bindCurtain(object,depth,shadow,background){return curtains.get(object)(depth,shadow,background)}
 
 const curtain=wgslFn(/* wgsl */`
-fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: texture_2d<f32>,film:f32)->vec4f{
+fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec4f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: texture_2d<f32>,film:f32)->vec4f{
   let family=ropes(q.x,q.y);
   // Width per launch metre at constant release time. A strip
   // spanning two different paths cannot keep its original thickness.
@@ -30,16 +30,13 @@ fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec2f,water:vec4f,coverage:f32,li
   let relief=family.y+.27*fray+.17*fibre*fine+.21*warp;
   let stretch=smoothstep(.06,.68,age);
   let breakup=smoothstep(.05,.81,air);
-  // A short secondary fall spans only a fraction of the release
-  // history. Resolve its thin necks in the same coordinates, filtered
-  // by their projected footprint before they become subpixel.
-  let footprint=fwidth(q);
-  let resolved=1.-smoothstep(.38,1.3,max(footprint.x*226.,footprint.y*310.));
   var split=0.;var neck=0.;
   if(shelf.y>0.){
-    split=filament(vec2f(67.*q.x+.71*warp,29.*q.y)+.5*fray);
-    let branch=filament(q*vec2f(116.,143.)+vec2f(.54*split+.42*warp,fray));
-    neck=.73*branch+.51*resolved*filament(q*vec2f(226.,310.)+.61*branch);
+    // The full width of a catchment has collapsed into a few centimetres.
+    // Sample the compressed jet once across its section, along birth time.
+    let section=vec2f(21.*(world.x-shelf.w),q.y*25.);
+    split=filament(section);
+    neck=filament(section*vec2f(2.4,3.8)+.53*split);
   }
   let lace=shelf.y*(.32+.41*split+.21*warp)+.38*(1.-dilution);
   let mass=.79+relief-.55*breakup*stretch-lace;
@@ -48,8 +45,9 @@ fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec2f,water:vec4f,coverage:f32,li
   // a rope. Only a sustained deficit across the bundle opens a gap.
   let thread=.24+family.y+.19*warp+.11*family.z-lace;
   let opening=mix(1.,smoothstep(-aa-.06,aa+.08,max(mass,thread)),breakup);
-  let rivulet=smoothstep(-.37,.13,split+.26*fray+.15*family.z+.55*neck);
-  let mask=coverage*opening*mix(1.,rivulet,shelf.y)*smoothstep(.0,.081,gap);
+  let rivulet=smoothstep(-.44,.14,split+.53*neck);
+  let connected=1.-shelf.y*smoothstep(.9,2.4,span);
+  let mask=coverage*connected*shelf.z*(1.-.52*shelf.x)*mix(opening,rivulet,shelf.y)*smoothstep(.0,.081,gap);
   if(mask<.001){discard;}
   let depth=dilution*(1.-shelf.y*(.26-.47*neck))*mix(water.w,min(.021,water.w),clear)*clamp(1.+relief,.035,1.8);
   let trans=exp(-depth*(1.9+air*126.));
@@ -88,10 +86,11 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // slopes. Add two crossing chop trains, attenuated downstream.
   let distance=max(0.,p.z-.83);
   let attenuation=1./(1.+distance*distance*.61);
-  let phase=vec2f(18.*distance+5.*p.x-15.*t,31.*distance-12.*p.x-21.*t);
-  let crossing=vec2f(ripple(p.xz*4.3-vec2f(.3,1.45)*t),ripple(p.zx*7.6-vec2f(2.7,-.5)*t));
-  let chop=(.56*sin(phase+2.35*crossing)+.87*crossing)*attenuation;
-  let calm=normalize(n+vec3f(.021*(chop.x-chop.y),0.,.045*chop.x+.025*chop.y));
+  let crossSea=vec2f(ripple(p.xz*4.3-vec2f(.3,1.45)*t),ripple(p.zx*7.6-vec2f(2.7,-.5)*t));
+  let oblique=vec2f(p.x+.73*p.z,p.z-.41*p.x);
+  let broken=ripple(3.1*oblique+crossSea*.62-vec2f(.67,1.39)*t);
+  let chop=(1.34*crossSea+vec2f(.82,-.93)*broken)*attenuation;
+  let calm=normalize(n+vec3f(.042*(chop.x-chop.y),0.,.051*chop.x+.028*chop.y));
   let frothy=smoothstep(.02,.30,data.x);
   if(head<.5 && film>.5 && data.x<=.02){return vec4f(calm.xz,0.,0.);}
   let churn=(1.-head)*smoothstep(.01,.48,data.w);
@@ -286,7 +285,7 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
       const q=vec2(label.add(spill.centre-spill.width/2+cell*.5),clock.sub(varying(c.z)))
       function bind(depth,shadow,background){
         const gap=depth.sub(linearDepth()).mul(cameraFar)
-        const shelf=varying(textureLoad(atlas,ivec2(x.add(2*nx),y)).xy)
+        const shelf=varying(textureLoad(atlas,ivec2(x.add(2*nx),y)))
         m.fragmentNode=curtain(q,positionWorld,cameraPosition,shelf,varying(c),varying(p.w),shadow?varying(shadow(p.xyz)):1,
           gap,screenUV,texture(background||atlas),background?1:0)
         m.needsUpdate=true
