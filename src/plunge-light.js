@@ -17,7 +17,7 @@ fn ropes(laneX:f32,birth:f32)->vec3f{
   let bend=filament(q*vec2f(6.7,4.1)+sweep*.39);
   let x=laneX+.064*sweep+.024*bend+.016*filament(q*vec2f(11.,14.)+bend);
   let bundle=filament(vec2f(7.7*x,2.54*birth));
-  let cord=filament(vec2f(24.*x,4.8*birth)+.27*bundle);
+  let cord=filament(vec2f(24.*x,7.3*birth)+.27*bundle);
   return vec3f(x,.71*bundle+.33*cord+.23*sweep,cord);
 }
 `
@@ -120,7 +120,7 @@ fn upwelling(i:i32,z:f32)->vec2f{
     let u=(r-radius)/(.054+.082*t);
     let weight=(1.-smoothstep(8.*dx,10.*dx,r))*smoothstep(.41,2.1,hit0.z)*smoothstep(0.,.104,t)*(1.-smoothstep(.19,.62,t));
     let crest=exp(-u*u);
-    lift+=weight*vec2f(.044*crest-.028*exp(-(u+1.45)*(u+1.45)),.46*crest);
+    lift+=weight*vec2f(.078*crest-.043*exp(-(u+1.45)*(u+1.45)),.46*crest);
   }
   // Longer rings sampled from the strike history, independent of the
   // foam tracers. Overlap two generations and taper both endpoints.
@@ -160,7 +160,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let foam=old[F+k-N];
       air+=foam.x+.38*old[B+k-N].w;
       let wave=old[W+k-N];
-      let churn=field(i/2,i32(clock.tick)+19*j,53.)-.5;
+      let churn=field(i/2,i32(clock.tick)-11*j,34.)-.5;
       let m=k-N;
       // Pack the lower two metres of the light volume in the unused
       // third atlas column above the curtain. The receiver interpolates
@@ -175,7 +175,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       let fresh=.64*wave.w+.09*around;
       let dome=smoothstep(.03,.83,fresh);
       thickness=fresh;
-      y+=wave.x/(1.+8.*abs(wave.x))+dome*(.031+.041*churn)+fresh*.024*churn;
+      y+=wave.x/(1.+8.*abs(wave.x))+dome*(.032+.11*churn)+fresh*.051*churn;
       let ring=upwelling(i,z);
       y+=ring.x;
       air=air*(.72+.28*smoothstep(.04,.28,foam.w))+.94*fresh+ring.y;
@@ -266,8 +266,9 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   // A shared lateral velocity keeps neighbouring launches together.
   let sweep=filament(vec2f(2.1*lane(i),2.4*f32(birth)*dt));
   let drift=travel(t)*smoothstep(.0,.23,t);
-  pos.x+=drift*.088*sweep;
-  pos.z+=drift*(.047*sweep+.023*(bundle-.5));
+  let scatter=air*(bundle-.5);
+  pos.x+=drift*(.134*sweep+.074*scatter);
+  pos.z+=drift*(.072*sweep+.071*scatter);
   // Clear the air from the running film. A launch missing the slab
   // retains its free-flight opacity all the way to the pool.
   let height=bed[i].w;
@@ -287,9 +288,9 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
     torn=edge*smoothstep(.012,.14,drop);
     // Gather the wetted width into the notch before peeling off.
     // The metre-scale launch coordinate stays intact for advection.
-    let width=.046+.18*smoothstep(.015,.31,a.x)*(.38+.62*bundle);
+    let width=.032+.21*smoothstep(.015,.31,a.x)*(.19+.81*bundle);
     let strand=lane(dest)+(lane(i)-lane(dest))*width;
-    pos.x=mix(pos.x,strand+.016*sweep+.013*torn*(bundle-.5),edge);
+    pos.x=mix(pos.x,strand+.016*sweep+.046*torn*(bundle-.5),edge);
     pos.z=mix(pos.z,p.x+.007*sweep,edge);
     let lengthM=.074+.28*hash(dest+369)+.19*bundle;
     jet=1.-hit*smoothstep(.36*lengthM,lengthM,drop);
@@ -323,8 +324,9 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let edge=ropes(origin,f32(birth)*dt);
     let split=air*smoothstep(.12,.43,t);
     let sweep=filament(vec2f(2.1*origin,2.4*f32(birth)*dt));
-    let vx=.088*sweep+w*.51*split;
-    let spread=.047*sweep+u*.44*split;
+    let scatter=air*(bundle-.5);
+    let vx=.134*sweep+.074*scatter+w*.62*split;
+    let spread=.072*sweep+.071*scatter+u*.56*split;
     pos=vec3f(origin+f*vx,stream.y,stream.x+f*spread);
     label=hash(seed+431);
     radius=.00017*exp2(5.45*r);
@@ -355,7 +357,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
       let branch=vec2f(.32*w+.043*sweep,.17*u+.045*edge.z);
       let slope=2.*exit/max(.01,top-level);
       let offset=branch*(.19+exit*slope*.5);
-      pos.x=lane(dest)+dx*w*.29+offset.x;
+      pos.x=lane(dest)+dx*w*.29+offset.x+.046*(bundle-.5);
       pos.z=stream.x+.009+offset.y;
       axis=vec3f(vx-branch.x*slope*stream.w,stream.w,stream.z-branch.y*slope*stream.w)
         *(.00063+.00119*r);
@@ -385,7 +387,7 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let r=hash(seed+4);
     label=hash(seed+479);
     let burst=field(i/3,now-age,23.)*smoothstep(.16,1.52,a.z);
-    let kick=min(4.,sqrt(a.z)*(1.56+1.64*burst));
+    let kick=min(3.12,sqrt(a.z)*(1.35+2.38*burst));
     let theta=6.283185*mix(hash(seed+29),field(i/2,now-age,19.),.69*burst);
     let speed=kick*(.34+hash(seed+81)*.64);
     let radial=vec2f(cos(theta),sin(theta))*speed*(.28+burst*.29);
@@ -393,40 +395,44 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     let base=surface(i,i32((z-startZ)/dx));
     let arc=t*(speed-4.905*t);
     // Fronts from adjacent samples share a launch and form a broken crown.
-    let crown=hash(seed+85)<.41 && burst>.35;
+    let crown=hash(seed+85)<.53 && burst>.29;
     let rim=vec2f(cos(theta),sin(theta))*(.046+t*.65);
     let offset=select(radial*t,rim,crown);
     let lift=select(arc,t*(kick*(.67+.12*hash(seed+9))-4.905*t),crown);
     pos=vec3f(lane(i)+offset.x,base+lift,z+offset.y);
-    radius=.000096*exp2(6.12*r)*select(1.,1.62,crown);
+    radius=.000128*exp2(5.58*r)*select(1.,2.84,crown);
     let trajectory=select(vec3f(radial.x,speed-9.81*t,radial.y),
       vec3f(.65*cos(theta),kick*(.67+.12*hash(seed+9))-9.81*t,.65*sin(theta)),crown);
     // One sixtieth second shutter. Each side of the quad spans half.
     axis=trajectory/120.;
-    if(label<.24 && !crown){radius=0.;axis=vec3f(0);}
+    if(label<.34 && !crown){radius=0.;axis=vec3f(0);}
     opacity=smoothstep(.21,1.01,a.z)*smoothstep(.0,.04,lift)*(1.-smoothstep(.38,.64,t))*select(.86,1.27,crown);
   }else if(k<D*31/32){
-    // Long-lived drifting droplets are integrated as optically thin puffs.
-    // A label and its source stay fixed for the entire four-second orbit.
-    let age=(now+i32(hash(k)*f32(4*H)))%(4*H);
-    let t=f32(age)*dt;
-    let a=lip[impactSlot(i,age)];
-    let seed=k+(now-age)*257;
-    label=hash(seed+451);
-    let phase=hash(seed+64)*6.283185;
-    let speed=.59+.53*hash(seed+5);
-    let reach=t*speed;
-    let swirl=sin(t*2.7+phase)*min(1.,t);
-    let z=a.y/max(.0001,a.x);
-    let wind=smoothstep(.02,1.8,a.z);
-    let lift=t*(.11+.23*label+.074*wind)+.16*swirl;
-    let drift=vec2f(.16+.88*cos(phase),.79+.5*sin(phase))*reach*(.73+.56*wind);
-    pos=vec3f(lane(i)+drift.x+.19*swirl,level+.12+lift,z+drift.y);
-    radius=.15+(.18+.115*wind)*min(1.,t)+.119*label;
-    // Stratify long-lived mist across lanes. Keep the integrated
-    // optical weight while avoiding pairs of large overlapping footprints.
-    opacity=select(0.,.105,k%6==(k/X)%6)*smoothstep(.03,.93,a.z)*(1.-smoothstep(.12,2.85,reach))*(1.-smoothstep(2.6,3.98,t));
-    tag=2.;billow=t;
+    // Skip inactive lanes before evaluating airflow. The zero-sized
+    // slots still participate in the common stable depth sort.
+    if(k%6==row%6){
+      // Long-lived drifting droplets are integrated as optically thin puffs.
+      // A label and its source stay fixed for the entire four-second orbit.
+      let age=(now+i32(hash(k)*f32(4*H)))%(4*H);
+      let t=f32(age)*dt;
+      let a=lip[impactSlot(i,age)];
+      let seed=k+(now-age)*257;
+      label=hash(seed+451);
+      // Neighbouring puffs share an eddy tied to the strike, with
+      // independent speeds so it stretches as it drifts.
+      let phase=6.283185*field(i/4,now-age,83.)+1.6*(label-.5);
+      let speed=.59+.53*hash(seed+5);
+      let reach=t*speed;
+      let swirl=sin(t*3.4+phase)*min(1.,t*1.72);
+      let z=a.y/max(.0001,a.x);
+      let wind=smoothstep(.02,1.8,a.z);
+      let lift=t*(.06+.18*label+.082*wind)+.135*swirl;
+      let drift=vec2f(.09+.79*cos(phase),.57+.43*sin(phase))*reach*(.72+.57*wind);
+      pos=vec3f(lane(i)+drift.x+.27*swirl,level+.088+lift,z+drift.y);
+      radius=.144+(.18+.078*wind)*min(1.,t)+.093*label;
+      opacity=.157*smoothstep(.09,1.17,a.z)*(1.-smoothstep(.21,2.39,reach))*(1.-smoothstep(2.6,3.98,t));
+      tag=2.;billow=t;
+    }
   }else{
     let j=i32(hash(k)*f32(min(P,22)));
     let cycle=fract(hash(k+31)-f32(now)*dt*.83);

@@ -22,7 +22,7 @@ fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec4f,water:vec4f,coverage:f32,li
   let clear=max(shelf.x,1.-smoothstep(.035+.12*upstream,.21+.16*upstream,water.z));
   let air=water.x*(1.-.988*clear);
   let age=water.z;
-  let x=family.x;
+  let x=family.x+.018*air*family.z;
   let warp=filament(vec2f(x*26.,q.y*25.));
   let fray=filament(vec2f(x*79.+.71*warp,q.y*52.)+.53*family.z+.65*warp);
   let fibre=filament(vec2f(x*187.+.92*fray,q.y*96.)+.39*fray);
@@ -34,18 +34,18 @@ fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec4f,water:vec4f,coverage:f32,li
   if(shelf.y>0.){
     // The full width of a catchment has collapsed into a few centimetres.
     // Sample the compressed jet once across its section, along birth time.
-    let section=vec2f(21.*(world.x-shelf.w),q.y*25.);
+    let section=vec2f(32.*(world.x-shelf.w)+.48*warp,q.y*32.);
     split=filament(section);
     neck=filament(section*vec2f(2.4,3.8)+.53*split);
   }
   let lace=shelf.y*(.32+.41*split+.21*warp)+.38*(1.-dilution);
-  let mass=.79+relief-.55*breakup*stretch-lace;
+  let mass=.79+relief-(.57-.19*family.z)*breakup*stretch-lace;
   let aa=clamp(fwidth(mass),.022,.19);
   // Fine tears modulate transmission before they cut a hole through
   // a rope. Only a sustained deficit across the bundle opens a gap.
-  let thread=.24+family.y+.19*warp+.11*family.z-lace;
+  let thread=.24+family.y+.19*warp+.11*family.z-lace-.14*stretch;
   let opening=mix(1.,smoothstep(-aa-.06,aa+.08,max(mass,thread)),breakup);
-  let rivulet=smoothstep(-.44,.14,split+.53*neck);
+  let rivulet=smoothstep(-.32,.19,split+.57*neck+.23*fray);
   let connected=1.-shelf.y*smoothstep(.9,2.4,span);
   let mask=coverage*connected*shelf.z*(1.-.52*shelf.x)*mix(opening,rivulet,shelf.y)*smoothstep(.0,.081,gap);
   if(mask<.001){discard;}
@@ -139,7 +139,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
     let rise=ripple(local*24.+shift*.37);
     let pockets=pores(local*27.,t,footprint*27.)+.58*pores(local.yx*65.,t,footprint*65.);
     aerated=churn*(.33*rise+.25*pockets+.14*shift.y);
-    froth=mix(froth,clamp(.85+.26*rise+.25*pockets,0.,1.),churn);
+    froth=mix(froth,clamp(.78+.46*rise+.28*pockets+.41*shift.y,0.,1.),churn);
   }
   let aeration=data.z*.89+min(.32,data.x*.38);
   let veil=pattern.z*.21+grain*.13+cap.y*.13;
@@ -361,9 +361,9 @@ fn sampleSpray(uv:vec2f,packed:f32,fade:f32,parcelData:vec4f,cosine:f32,lit:f32)
     let u=q*1.9+vec2f(seed+parcelData.z*.32,-parcelData.z*.23);
     let curl=tuftNoise(u);
     let eddy=tuftNoise(u*2.7+curl);
-    let cloud=max(0.,core+.29*curl+.16*eddy);
-    mask=core*cloud*cloud*(1.+.38*eddy)*smoothstep(.33,.51,core);
-    tint=mix(vec3f(.38,.435,.48),vec3f(.95,.94,.9),light);
+    let cloud=max(0.,core+.41*curl+.21*eddy);
+    mask=core*cloud*cloud*(1.+.38*eddy)*smoothstep(.11,.47,core);
+    tint=mix(vec3f(.44,.55,.64),vec3f(1.,.98,.93),sunlit);
     // Primary bow near the antisolar cone, broadened by the drop ensemble.
     let deviation=(vec3f(cosine)-vec3f(.741,.75,.759))*107.;
     tint+=.048*lit*light*exp(-deviation*deviation);
