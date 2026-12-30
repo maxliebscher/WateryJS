@@ -173,24 +173,32 @@ test('inertial breakup transfers opacity near the crest while conserving dischar
 test('a deflecting ledge changes the landing station without adding water',()=>{
   const q=.16,u=1.1,height=3.25,ledge=1.41
   const free=Math.sqrt(2*(height-ledge)/9.81)
-  const contact=free*(1+.34*free/6)
-  assert.ok(Math.abs(flight(q,u,contact).drop-height+ledge)<.015)
+  const guess=free*(1+.34*free/6)
+  const contact=guess+(height-ledge-flight(q,u,guess).drop)/(9.81*(-Math.expm1(-.34*guess)/.34))
+  assert.ok(Math.abs(flight(q,u,contact).drop-height+ledge)<.00001)
   const start=flight(q,u,contact).z,front=1.04
   const run=Math.min(.43*ledge,front-start)
-  function path(drop){
-    if(drop<run){
-      const f=drop/run
-      return [start+(front-start)*f*(1+.8*f*(1-f)),ledge]
+  function path(distance){
+    if(distance<run){
+      const f=distance/run
+      const head=Math.min(.16*run,.11*(height-ledge),q/u)
+      return [start+(front-start)*f*(1+.52*f*(1-f)),ledge+6.75*head*f*(1-f)**2]
     }
-    const f=(drop-run)/(ledge-run)
-    return [front+ledge*(.13*f+.34*Math.max(0,f-.27)**2),ledge*(1-f*(.68+.32*f))]
+    const f=(distance-run)/(ledge-run)
+    const b=Math.min(1,f/.13),drop=ledge*f*(.68+.32*f)*b*(2-b)
+    const nose=.48*(front-start)/run*(ledge-run)*.13
+    return [front+nose*b*(1-.5*b)+.052*drop+ledge*.29*Math.max(0,f-.27)**2,ledge-drop]
   }
   assert.deepEqual(path(0),[start,ledge])
   assert.deepEqual(path(run),[front,ledge])
+  const h=1e-6,left=path(run-h),right=path(run+h)
+  assert.ok(Math.abs((front-left[0])-(right[0]-front))<1e-9)
+  assert.ok(Math.abs(right[1]-left[1])<1e-9)
+  assert.ok(path(run/3)[1]>ledge)
   let last=path(0)
   for(let i=1;i<=240;i++){
     const current=path(ledge*i/240)
-    assert.ok(current[0]>=last[0]&&current[1]<=last[1])
+    assert.ok(current[0]>=last[0] && (ledge*(i-1)/240<run/3 || current[1]<=last[1]))
     assert.ok(Math.hypot(current[0]-last[0],current[1]-last[1])<.018)
     last=current
   }
@@ -213,6 +221,26 @@ test('mist remembers the original strike across several raw lip wraps',()=>{
       assert.equal(strikes[slot],now>=age?now-age:-1)
     }
   }
+})
+
+test('overlapping rings advance from fixed strikes and retire before history reuse',()=>{
+  const smooth=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
+  function crest(age,r){
+    const t=age/240,d=1.31*t-r
+    const weight=smooth(t/.32)*smooth((4-t)/1.1)
+    return .014*weight*Math.sin(15*d)*Math.exp(-2.3*d*d)/(1+.51*r*r)
+  }
+  let previous=0
+  for(let now=0;now<1440;now++){
+    const age=now%480
+    const h=crest(age,2.52)+crest(age+480,2.52)
+    if(now>0)assert.ok(Math.abs(h-previous)<.0006)
+    previous=h
+  }
+  // Follow the same positive phase while the crest travels out.
+  const follow=t=>crest(t*240,1.31*t-Math.PI/30)
+  assert.ok(follow(1)>follow(2)&&follow(2)>follow(3))
+  assert.equal(Math.abs(follow(4)),0)
 })
 
 test('short waves leave the impact, remain bounded and decay without a source',()=>{

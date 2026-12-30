@@ -120,6 +120,23 @@ fn upwelling(i:i32,z:f32)->vec2f{
     let crest=exp(-u*u);
     lift+=weight*vec2f(.044*crest-.028*exp(-(u+1.45)*(u+1.45)),.46*crest);
   }
+  // Longer rings sampled from the strike history, independent of the
+  // foam tracers. Overlap two generations and taper both endpoints.
+  let lane0=min(X-1,(i/8)*8+4);
+  for(var m=-1;m<=1;m++){
+    let source=lane0+8*m;
+    if(source<0 || source>=X){continue;}
+    let age=(i32(clock.tick)+source*31)%(2*H);
+    for(var k=age;k<4*H;k+=2*H){
+      let strike=lip[impactSlot(source,k)];
+      let t=f32(k)*dt;
+      let r=length(vec2f(dx*f32(i-source),z-strike.y/max(.0001,strike.x)));
+      let trail=1.31*t-r;
+      let pulse=smoothstep(.15,1.34,strike.z)*smoothstep(.21,.56,r)*smoothstep(.0,.32,t)*
+        (1.-smoothstep(8.*dx,11.*dx,abs(dx*f32(i-source))))*(1.-smoothstep(2.9,4.,t));
+      lift.x+=.014*pulse*sin(15.*trail)*exp(-2.3*trail*trail)/(1.+.51*r*r);
+    }
+  }
   return lift;
 }
 fn storeVertex(i:i32,j:i32,p:vec4f,c:vec4f){
@@ -183,6 +200,14 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
       air+=.53*smoothstep(.11,.76,side)*smoothstep(.36,1.44,speed)+.34*wake;
       wet=seam*min(1.,.59*wake+.91*bow+.81*collar);
     }
+    if(j<R){
+      // Ease into the free jet without changing its measured launch
+      // height. Reduce the optical path and whitecap coverage at the bend.
+      let approach=smoothstep(.0,3.2,f32(R-1-j));
+      thickness*=.34+.66*approach;
+      wet*=approach;
+      air*=approach;
+    }
     // Extend neighbouring wet elevations through the host's rock mesh.
     var displacement=old[charts+k];
     var coverage=smoothstep(0.,.003,s.x);
@@ -219,7 +244,7 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let birth=i32(clock.tick)-age;
   let bundle=field(i,birth,38.);
   let air=entrained(a,p.z,t,bundle);
-  let cover=smoothstep(.0001,.004,p.z);
+  let cover=smoothstep(.0001,.004,p.z)*smoothstep(.0,.001,a.x);
   // A dry lane must not pin the wet neighbour's flight to the crest.
   var pos=vec3f(lane(i),p.y,p.x);
   if(a.x<.001){
@@ -233,8 +258,20 @@ fn publish(@builtin(global_invocation_id) id:vec3u){
   let drift=travel(t)*smoothstep(.0,.23,t);
   pos.x+=drift*.088*sweep;
   pos.z+=drift*(.047*sweep+.023*(bundle-.5));
-  if(bed[i].w>level && pos.y<=bed[i].w){pos.z+=.035;}
-  // Retire its triangles at contact as well as the dispersed samples.
+  // A parcel delayed vertically by a real shelf spreads into a
+  // thin film at its nose. Keep its original release label throughout.
+  let height=bed[i].w;
+  let front=bed[N+i].w;
+  let hit=smoothstep(.0,.052,p.y-a.y+descent(t));
+  let edge=hit*smoothstep(-.28,-.015,p.x-front);
+  let drop=max(0.,height-p.y);
+  let film=hit*(.44+.56*edge)*(1.-smoothstep(.025,.25,drop));
+  let torn=edge*smoothstep(.025,.28,drop);
+  let fill=min(.088,p.z)*(.71+.52*bundle);
+  pos.y+=hit*(fill+.02*sweep)*(1.-smoothstep(.0,.35,drop));
+  pos.z+=edge*(.037+.036*sweep+.041*bundle);
+  pos.x+=torn*.049*(bundle-.5);
+  textureStore(atlas,vec2i(i+2*X,j),vec4f(film,torn,0,0));
   let clearance=pos.y-surface(i,i32((pos.z-startZ)/dx));
   storeVertex(i,j,vec4f(pos,cover*smoothstep(.0,.09,clearance)),vec4f(air,visibility(pos),t,p.z));
 }
@@ -278,6 +315,16 @@ fn particles(@builtin(global_invocation_id) id:vec3u){
     // Converge on the film at the stone. Branches retain their release
     // label as they peel away, with a matching tangent on each ribbon.
     let top=bed[i].w;
+    if(top>level && stream.w!= -g*f && stream.y>top && tag==0.){
+      // Redirect edge samples over the cushion. Their parent parcel
+      // supplies the speed and release time, including on grazing paths.
+      let elapsed=max(0.,top-a.y+descent(t))/max(.01,g*f);
+      let kick=abs(w)*g*f*.65;
+      let lift=elapsed*(kick-.5*g*elapsed);
+      pos+=vec3f(w*elapsed,max(0.,lift),u*elapsed);
+      axis=vec3f(w,stream.w+kick-g*elapsed,stream.z+u)*.002;
+      opacity*=smoothstep(.0,.018,lift);
+    }
     if(top>level && stream.y<=top && stream.w!= -g*f){
       let drop=top-stream.y;
       let exit=max(0.,drop-.19*(top-level));

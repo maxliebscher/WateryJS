@@ -134,10 +134,15 @@ fn path(i:i32,a:vec4f,t:f32)->vec4f{
   let height=top-level;
   let run=min(height*.43,gap);
   let fall=top-y;
+  // A fraction of the incoming kinetic head piles up on the stone
+  // and drains towards the lip. Limit the mound in shallow trickles.
   if(fall<run){
     let u=fall/run;
     let z=start+gap*u*(1.+.52*u*(1.-u));
-    return mix(free,vec4f(z,top,g*f*(gap/run)*(1.+1.04*u-1.56*u*u),0.),catchment);
+    let head=min(.16*run,min(.11*(a.y-top),a.x/max(.01,a.w)));
+    let mound=6.75*head*u*(1.-u)*(1.-u);
+    let rise=6.75*head*(1.-u)*(1.-3.*u)*g*f/run;
+    return mix(free,vec4f(z,top+mound,g*f*(gap/run)*(1.+1.04*u-1.56*u*u),rise),catchment);
   }
   let u=(fall-run)/(height-run);
   let v=g*f*height/(height-run);

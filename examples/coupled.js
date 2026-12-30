@@ -299,11 +299,12 @@ const ledges=[]
 const lanes=Math.ceil(spill.width/.075-1e-8),pitch=spill.width/lanes
 for(let i=0;i<lanes;i++){
   const x=spill.centre+(i+.5)*pitch-spill.width/2
-  if(Math.abs(x)<1.17)continue
+  if(Math.abs(x)<.94)continue
   let top=0,front=0
   for(let j=0;j<=32;j++){
     const z=.31+j*.035
-    ray.ray.origin.set(x,2,z)
+    // Include a half-cell footprint where a lane straddles the rock.
+    ray.ray.origin.set(x+Math.sign(x)*.48*pitch,2,z)
     const hit=ray.intersectObjects(shelves,false)[0]
     if(!hit)continue
     top=Math.max(top,hit.point.y)
