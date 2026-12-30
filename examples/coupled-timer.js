@@ -17,6 +17,14 @@ export function checkCoverage(start,end,split,passes,dispatches){
   return {startTick:start,endTick:end,ticks:end-start,computePasses:passes,dispatches:expected,counts}
 }
 
+// A depth copy may restart a stage. Track each interval, but reject
+// an incomplete frame even if another stage produced extra intervals.
+export function checkStages(passes){
+  for(const name of ['canyonAndReach','curtainAndSpray','basinSurface','composite']){
+    if(!Number.isFinite(passes[name]))throw Error('Missing capture stage '+name)
+  }
+}
+
 export async function benchmark(renderer, draw, samples, first, fall) {
   const backend=renderer.backend,{device}=backend
   if(!device.features.has('timestamp-query'))return {available:false,reason:'timestamp-query unavailable'}
@@ -44,7 +52,9 @@ export async function benchmark(renderer, draw, samples, first, fall) {
   // Assign a fresh pair at each actual begin, even on a restart.
   function timedRender(desc){
     if(desc.timestampWrites)throw Error('Concurrent timestamp measurement')
-    desc.timestampWrites=timer.stamp('render'+renders++).timestampWrites
+    if(!timer.stage)throw Error('Missing capture stage')
+    renders++
+    desc.timestampWrites=timer.stamp(timer.stage).timestampWrites
     try{return begin.call(this,desc)}
     finally{desc.timestampWrites=undefined}
   }
@@ -70,6 +80,7 @@ export async function benchmark(renderer, draw, samples, first, fall) {
     const start=fall.tick
     dispatched.length=passes=0
     count=renders=0
+    timer.stage=null
     timer.split=split
     backend[key]=timer
     prototype.beginRenderPass=timedRender
@@ -100,6 +111,7 @@ export async function benchmark(renderer, draw, samples, first, fall) {
         row.passes[names[i]]=(row.passes[names[i]]??0)+elapsed
         row.sumMs+=elapsed
       }
+      checkStages(row.passes)
       row.computeSpanMs=Number(data[2*passes-1]-data[0])/1e6
       return row
     }finally{read.unmap()}

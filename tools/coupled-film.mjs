@@ -88,6 +88,10 @@ try{
           byCamera[mode][view]=summarize(rows.filter(row=>row.view===view))
         }
       }
+      if(result.available&&!software)for(const [view,passes] of Object.entries(byCamera.batched)){
+        console.log(tier,view,'GPU median ms',Object.fromEntries(
+          Object.entries(passes).map(([name,value])=>[name,value.median])))
+      }
       const compute=result.available?computeBudget(summary):null
       const belowTarget=result.available&&tier==='high'
         ?Object.values(byCamera.batched).every(view=>view.sumMs.median<3):null

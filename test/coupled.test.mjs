@@ -1,7 +1,17 @@
-import {checkCoverage} from '../examples/coupled-timer.js'
+import {checkCoverage,checkStages} from '../examples/coupled-timer.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {flume,flight,tank} from './fall-reference.mjs'
+
+test('capture accounts for every render stage even at timestamp resolution',()=>{
+  const stages={canyonAndReach:.8,curtainAndSpray:.6,basinSurface:.4,composite:0}
+  checkStages(stages)
+  for(const key of Object.keys(stages)){
+    const missing={...stages}
+    delete missing[key]
+    assert.throws(()=>checkStages(missing),new RegExp(key))
+  }
+})
 
 test('lake at rest with exposed boulder and submerged shelves',()=>{
   const b=Float64Array.from({length:400},(_,i)=>Math.sin(i)*1.3)
@@ -294,7 +304,7 @@ test('parallel arrival flags visit all overtaking releases once, including bit 3
 })
 
 test('depth scan is a stable permutation for sparse bins and every tier',()=>{
-  for(const size of [49152,32768,18432]){
+  for(const size of [49152,32768,18432,24576,16384,9216]){
     const groups=size/64,span=Math.ceil(groups/128)
     const keys=Uint8Array.from({length:size},(_,i)=>i%7===0?31:(i*i>>>4)%17)
     const counts=new Uint32Array(32*groups),words=new Uint32Array(2*counts.length)
