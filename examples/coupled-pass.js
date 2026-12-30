@@ -1,6 +1,6 @@
 import {OrthographicCamera,Mesh,MeshBasicMaterial,Matrix4,Scene,RenderTarget,DepthTexture,HalfFloatType,Color,NearestFilter} from 'three'
 import {NodeMaterial,QuadMesh} from 'three/webgpu'
-import {wgslFn,positionWorld,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,cameraFar,uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
+import {Fn,If,wgslFn,positionWorld,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,cameraFar,uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
 import {bindPool,bindSpray} from '../src/plunge-display.js'
 
 // Fixed-size film compositor. Keep the opaque scene and all hydraulic
@@ -33,12 +33,16 @@ export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
     const uv=q.xy.mul(vec2(.5,-.5)).add(.5)
     return texture(map.depthTexture,uv).level(0).r.sub(q.z).smoothstep(-.018,.001)
   }
-  const behind=(uv,data)=>{
-    const q=uv.mul(2).sub(1)
-    const bend=q.y.mul(7).add(data.x.mul(51)).sin().mul(.36)
-    const delta=vec2(q.x.add(bend),q.y.mul(.35)).mul(.009)
-    return vec4(texture(full.texture,screenUV.add(delta)).rgb,1)
-  }
+  const behind=Fn(([uv,data])=>{
+    const sample=vec4(0).toVar()
+    If(data.y.equal(1),()=>{
+      const q=uv.mul(2).sub(1)
+      const bend=q.y.mul(7).add(data.x.mul(51)).sin().mul(.36)
+      const delta=vec2(q.x.add(bend),q.y.mul(.35)).mul(.009)
+      sample.assign(vec4(texture(full.texture,screenUV.add(delta)).level(0).rgb,1))
+    })
+    return sample
+  })
   const particles=bindSpray(object,linearDepth(depth(screenUV)),shadow,behind)
   veil.add(particles)
   // Resolve the basin after the fall so the reflected image includes

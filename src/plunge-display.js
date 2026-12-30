@@ -24,7 +24,11 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let grain=mix(ripple(first*vec2f(42.,11.)+pattern.x),ripple(second*vec2f(42.,11.)+pattern.x),blend);
   // Advect crossing capillary wave trains with the same two charts.
   let footprint=max(length(dpdx(p)),length(dpdy(p)));
-  let cap=mix(capillary(first,t,footprint),capillary(second,t,footprint),blend);
+  var cap=mix(capillary(first,t,footprint),capillary(second,t,footprint),blend);
+  if(head>.5 && data.z>.02){
+    let crosswave=vec2f(ripple(54.*p.xz+pattern.xy),ripple(39.*p.zx+pattern.zy));
+    cap+=data.z*(crosswave+vec2f(pattern.z,-grain));
+  }
   let rough=vec3f(pattern.x+grain*.32,pattern.y*.24,pattern.z);
   let micro=normalize(n+rough*(.095+.081*data.x+.065*free)+
     vec3f(cap.x,0.,cap.y)*(.053+head*.12+head*data.z*.08));
@@ -52,7 +56,8 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // A stagnation patch stays attached to the boulder while individual
   // bubbles pass through it. Keep a short decorrelation scale at walls.
   let pillow=ripple(p.xz*36.+vec2f(2.,-8.)*t+cap*.52);
-  let runway=smoothstep(.24,.84,aeration+veil*.73+.22*pillow)*smoothstep(.08,.51,aeration);
+  let filmSkin=smoothstep(.003,.084,data.w);
+  let runway=smoothstep(.26,.97,aeration+veil*.91+.32*pillow)*smoothstep(.08,.51,aeration)*filmSkin;
   let scattering=mix(mix(froth,runway,head),smoothstep(.045,.65,data.x),free);
   let base=mix(vec3f(.005,.037,.039),vec3f(.033,.099,.063),head)*(.82+.41*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);
@@ -61,7 +66,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let foam=mix(vec3f(.38,.61,.66),vec3f(.94,.985,.99),smoothstep(.28,1.,light))*(.88+.12*detail);
   let thick=smoothstep(.025,.1,data.w);
   let absorption=1.-exp(-2.2*max(.001,data.w));
-  let alpha=mix(mix(.98,.16+.72*absorption+.72*scattering,head),.97-.56*thick*(1.-scattering),free);
+  let alpha=mix(mix(.98,.10+.78*absorption+.73*scattering,head),.97-.56*thick*(1.-scattering),free);
   let holes=smoothstep(.23,.66,data.x)*smoothstep(.06,.32,-detail+.24*pattern.z);
   let ragged=1.-free*holes;
   if(film>.5){
@@ -340,7 +345,15 @@ fn tuftNoise(p:vec2f)->f32{
       .mul(positionWorld.x.sub(spill.centre).abs().smoothstep(spill.width/2-cell,spill.width/2).oneMinus())
       .mul(positionWorld.z.sub(spill.start).smoothstep((pool-2)*cell,(pool-1)*cell).oneMinus())
     const irradiance=c.y.clamp(.4,2).sub(1).mul(.6).mul(receiverWeight).add(1)
-    return vec3(base).mul(wet.mul(.48).add(.52)).mul(irradiance)
+    // Sample the local waterline on the approach, including the bow.
+    const middle=x.sub(.5).max(0)
+    const lip=textureLoad(atlas,ivec2(middle,river-1)).z
+    const row=positionWorld.z.sub(lip).div(cell).add(river-1)
+    const line=textureLoad(atlas,ivec2(middle,row.clamp(0,river-1))).y
+    const band=row.smoothstep(-1,1).mul(row.smoothstep(river-1,river+1).oneMinus())
+      .mul(positionWorld.x.sub(spill.centre).abs().smoothstep(spill.width/2-cell,spill.width/2).oneMinus())
+      .mul(positionWorld.y.sub(line).smoothstep(.025,.114).oneMinus())
+    return vec3(base).mul(wet.mul(.48).add(.52)).mul(irradiance).mul(band.mul(-.53).add(1))
   }
   return {object,atlas,receiver,clock,dispose(){
     for(const s of sheets)s.dispose()
