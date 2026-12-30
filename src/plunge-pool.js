@@ -89,12 +89,15 @@ fn poolCell(k:i32){
   next[N+k]=a;
   // Surface drift from the recent impact spreads rafts beyond the jet.
   let wake=old[F+k].y;
-  let drift=s.yz/max(.001,s.x)+.58*plume.xz+vec2f(0,.91*wake+.36*old[F+k].x);
-  let vel=vec2f(select(drift.x,0.,i==0||i==X-1),select(drift.y,0.,j==0));
-  material(N+k,i,j,P,vel);
-  let foam=old[F+k];
   let l=nearCell(i-1,j); let r=nearCell(i+1,j);
   let u=nearCell(i,j-1); let d=nearCell(i,j+1);
+  // Surface outflow points away from local upwellings. Use the previous
+  // tick on both sides so every face sees the same impulse.
+  let spread=vec2f(old[W+l].w-old[W+r].w,old[W+u].w-old[W+d].w);
+  let drift=s.yz/max(.001,s.x)+.58*plume.xz+.85*spread+vec2f(0,.59*wake+.31*old[F+k].x);
+  let vel=vec2f(select(drift.x,0.,i==0||i==X-1),select(drift.y,0.,j==0));
+  material(N+k,i,j,P,vel/(1.+3.*old[W+k].w));
+  let foam=old[F+k];
   // Advect both coverage and its first age moment. New foam starts at
   // age zero. Decay, diffusion and saturation act on both quantities.
   let adv=abs(vel.x)*(old[F+select(r,l,vel.x>0.)].xw-foam.xw)

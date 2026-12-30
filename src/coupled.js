@@ -14,7 +14,7 @@ export async function createCoupledCascade({renderer,spill,bed,
   const {createDisplay}=await import('./plunge-display.js')
   if(!['high','medium','low'].includes(quality))throw RangeError('Unknown cascade quality')
   const nx=Math.ceil(spill.width/.075-1e-8),cell=spill.width/nx
-  const layers=6,rate=240,history=240,particles=quality==='high'?49152:quality==='medium'?32768:18432
+  const layers=6,rate=240,history=240,particles=quality==='high'?24576:quality==='medium'?16384:9216
   if(cell<.05 || nx>512 || spill.stage-spill.level>3.5 ||
     ![river,pool].every(n=>Number.isInteger(n)&&n>=4&&n<=512))
     throw RangeError('Outside coupled cascade domain')

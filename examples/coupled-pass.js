@@ -1,7 +1,7 @@
 import {OrthographicCamera,Mesh,MeshBasicMaterial,Matrix4,Scene,RenderTarget,DepthTexture,HalfFloatType,Color,NearestFilter} from 'three'
 import {NodeMaterial,QuadMesh} from 'three/webgpu'
-import {Fn,If,wgslFn,positionWorld,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,cameraFar,uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
-import {bindPool,bindSpray} from '../src/plunge-display.js'
+import {wgslFn,positionWorld,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,cameraFar,uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
+import {bindPool,bindSpray,bindCurtain} from '../src/plunge-display.js'
 
 // Fixed-size film compositor. Keep the opaque scene and all hydraulic
 // surfaces at output resolution. Sort once, then shade the spray separately.
@@ -33,18 +33,9 @@ export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
     const uv=q.xy.mul(vec2(.5,-.5)).add(.5)
     return texture(map.depthTexture,uv).level(0).r.sub(q.z).smoothstep(-.018,.001)
   }
-  const behind=Fn(([uv,data])=>{
-    const sample=vec4(0).toVar()
-    If(data.y.equal(1),()=>{
-      const q=uv.mul(2).sub(1)
-      const bend=q.y.mul(7).add(data.x.mul(51)).sin().mul(.36)
-      const delta=vec2(q.x.add(bend),q.y.mul(.35)).mul(.009)
-      sample.assign(vec4(texture(full.texture,screenUV.add(delta)).level(0).rgb,1))
-    })
-    return sample
-  })
-  const particles=bindSpray(object,linearDepth(depth(screenUV)),shadow,behind)
-  veil.add(particles)
+  const sceneDepth=linearDepth(depth(screenUV))
+  veil.add(bindCurtain(object,sceneDepth,shadow,full.texture))
+  veil.add(bindSpray(object,sceneDepth,shadow))
   // Resolve the basin after the fall so the reflected image includes
   // both the rocks and the moving strands. No recursive scene render.
   const basin=new Scene(),pool=new RenderTarget(w,h,{type:HalfFloatType})
@@ -99,19 +90,25 @@ fn sampleRays(p:vec3f,eye:vec3f,nxz:vec2f,vp:mat4x4f)->vec4f{
   material.fragmentNode=vec4(ground.mul(layer.a.oneMinus()).add(layer.rgb),1)
   const quad=new QuadMesh(material)
   const color=new Color()
+  const profiler=Symbol.for('wateryjs.cascade.profile')
   return function render(){
+    const timer=renderer.backend[profiler]
     const target=renderer.getRenderTarget(),alpha=renderer.getClearAlpha()
     renderer.getClearColor(color)
     renderer.setRenderTarget(full)
+    if(timer)timer.stage='canyonAndReach'
     renderer.render(scene,camera)
     renderer.setRenderTarget(spray)
     renderer.setClearColor(0,0)
     try{
+      if(timer)timer.stage='curtainAndSpray'
       renderer.render(veil,camera)
       renderer.setRenderTarget(pool)
+      if(timer)timer.stage='basinSurface'
       renderer.render(basin,camera)
     }
     finally{renderer.setRenderTarget(target);renderer.setClearColor(color,alpha)}
+    if(timer)timer.stage='composite'
     quad.render(renderer)
   }
 }
