@@ -1,4 +1,4 @@
-import {OrthographicCamera,Mesh,MeshBasicMaterial,Matrix4,Scene,RenderTarget,DepthTexture,HalfFloatType,Color,NearestFilter} from 'three'
+import {OrthographicCamera,Mesh,MeshBasicMaterial,Matrix4,Scene,RenderTarget,DepthTexture,HalfFloatType,Color,LinearFilter,NearestFilter} from 'three'
 import {NodeMaterial,QuadMesh} from 'three/webgpu'
 import {wgslFn,positionWorld,cameraPosition,cameraProjectionMatrix,cameraViewMatrix,cameraFar,uniform,texture,screenUV,linearDepth,perspectiveDepthToViewZ,vec2,vec4} from 'three/tsl'
 import {bindPool,bindSpray,bindCurtain} from '../src/plunge-display.js'
@@ -9,8 +9,9 @@ export function filmPass(renderer,scene,camera,object,w,h,quality,canyon,sun){
   const scale=quality==='low'?3:quality==='medium'?2:1
   const size=vec2(Math.ceil(w/scale),Math.ceil(h/scale))
   const full=new RenderTarget(w,h,{type:HalfFloatType,depthTexture:new DepthTexture(w,h)})
+  const filter=scale===1?LinearFilter:NearestFilter
   const spray=new RenderTarget(Math.ceil(w/scale),Math.ceil(h/scale),{
-    type:HalfFloatType,depthBuffer:false,minFilter:NearestFilter,magFilter:NearestFilter})
+    type:HalfFloatType,depthBuffer:false,minFilter:filter,magFilter:filter})
   const veil=new Scene()
   const depth=uv=>texture(full.depthTexture,uv).r
   // Static host geometry only. Bake once, then test one position per
@@ -54,13 +55,8 @@ fn sampleRays(p:vec3f,eye:vec3f,nxz:vec2f,vp:mat4x4f)->vec4f{
   basin.add(bindPool(object,s=>{
     const ray=project(positionWorld,cameraPosition,s.xy,cameraProjectionMatrix.mul(cameraViewMatrix))
     // Integrate over a small glint footprint only in the reflection.
-    const delta=vec2(2.5/w,2.5/h)
-    const cross=delta.mul(vec2(1,-1))
-    const fall=texture(spray.texture,ray.xy).mul(.32)
-      .add(texture(spray.texture,ray.xy.add(delta)).mul(.17))
-      .add(texture(spray.texture,ray.xy.sub(delta)).mul(.17))
-      .add(texture(spray.texture,ray.xy.add(cross)).mul(.17))
-      .add(texture(spray.texture,ray.xy.sub(cross)).mul(.17))
+    const delta=vec2(1.1/w,1.7/h)
+    const fall=texture(spray.texture,ray.xy.add(delta)).add(texture(spray.texture,ray.xy.sub(delta))).mul(.5)
     const reflection=texture(full.texture,ray.xy).rgb.mul(fall.a.oneMinus()).add(fall.rgb)
     const bed=texture(full.texture,screenUV.add(s.xy.mul(.024))).rgb
     const deep=bed.mul(vec4(.12,.34,.31,1).rgb).add(vec4(.003,.029,.028,1).rgb)

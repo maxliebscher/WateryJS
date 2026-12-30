@@ -9,9 +9,18 @@ const curtains=new WeakMap()
 export function bindCurtain(object,depth,shadow,background){return curtains.get(object)(depth,shadow,background)}
 
 const curtain=wgslFn(/* wgsl */`
-fn curtain(q:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: texture_2d<f32>,film:f32)->vec4f{
+fn curtain(q:vec2f,world:vec3f,eye:vec3f,shelf:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: texture_2d<f32>,film:f32)->vec4f{
   let family=ropes(q.x,q.y);
-  let air=water.x;
+  // Width per launch metre at constant release time. A strip
+  // spanning two different paths cannot keep its original thickness.
+  let a=dpdx(q);let b=dpdy(q);
+  let span=length(dpdx(world)*b.y-dpdy(world)*a.y)/max(1e-10,abs(a.x*b.y-b.x*a.y));
+  let dilution=1./max(1.,span*.73);
+  // Looking downstream, the upper film is seen across the rounded
+  // crest. Suppress the reflected white underside at grazing angles.
+  let upstream=smoothstep(.0,.48,eye.y-world.y)*smoothstep(.0,.64,world.z-eye.z);
+  let clear=max(shelf.x,1.-smoothstep(.035+.12*upstream,.21+.16*upstream,water.z));
+  let air=water.x*(1.-.988*clear);
   let age=water.z;
   let x=family.x;
   let warp=filament(vec2f(x*26.,q.y*25.));
@@ -21,15 +30,19 @@ fn curtain(q:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: text
   let relief=family.y+.27*fray+.17*fibre*fine+.21*warp;
   let stretch=smoothstep(.06,.68,age);
   let breakup=smoothstep(.05,.81,air);
-  let mass=.79+relief-.55*breakup*stretch;
+  var split=0.;
+  if(shelf.y>0.){split=filament(vec2f(67.*q.x+.71*warp,29.*q.y)+.5*fray);}
+  let lace=shelf.y*(.32+.41*split+.21*warp)+.38*(1.-dilution);
+  let mass=.79+relief-.55*breakup*stretch-lace;
   let aa=clamp(fwidth(mass),.022,.19);
   // Fine tears modulate transmission before they cut a hole through
   // a rope. Only a sustained deficit across the bundle opens a gap.
-  let thread=.24+family.y+.19*warp+.11*family.z;
+  let thread=.24+family.y+.19*warp+.11*family.z-lace;
   let opening=mix(1.,smoothstep(-aa-.06,aa+.08,max(mass,thread)),breakup);
-  let mask=coverage*opening*smoothstep(.0,.043,gap);
+  let rivulet=smoothstep(-.37,.13,split+.26*fray+.15*family.z);
+  let mask=coverage*opening*mix(1.,rivulet,shelf.y)*smoothstep(.0,.081,gap);
   if(mask<.001){discard;}
-  let depth=water.w*clamp(1.+relief,.035,1.8);
+  let depth=dilution*mix(water.w,min(.021,water.w),clear)*clamp(1.+relief,.035,1.8);
   let trans=exp(-depth*(1.9+air*126.));
   let ridge=smoothstep(-.43,.68,relief);
   let light=clamp(.65*lit+.35*water.y,0.,1.);
@@ -37,7 +50,7 @@ fn curtain(q:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: text
   let sun=vec3f(.76,.625,.47)*light*(.32+.67*ridge+.23*family.z);
   // Roll off the peak before compositing. Preserve colour ratios and
   // leave room for the narrow specular reflection of the sun.
-  let radiance=(sky+sun)*(.83+.24*fray+.16*fibre*fine);
+  let radiance=(sky+sun)*(1.-shelf.y*(.31-.23*split-.16*fibre*fine))*(.83+.24*fray+.16*fibre*fine);
   let peak=max(radiance.x,max(radiance.y,radiance.z));
   let excess=max(0.,peak-.61);
   let scatter=radiance*(1.-excess/peak*(1.-1./(1.+2.45*excess)));
@@ -47,8 +60,8 @@ fn curtain(q:vec2f,water:vec4f,coverage:f32,lit:f32,gap:f32,uv:vec2f,scene: text
   var glass=vec3f(.039,.162,.126);
   if(film>.5){glass=mix(glass,textureLoad(scene,sample,0).rgb,.67);}
   let shine=pow(clamp(.5+.4*family.z+.21*fray,0.,1.),5.);
-  let color=mix(scatter,glass,trans)+trans*(.16+.54*light)*shine;
-  return vec4f(color,mask*(1.-.54*trans));
+  let color=mix(scatter,glass,trans)+trans*(.16+.54*light)*shine*(1.-.78*clear);
+  return vec4f(color,mask*(1.-(.54+.24*clear)*trans));
 }
 ${strands}`)
 
@@ -61,6 +74,17 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   if(coverage<.01){discard;}
   let view=normalize(eye-p);
   let n=normalize(gradient);
+  let footprint=max(length(dpdx(p)),length(dpdy(p)));
+  // Outside the boil the grid already resolves the travelling ring
+  // slopes. Add two crossing chop trains, attenuated downstream.
+  let distance=max(0.,p.z-.83);
+  let attenuation=1./(1.+distance*distance*.61);
+  let phase=vec2f(18.*distance+5.*p.x-15.*t,31.*distance-12.*p.x-21.*t);
+  let crossing=vec2f(ripple(p.xz*4.3-vec2f(.3,1.45)*t),ripple(p.zx*7.6-vec2f(2.7,-.5)*t));
+  let chop=(.56*sin(phase+2.35*crossing)+.87*crossing)*attenuation;
+  let calm=normalize(n+vec3f(.021*(chop.x-chop.y),0.,.045*chop.x+.025*chop.y));
+  let frothy=smoothstep(.02,.30,data.x);
+  if(head<.5 && film>.5 && data.x<=.02){return vec4f(calm.xz,0.,0.);}
   let churn=(1.-head)*smoothstep(.01,.48,data.w);
   let drift=1.-.84*churn;
   let first=p.xz+drift*chart.xy;
@@ -72,19 +96,19 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   // their phase continuous when one chart resets behind the other.
   let grain=mix(ripple(first*vec2f(42.,11.)+pattern.x),ripple(second*vec2f(42.,11.)+pattern.x),blend);
   // Advect crossing capillary wave trains with the same two charts.
-  let footprint=max(length(dpdx(p)),length(dpdy(p)));
-  var cap=mix(capillary(first,t,footprint),capillary(second,t,footprint),blend);
+  var cap=chop;
+  if(head>.5){cap=mix(capillary(first,t,footprint),capillary(second,t,footprint),blend);}
   if(head>.5 && data.z>.02){
     let crosswave=vec2f(ripple(54.*p.xz+pattern.xy),ripple(39.*p.zx+pattern.zy));
     cap+=data.z*(crosswave+vec2f(pattern.z,-grain));
   }
   let rough=vec3f(pattern.x+grain*.32,pattern.y*.24,pattern.z);
-  let micro=normalize(n+rough*(.095+.081*data.x)+
-    vec3f(cap.x,0.,cap.y)*(.053+head*.12+head*data.z*.08));
-  let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.);
+  let micro=mix(calm,normalize(n+rough*(.095+.081*data.x)+
+    vec3f(cap.x,0.,cap.y)*(.053+head*.12+head*data.z*.08)),max(head,frothy));
+  let fresnel=.021+.979*pow(1.-min(1.,abs(dot(micro,view))),5.)*mix(1.,smoothstep(.0,.092,data.w),head);
   let r=reflect(-view,micro);
   let sky=mix(vec3f(.046,.089,.073),vec3f(.66,.83,.94),smoothstep(-.4,.65,r.y));
-  let sun=pow(max(0.,dot(r,normalize(vec3f(-1.32,.82,.59)))),98.);
+  let sun=pow(max(0.,dot(r,normalize(vec3f(-1.32,.82,.59)))),98.)*(1.-.8*data.z*head);
   let light=.34+.66*clamp(data.y,.72,1.22);
   // Rafts open as the transported age increases. Two correlated scales
   // of elongated voids break through the thinner perimeter first.
@@ -101,7 +125,7 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let rim=(1.-smoothstep(.02,.12,abs(edge-.36)))*smoothstep(-.4,.4,pattern.z+voids);
   var froth=smoothstep(.0,.11,mass)*min(1.,.29*rim+mix(raft,(.4+.6*collapse)*flecks,.24*(1.-raft)));
   var aerated=0.;
-  if(head<.5 && data.x>.018){
+  if(head<.5 && churn>.001){
     let shift=vec2f(ripple(13.*p.xz+t*1.6),ripple(16.*p.zx-t*1.36));
     let local=p.xz+.035*shift;
     let rise=ripple(local*24.+shift*.37);
@@ -113,11 +137,11 @@ fn water(head:f32,chart:vec4f,t:f32,gradient:vec3f,p:vec3f,eye:vec3f,data:vec4f,
   let veil=pattern.z*.21+grain*.13+cap.y*.13;
   // A stagnation patch stays attached to the boulder while individual
   // bubbles pass through it. Keep a short decorrelation scale at walls.
-  let pillow=ripple(p.xz*36.+vec2f(2.,-8.)*t+cap*.52);
+  let pillow=mix(ripple(first*vec2f(36.,12.)+cap*.29),ripple(second*vec2f(36.,12.)+cap*.29),blend);
   let filmSkin=smoothstep(.004,.132,data.w);
-  let runway=smoothstep(.29,1.08,aeration+veil+.39*pillow)*smoothstep(.08,.51,aeration)*filmSkin;
+  let runway=smoothstep(.21,1.19,aeration+veil+.32*pillow)*smoothstep(.08,.51,aeration)*filmSkin;
   let wash=head*data.z*(.5+.5*pattern.y)*smoothstep(.003,.036,data.w);
-  let scattering=mix(froth,runway*(.64+.31*wash),head);
+  let scattering=mix(froth,runway*(.58+.29*wash),head);
   let base=mix(vec3f(.005,.037,.039),vec3f(.033,.099,.063),head)*(.82+.41*detail);
   let mirror=.07+.85*smoothstep(-.38,.73,r.y);
   let reflection=sky*(.42+.58*smoothstep(-.05,.72,r.y+.4*pattern.x));
@@ -172,13 +196,10 @@ fn textureBands(q:vec2f)->vec3f{
 }
 fn ripple(q:vec2f)->f32{
   let i=floor(q);let f=smoothstep(vec2f(0),vec2f(1),fract(q));
-  var v=0.;
-  for(var j=0;j<4;j++){
-    let b=vec2f(f32(j&1),f32(j>>1));let w=mix(1.-f,f,b);
-    let r=fract((i+b)*vec2f(.12377,.3191));
-    v+=w.x*w.y*fract(dot(r,r.yx+18.47)*14.833);
-  }
-  return 2.*v-1.;
+  let x=fract((i.x+vec2f(0.,1.))*.12377);
+  let y=fract((i.y+vec2f(0.,1.))*.3191);
+  let v=fract((x.xyxy*(y.xxyy+18.47)+y.xxyy*(x.xyxy+18.47))*14.833);
+  return 2.*mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y)-1.;
 }`)
 
 export function createDisplay(renderer,{nx,river,pool,history,particles,spill,cell}){
@@ -256,7 +277,8 @@ export function createDisplay(renderer,{nx,river,pool,history,particles,spill,ce
       const q=vec2(label.add(spill.centre-spill.width/2+cell*.5),clock.sub(varying(c.z)))
       function bind(depth,shadow,background){
         const gap=depth.sub(linearDepth()).mul(cameraFar)
-        m.fragmentNode=curtain(q,varying(c),varying(p.w),shadow?varying(shadow(p.xyz)):1,
+        const shelf=varying(textureLoad(atlas,ivec2(x.add(2*nx),y)).xy)
+        m.fragmentNode=curtain(q,positionWorld,cameraPosition,shelf,varying(c),varying(p.w),shadow?varying(shadow(p.xyz)):1,
           gap,screenUV,texture(background||atlas),background?1:0)
         m.needsUpdate=true
         return mesh
