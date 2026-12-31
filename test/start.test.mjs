@@ -1,7 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { MeshBasicMaterial, Scene } from 'three'
-import { surfaceVariant, surfaceFeatures } from '../src/surface-variant.js'
+import { BoxGeometry, Euler, Float32BufferAttribute, Matrix3, Matrix4, MeshBasicMaterial, Quaternion, Scene, Vector3, Vector4 } from 'three'
+import { surfaceVariant, surfaceFeatures, surfaceTests, surfaceState, settleSurface } from '../src/surface-variant.js'
+import { compileTogether } from '../src/pipelines.js'
+import { bring, runSliced } from '../src/ice/slices.js'
+import { heap } from '../demo/boulder.js'
 import { pruneSurface } from '../src/surface-prune.js'
 import { createSurfaceSet } from '../src/surface-set.js'
 import source from '../src/surface-wgsl.js'
@@ -84,4 +87,62 @@ test('lagoon ground reuses the graph while switching the per-material uniform', 
     kind.update({material})
     assert.equal(kind.value.x,expected)
   }
+})
+
+test('settled comparisons read the settings and leave nothing of them behind', () => {
+  const tests = surfaceTests(source)
+  assert.ok(tests.length > 20)
+  const uniforms = {}
+  for (const { name } of tests) uniforms[name] ??= { value: new Vector4(1,1,1,1) }
+  const state = surfaceState(tests,uniforms), code = settleSurface(source,tests,state)
+  assert.ok(state.length === tests.length && surfaceTests(code).length === 0)
+  const [first] = tests
+  uniforms[first.name].value.setComponent(first.axis,first.op.startsWith('>') ? first.value-1 : first.value+1)
+  assert.equal(surfaceState(tests,uniforms)[0],'0')
+  uniforms[first.name].value.setComponent(first.axis,first.op.startsWith('>') ? first.value+1 : first.value-1)
+  assert.equal(surfaceState(tests,uniforms)[0],'1')
+})
+
+test('held pipelines are collected, released and asked of the scene only', async () => {
+  const calls = [], scene = new Scene()
+  class Backend { constructor() { this.isWebGPUBackend = true }
+    createRenderPipeline(object,promises) { calls.push(promises ? 'async' : 'sync'); promises?.push(Promise.resolve()) } }
+  const renderer = { backend: new Backend() }, foreign = { scene: new Scene(), material: { name: '' } }
+  await compileTogether(renderer,scene,() => {
+    renderer.backend.createRenderPipeline({ scene },null)
+    renderer.backend.createRenderPipeline(foreign,null)
+  })
+  renderer.backend.createRenderPipeline({ scene },null)
+  assert.equal(calls.join(),'async,sync,sync')
+  await assert.rejects(compileTogether(renderer,scene,() => { throw Error('host') }),/host/)
+  assert.ok(!Object.hasOwn(renderer.backend,'createRenderPipeline'))
+  let drawn = 0
+  await compileTogether({},scene,() => drawn++)
+  assert.equal(drawn,0)
+})
+
+test('work brought from a worker is used once and replaced when it fails', async () => {
+  function* work() { yield; return 'here' }
+  bring('test job',Promise.resolve('worker'))
+  assert.equal(await runSliced(work(),'test job'),'worker')
+  assert.equal(await runSliced(work(),'test job'),'here')
+  bring('test job',Promise.reject(Error('no worker')))
+  assert.equal(await runSliced(work(),'test job'),'here')
+})
+
+test('a heap of stones holds what the instances would draw', () => {
+  const geometry = new BoxGeometry(1,.6,.8), count = geometry.attributes.position.count
+  geometry.setAttribute('color',new Float32BufferAttribute(new Float32Array(3*count).fill(.5),3))
+  const m = new Matrix4().compose(new Vector3(2,-1,.5),new Quaternion().setFromEuler(new Euler(.4,1.1,-.3)),new Vector3(1.5,.7,.9))
+  const merged = heap([{ geometry, matrices: [...new Matrix4().elements,...m.elements], colours: [1,1,1,.2,.4,.6] }])
+  const p = new Vector3(), q = new Vector3(), normals = new Matrix3().getNormalMatrix(m)
+  assert.equal(merged.attributes.position.count,2*count)
+  for (let i=0;i<count;i++) {
+    p.fromBufferAttribute(geometry.attributes.position,i).applyMatrix4(m)
+    assert.ok(p.distanceTo(q.fromBufferAttribute(merged.attributes.position,count+i))<1e-5)
+    p.fromBufferAttribute(geometry.attributes.normal,i).applyMatrix3(normals).normalize()
+    assert.ok(p.distanceTo(q.fromBufferAttribute(merged.attributes.normal,count+i))<1e-5)
+  }
+  assert.ok(Math.abs(merged.attributes.color.array.at(-1)-.3)<1e-6)
+  assert.equal(merged.index.array[geometry.index.count],count+geometry.index.array[0])
 })
