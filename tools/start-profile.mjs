@@ -179,7 +179,13 @@ async function open(name,base,context,visit) {
     p.backend = p.adapter ? 'webgpu' : p.frames ? 'webgl2' : 'unknown'
     p.pipelineCount = p.pipelines.length
     p.pending = p.pipelines.filter(r=>r.ms===undefined).length
-    p.lastPipeline = p.pending ? null : p.pipelines.reduce((t,r)=>Math.max(t,r.start+r.ms),0)
+    // three asks again for a pipeline it has when a shared material changes
+    // sides. That one is in the cache and says nothing about the start.
+    const known = new Set(), fresh = p.pipelines.filter(r => {
+      const key = [r.label,...r.stages.map(([module,entry]) => p.shaders[module]?.id+entry)].join('/')
+      return known.has(key) && !r.method.endsWith('Async') ? false : known.add(key)
+    })
+    p.lastPipeline = p.pending ? null : fresh.reduce((t,r)=>Math.max(t,r.start+r.ms),0)
     p.readyEstimate = p.firstFrame && !p.pending ? Math.max(p.firstFrame,p.lastPipeline,...p.marks.filter(([k])=>k.endsWith('ready')).map(([,t])=>t)) : null
     p.repeatBuilds = p.graphs.length-new Set(p.graphs.map(g=>g.stages.join('/'))).size
     p.beforeFirst = p.pipelines.filter(r=>r.start<=p.firstSubmit).length
