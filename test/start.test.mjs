@@ -61,3 +61,24 @@ test('only a crossing warms a partner, and only once per variant', async () => {
   set.dispose()
   assert.equal(screen.children.length,0)
 })
+
+test('lagoon ground reuses the graph while switching the per-material uniform', async () => {
+  const { groundMaterial } = await import('../src/lagoon/native.js')
+  const { lagoonInputs, stoneSlots } = await import('../src/lagoon/inputs.js')
+  const { Vector4, Texture } = await import('three')
+  const u = Object.fromEntries(lagoonInputs.map(k=>[k,{value:new Vector4()}]))
+  u.lgStones = {value:Array.from({length:stoneSlots},()=>new Vector4())}
+  const maps = {caustic:new Texture(),swell:new Texture()}
+  const sand = groundMaterial(u,new Vector4(0),maps)
+  const stone = groundMaterial(u,new Vector4(1),maps)
+  const tinted = groundMaterial(u,new Vector4(0),maps,true)
+  const other = groundMaterial(u,new Vector4(0),{caustic:new Texture(),swell:new Texture()})
+  assert.ok(sand!==stone && sand.fragmentNode===stone.fragmentNode)
+  assert.ok(sand.fragmentNode!==tinted.fragmentNode && sand.fragmentNode!==other.fragmentNode)
+  assert.ok(sand.customProgramCacheKey()===stone.customProgramCacheKey())
+  const kind=sand.fragmentNode.parameters[3+lagoonInputs.indexOf('lgKind')]
+  for (const [material,expected] of [[sand,0],[stone,1],[sand,0]]) {
+    kind.update({material})
+    assert.equal(kind.value.x,expected)
+  }
+})

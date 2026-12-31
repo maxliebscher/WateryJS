@@ -133,14 +133,17 @@ export async function createLagoon({
   causticTarget.texture.name = 'Lagoon caustics'
   const causticScene = new Scene(), causticCamera = new OrthographicCamera(0, focus.length, focus.length, 0, -1, 1)
   const photonGeometry = photonGrid(focus)
-  const photons = focus.layers.map(({ depth }, k) => {
-    const layer = new Vector4(depth, Number(k===0), Number(k===1), Number(k===2))
-    const material = gpu ? native.photonMaterial(u,layer,rippleMap) : photonGL(u,layer,rippleMap)
-    material.name = 'Lagoon photon mesh ' + k
+  // One instance per depth. The layer table supplies depth and RGB mask
+  // together, so all three receivers use one graph and one draw.
+  const layers = focus.layers.map(({ depth }, k) =>
+    new Vector4(depth, Number(k===0), Number(k===1), Number(k===2)))
+  const photons = gpu ? [native.photonMaterial(u,layers,rippleMap)] : layers.map(layer=>photonGL(u,layer,rippleMap))
+  photons.forEach((material,k) => {
+    material.name = gpu ? 'Lagoon photons' : 'Lagoon photon mesh ' + k
     const mesh = new Mesh(photonGeometry, material)
+    if (gpu) mesh.count = layers.length
     mesh.frustumCulled = false
     causticScene.add(mesh)
-    return material
   })
 
   const opaque = new RenderTarget(1, 1, {

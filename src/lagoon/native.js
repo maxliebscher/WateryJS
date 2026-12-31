@@ -1,7 +1,7 @@
 import { NoBlending } from 'three'
 import { NodeMaterial } from 'three/webgpu'
 export { StorageTexture } from 'three/webgpu'
-import { wgslFn, uniform, texture, sampler, varying, uv, positionLocal, positionWorld, normalWorld, modelNormalMatrix, modelWorldMatrix, distance,
+import { wgslFn, uniform, uniformArray, instanceIndex, texture, sampler, varying, uv, positionLocal, positionWorld, normalWorld, modelNormalMatrix, modelWorldMatrix, distance,
   attribute, positionGeometry, normalGeometry, dot, sin, float, smoothstep, mix, vec2, vec3, vec4 } from 'three/tsl'
 import { photonOptions, photonWGSL } from './photon.js'
 import { groundWGSL, compositeWGSL } from './shader-wgsl.js'
@@ -10,7 +10,7 @@ import { lagoonInputs, stoneSlots } from './inputs.js'
 // WebGPU node materials of the lagoon passes. The uniform objects are the
 // same Vector4 instances the WebGL path uses, so one update serves both.
 function controls(u, kind) {
-  const list = lagoonInputs.map(k => uniform(k === 'lgKind' ? kind : u[k].value, 'vec4'))
+  const list = lagoonInputs.map(k => k === 'lgKind' ? kind : uniform(u[k].value, 'vec4'))
   for (let i = 0; i < stoneSlots; i++) list.push(uniform(u.lgStones.value[i], 'vec4'))
   return list
 }
@@ -24,14 +24,14 @@ function images(maps) {
   return out
 }
 
-export function photonMaterial(u,layer,field) {
+export function photonMaterial(u,layers,field) {
   const m = new NodeMaterial()
   Object.assign(m,photonOptions)
-  const target=uniform(layer,'vec4')
+  const target=uniformArray(layers,'vec4').element(instanceIndex)
   const profile=wgslFn(photonWGSL)(positionLocal,uniform(u.lgTiles.value,'vec4'),target,
     uniform(u.lgSun.value,'vec4'),uniform(u.lgSunW.value,'vec4'),uniform(u.lgLayers.value.w,'float'),...images([field]))
   m.vertexNode=vec4(profile.xy,.5,1)
-  m.fragmentNode=vec4(target.yzw.mul(varying(profile.z)),1)
+  m.fragmentNode=vec4(varying(target.yzw).mul(varying(profile.z)),1)
   return m
 }
 
@@ -79,10 +79,24 @@ function vegetation(material,u,color,bedSlope,detailMap){
 export function groundMaterial(u, kind, maps, vertexColors, bedSlope, detailMap, occlusionMap) {
   const material = new NodeMaterial()
   material.name = 'Lagoon ground'
-  const color=vertexColors?attribute('color','vec3'):vec3(1)
-  const {normal,tint}=kind.x===2?vegetation(material,u,color,bedSlope,detailMap):{normal:normalWorld,tint:color}
-  const albedo=occlusionMap?tint.mul(mix(vec3(1),texture(occlusionMap,uv()).rrr,vec3(1,.93,.84))):tint
-  material.fragmentNode = wgslFn(groundWGSL)(positionWorld, normal, albedo, ...controls(u, kind), ...images([maps.caustic, maps.swell]))
+  // Keep caller-owned material state independent. Only the graph and its
+  // bindings are shared within one lagoon and one vertex/texture layout.
+  const key = [kind.x===2,vertexColors,bedSlope,detailMap?.uuid,occlusionMap?.uuid].join('/')
+  const graphs = maps.groundGraphs ??= new Map()
+  const cached = graphs.get(key)
+  if (cached) {
+    cached.kinds.set(material,kind)
+    material.positionNode = cached.position
+    material.fragmentNode = cached.fragment
+  } else {
+    const kinds = new WeakMap([[material,kind]])
+    const selector = uniform(kind,'vec4').onObjectUpdate(frame=>kinds.get(frame.material))
+    const color=vertexColors?attribute('color','vec3'):vec3(1)
+    const {normal,tint}=kind.x===2?vegetation(material,u,color,bedSlope,detailMap):{normal:normalWorld,tint:color}
+    const albedo=occlusionMap?tint.mul(mix(vec3(1),texture(occlusionMap,uv()).rrr,vec3(1,.93,.84))):tint
+    material.fragmentNode = wgslFn(groundWGSL)(positionWorld, normal, albedo, ...controls(u, selector), ...images([maps.caustic, maps.swell]))
+    graphs.set(key,{kinds,position:material.positionNode,fragment:material.fragmentNode})
+  }
   material.blending = NoBlending
   material.fog = false
   return material
@@ -96,7 +110,7 @@ export function compositeMaterial(u, maps) {
   const cover = texture(maps.bed)
   cover.getUniformHash = () => cover.uuid
   maps.coverNode = cover
-  material.fragmentNode = wgslFn(compositeWGSL)(uv(), ...controls(u, u.lgKind.value),
+  material.fragmentNode = wgslFn(compositeWGSL)(uv(), ...controls(u, uniform(u.lgKind.value,'vec4')),
     ...images([maps.caustic, maps.swell, maps.opaque, maps.ripple, maps.bed]), cover, sampler(cover))
   material.fog = false
   return material
