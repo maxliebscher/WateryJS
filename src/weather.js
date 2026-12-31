@@ -76,7 +76,8 @@ export function createWaterWeather({minX=-8,maxX=8,minZ=-8,maxZ=8,width=48,heigh
   function step(now,initial){
     const t=now/rate,state=source?readWeather(source(t),snapshot):input
     const yaw=Math.atan2(state.windX,state.windZ)
-    if(initial){long=short=yaw;phaseX=t*state.windX*1.94;phaseZ=t*state.windZ*1.94}
+    // Start where playing from zero at this wind would have carried the gusts.
+    if(initial){long=short=yaw;phaseX=t*state.windX*(.72+state.wind*2.35);phaseZ=t*state.windZ*(.72+state.wind*2.35)}
     else {
       long+=delta(yaw,long)*.0182
       short+=delta(yaw,short)*.0945

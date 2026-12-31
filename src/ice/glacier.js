@@ -220,7 +220,10 @@ export async function createGlacier({renderer,material,seed=6138,width=720,heigh
   const own=!material
   material??=await createIceMaterial({renderer,seed,scale:4.6*size,depth:1.05,thickness:.6,frost:.26,bubbles:.4,cracks:.42,leak:.35,crag:15*size,wind:[.5,.2],
     tint:[.085,.56,.80]})
-  material.vertexColors=true
+  // The baked shading needs vertex colours. A supplied material gets its own
+  // setting back on dispose.
+  const colours=material.vertexColors
+  if(!colours){material.vertexColors=true;material.needsUpdate=true}
   const group=new Group();group.name='Glacier'
   const paint=painter(front,light),free=[]
   const mesh=(geometry,name,parent=group)=>{
@@ -399,6 +402,7 @@ export async function createGlacier({renderer,material,seed=6138,width=720,heigh
     for(const g of new Set(free))g.dispose()
     for(const f of fields)f.mesh.dispose()
     if(own)material.dispose()
+    else if(!colours){material.vertexColors=colours;material.needsUpdate=true}
   }
   try{for(const e of events??[])calve(e.at,e)}
   catch(error){dispose();throw error}

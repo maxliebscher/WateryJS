@@ -37,6 +37,9 @@ export function createWaveTrain({ seed = 0, anchor = 8, period = 7.1, jitter = 1
   seed >>>= 0
   const celerity = Math.sqrt(g * depth)
   const cache = new Map()
+  // A shape lasts from -1.2 to 9 tail lengths, the longest tail being 1.2.
+  const ahead = 1.2 * 1.2 + jitter, behind = 9 * 1.2 + jitter
+  const slantLimit = Math.sin(Math.min(Math.PI / 2, Math.abs(angle) + Math.abs(spread))) / celerity
   function wave(k) {
     let w = cache.get(k)
     if (w) return w
@@ -61,10 +64,11 @@ export function createWaveTrain({ seed = 0, anchor = 8, period = 7.1, jitter = 1
   }
   // Elevation of the incoming signal at the boundary, metres.
   function elevation(x, t) {
-    const k0 = indexAt(t, anchor, period)
+    indexAt(t, anchor, period)
+    // Bounded for points far outside any domain.
+    const slack = Math.min(64 * period, Math.abs(x) * slantLimit) || 0
     let eta = 0
-    for (let j = -1; j <= 1; j++) {
-      const k = k0 + j
+    for (let k = Math.ceil((t - anchor - behind - slack) / period), last = Math.floor((t - anchor + ahead + slack) / period); k <= last; k++) {
       const w = wave(k)
       const s = (t - w.time - x * w.slant) / w.tail
       if (s < -1.2 || s > 9) continue
@@ -82,7 +86,7 @@ export function createWaveTrain({ seed = 0, anchor = 8, period = 7.1, jitter = 1
     const patch = .3 + .95 * noise(seed + 5, x * 1.7, t * .45)
     return Math.min(1.1, 1.1 * Math.min(1, Math.max(0, (e - .03) / .06)) * (.45 + .55 * rise) * patch)
   }
-  builtin.set(elevation, { wave, anchor, period, foam, froth })
+  builtin.set(elevation, { wave, anchor, period, foam, froth, ahead, behind, slantLimit })
   return { seed, anchor, period, celerity, depth, wave, elevation, foam }
 }
 
@@ -101,7 +105,8 @@ function createColumnSampler(train, xs) {
   const core = builtin.get(train?.elevation)
   const n = xs.length
   if (!core || n < 2) return null
-  const { wave, anchor, period } = core
+  const { wave, anchor, period, ahead, behind, slantLimit } = core
+  const reach = Math.min(64 * period, Math.max(Math.abs(xs[0]), Math.abs(xs[n - 1])) * slantLimit) || 0
   const dx = (xs[n - 1] - xs[0]) / (n - 1)
   const ring = Array.from({length:16}, () => ({ w:null, coef:new Float64Array(n) }))
   function entry(k) {
@@ -112,9 +117,8 @@ function createColumnSampler(train, xs) {
     return e
   }
   return function add(t, weight, acc) {
-    const k0 = indexAt(t, anchor, period)
-    for (let j = -1; j <= 1; j++) {
-      const k = k0 + j
+    indexAt(t, anchor, period)
+    for (let k = Math.ceil((t - anchor - behind - reach) / period), last = Math.floor((t - anchor + ahead + reach) / period); k <= last; k++) {
       const { w, coef } = entry(k)
       const base = t - w.time, ds = -dx * w.slant / w.tail
       const q1 = Math.exp(-2 * ds / rise), qd = Math.exp(-ds / decay)

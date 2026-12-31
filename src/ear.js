@@ -7,7 +7,9 @@ const key=(x,z)=>x*65536+z;
 const kindIndex={pond:0,moat:0,brook:1,channel:1,river:2};
 const still=Object.freeze([0,0,0,0,0,0]);
 export function createWaterField(){
- const grid=new Map();
+ const grid=new Map(),lists=[];
+ // Cells to search on each side: the longest range of any source.
+ let reach=1;
  const peaks=new Float64Array(3),weights=new Float64Array(3),pan=new Float64Array(3);
  const stats={sites:0,skipped:0,jets:0,types:{}};
  function add(kind,x,y,z,gain,range){
@@ -15,8 +17,9 @@ export function createWaterField(){
    if(lane===undefined||!Number.isFinite(x+y+z+gain)||gain<=0)return;
    const h=key(Math.floor(x/cell),Math.floor(z/cell));
    let list=grid.get(h);
-   if(!list)grid.set(h,list=[]);
+   if(!list){grid.set(h,list=[]);lists.push(list);}
    const length=range??radii[lane];
+   if(length>reach*cell)reach=Math.ceil(length/cell);
    list.push({x,y,z,gain,lane,r2:length*length});
    stats.sites++;stats.types[kind]=(stats.types[kind]??0)+1;
  }
@@ -70,8 +73,10 @@ export function createWaterField(){
    peaks.fill(0);weights.fill(0);pan.fill(0);
    const X=Math.floor(p.x/cell),Z=Math.floor(p.z/cell);
    const a=right?.[0]??1,b=right?.[1]??0,c=right?.[2]??0;
-   for(let i=X-1;i<=X+1;i++)for(let j=Z-1;j<=Z+1;j++){
-     const list=grid.get(key(i,j));
+   // A very long range would visit more cells than are filled.
+   const side=2*reach+1,all=side*side>lists.length,count=all?lists.length:side*side;
+   for(let n=0;n<count;n++){
+     const list=all?lists[n]:grid.get(key(X-reach+Math.floor(n/side),Z-reach+n%side));
      if(!list)continue;
      for(let k=0;k<list.length;k++){
        const s=list[k],dx=s.x-p.x,dy=s.y-p.y,dz=s.z-p.z;

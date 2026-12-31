@@ -110,7 +110,9 @@ export async function createOpenSea({renderer,seed=6138,n,backend='auto',spectru
   if(typeof s.sample!=='function'||typeof s.rmsError!=='function'||typeof s.encode!=='function')throw TypeError('Expected createOceanSpectrum output')
   // For a few points the harmonic path avoids any CPU grid. A host with
   // hundreds of buoyancy probes can opt into a shared, cropped first band.
-  const probes=physicsGrid?createOceanProbes(s,{n:physicsGrid,windGain,swellGain}):null
+  // A grid finer than the spectrum (64 modes without compute) adds nothing.
+  const cells=physicsGrid>s.n&&Number.isInteger(Math.log2(physicsGrid))?s.n:physicsGrid
+  const probes=physicsGrid?createOceanProbes(s,{n:cells,windGain,swellGain}):null
   const o={...oceanOptics,horizon:[.58,.72,.83,4.7],zenith:[.16,.33,.57,.27],
     volume:[.009,.064,.089],density:1.04,sun:[-.31,.36,-.87],intensity:1.67,fog:.00084,...optics}
   const sun=new Vector3(...o.sun).normalize(),span=s.lengths
@@ -251,6 +253,7 @@ export async function createOpenSea({renderer,seed=6138,n,backend='auto',spectru
     if(before)size.set(before.width,before.height)
     else renderer.getDrawingBufferSize(size)
     const w=Math.max(2,Math.round(size.x*scale)),h=Math.max(2,Math.round(size.y*scale))
+    const face=renderer.getActiveCubeFace?.()??0,mip=renderer.getActiveMipmapLevel?.()??0
     camera.updateMatrixWorld()
     view.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
     const e=view.elements
@@ -269,7 +272,7 @@ export async function createOpenSea({renderer,seed=6138,n,backend='auto',spectru
       for(const o of hidden)o.visible=true
       object.visible=shown;host.background=back
       renderer.setClearColor(clear,alpha);renderer.autoClear=auto
-      renderer.setRenderTarget(before)
+      renderer.setRenderTarget(before,face,mip)
     }
     u.pane.set(camera.near,camera.far,gpu?-1:1,seen?1:0)
   }

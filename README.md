@@ -165,7 +165,7 @@ export async function makeLake(renderer, scene, camera) {
 }
 ```
 
-Call `const lake = await makeLake(renderer, scene, camera)` once. In your existing frame loop, use `lake.render(elapsedSeconds)` for the scene pass. Call `lake.dispose()` when unloading the scene. The peer range is Three.js 0.185.1 through 0.187.x.
+Call `const lake = await makeLake(renderer, scene, camera)` once. In your existing frame loop, use `lake.render(elapsedSeconds)` for the scene pass. Call `lake.dispose()` when unloading the scene. The peer range is Three.js 0.185.1 through 0.188.x.
 
 ## Integration guides
 

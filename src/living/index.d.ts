@@ -11,7 +11,8 @@ export interface LivingOptions {
 
 export interface LivingLayer {
   readonly mesh: Mesh<PlaneGeometry, MeshBasicMaterial>
-  update(elapsedSeconds: number): void
+  /** Advance by the time since the last call, in seconds. */
+  update(deltaSeconds: number): void
   dispose(): void
 }
 

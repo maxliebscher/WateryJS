@@ -62,7 +62,8 @@ export function createHullForm({ length = 4.3, beam = 1.66, depth = 0.6, draft =
   const centre = moment / volume
   const plane = points.reduce((a, p) => a + p.area, 0)
 
-  const f = v => String(+v.toPrecision(7)).replace(/^(-?)\./, '$10.')
+  // GLSL takes no integer where a float is due.
+  const f = v => String(+v.toPrecision(7)).replace(/^(-?)\./, '$10.').replace(/^-?\d+$/, '$&.0')
   /** Dialect functions hullBreadth(s) and hullInside(q) (> 0 inside the skin, metres). */
   function shader() {
     return `

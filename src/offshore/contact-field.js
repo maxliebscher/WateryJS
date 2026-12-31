@@ -146,39 +146,48 @@ export function createContactField({
     if (di || dj) { shift(di, dj); shiftX += di; shiftZ += dj }
     if (boundary) boundary()
     const c2 = speed * speed / (cell * cell)
+    // The explicit step holds up to half a cell of travel. Split longer ones.
+    const substeps = Math.max(1, Math.ceil(2 * speed * dt / cell - 1e-9)), step = dt / substeps
     // Explicit viscosity on velocity damps the grid-scale ringing most
     // strongly, preserving the longer waves travelling away from the hull.
-    const nu = Math.min(.09, viscosity*dt/(cell*cell))
-    // Wave equation in the water frame. Solid neighbours reflect (Neumann).
-    const lastRow = (rows - 1) * columns
-    for (let row = columns; row < lastRow; row += columns) {
-      const end = row + columns - 1
-      for (let k = row + 1; k < end; k++) {
-        if (solid[k]) continue
-        const c = h[k], vk = v[k]
-        if ((solid[k - 1] | solid[k + 1] | solid[k - columns] | solid[k + columns]) === 0) {
-          tmp[k] = dt * (c2 * (h[k - 1] + h[k + 1] + h[k - columns] + h[k + columns] - 4 * c) - (damping + absorb[k]) * vk) +
-            nu * (v[k - 1] + v[k + 1] + v[k - columns] + v[k + columns] - 4 * vk)
-        } else {
-          const kl = solid[k - 1] ? k : k - 1, kr = solid[k + 1] ? k : k + 1
-          const kd = solid[k - columns] ? k : k - columns, ku = solid[k + columns] ? k : k + columns
-          tmp[k] = dt * (c2 * (h[kl] + h[kr] + h[kd] + h[ku] - 4 * c) - (damping + absorb[k]) * vk) +
-            nu * (v[kl] + v[kr] + v[kd] + v[ku] - 4 * vk)
+    const nu = Math.min(.09, viscosity*step/(cell*cell))
+    for (let pass = 0; pass < substeps; pass++) {
+      // Wave equation in the water frame. Solid neighbours reflect (Neumann).
+      const lastRow = (rows - 1) * columns
+      for (let row = columns; row < lastRow; row += columns) {
+        const end = row + columns - 1
+        for (let k = row + 1; k < end; k++) {
+          if (solid[k]) continue
+          const c = h[k], vk = v[k]
+          if ((solid[k - 1] | solid[k + 1] | solid[k - columns] | solid[k + columns]) === 0) {
+            tmp[k] = step * (c2 * (h[k - 1] + h[k + 1] + h[k - columns] + h[k + columns] - 4 * c) - (damping + absorb[k]) * vk) +
+              nu * (v[k - 1] + v[k + 1] + v[k - columns] + v[k + columns] - 4 * vk)
+          } else {
+            const kl = solid[k - 1] ? k : k - 1, kr = solid[k + 1] ? k : k + 1
+            const kd = solid[k - columns] ? k : k - columns, ku = solid[k + columns] ? k : k + columns
+            tmp[k] = step * (c2 * (h[kl] + h[kr] + h[kd] + h[ku] - 4 * c) - (damping + absorb[k]) * vk) +
+              nu * (v[kl] + v[kr] + v[kd] + v[ku] - 4 * vk)
+          }
+        }
+      }
+      const negRange = -range
+      for (let row = columns; row < lastRow; row += columns) {
+        const end = row + columns - 1
+        for (let k = row + 1; k < end; k++) {
+          if (solid[k]) continue
+          const vk = Math.fround(v[k] + tmp[k])
+          v[k] = vk
+          let hk = Math.fround((h[k] + step * vk) * (1 - absorb[k] * step * 0.5))
+          if (hk > range) hk = range
+          else if (hk < negRange) hk = negRange
+          h[k] = hk
         }
       }
     }
-    const negRange = -range
-    for (let row = columns; row < lastRow; row += columns) {
-      const end = row + columns - 1
-      for (let k = row + 1; k < end; k++) {
-        if (solid[k]) continue
-        const vk = Math.fround(v[k] + tmp[k])
-        v[k] = vk
-        let hk = Math.fround((h[k] + dt * vk) * (1 - absorb[k] * dt * 0.5))
-        if (hk > range) hk = range
-        else if (hk < negRange) hk = negRange
-        h[k] = hk
-      }
+    // No loop updates the outer row and column: nothing may stay there.
+    for (const a of [h, v, foam, air, ux, uz]) {
+      a.fill(0, 0, columns); a.fill(0, count - columns)
+      for (let k = columns; k < count - columns; k += columns) a[k] = a[k + columns - 1] = 0
     }
     // The grid itself is already following the current. Move the aerated
     // film relative to it with the impulse received from the hull. A parcel

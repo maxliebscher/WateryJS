@@ -1,10 +1,12 @@
 import type {BufferGeometry, MeshBasicNodeMaterial, Node, Texture} from 'three/webgpu'
 
-export type SeasonalIceKind = 'lake' | 'puddle' | 'vessel'
+export type SeasonalIceKind = 'lake' | 'puddle' | 'vessel' | 'aerial'
 export type SeasonalIceOptions = {
   kind?: SeasonalIceKind
   quality?: 'light' | 'high'
   seed?: number
+  /** Loose brash ice among the plates. */
+  brash?: boolean
 } & ({bed: Texture, cover: Texture} | {bed?: never, cover?: never})
 
 export interface SeasonalIce {

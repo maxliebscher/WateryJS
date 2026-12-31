@@ -11,10 +11,10 @@ export function createWaterSpray({emitters=[],budget=512,seed=1,track,families=f
   if (!Number.isFinite(pause) || pause<0) throw new RangeError('Invalid spray pause')
   if (!Number.isInteger(budget) || budget<1 || budget>16384 || !Array.isArray(emitters))
     throw new RangeError('Invalid spray budget')
-  const sources=emitters.map(({x,z,y=0,vx=0,vz=0,radius=.08,speed=1.2,size=.005,fall=false})=>{
-    if (![x,y,z,vx,vz,radius,speed,size].every(Number.isFinite) || radius<0 || speed<=0 || size<=0)
+  const sources=emitters.map(({x,z,y=0,vx=0,vz=0,radius=.08,speed=1.2,size=.005,fall=false,flight=0})=>{
+    if (![x,y,z,vx,vz,radius,speed,size,flight].every(Number.isFinite) || radius<0 || speed<=0 || size<=0 || flight<0)
       throw new RangeError('Invalid spray source')
-    return {x,z,y,vx,vz,radius,speed,size,fall}
+    return {x,z,y,vx,vz,radius,speed,size,fall,flight}
   })
   const object=new InstancedMesh(new IcosahedronGeometry(1,0),new MeshBasicMaterial({color:0xe9f3f5}),budget)
   object.instanceMatrix.setUsage(DynamicDrawUsage)
@@ -49,7 +49,7 @@ export function createWaterSpray({emitters=[],budget=512,seed=1,track,families=f
   // source plus the pause, so each burst may pick another source.
   const groups=[]
   if(families&&sources.length){
-    const flight=Math.max(...sources.map(s=>s.fall?.62:2.6*s.speed/9.81))
+    const flight=Math.max(...sources.map(s=>s.fall?Math.max(.62,s.flight):2.6*s.speed/9.81))
     for(let first=0;first<budget;){
       const count=Math.min(budget-first,6+Math.floor(roll()*9))
       groups.push({first,count,phase:roll(),slot:flight+pause*(.65+.7*roll()),flight})
@@ -61,6 +61,15 @@ export function createWaterSpray({emitters=[],budget=512,seed=1,track,families=f
     let h=Math.imul(f+1,374761393)^Math.imul(k|0,668265263)^Math.imul(n+(seed|0),1274126177)
     h=Math.imul(h^h>>>13,1103515245);h=Math.imul(h^h>>>16,2246822519)
     return ((h^h>>>13)>>>0)/4294967296
+  }
+  const lens={x:0,y:0,z:0}
+  // The camera may be carried by a vehicle: read where it stands in the world.
+  function eyeOf(camera) {
+    if (!camera?.matrixWorld) return camera?.position??null
+    camera.updateWorldMatrix?.(true,false)
+    const m=camera.matrixWorld.elements
+    lens.x=m[12];lens.y=m[13];lens.z=m[14]
+    return lens
   }
   const launch={x:0,y:0,z:0}, o={x:0,y:0,z:0,vx:0,vy:0,vz:0,duration:0}
   // Opt-in cache of immutable launch responses, 9 doubles per seed:
@@ -167,7 +176,7 @@ export function createWaterSpray({emitters=[],budget=512,seed=1,track,families=f
     if (!Number.isFinite(seconds)) throw new RangeError('Invalid spray time')
     // A source may change for another reason than time, see track.epoch.
     if(cache&&track.epoch!==epoch){cache.fill(NaN);epoch=track.epoch}
-    n=0;eye=camera?.position??null;focal=.5*height*(camera?.projectionMatrix?.elements[5]??0);fade=1
+    n=0;eye=eyeOf(camera);focal=.5*height*(camera?.projectionMatrix?.elements[5]??0);fade=1
     for (const hit of hits) {
       const dt=seconds-hit.start
       if (dt<0 || dt>1.3) continue
@@ -183,7 +192,7 @@ export function createWaterSpray({emitters=[],budget=512,seed=1,track,families=f
     if(tones) for(let f=0;f<groups.length;f++) family(groups[f],f,seconds)
     else if(sources.length) for(let j=n;j<budget;j++) {
       const d=seeds[j], source=sources[j%sources.length]
-      const vy=source.speed*d.s, duration=source.fall ? .52+d.r*.08 : 2*vy/9.81
+      const vy=source.speed*d.s, duration=source.fall ? Math.max(.52,source.flight)+d.r*.08 : 2*vy/9.81
       const cycle=seconds/duration+d.phase
       const travel=source.radius*d.r, lateral=vy*(.12+.55*d.phase)
       const age=(cycle-Math.floor(cycle))*duration

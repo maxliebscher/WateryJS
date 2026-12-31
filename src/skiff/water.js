@@ -223,7 +223,7 @@ void main(){
     if(gpu)scene.traverse(o=>{if(o.isLight&&o.castShadow&&o.shadow)rememberShadow(o.shadow)})
     else rememberShadow(renderer.shadowMap)
     camera(cam, seconds)
-    u.uGrid.set(Math.round(cam.position.x/step)*step,Math.round(cam.position.z/step)*step,step,0)
+    u.uGrid.set(Math.round(u.uCamPos.x/step)*step,Math.round(u.uCamPos.z/step)*step,step,0)
     const w = Math.max(1, size.x), h = Math.max(1, size.y)
     if (opaque.width !== w || opaque.height !== h) opaque.setSize(w, h)
     if ((wake.foamRevision??wake.version) !== uploaded) {
@@ -237,7 +237,10 @@ void main(){
     }
     const win = wake.window
     u.uFoam.set(win.minX, win.minZ, win.size, 1 / win.size)
-    if (!mesh.parent) scene.add(mesh)
+    // The water follows the scene that is drawn.
+    let root = mesh
+    while (root.parent) root = root.parent
+    if (root !== scene) scene.add(mesh)
     const overlaid = overlay?.visible
     const previous = renderer.getRenderTarget(), autoClear = renderer.autoClear
     const face=renderer.getActiveCubeFace?.()??0,mip=renderer.getActiveMipmapLevel?.()??0
@@ -247,7 +250,7 @@ void main(){
       if (overlay) overlay.visible = false
       for(const s of lights){s.autoUpdate=false;s.needsUpdate=true}
       let tex = null
-      if (reflection && cam.position.y > 0.05) tex = reflection.capture(scene, cam, 0, Math.max(1, Math.round(w * mirror)), Math.max(1, Math.round(h * mirror)))
+      if (reflection && u.uCamPos.y > 0.05) tex = reflection.capture(scene, cam, 0, Math.max(1, Math.round(w * mirror)), Math.max(1, Math.round(h * mirror)))
       mirrored = !!tex
       if (tex) bind('tMirror', tex)
       u.uSkyZen.w = mirrored ? 1 : 0

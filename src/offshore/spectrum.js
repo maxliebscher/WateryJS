@@ -217,9 +217,11 @@ function fetch(history,n,layer,x,z){
 }
 
 /** Moments to pass on the way from one clock value to another for whole foam. */
+// Shared, so a frame without a jump allocates nothing.
+const none=Object.freeze([])
 export function foamRunup(from,to,step=.1){
   const gap=to-from
-  if(gap>=0&&gap<=.26)return []
+  if(gap>=0&&gap<=.26)return none
   // A short stall is bridged with few steps, or it would cause the next one.
   const span=gap>0&&gap<3.2?gap:3.2,n=Math.ceil(span/(gap>0&&gap<=1?.25:step)-1e-6)
   return Array.from({length:gap>0&&gap<3.2?n-1:n},(_,i)=>to-span+span/n*(gap>0&&gap<3.2?i+1:i))

@@ -28,7 +28,8 @@ export function selfWave(hull, s, xo, U) {
 }
 export function selfWaveShader(hull) {
   const L = hull.length
-  const f = v => String(+v.toPrecision(7)).replace(/^(-?)\./, '$10.')
+  // GLSL takes no integer where a float is due.
+  const f = v => String(+v.toPrecision(7)).replace(/^(-?)\./, '$10.').replace(/^-?\d+$/, '$&.0')
   return `
 float selfWave(float s, float xo, float amp) {
   float o = max(xo, 0.0);

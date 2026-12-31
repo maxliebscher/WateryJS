@@ -12,7 +12,7 @@ const stones = Array.from({ length: stoneLimit }, (_, i) => 'swStone' + i)
 
 export const inputs = Object.fromEntries([
   'swEye', 'swRight', 'swUp', 'swBack', 'swLens', 'swClip', 'swSun', 'swSunColor', 'swSkyA', 'swSkyB',
-  'swHemiSky', 'swHemiGround', 'swDomain', 'swGrid', 'swFar', 'swWater', ...stones
+  'swHemiSky', 'swHemiGround', 'swDomain', 'swGrid', 'swFar', 'swFarGrid', 'swWater', ...stones
 ].map(k => [k, 'vec4']))
 export const images = { swColor: 'colour', swDepth: 'depth', swFlow: 'map', swMem: 'map', swCoord: 'map', swFarWave: 'map', swNoise: 'map', swGrain: 'map', swCaps: 'map' }
 
@@ -32,7 +32,13 @@ vec2 swProject(vec3 p){
   return swLens.zw+swLens.xy*vec2(dot(d,swRight.xyz),dot(d,swUp.xyz))/z;
 }
 float swViewZ(vec3 p){return -dot(p-swEye.xyz,swBack.xyz);}
-vec3 swPos(vec2 uv){return swEye.xyz+swRayAt(uv)*swLinear(read_swDepth(uv));}
+// Scene depth in the standard form, also from a reversed buffer.
+float swDepthAt(vec2 uv){
+  float d=read_swDepth(uv);
+  if(swFarGrid.z>.5){d=1.-d;}
+  return d;
+}
+vec3 swPos(vec2 uv){return swEye.xyz+swRayAt(uv)*swLinear(swDepthAt(uv));}
 
 vec3 swSky(vec3 d){
   float y=clamp(d.y,-.3,1.);
@@ -136,7 +142,9 @@ float swInside(vec2 xz){
 }
 float swFarEta(vec2 xz){
   vec2 q=vec2((xz.x-swFar.x)*swFar.y,(swFar.w-xz.y)*swFar.z);
-  return swGrid.w+read_swFarWave(q,0.).r*(1.-smoothstep(.85,1.,q.y));
+  // The outer samples of the offshore image are texel centres.
+  vec2 at=q*(vec2(1.)-swFarGrid.xy)+.5*swFarGrid.xy;
+  return swGrid.w+read_swFarWave(at,0.).r*(1.-smoothstep(.85,1.,q.y));
 }
 // Quadratic B-spline over the solver cells. Straight interpolation lets a
 // front race through the thin part of a cell, then wait for the next one
@@ -295,10 +303,10 @@ vec3 swBody(vec3 silt,vec3 cdom){
 vec3 swScene(vec2 uv,float z){
   vec3 c=read_swColor(uv,0.).rgb;
   vec2 px=swClip.zw;
-  float zl=swLinear(read_swDepth(uv-vec2(px.x,0.)));
-  float zr=swLinear(read_swDepth(uv+vec2(px.x,0.)));
-  float zd=swLinear(read_swDepth(uv-vec2(0.,px.y)));
-  float zu=swLinear(read_swDepth(uv+vec2(0.,px.y)));
+  float zl=swLinear(swDepthAt(uv-vec2(px.x,0.)));
+  float zr=swLinear(swDepthAt(uv+vec2(px.x,0.)));
+  float zd=swLinear(swDepthAt(uv-vec2(0.,px.y)));
+  float zu=swLinear(swDepthAt(uv+vec2(0.,px.y)));
   float edge=max(max(abs(zl-z),abs(zr-z)),max(abs(zd-z),abs(zu-z)))/z;
   float e=smoothstep(.015,.07,edge);
   if(e<=0.){
@@ -377,7 +385,7 @@ vec3 swShade(vec2 uv){
   vec3 ray=swRayAt(uv);
   float rl=length(ray);
   vec3 V=ray/rl;
-  float depth=read_swDepth(uv);
+  float depth=swDepthAt(uv);
   bool sky=depth>.9999995;
   float vz=swLinear(depth);
   if(sky){
@@ -435,6 +443,7 @@ vec3 swShade(vec2 uv){
     nearR+=vec3((vec2(fine.x,fine.y)-.5)*.092+(vec2(chop.x,chop.y)-.5)*.145,0.)*swWater.z*smoothstep(.002,.054,waterDepth);
     vec3 farR=swRipples(xz*.5+vec2(swEye.w*.05,0.),swEye.w*.48,2.4,fp*.5)*.64;
     farR+=vec3((vec2(chop.x,chop.y)-.5)*.19,0.);
+    farR*=swWater.z;
     // The shallow spectrum keeps definition out to the edge of the
     // simulated cove. Vary direction over the swell to avoid parallel bands.
     vec4 breeze=swDetail(vec2(xz.x+.14*chop.x,xz.y*.56)-vec2(.014,.019)*swEye.w,.79*fp);
@@ -456,10 +465,10 @@ vec3 swShade(vec2 uv){
     vec2 shift=ub-uv;
     vec2 margin=min(uv,vec2(1.)-uv);
     ub=uv+shift*smoothstep(vec2(0.),abs(shift)*2.+vec2(.002),margin);
-    float db=read_swDepth(ub);
+    float db=swDepthAt(ub);
     float ok=step(swViewZ(P)-.005,swLinear(db))*step(.001,ub.x)*step(ub.x,.999)*step(.001,ub.y)*step(ub.y,.999);
     vec2 us=mix(uv,ub,ok);
-    float bedSky=step(.9999995,read_swDepth(us));
+    float bedSky=step(.9999995,swDepthAt(us));
     vec3 bed=read_swColor(us,0.).rgb*vec3(.45,.46,.48)*(1.-bedSky);
     // Caustics: focusing by the surface curvature over the bed depth.
     vec3 Ls=refract(-swSun.xyz,vec3(0.,1.,0.),.7502);
@@ -469,7 +478,7 @@ vec3 swShade(vec2 uv){
     // Foam above the bed throws small shadows along the refracted sun.
     vec2 entry=xz-vec2(Ls.x,Ls.z)*(drop/max(.3,-Ls.y));
     vec2 qe=(entry-swDomain.xy)*swDomain.zw;
-    float shade=swSat(read_swMem(qe,0.).x*swInside(entry)*(.55+.6*swValue(entry*30.)));
+    float shade=swSat(read_swMem(qe,0.).x*swInside(entry)*(.55+.6*swValue(entry*30.)))*min(1.,swWater.y);
     // A broad caustic caul in the clear shallows. Its footprint grows
     // with distance, and suspended foam attenuates the focused sunlight.
     // In clear shoals two filtered folds of the existing wave texture
@@ -490,7 +499,7 @@ vec3 swShade(vec2 uv){
       vec4 fold2=swDetail(entry*.48+vec2(.017,-.008)*swEye.w+vec2(fold.x,fold.y)*.055,fp*.48);
       float caul=abs(fold.b+fold2.b-.995);
       float lines=(1.-smoothstep(.009,.058,caul))*.47-.075;
-      caustic+=lines*smoothstep(.09,.4,drop)*(1.-smoothstep(1.,2.,drop))*(1.-smoothstep(.005,.025,fp));
+      caustic+=lines*min(1.,swWater.w)*smoothstep(.09,.4,drop)*(1.-smoothstep(1.,2.,drop))*(1.-smoothstep(.005,.025,fp));
     }
     bed*=(1.+caustic*vis)*(1.-.5*shade);
     float path=length(B-P);

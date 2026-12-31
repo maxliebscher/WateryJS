@@ -97,7 +97,8 @@ export function createWaves({ seed = 1, wind = [0, 1], count = 22, slope = 0.12,
     out.x = sx * g; out.z = sz * g
     return out
   }
-  const f = v => (Number.isInteger(v) ? v.toFixed(1) : String(+v.toPrecision(7))).replace(/^(-?)\./, '$10.')
+  // GLSL takes no integer where a float is due, also not one rounded to whole.
+  const f = v => String(+v.toPrecision(7)).replace(/^(-?)\./, '$10.').replace(/^-?\d+$/, '$&.0')
   /** Dialect code: waveGain(p,t) and waveField(p,t,footprint,gain) -> (dh/dx, dh/dz, laplacian, unresolved slope variance). */
   function shader() {
     const lines = ['vec4 waveField(vec2 p, float t, float fp, float g) {',

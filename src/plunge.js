@@ -616,7 +616,11 @@ export function createCascade({spill,bed,center=()=>spill.centre,columns=164,row
   // Strands shed drops where the sheet is full. Past its thin ends they would
   // hang as single white dots in front of the rock.
   const hem=Math.ceil(.13*columns)
-  for(let i=0;i<columns;i++)emitters.push({x:Math.max(hem,Math.min(columns-1-hem,i)),z:lips[i].z,radius:.024,fall:true,size:.0028})
+  for(let i=0;i<columns;i++){
+    const x=Math.max(hem,Math.min(columns-1-hem,i)),age=release(lips[x],0,probe).duration
+    // The spray keeps a drop for .6 s. A taller fall tells it how long one flies.
+    emitters.push({x,z:lips[i].z,radius:.024,fall:true,size:.0028,flight:age>.6?age+.05:0})
+  }
   // Fine spray leaves two places only, in short bursts .4 s apart.
   const spouts=[-.27,.3],beat=1.3
   function track(source,t,out){
@@ -688,7 +692,7 @@ export function createCascade({spill,bed,center=()=>spill.centre,columns=164,row
       let holes=0
       const span=rows-1-headRows
       for(let i=0;i<columns;i++)for(let j=Math.floor(.65*span)+1;j<=span;j++){
-        const f=j/span,age=f*land[i].age,t=last-age
+        const f=j/span,age=f*land[i].age,t=stats.t-age
         release(lips[i],t,src)
         if(src.head<=.005)continue
         const fine=noise(lips[i].x*22.2+1.5*age,8.2*t)

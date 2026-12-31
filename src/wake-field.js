@@ -54,7 +54,8 @@ vec4 wkField(vec2 coord){
       extra+=left.xy;
       air=left.z;
     }
-    velocity+=extra*shore*wkFlow.w;
+    // Bodies keep their own speed: the gate of the stream is not theirs.
+      velocity+=extra*shore*wkTouch.z;
     energy=max(energy,air*shore);
   }
   return vec4(velocity,energy,base.w);
@@ -71,7 +72,9 @@ export function createWakeField(native,base,bank,field,clock,cfg,touch=null,page
   for(const name of Object.keys(wakeInputs))refs[name]={value:new Vector4()}
   refs.wkArea.value.set(minX,minZ,(maxX-minX)/(1-2*mx),(maxZ-minZ)/(1-2*mz))
   refs.wkMap.value.set(mx,mz,clock?.used??0,Number(!!native))
-  refs.wkFlow.value.set(...cfg.current,scale,1/(255*scale))
+  // Still water has no code for a velocity: nothing is encoded then.
+  const code=s=>s>0?1/(255*s):0
+  refs.wkFlow.value.set(...cfg.current,scale,code(scale))
   refs.wkTouchArea.value.set(minX,minZ,maxX-minX,maxZ-minZ)
   const b=cfg.bank
   if(b){
@@ -94,22 +97,23 @@ export function createWakeField(native,base,bank,field,clock,cfg,touch=null,page
   mesh.frustumCulled=false
   if(native)mesh.onBeforeRender=material.userData.sync
   scene.add(mesh)
-  let last,lastFlow,touched=false
+  let last,lastFlow,lastShare,touched=false
   return {
     // flowSeconds: the vortex clock, which stands still while a gated
     // stream is off. Contacts always use host seconds.
-    project(renderer,camera,seconds,flowSeconds=seconds){
+    // `flow` is the share the readers decode with: cfg.flow behind its gate.
+    project(renderer,camera,seconds,flowSeconds=seconds,flow=cfg.flow){
       // Contacts change between draws at an identical time only through
       // the host; their tick state is refreshed whenever any is live.
       const live=!!touch?.contacts.live,running=!!touch?.field?.running
-      if(last!==seconds||lastFlow!==flowSeconds||live||running||touched){
-        lastFlow=flowSeconds
+      if(last!==seconds||lastFlow!==flowSeconds||lastShare!==flow||live||running||touched){
+        lastFlow=flowSeconds;lastShare=flow
         if(clock){
           const values=clock.state(flowSeconds)
           for(let i=0;i<3*clock.used;i++)handles[i].fromArray(values,i*4)
         }
         const any=live&&touch.contacts.state(seconds)>0
-        refs.wkTouch.value.set(any||running?1:0,running?1:0,0,page)
+        refs.wkTouch.value.set(any||running?1:0,running?1:0,code(range*flow/127),page)
         refs.wkContact.value=running?touch.field.texture:base
         for(let i=0;i<contactLimit;i++){
           bodies[i][0].fromArray(touch?.contacts.body??zero,any?4*i:0)

@@ -221,6 +221,10 @@ export async function createSplash({ renderer, source, seed = 1, budget = 4096, 
     refs.spDepth.value = refs.spSurface.value = depth
     const material = renderer.isWebGPURenderer ? await gpuMaterial(refs) :
       new ShaderMaterial({ uniforms: refs, vertexShader: vertex, fragmentShader: fragment })
+    if (disposed) {
+      material.dispose()
+      throw new Error('Splash has been disposed')
+    }
     Object.assign(material, { name: 'WateryJS splash', transparent: true, depthTest: false, depthWrite: false, blending: NormalBlending })
     object = new Mesh(geometry, material)
     object.name = 'WateryJS splash'

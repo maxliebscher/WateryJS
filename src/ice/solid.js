@@ -482,7 +482,7 @@ function matrixRows(matrix,input,mat3){
 }
 async function nodes(u,deform,film,stretch,within){
   const t=await import('three/tsl'),{MeshStandardNodeMaterial,PhysicalLightingModel}=await import('three/webgpu')
-  const {Discard,Fn,attribute,buffer,drawIndex,instancedBufferAttribute,int,ivec2,textureLoad,textureSize,cameraViewMatrix,dFdx,dFdy,fract,float,instanceIndex,mat3,mix,modelViewMatrix,normalLocal,normalView,normalViewGeometry,
+  const {Discard,Fn,attribute,buffer,drawIndex,instancedBufferAttribute,int,ivec2,textureLoad,textureSize,cameraViewMatrix,dFdx,dFdy,fract,float,instanceIndex,mat3,mix,modelViewMatrix,normalLocal,normalView,normalViewGeometry,negateOnBackSide,
     positionGeometry,positionLocal,positionView,positionViewDirection,normalGeometry,output,refract,roughness,sampler,smoothstep,texture,texture3D,transformNormalToView,uniform,varying,vec3,vec4,wgslFn}=t
   const helper=wgslFn(read3.wgsl)
   const call=Object.fromEntries((u.relief?order:base).map(k=>[k,wgslFn(shaders[k].wgsl,needs[k]?[helper]:[])]))
@@ -527,7 +527,8 @@ async function nodes(u,deform,film,stretch,within){
   })(),'iceP')
   const given=deform?varying(matter,'iceD'):Fn(({geometry})=>geometry.hasAttribute('ice')?attribute('ice','vec4'):vec4(0))()
   const up=cameraViewMatrix.mul(vec4(0,1,0,0)).xyz,V=positionViewDirection
-  const N0=deform?varying(transformNormalToView(facing),'iceN').normalize():normalViewGeometry
+  // Turned on back faces, as the WebGL 2 side gets it from the engine.
+  const N0=negateOnBackSide(deform?varying(transformNormalToView(facing),'iceN').normalize():normalViewGeometry)
   const foot=dFdx(P).length().max(dFdy(P).length())
   const coat=film?call.coat(given,P,foot,uniform(u.coat.value),shape,...tex):null
   const D=coat?vec4(coat.z,given.yzw):given
@@ -539,10 +540,10 @@ async function nodes(u,deform,film,stretch,within){
   const R=refract(V.negate(),mix(N0,normal,.45).normalize(),.763)
   const inner=call.inside(D,mask,P,vec3(R.dot(X),R.dot(Y),R.dot(Z)),R.dot(up),foot,amount,shape,...tex)
   const pooled=coat?coat.y:float(1),glow=call.glow(mask,inner,absorb,ribs,normal.dot(V)).mul(pooled).mul(crag?mix(.35,1.9,D.y):1)
-  let seen=null
+  let seen=null,unlink=null
   if(within){
     const color=texture(u.seenColor.value),deep=texture(u.seenDepth.value),[gap,aim,main]=seenWGSL
-    within.link(color,deep)
+    unlink=within.link(color,deep)
     seen=wgslFn(main,[wgslFn(gap),wgslFn(aim)])(positionView,R,mask,inner,absorb,...['seenLens','seenRange','seenWay'].map(k=>uniform(u[k].value)),color,sampler(color),deep)
   }
   class IceLight extends PhysicalLightingModel{
@@ -569,6 +570,8 @@ async function nodes(u,deform,film,stretch,within){
     setupLightingModel(){return new IceLight()}
   }
   const material=new IceNodeMaterial()
+  // A view must not keep feeding the textures of a disposed material.
+  if(unlink)material.addEventListener('dispose',unlink)
   if(deform)material.positionNode=place
   material.normalNode=within?Fn(()=>{Discard(uniform(u.seenWay.value).y.lessThan(-.5));return normal})():normal
   const body=call.body(D,mask,inner,pack,absorb,ribs,normal.dot(V)),rough=call.rough(mask,inner,pack,foot)

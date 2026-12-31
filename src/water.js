@@ -173,6 +173,10 @@ export async function createWater({
   // foam schedules follow a flow clock that stands still with the stream.
   const run = { ...defaults }
   let flowLost = 0, flowLast, timedWake = null
+  // Set once render() or advance() run the weather. From then on a query at
+  // another time reads it as it stands instead of rebuilding it.
+  let weatherRuns = false
+  function queryWeather(seconds) { if (!weatherRuns) run.weatherField.advance(seconds) }
   const flowTime = seconds => seconds - flowLost
   const origin={...zeroTime}, clock={...zeroTime}
   let clockActive=false
@@ -395,8 +399,15 @@ export async function createWater({
     if(changedFlow){
       wake=hdr?wakeSchedule({field:cfg.field,bank:cfg.bank,flow:cfg.flow,current:cfg.current,seed,period:cfg.wakePeriod}):null
       const source=wake
-      timedWake=source&&{period:source.period,perturb:(x,z,s,v)=>source.perturb(x,z,flowTime(s),v)}
+      // The vortex velocity was baked at full flow; the gate scales it too.
+      timedWake=source&&{period:source.period,perturb:(x,z,s,v)=>{
+        const vx=v.x,vz=v.z
+        source.perturb(x,z,flowTime(s),v)
+        v.x=vx+(v.x-vx)*cfg.stream
+        v.z=vz+(v.z-vz)*cfg.stream
+      }}
     }
+    if(Object.hasOwn(changes,'weatherField'))weatherRuns=false
     if(zones!==bodies)bindBodies(zones)
     u.waOptions.value.set(bodies?.length ?? -1,diagnostics.indexOf(cfg.debug),0,cfg.sediment)
     if (cfg.dynamics && !dynamics) {
@@ -463,6 +474,7 @@ export async function createWater({
   function clear() {
     alive()
     run.weatherField?.reset()
+    weatherRuns = false
     for (const impact of events) impact.time = -Infinity
     cursor = 0
     clockActive=false
@@ -512,7 +524,7 @@ export async function createWater({
   // contact momentum and the local wave solver. No camera is involved.
   function simulate(seconds) {
     bankGrid?.update(renderer,camera2d)
-    run.weatherField?.advance(seconds)
+    if (run.weatherField) { run.weatherField.advance(seconds); weatherRuns = true }
     // Flow clock: time the gated stream has actually carried things.
     if (flowLast !== undefined && seconds > flowLast && seconds - flowLast <= .25) flowLost += (seconds - flowLast) * (1 - cfg.stream)
     if (flowLast === undefined || seconds !== flowLast) flowLast = seconds
@@ -531,7 +543,7 @@ export async function createWater({
     }
     if((wake || touching && hdr) && flowing && cfg.field && baseField){
       wakeTarget??=createWakeField(native,baseField,u.waBank,cfg.field,wake,cfg,touch,u.waRest.value.x)
-      u.waField.value=wakeTarget.project(renderer,camera2d,seconds,flowTime(seconds))
+      u.waField.value=wakeTarget.project(renderer,camera2d,seconds,flowTime(seconds),run.flow)
     }else u.waField.value=baseField
     if (dynamics) dynamics.advance(renderer,camera2d,seconds,events,run)
     else {
@@ -886,7 +898,7 @@ export async function createWater({
     return cfg.sheet.topAt?cfg.sheet.topAt(x,z,t,out):cfg.sheet.columnAt(x,cfg.level,z,t,out)
   }
   function freeHeight(x,z,seconds,weatherTime=seconds){
-    const h=waveHeight(atlas,run,x,z,seconds,sampleFlow,origin,cfg.stream===1&&!flowLost?wake:timedWake,weatherTime)
+    const h=waveHeight(atlas,run,x,z,seconds,sampleFlow,origin,cfg.stream===1&&!flowLost?wake:timedWake,weatherRuns?null:weatherTime)
     return contacts.live ? h+cfg.waves*contacts.height(x,z) : h
   }
   // Kinematic surface condition. Follow the local current through the
@@ -1142,7 +1154,7 @@ export async function createWater({
       out.accuracy = cfg.network?'reservoir':'analytic'
       out.wind=out.rippleWind=cfg.wind;out.rain=cfg.rain
       if(run.weatherField){
-        run.weatherField.advance(seconds)
+        queryWeather(seconds)
         const forcing=run.weatherField.sample(x+cfg.originXZ[0],z+cfg.originXZ[1],probe)
         out.wind=forcing.long;out.rippleWind=forcing.short;out.rain=forcing.rain
       }
@@ -1187,9 +1199,11 @@ export async function createWater({
           transmittance: 0, det: 1, focus: 0, irradiance: 0, iterations: 0, converged: false, conditioned: false, residual: 0 })
         return out
       }
-      run.weatherField?.advance(seconds)
-      Object.assign(lightParams, { wind: cfg.wind, rain: cfg.rain, waves: cfg.waves, current: cfg.current, seconds, weatherField:run.weatherField,
-        light: waveTime(seconds, cfg, origin, lightClock).light })
+      if (run.weatherField) queryWeather(seconds)
+      lightParams.wind = cfg.wind; lightParams.rain = cfg.rain; lightParams.waves = cfg.waves
+      lightParams.current = cfg.current; lightParams.seconds = seconds; lightParams.weatherField = run.weatherField
+      lightParams.originXZ = cfg.originXZ
+      lightParams.light = waveTime(seconds, cfg, origin, lightClock).light
       lightParams.sun[0] = s.x; lightParams.sun[1] = s.y; lightParams.sun[2] = s.z
       const submerged = interval?interval.wet:y < level&&currentDepth(cfg.field,x,z)!==0
       let open = 1, transmission = 1, transmittance = 1, focus = 1
@@ -1203,7 +1217,8 @@ export async function createWater({
         transmittance = .2126 * Math.exp(-sigma[0] * l) + .7152 * Math.exp(-sigma[1] * l) + .0722 * Math.exp(-sigma[2] * l)
         focus = sunFocus(entryOut.det)
       } else {
-        Object.assign(entryOut, { x, z, depth: 0, leg: 0, det: 1, iterations: 0, residual: 0, conditioned: true, converged: true })
+        entryOut.x = x; entryOut.z = z; entryOut.depth = 0; entryOut.leg = 0; entryOut.det = 1
+        entryOut.iterations = 0; entryOut.residual = 0; entryOut.conditioned = true; entryOut.converged = true
         open = sunOpen(x, y, z, s.x, s.y, s.z, shadePack)
       }
       const canopy = current(entryOut.x, entryOut.z, gateOut, seconds).sun
@@ -1253,8 +1268,8 @@ export async function createWater({
       if (gpu && samples && !disposed && cfg.mirror) {
         // The mirror has no samples, which makes it another pipeline.
         const plain = new RenderTarget(1, 1, { type: target.texture.type })
-        await compileAhead(renderer, object, camera, scene, plain)
-        plain.dispose()
+        try { await compileAhead(renderer, object, camera, scene, plain) }
+        finally { plain.dispose() }
       }
       if (!disposed) await compileShadow(renderer, object, scene)
     },
