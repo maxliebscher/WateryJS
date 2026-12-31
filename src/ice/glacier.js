@@ -8,47 +8,11 @@ import {blocks,chips,createFront,faces,noise,ramp,skyline} from './front.js'
 import {createIceMaterial} from './solid.js'
 import {createCove} from './cove.js'
 import {createCalving,hideCells,iceGeometry} from './calving.js'
+import {brought} from './slices.js'
+import {iceShade,painter,steps,wallLevel,wallMesh,wallSections} from './wall.js'
+export {iceShade}
 
 const sat=x=>x<0?0:x>1?1:x,mix=(a,b,t)=>a+(b-a)*t
-// Light reaches a crack only after a way through ice: shade turns blue.
-export function iceShade(open,dirt,out,at=4){
-  const a=.15+.85*sat(open*1.2-.04)
-  out[at]=a**1.5*mix(1,.27,dirt);out[at+1]=a**.95*mix(1,.25,dirt);out[at+2]=a**.62*mix(1,.25,dirt)
-  return out
-}
-// What the ice is at each point: white where it has weathered, old and blue
-// where it broke lately, where little light gets in and in a few lenses.
-function painter(front,light){
-  const v=new Float32Array(8),{waterline,size}=front
-  // The way through a solid, straight in from a point of its skin.
-  const through=(p,n,solid)=>{
-    let way=40
-    for(const f of solid){
-      const c=-(f.n[0]*n[0]+f.n[1]*n[1]+f.n[2]*n[2])
-      if(c>.05)way=Math.min(way,(f.n[0]*(f.pts[0]-p[0])+f.n[1]*(f.pts[1]-p[1])+f.n[2]*(f.pts[2]-p[2]))/c)
-    }
-    return Math.max(0,way)
-  }
-  return (p,q,n,face,solid)=>{
-    const [x,y,z]=p,h=q[1]-waterline,rough=noise(x/6,y/9,z/6)
-    const raw=face.kind===faces.fresh?ramp(.25,.5,noise(x/4/size+7,y/4/size,z/4/size)):0,seen=light.open(q[0],q[1],q[2],n),open=raw?Math.max(.5,seen):seen
-    const lens=front.blue(x,y,z)*(n[1]<.5?1:.2)
-    let thick=.15+.2*rough+.75*lens+.6*ramp(.34,.06,open)
-    if(face.kind===faces.crack)thick+=.25+.5*(1-open)
-    thick=mix(thick,1.15+.9*rough,raw)
-    // The sea washes the foot clear.
-    const wash=1-ramp(.3*size,(2.2+3*rough)*size,h)
-    thick=mix(thick,1.3,.8*wash)
-    const flat=face.kind===faces.top||face.kind===faces.chip,dirt=.5*front.dirt(x,y,z)*(1-raw)*(flat&&n[1]>.6?.3:1)
-    v[0]=Math.max(.02,thick);v[1]=seen*Math.exp(-through(p,n,solid)/(3.2*size))
-    v[2]=raw?0:ramp(.52,.8,n[1])*ramp(.25,.5,h/front.height)
-    v[3]=.9*wash
-    const a=.42+.58*sat(open*1.35)
-    v[4]=a**1.25*mix(1,.5,dirt);v[5]=a**.8*mix(1,.47,dirt);v[6]=a**.5*mix(1,.44,dirt)
-    return v
-  }
-}
-
 // The sheet behind the towers: a bent river of ice with arched crevasses.
 function iceField(front){
   const {size,depth,rows}=front,at=-(rows-1.3)*front.pitch
@@ -235,27 +199,14 @@ export async function createGlacier({renderer,material,seed=6138,width=720,heigh
   mesh(iceField(front),'Glacier field')
   mesh(backing(front),'Glacier core')
 
-  // Sections of the front with three meshes each. Steps in metres by row.
-  const levels=[[1,1.6,3,5],[3,4.8,6.5,8],[6,8,8,9]].map(l=>l.map(v=>v*size/detail)),reach=[112*size,620*size,Infinity]
-  const span=Math.max(3,Math.round(columns/10)),sections=[],grouped=new Map()
-  for(const c of front.cells){
-    const k=Math.min(Math.floor(c.column/span),Math.ceil(columns/span)-1)
-    if(!grouped.has(k))grouped.set(k,[])
-    grouped.get(k).push(c)
-  }
-  for(const cells of grouped.values()){
-    const x=cells.reduce((s,c)=>s+c.x,0)/cells.length
-    sections.push({cells,x,z:front.line(x)-6,y:waterline+height*.4,lods:[],mesh:null,level:-1})
-  }
+  const levels=steps(size,detail),sections=wallSections(front).map(s=>({...s,lods:[],mesh:null,level:-1}))
+  // A host may have these made elsewhere for the same measure and detail.
+  const ready=new Map((await Promise.all(brought('glacier wall').map(job=>job.catch(()=>[])))).flat().map(({key,mesh})=>[key,mesh]))
   const gone=new Map()
   function build(section,level){
     if(section.lods[level])return section.lods[level]
-    const g=createMesher(front.shape,paint),ranges=new Map()
-    for(const c of section.cells){
-      const h=levels[level][Math.min(3,c.row)],start=g.index.length
-      for(const s of c.slabs)g.add(s,[h*1.25,h,h*1.25])
-      ranges.set(c,[start,g.index.length-start])
-    }
+    const g=ready.get(sections.indexOf(section)+':'+level)??wallMesh(front,paint,section.cells,levels[level])
+    const ranges=new Map(section.cells.map((c,i)=>[c,g.ranges[i]]))
     const geometry=iceGeometry(g)
     free.push(geometry)
     return section.lods[level]={geometry,ranges,full:geometry.index.array.slice(),hidden:new Set()}
@@ -267,8 +218,7 @@ export async function createGlacier({renderer,material,seed=6138,width=720,heigh
     for(const s of sections){
       let level=s.level
       if(camera){
-        const half=width/sections.length/2,d=Math.hypot(Math.max(0,Math.abs(eye.x-s.x)-half),Math.max(0,Math.abs(eye.y-s.y)-height*.4),eye.z-s.z)
-        level=d<reach[0]?0:d<reach[1]?1:2
+        level=wallLevel(front,sections.length,s,eye)
       }
       const lod=build(s,level)
       hideCells(lod,s.cells,gone)

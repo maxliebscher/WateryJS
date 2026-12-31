@@ -5,7 +5,21 @@
 export function runThrough(work){
   for(;;){const step=work.next();if(step.done)return step.value}
 }
-export async function runSliced(work){
+// Results that a host works out elsewhere, such as in a worker.
+const elsewhere=new Map()
+export function bring(key,job){
+  job.catch(()=>{})
+  elsewhere.set(key,[...elsewhere.get(key)??[],job])
+}
+/** Jobs brought for `key`, each handed out once. */
+export function brought(key){
+  const jobs=elsewhere.get(key)??[]
+  elsewhere.delete(key)
+  return jobs
+}
+export async function runSliced(work,key){
+  const [job]=key?brought(key):[]
+  if(job)try{return await job}catch{/* Then here. */}
   // A browser adds about four milliseconds to every pause. Steps share one.
   let since=performance.now()
   for(;;){

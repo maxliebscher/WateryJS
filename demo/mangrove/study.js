@@ -1,7 +1,9 @@
 // Mangroves at flood tide: waves from open water lose their height between
 // the prop roots, the tide piles up before them and curls away behind.
 import { Color, HalfFloatType, Spherical, UnsignedByteType, Vector3 } from 'three'
-import { createBedSurvey, createWater } from '../../src/index.js'
+import { createBedSurvey } from '../../src/index.js'
+import { createWaterFromAtlas } from '../../src/water.js'
+import { settled } from '../early.js'
 import { createSite, area } from './site.js'
 import { createFlotsam } from './flotsam.js'
 import { createFoam } from './foam.js'
@@ -20,8 +22,9 @@ const waves=1.9
 // dotted lines along distant crests in the other.
 const shade=[.165,.23,.235],sea=[.255,.345,.33]
 
-export async function build({r,scene,camera,params,seed,inputs,quality}){
+export async function build({r,scene,camera,params,seed,inputs,quality,baking}){
   const site=createSite(scene,seed)
+  await settled()
   // The reflected camera clips the dome at the water. Below that edge it would
   // see black, and every distant crest would get a dark dotted rim.
   scene.background=new Color(...sea)
@@ -33,7 +36,7 @@ export async function build({r,scene,camera,params,seed,inputs,quality}){
   })
   const size=quality?.level===2?1280:768
   const survey=createBedSurvey(r,{...area,width:size,height:size,type:float?HalfFloatType:UnsignedByteType}).capture(scene)
-  const water=await createWater({renderer:r,seed,detail:true,backend:params.get('bake')??'auto',
+  const water=await createWaterFromAtlas({renderer:r,seed,detail:true,backend:params.get('bake')??'auto',
     field:site.field,bank:site.bank,weatherField:site.weather,survey,
     dynamics:float?small?320:448:0,...lighting(quality?.level),crossing:.105,
     // Rays that leave the mirrored picture end here. Those off the back of a
@@ -42,7 +45,7 @@ export async function build({r,scene,camera,params,seed,inputs,quality}){
     sun:site.sun,sunlight:[1,.88,.64],horizon:[...shade],zenith:[.045,.1,.13],
     density:2.1,tint:[.086,.118,.058],haze:.006,caustics:1,directShare:.7,
     waves,surfaceSpeed:.62,causticSpeed:.24,shoreFoam:.22,runup:.4,sediment:.4,
-    debug:params.get('debug')??'final'})
+    debug:params.get('debug')??'final'},baking)
   const level=createLevel({water,site,waves})
   const flotsam=createFlotsam({level,water,site,seed})
   scene.add(flotsam.object)

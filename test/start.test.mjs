@@ -54,6 +54,9 @@ test('only a crossing warms a partner, and only once per variant', async () => {
   await set.prepare()
   set.drawn()
   set.drawn()
+  // The partner waits for the picture that was just drawn.
+  assert.equal(jobs,2)
+  await new Promise(next=>setTimeout(next,90))
   assert.equal(jobs,3)
   set.select(true,true)
   await set.prepare()

@@ -3,7 +3,7 @@ import { diveRig } from './dive.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import { createAirProbe, createWaterSpray, createSplash, createSurfSplash, createBedSurvey, createDropletCloud, createWaterSound, createWaterListener } from '../src/index.js'
 import { compileSurfaceAhead, createWaterFromAtlas } from '../src/water.js'
-import { holdPipelines } from '../src/pipelines.js'
+import { holdPipelines, mipmapsAhead } from '../src/pipelines.js'
 import { bakeWaveAtlas } from '../src/wave-compute.js'
 import { waterBands, detailedBands } from '../src/spectrum.js'
 import { wadeStudy } from './wade.js'
@@ -17,6 +17,7 @@ import { creek } from './creek.js'
 import { contactStudy } from './contact.js'
 import { bankStudy } from './bank.js'
 import { plungeStudy } from './channel.js'
+import { early, settled } from './early.js'
 import { frostStudy, frostSun } from './frost.js'
 import { grade } from './grade.js'
 import { opticsClearing, opticsStudy } from './optics.js'
@@ -83,18 +84,35 @@ function release(scene) {
   for (const resource of resources) resource.dispose()
 }
 
-// The features each scene opens with, for the surface shader ahead of the
-// scene. See surface-variant.js.
-function surfaceGuess(name) {
-  const view = params.get('view'), under = ['snell','dive','window','bottom','transit','submerged'].includes(view) || params.has('swim')
-  const features = {
-    creek:['port','rims','silt'], lake:['port','rims','silt'], rain:['rims','silt'],
-    rapids:['sheet','rims','silt'], falls:['sheet','fall','plume','mist','rims','silt'], shore:['sheet','roll','plume','mist','rims','silt']
-  }[name]
-  return {features, media:under || view === 'split' || name === 'shore' ? [false,true] : [false]}
+// What each scene opens with, for the surface shader ahead of the scene. Only
+// signs and thresholds count, see surface-variant.js. An outdated entry costs
+// a spare shader: compare `water.stats.surface` and the pipelines of a profile.
+function surfaceGuess(name,level) {
+  const view=params.get('view'), lean=params.has('lean'), swim=name==='creek'||name==='lake', ride=params.get('study')==='barrel'
+  const under=['snell','dive','window','bottom','transit','submerged'].includes(view)
+  const both=view==='split'||view==='snell'||name==='shore'&&!ride
+  const chart={rapids:3.5,falls:1,shore:2}[name] ?? 0, banked=name!=='falls'&&name!=='shore', flows=name==='creek'&&!lean&&params.get('shedding')!=='0'
+  const mirror=!under&&!ride&&+(params.get('mirror')??(level===2?.66:level&&innerWidth>=700?.46:0))>0 ? 1 : 0
+  const probe=swim&&!params.has('noProbe') ? 1 : 0, port=swim ? Number(params.get('port')??.105) : 0
+  return {
+    media:both ? [false,true] : [under], expected:chart===1||chart===2 ? ['plume','mist'] : [],
+    values:{
+      waBankBounds:[0,0,+banked,1], waChart:[chart,0,1,chart===2 ? 2 : 1], waMedium:[0,0,0,chart ? 2 : 0], waOccU0:[1,0,0,0],
+      waDrift:[+(flows&&params.get('drift')!=='0'),0,+(name==='creek'),+flows], waDynamics:[+(+(params.get('cells')??(lean?0:384))>0),0,0,0],
+      waFilter:[0,0,0,mirror&&(probe||chart===2) ? 1 : 0], waOpt:[+!ride,1,+(name!=='rain'),+params.has('reversed')], waOptions:[-1,0,mirror,.72],
+      waPool:[0,0,+(swim&&!lean&&params.get('light')!=='0'),0], waPort:[port,probe,+banked,+banked], waRest:[+(name==='creek'||name==='rapids'),0,0,1],
+      waSky:[1,1,1,1], waTiles:[1,1,+!lean,0], waTransit:[1,1,name==='lake'&&view==='snell' ? 2.85 : 1,samples ? 1 : 0],
+      waVolume:[+(level===2&&!lean||swim||innerWidth>=700&&!lean||params.has('survey')),0,+(name==='shore'),1],
+      waWashBox:[0,0,+(name==='shore'),0]
+    }
+  }
 }
 
+const opening = names.includes(params.get('scene')) ? params.get('scene') : 'creek'
+
 async function start() {
+  const native = !params.has('gl') && navigator.gpu && !fixed
+  if (native && opening !== 'shore') early([['mineral',true,neutral],['stone',{moss:!neutral}]])
   const [r] = await Promise.all([renderer(),neutral ? null : preparePlants()])
   const detail = !params.has('lean'), backend = params.get('bake') ?? 'auto'
   const baking = r.isWebGPURenderer && backend !== 'cpu'
@@ -104,15 +122,9 @@ async function start() {
   baking?.catch(() => {})
   await grade(r)
   r.toneMappingExposure = params.has('exposure') ? +params.get('exposure') : 1.12
-  const opening = names.includes(params.get('scene')) ? params.get('scene') : 'creek'
-  const ahead = fixed ? null : compileSurfaceAhead({renderer:r,samples,...surfaceGuess(opening)})
-  await ahead?.started
-  // Hand the request over before the landscape takes this thread.
-  await new Promise(next => setTimeout(next))
   r.shadowMap.enabled = true
   r.shadowMap.type = T.PCFShadowMap
   r.shadowMap.autoUpdate = false
-  document.body.appendChild(r.domElement)
   const camera = new T.PerspectiveCamera(46, 1, 0.035, 220)
   const orbit = new OrbitControls(camera, r.domElement)
   orbit.enablePan = false
@@ -215,6 +227,11 @@ async function start() {
     landscape.settings.airProbe=null
     // Both captures ask for their pipelines first and draw in warm(), once
     // those are ready. Objects that join the scene later stay out of them.
+    // Without a hold they draw now, and need their textures.
+    if(fixed||!r.backend?.isWebGPUBackend){
+      await settled()
+      if(version!==selection){discard(next,landscape);return false}
+    }
     const hold=fixed ? null : holdPipelines(r,next), present=new Set(next.children)
     if (swim && !params.has('noProbe')) {
       landscape.probe=createAirProbe(r,{size:ultra?768:innerWidth<700?256:512,samples,
@@ -264,6 +281,12 @@ async function start() {
     if(water)await warm(splashes())
     return true
   }
+  if (!fixed) mipmapsAhead(r)
+  const ahead = fixed ? null : compileSurfaceAhead({renderer:r,samples,...surfaceGuess(opening,quality.level)})
+  await ahead?.started
+  // Hand the request over before the landscape takes this thread.
+  await new Promise(next => setTimeout(next))
+  document.body.appendChild(r.domElement)
   await choose(opening)
   water = await createWaterFromAtlas({renderer:r,seed,detail,samples,backend,...site.settings,
     dynamics: +(params.get('cells') ?? (params.has('lean') || !r.isWebGPURenderer && !r.extensions.has('EXT_color_buffer_float') ? 0 : 384)),
@@ -415,7 +438,7 @@ async function start() {
     try {
       const captured = captures
       captures = null
-      await Promise.all([draw(seconds,false,true),captured?.ready,ahead?.ready,splashing])
+      await Promise.all([draw(seconds,false,true),captured?.ready,ahead?.ready,splashing,settled()])
       captured?.draw()
     }
     finally { clearTimeout(note); warming = false }

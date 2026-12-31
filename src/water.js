@@ -17,7 +17,7 @@ import { wakePeriods, wakeSchedule } from './shedding.js'
 import { hollowLimit, memoryBins } from './shore-memory.js'
 import { createShoreGrid } from './shore-grid.js'
 import { createSurfaceSet } from './surface-set.js'
-import { surfaceFeatures } from './surface-variant.js'
+import { activeFeatures, surfaceFeatures, surfaceState } from './surface-variant.js'
 import { createFoamDrift } from './foam-drift.js'
 import { createDynamics } from './dynamics.js'
 import { sheetTarget } from './sheet.js'
@@ -134,14 +134,14 @@ function surfaceUniforms({ texture, depthTexture }, { sky, phase, waves }) {
 
 /**
  * Internal demo entry. The surface shader takes longer than everything else
- * at the start, and depends on the scene only through its list of features.
+ * at the start, and depends on the scene only through its settings. Give the
+ * ones that matter as `values` per uniform, with optional `expected` features.
  * Compile it while the scene is still under construction: three finds the
  * same program again. A wrong guess costs a spare shader, never a picture.
  * Call `dispose` once the real water has drawn.
  */
-export function compileSurfaceAhead({ renderer, samples = 0, features, media = [false] }) {
+export function compileSurfaceAhead({ renderer, samples = 0, values, expected = [], media = [false] }) {
   if (!renderer.backend?.isWebGPUBackend) return { started: Promise.resolve(), ready: Promise.resolve(), dispose() {} }
-  const off = surfaceFeatures.filter(k => !features.includes(k))
   const target = opaqueTarget(samples, true)
   const images = makeTextures({ data: new Uint8Array(16), layout: { n: 2, layers: 1 } }, 0)
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 2), geometry = new PlaneGeometry(2, 2), screen = new Scene()
@@ -152,8 +152,12 @@ export function compileSurfaceAhead({ renderer, samples = 0, features, media = [
     if (flat) resources.push(flat)
     const u = surfaceUniforms({ texture: target.texture, depthTexture: flat?.texture ?? target.depthTexture }, images)
     u.waField.value = images.sky
+    for (const { value } of Object.values(u)) if (value?.isVector4) value.set(0, 0, 0, 0)
+    for (const key in values) u[key].value.fromArray(values[key])
+    const need = activeFeatures(u, expected), state = surfaceState(native.tests, u)
+    const off = surfaceFeatures.filter(k => !need.includes(k))
     for (const medium of media) {
-      const mesh = new Mesh(geometry, native.createPass(u, medium, off))
+      const mesh = new Mesh(geometry, native.createPass(u, medium, off, state))
       mesh.frustumCulled = false
       screen.add(mesh)
       resources.push(mesh.material)
@@ -698,7 +702,11 @@ export async function createWaterFromAtlas({
       u.waMotion.value.w=forcing.state.rain
     }
     if(cfg.foamDrift && cfg.shoreFoam && cfg.field && cfg.bank && !cfg.sheet && !bodies){
-      if(drift===undefined)drift=createFoamDrift(native,u,cfg,seed,wake,touch)
+      if(drift===undefined&&warming?.held){
+        // Its paths take a while on this thread. Ask for the pipelines first.
+        warming.later=true
+        u.waDrift.value.set(1,0,stoneFlow,unsteady)
+      }else if(drift===undefined)drift=createFoamDrift(native,u,cfg,seed,wake,touch)
       if(drift){
         u.waSheet.value=drift.project(renderer,camera2d,seconds,flowTime(seconds))
         u.waDrift.value.set(drift.density,drift.count,stoneFlow,unsteady)
@@ -953,7 +961,8 @@ export async function createWaterFromAtlas({
     set(settings)
     surface=createSurfaceSet({renderer,screen,camera:camera2d,uniforms:u,
       expected:()=>[cfg.sheet?.plume&&'plume',cfg.sheet?.plume&&'mist',cfg.memory&&'ponds',contacts.live&&'hulls'],
-      material:(wet,off)=>gpu?native.createPass(u,wet,off):
+      tests:native?.tests,
+      material:(wet,off,state)=>gpu?native.createPass(u,wet,off,state):
       new ShaderMaterial({
         name: wet?'WateryJS submerged':'WateryJS surface', uniforms: u, vertexShader,
         fragmentShader:cameraFragment(wet,off), depthTest: false, depthWrite: false
@@ -1321,11 +1330,20 @@ export async function createWaterFromAtlas({
      */
     async prepare(scene, camera, seconds = time, output = renderer.getRenderTarget()) {
       if (!scene?.isObject3D) throw new TypeError('Expected a Three.js scene')
-      const job = warming = {}, hold = holdPipelines(renderer, scene)
-      try { pass(scene, camera, opaque, seconds, output) }
-      finally { warming = null; hold?.release() }
-      const [, count] = await Promise.all([job.ready, hold?.finish()])
-      if (count && !disposed) repeat()
+      const dry = first => {
+        const hold = holdPipelines(renderer, scene), job = warming = { held: first && !!hold }
+        try { pass(scene, camera, opaque, seconds, output) }
+        finally { warming = null; hold?.release() }
+        return { later: job.later, done: Promise.all([hold?.finish(), job.ready]) }
+      }
+      const jobs = [dry(true)]
+      if (jobs[0].later) {
+        // A task of its own hands the requests over.
+        await new Promise(next => setTimeout(next))
+        if (!disposed) jobs.push(dry(false))
+      }
+      const counts = await Promise.all(jobs.map(job => job.done))
+      if (!disposed && counts.some(([count]) => count)) repeat()
     },
     /**
      * Compile an object of the host before it joins the scene. Frames may go on

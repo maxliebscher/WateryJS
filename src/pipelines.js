@@ -38,3 +38,37 @@ export function holdPipelines(renderer, scene) {
     }
   }
 }
+
+/** `draw` once with every pipeline requested together. Resolves when a real draw can follow. */
+export async function compileTogether(renderer, scene, draw) {
+  const hold = holdPipelines(renderer, scene)
+  if (!hold) return
+  try { draw() } finally { hold.release() }
+  await hold.finish()
+}
+
+/**
+ * three builds the pipeline that fills the mip levels of a texture on the
+ * first upload of a format, synchronously. That blocks the queue behind every
+ * other shader in work. Ask for the usual formats early instead.
+ */
+export function mipmapsAhead(renderer, formats = ['rgba8unorm-srgb', 'rgba8unorm', 'rgba16float', 'rg8unorm']) {
+  const { backend } = renderer, passes = backend?.isWebGPUBackend && backend.textureUtils?._getPassUtils?.()
+  if (!passes?.transferPipelines || typeof passes.getTransferPipeline !== 'function') return
+  const { device, transferPipelines } = passes, own = Object.hasOwn(device, 'createRenderPipeline')
+  const before = device.createRenderPipeline
+  for (const format of formats) {
+    let key = null, job = null
+    const known = new Set(Object.keys(transferPipelines))
+    device.createRenderPipeline = descriptor => { job = device.createRenderPipelineAsync(descriptor); return null }
+    try { passes.getTransferPipeline(format, '2d-array') } finally {
+      if (own) device.createRenderPipeline = before
+      else delete device.createRenderPipeline
+    }
+    for (const k of Object.keys(transferPipelines)) if (!known.has(k)) key = k
+    if (!key) continue
+    // An upload before this one is ready builds its own, as before.
+    delete transferPipelines[key]
+    job?.then(pipeline => { transferPipelines[key] ??= pipeline }, () => {})
+  }
+}

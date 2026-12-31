@@ -169,7 +169,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     group.add(wound);free.push(scarGeometry)
 
     // Small blocks that run ahead of the break and rain along with it.
-    const crumbs=[],amount=Math.round(mix(60,230,power))
+    const crumbs=[],amount=crumbCount(power)
     for(let i=0;i<amount;i++){
       const j=k=>hash01(id+9173,i,k),early=i<amount*.3
       const x=cx+(j(1)-.5)*(cells.length*22)*size,y=mix(base+.1*tall,top,j(2)**.7)
@@ -240,8 +240,21 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     const undo=sea?.burst?.({x:impact.x,z:impact.z+5*size,at:impact.t-.45,height:size*mix(.8,3.9,power),length:size*mix(22,52,power),speed:Math.sqrt(g*size*mix(22,52,power)/6.283)*1.05,
       foam:size*mix(22,72,power)})
     object.add(group)
+    event.stand.dispose()
     Object.assign(event,{style:lean>.6?'lean':'drop',impact,behind:[...behind],wound:{geometry:scarGeometry,ranges,full:scarGeometry.index.array.slice(),hidden:new Set()},group,batch,pieces,crumbs,rain,puffs,free,undo,carried,whole,pivot,axis})
   }
+  // A batch and a cloud of crumbs without any extent, from the start. Their
+  // shaders then compile with the glacier and not in the moment of the fall.
+  function standIn(power){
+    const flat=iceGeometry({position:new Array(9).fill(0),normal:[0,1,0,0,1,0,0,1,0],ice:new Array(12).fill(0),color:new Array(9).fill(0),index:[0,1,2]})
+    const batch=new BatchedMesh(1,3,3,material),rain=new InstancedMesh(flat,material,crumbCount(power)),group=new Group()
+    batch.addInstance(batch.addGeometry(flat));rain.instanceMatrix.array.fill(0)
+    batch.frustumCulled=batch.perObjectFrustumCulled=batch.sortObjects=rain.frustumCulled=false
+    batch.castShadow=batch.receiveShadow=rain.receiveShadow=true
+    group.name='Calving shaders';group.add(batch,rain);object.add(group)
+    return {group,dispose(){group.removeFromParent();flat.dispose();batch.dispose();rain.dispose()}}
+  }
+  const crumbCount=power=>Math.round(mix(60,230,power))
   const finish=e=>{while(e.work)if(e.work.next().done)e.work=null}
   function add(at,{where=0,size:power=.6,style='auto'}={}){
     if(![at,where,power].every(Number.isFinite)||power<=0||power>1||Math.abs(where)>front.width/2||!['auto','drop','lean'].includes(style))
@@ -250,7 +263,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     if(events.length&&at<events.at(-1).at)throw RangeError('Add calving events in order of time')
     const cells=pick(at,where,power>.75?2:1)
     if(!cells.length)throw RangeError('Nothing is left to calve there')
-    const e={at,where:cells.reduce((s,c)=>s+c.x,0)/cells.length,size:power,style,cells}
+    const e={at,where:cells.reduce((s,c)=>s+c.x,0)/cells.length,size:power,style,cells,stand:standIn(power)}
     e.work=plan(e,where,style);events.push(e)
     return {at,where:e.where,size:power}
   }
@@ -335,5 +348,5 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
   // Crumbs are under a pixel in a half-size mirror.
   function simple(on){for(const e of events)if(e.rain)e.rain.visible=!on&&e.rain.count>0}
   return {object,add,update,stamp,rough,simple,events,plume,
-    dispose(){for(const e of events){e.undo?.();for(const f of e.free??[])f.dispose();e.rain?.dispose();e.batch?.dispose()}crumbGeometry.dispose();plume.dispose();object.removeFromParent()}}
+    dispose(){for(const e of events){e.undo?.();if(e.work)e.stand.dispose();for(const f of e.free??[])f.dispose();e.rain?.dispose();e.batch?.dispose()}crumbGeometry.dispose();plume.dispose();object.removeFromParent()}}
 }

@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url'
 
 const file=path=>fileURLToPath(new URL(path,import.meta.url))
 export default defineConfig({
+  worker:{format:'es'},
   build:{rolldownOptions:{input:{
     reefLife:file('./examples/reef-life.html'),
     iceStudies:file('./examples/ice-studies.html'),

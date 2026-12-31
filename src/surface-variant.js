@@ -25,6 +25,32 @@ export const surfaceFeatures = Object.keys(features)
 // `expected` names what the settings can switch on later, such as spray.
 export const activeFeatures = (u, expected = []) => surfaceFeatures.filter(k => features[k].on(u) || expected.includes(k))
 
+// Comparisons of settings that hold still while a scene runs. Camera, clock
+// and events are not among them. Most of the shader sits behind one of these,
+// and a compiler that knows the answers needs less than half the time.
+const settled = new RegExp('\\b(wa(?:' + ['BankBounds\\.z','Chart\\.[xzw]','Drift\\.[xzw]','Dynamics\\.x','Fetch\\.[zw]','Filter\\.w',
+  'Medium\\.w','OccU0\\.w','Opt\\.[xzw]','Options\\.[xzw]','Pool\\.z','Port\\.[xyzw]','ReservoirDepth\\.x','Rest\\.x','ShoreState\\.x',
+  'Sky\\.w','Tiles\\.z','Transit\\.[zw]','Volume\\.[xzw]','WashBox\\.z'].join('|') + ')) (<=?|>=?) (-?(?:\\d+\\.?\\d*|\\.\\d+))(?![\\w.])', 'g')
+/** Every such comparison in the generated WGSL, once. */
+export const surfaceTests = source => [...new Map(Array.from(source.matchAll(settled), ([text, at, op, value]) => {
+  const [name, axis] = at.split('.')
+  return [text, { text, name, axis: 'xyzw'.indexOf(axis), op, value: Number(value) }]
+})).values()]
+/** One character per comparison, 1 for true. */
+export function surfaceState(tests, u) {
+  let state = ''
+  for (const { name, axis, op, value } of tests) {
+    const now = u[name].value.getComponent(axis)
+    state += Number(op === '>' ? now > value : op === '<' ? now < value : op === '<=' ? now <= value : now >= value)
+  }
+  return state
+}
+/** Write the answers of `surfaceState` into the source. */
+export function settleSurface(source, tests, state) {
+  const answers = new Map(tests.map(({ text }, i) => [text, state[i] === '1' ? 'true' : 'false']))
+  return source.replace(settled, text => answers.get(text) ?? text)
+}
+
 /**
  * Specialise GLSL or generated WGSL. `medium` false keeps the view from the
  * air, true the one from the water, null both. `off` lists absent features.
