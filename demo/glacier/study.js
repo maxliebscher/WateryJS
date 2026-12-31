@@ -19,10 +19,10 @@ const shots={
 export async function build({r,scene,camera,params,seed,fixed,inputs,quality}){
   const view=shots[params.get('view')]?.eye??shots.front.eye,detail=Number(params.get('detail'))||(quality?.level===2?1.15:.7)
   const eye0={x:view[0],y:view[1],z:view[2]}
-  // Four workers take what needs nothing but the seed.
+  // Workers take what needs nothing but the seed.
   const ahead=!fixed&&!params.has('eye')
   if(ahead){
-    for(let part=0;part<2;part++)bring('glacier wall',elsewhere('wall',{seed,detail,eye:eye0,part,parts:2}))
+    for(let part=0;part<4;part++)bring('glacier wall',elsewhere('wall',{seed,detail,eye:eye0,part,parts:4}))
     bring('ice volume '+seed,elsewhere('volume',seed))
     bring(`relief ${seed} 3`,elsewhere('relief',seed,3))
     bring(`relief ${seed%7+71} 0`,elsewhere('relief',seed%7+71,0))

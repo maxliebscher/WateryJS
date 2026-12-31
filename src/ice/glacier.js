@@ -199,34 +199,6 @@ export async function createGlacier({renderer,material,seed=6138,width=720,heigh
   mesh(iceField(front),'Glacier field')
   mesh(backing(front),'Glacier core')
 
-  const levels=steps(size,detail),sections=wallSections(front).map(s=>({...s,lods:[],mesh:null,level:-1}))
-  // A host may have these made elsewhere for the same measure and detail.
-  const ready=new Map((await Promise.all(brought('glacier wall').map(job=>job.catch(()=>[])))).flat().map(({key,mesh})=>[key,mesh]))
-  const gone=new Map()
-  function build(section,level){
-    if(section.lods[level])return section.lods[level]
-    const g=ready.get(sections.indexOf(section)+':'+level)??wallMesh(front,paint,section.cells,levels[level])
-    const ranges=new Map(section.cells.map((c,i)=>[c,g.ranges[i]]))
-    const geometry=iceGeometry(g)
-    free.push(geometry)
-    return section.lods[level]={geometry,ranges,full:geometry.index.array.slice(),hidden:new Set()}
-  }
-  for(const s of sections){s.mesh=mesh(build(s,1).geometry,'Glacier front');s.level=1}
-  const eye=new Vector3()
-  let triangles=0
-  function select(camera){
-    for(const s of sections){
-      let level=s.level
-      if(camera){
-        level=wallLevel(front,sections.length,s,eye)
-      }
-      const lod=build(s,level)
-      hideCells(lod,s.cells,gone)
-      if(!level)hideCells(s.lods[1],s.cells,gone)
-      s.level=level;s.mesh.geometry=lod.geometry
-    }
-  }
-
   // Bergs keep clear of each other and of the wall.
   const floats=[]
   for(let i=0,tries=0;i<bergs&&tries<400;tries++){
@@ -256,6 +228,35 @@ export async function createGlacier({renderer,material,seed=6138,width=720,heigh
     group.add(m);free.push(geometry)
     return {mesh:m,list}
   })
+
+  const levels=steps(size,detail),sections=wallSections(front).map(s=>({...s,lods:[],mesh:null,level:-1}))
+  // A host may have these made elsewhere for the same measure and detail. The
+  // bergs above fill the wait.
+  const ready=new Map((await Promise.all(brought('glacier wall').map(job=>job.catch(()=>[])))).flat().map(({key,mesh})=>[key,mesh]))
+  const gone=new Map()
+  function build(section,level){
+    if(section.lods[level])return section.lods[level]
+    const g=ready.get(sections.indexOf(section)+':'+level)??wallMesh(front,paint,section.cells,levels[level])
+    const ranges=new Map(section.cells.map((c,i)=>[c,g.ranges[i]]))
+    const geometry=iceGeometry(g)
+    free.push(geometry)
+    return section.lods[level]={geometry,ranges,full:geometry.index.array.slice(),hidden:new Set()}
+  }
+  for(const s of sections){s.mesh=mesh(build(s,1).geometry,'Glacier front');s.level=1}
+  const eye=new Vector3()
+  let triangles=0
+  function select(camera){
+    for(const s of sections){
+      let level=s.level
+      if(camera){
+        level=wallLevel(front,sections.length,s,eye)
+      }
+      const lod=build(s,level)
+      hideCells(lod,s.cells,gone)
+      if(!level)hideCells(s.lods[1],s.cells,gone)
+      s.level=level;s.mesh.geometry=lod.geometry
+    }
+  }
 
   const height0=(x,z,t)=>sea?sea.heightAt(x,z,t):waterline
   // A body feels the mean surface below it, not each ripple.
