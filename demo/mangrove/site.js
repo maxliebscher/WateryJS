@@ -2,32 +2,14 @@ import {
   Color, DirectionalLight, Euler, Float32BufferAttribute, FogExp2, HemisphereLight, InstancedMesh, Matrix4,
   Mesh, MeshStandardMaterial, PlaneGeometry, Quaternion, Vector2, Vector3, DoubleSide
 } from 'three'
-import { currentMap, sampleCurrent, shoreField, stoneCurrent, stoneHead, createThicket, createWaterWeather } from '../../src/index.js'
+import { createWaterWeather } from '../../src/index.js'
+import { brought } from '../../src/ice/slices.js'
 import { mineral } from '../mineral.js'
 import { horizon } from '../horizon.js'
 import { random, ridge, smooth, turn } from '../seed.js'
-import { createTree, leafGeometry, waterline, woodGeometry } from './trees.js'
-
-// Open water lies towards -X. The waves run with +X into the belt, the
-// flood tide crosses it at an angle. Metres, gauge at zero.
-export const area={minX:-3.4,maxX:4.8,minZ:-3.9,maxZ:3.5}
-const tide=[.31,.11]
-const stand=[[.15,.35],[1.35,-1.25],[1.75,1.75],[.05,-2.75],[3.15,.25],[3.3,-2.5]]
-const fringe=[[4.9,1.9],[5.2,-1.1],[1.7,-4.6],[3.7,-4.7],[-.1,-5.6],[5.8,-3.4],[6.8,.5],[1.2,-7.2],[3.2,-6.9],[5.6,-6.2],
-  [-.9,-8.2],[7.6,-2.2],[1.9,-9.6],[4.4,-9.1],[7.3,-5.1],[.1,-11.4],[6.7,-8.2],[8.6,1.9],[6.5,3.8],[4.6,4.7],[3.1,5.6],[-1.4,-13.6],[2.9,-12.8],[8.9,-8.6]]
-
-export function bed(x,z){
-  const shelf=-.66+.4*smooth(-4.6,1.2,x+.5*Math.sin(z*.55))+.12*smooth(2,7,x)
-  let mound=0
-  for(const [a,b] of stand)mound+=.07*Math.exp(-((x-a)**2+(z-b)**2)/.5)
-  return shelf+mound+.085*(ridge(x*1.1+4,z*1.1)-.5)+.022*(ridge(x*5,z*5)-.5)
-}
-
-// Gaps in the canopy. The leaves are far more open than a wood's.
-export function dapple(x,z){
-  const shade=smooth(-1.3,.7,x+.4*Math.sin(1.7*z))
-  return 1-shade*(1-smooth(.4,.6,ridge(x*1.5+7,z*1.5)+.35*(ridge(x*6,z*6)-.5)))*.86
-}
+import { leafGeometry, woodGeometry } from './trees.js'
+import { area, bed, brake, plant, rootsOf, waters, wide } from './waters.js'
+export { area, dapple } from './waters.js'
 
 function mud(material){
   const g=new PlaneGeometry(60,60,200,200).rotateX(-Math.PI/2),{position,uv}=g.attributes,tint=[]
@@ -69,7 +51,7 @@ function foliage(trees,seed,material,{each,size}){
   return mesh
 }
 
-export function createSite(scene,seed){
+export async function createSite(scene,seed){
   const {map,sky}=horizon(scene,'open',1)
   // Bits of bright sky between dark trunks read as foam. The reflected
   // camera hangs below the water and sees a darker, cooler dome.
@@ -91,8 +73,7 @@ export function createSite(scene,seed){
   const ground=new MeshStandardMaterial({...grain,vertexColors:true,roughness:.93,normalScale:new Vector2(.35,.35)})
   const bark=new MeshStandardMaterial({...grain,vertexColors:true,roughness:.84,normalScale:new Vector2(.22,.22)})
   const leaf=new MeshStandardMaterial({color:0xffffff,roughness:.46,side:DoubleSide})
-  const trees=stand.map(([x,z],i)=>createTree({x,z,bed,seed:seed+31*i}))
-  const far=fringe.map(([x,z],i)=>createTree({x,z,bed,seed:seed+977+17*i,near:false,height:3.3+.5*(i%3)}))
+  const {trees,far}=plant(seed)
   const wood=new Mesh(woodGeometry(trees,11),bark),back=new Mesh(woodGeometry(far,5),bark)
   wood.castShadow=wood.receiveShadow=back.receiveShadow=true
   // A closed green wall ends the view inland.
@@ -105,31 +86,13 @@ export function createSite(scene,seed){
   crown.castShadow=crown.receiveShadow=wall.receiveShadow=true
   scene.add(mud(ground),wood,back,crown,wall,bush)
 
-  const sections=waterline([...trees,...far])
-  const inside=sections.filter(s=>s.x>area.minX&&s.x<area.maxX&&s.z>area.minZ&&s.z<area.maxZ)
-  const wide={minX:-9,maxX:11,minZ:-12,maxZ:8}
-  const thicket=createThicket({...wide,columns:96,rows:96,stems:sections,current:tide,waves:[1,0],drag:1.5,loss:1.7})
-  const v={}
-  const base=currentMap({...area,width:206,height:186,range:.8,sample(x,z,out){
-    thicket.velocity(x,z,v)
-    out.x=v.x;out.z=v.z
-    out.depth=Math.max(0,-bed(x,z))
-    // This map also scales the glint. Full sun on smooth water between the
-    // roots is a white blot, so the surface keeps only a share of it.
-    out.sun=.08*dapple(x,z)
-  }})
-  // One centimetre per cell: a root needs two cells in its radius.
-  const bank=shoreField({...area,width:760,height:686,bed,obstacles:inside,velocity:(x,z,o)=>sampleCurrent(base,x,z,o)})
-  const field=stoneCurrent({field:base,bank,obstacles:inside,shedding:true,head:0})
-  // v²/2g at a root is a few millimetres on a few centimetres. Wider circles
-  // and a larger gain turn it into a shoulder one can see from a boat.
-  field.head=stoneHead({field:base,bank,obstacles:inside.map(({s,y,radius})=>({s,y,radius:2.5*radius+.015})),strength:1})
-  field.head.peak*=2.8;field.head.slope*=2.8
-  field.head.breath=2
+  const thicket=brake(rootsOf({trees,far}))
   // Shelter acts on the energy, so the transmission enters squared.
   const weather=createWaterWeather({...wide,width:64,height:64,seed,depthAt:(x,z)=>-bed(x,z),
     roof:(x,z)=>1-thicket.transmission(x,z)**2,source:()=>breeze})
-  return {wood,sun,field,bank,weather,thicket,sections:inside,
+  const [ahead]=brought('mangrove '+seed)
+  const {field,bank,sections}=await ahead?.catch(()=>null)??waters(seed)
+  return {wood,sun,field,bank,weather,thicket,sections,
     dispose(){
       weather.dispose()
       lamp.shadow.dispose()

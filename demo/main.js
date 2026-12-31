@@ -1,7 +1,11 @@
 import * as T from 'three'
 import { diveRig } from './dive.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { createAirProbe, createWaterSpray, createSplash, createSurfSplash, createBedSurvey, createDropletCloud, createWater, createWaterSound, createWaterListener } from '../src/index.js'
+import { createAirProbe, createWaterSpray, createSplash, createSurfSplash, createBedSurvey, createDropletCloud, createWaterSound, createWaterListener } from '../src/index.js'
+import { compileSurfaceAhead, createWaterFromAtlas } from '../src/water.js'
+import { holdPipelines, mipmapsAhead } from '../src/pipelines.js'
+import { bakeWaveAtlas } from '../src/wave-compute.js'
+import { waterBands, detailedBands } from '../src/spectrum.js'
 import { wadeStudy } from './wade.js'
 import { inland as names, setPlay } from './dock.js'
 import { createPacer } from './pace.js'
@@ -13,6 +17,7 @@ import { creek } from './creek.js'
 import { contactStudy } from './contact.js'
 import { bankStudy } from './bank.js'
 import { plungeStudy } from './channel.js'
+import { early, settled } from './early.js'
 import { frostStudy, frostSun } from './frost.js'
 import { grade } from './grade.js'
 import { opticsClearing, opticsStudy } from './optics.js'
@@ -79,14 +84,47 @@ function release(scene) {
   for (const resource of resources) resource.dispose()
 }
 
+// What each scene opens with, for the surface shader ahead of the scene. Only
+// signs and thresholds count, see surface-variant.js. An outdated entry costs
+// a spare shader: compare `water.stats.surface` and the pipelines of a profile.
+function surfaceGuess(name,level) {
+  const view=params.get('view'), lean=params.has('lean'), swim=name==='creek'||name==='lake', ride=params.get('study')==='barrel'
+  const under=['snell','dive','window','bottom','transit','submerged'].includes(view)
+  const both=view==='split'||view==='snell'||name==='shore'&&!ride
+  const chart={rapids:3.5,falls:1,shore:2}[name] ?? 0, banked=name!=='falls'&&name!=='shore', flows=name==='creek'&&!lean&&params.get('shedding')!=='0'
+  const mirror=!under&&!ride&&+(params.get('mirror')??(level===2?.66:level&&innerWidth>=700?.46:0))>0 ? 1 : 0
+  const probe=swim&&!params.has('noProbe') ? 1 : 0, port=swim ? Number(params.get('port')??.105) : 0
+  return {
+    media:both ? [false,true] : [under], expected:chart===1||chart===2 ? ['plume','mist'] : [],
+    values:{
+      waBankBounds:[0,0,+banked,1], waChart:[chart,0,1,chart===2 ? 2 : 1], waMedium:[0,0,0,chart ? 2 : 0], waOccU0:[1,0,0,0],
+      waDrift:[+(flows&&params.get('drift')!=='0'),0,+(name==='creek'),+flows], waDynamics:[+(+(params.get('cells')??(lean?0:384))>0),0,0,0],
+      waFilter:[0,0,0,mirror&&(probe||chart===2) ? 1 : 0], waOpt:[+!ride,1,+(name!=='rain'),+params.has('reversed')], waOptions:[-1,0,mirror,.72],
+      waPool:[0,0,+(swim&&!lean&&params.get('light')!=='0'),0], waPort:[port,probe,+banked,+banked], waRest:[+(name==='creek'||name==='rapids'),0,0,1],
+      waSky:[1,1,1,1], waTiles:[1,1,+!lean,0], waTransit:[1,1,name==='lake'&&view==='snell' ? 2.85 : 1,samples ? 1 : 0],
+      waVolume:[+(level===2&&!lean||swim||innerWidth>=700&&!lean||params.has('survey')),0,+(name==='shore'),1],
+      waWashBox:[0,0,+(name==='shore'),0]
+    }
+  }
+}
+
+const opening = names.includes(params.get('scene')) ? params.get('scene') : 'creek'
+
 async function start() {
+  const native = !params.has('gl') && navigator.gpu && !fixed
+  if (native && opening !== 'shore') early([['mineral',true,neutral],['stone',{moss:!neutral}]])
   const [r] = await Promise.all([renderer(),neutral ? null : preparePlants()])
+  const detail = !params.has('lean'), backend = params.get('bake') ?? 'auto'
+  const baking = r.isWebGPURenderer && backend !== 'cpu'
+    ? bakeWaveAtlas({seed,backend,bands:detail ? detailedBands : waterBands,device:r.backend.device})
+    : null
+  // Observe early failure until createWaterFromAtlas awaits the original promise.
+  baking?.catch(() => {})
   await grade(r)
   r.toneMappingExposure = params.has('exposure') ? +params.get('exposure') : 1.12
   r.shadowMap.enabled = true
   r.shadowMap.type = T.PCFShadowMap
   r.shadowMap.autoUpdate = false
-  document.body.appendChild(r.domElement)
   const camera = new T.PerspectiveCamera(46, 1, 0.035, 220)
   const orbit = new OrbitControls(camera, r.domElement)
   orbit.enablePan = false
@@ -102,7 +140,7 @@ async function start() {
   let clipEnded = false
   const soundMix = () => ({current: {creek:0.43,rapids:0.94,falls:1,rain:0.28,lake:0.03,shore:0.49}[mode],
     wind:site.settings.wind, rain:site.settings.rain, gain:mode === 'rapids' ? 0.57 : 0.73})
-  let preparing, splash = null, selection=0
+  let preparing, splash = null, selection=0, captures = null
   // The surf throws real sheets and mist. Other scenes keep plain drops.
   async function splashes() {
     const old = splash, zone = site.settings.sheet?.zone
@@ -187,6 +225,14 @@ async function start() {
     }
     const ultra=quality.level===2&&!params.has('lean')
     landscape.settings.airProbe=null
+    // Both captures ask for their pipelines first and draw in warm(), once
+    // those are ready. Objects that join the scene later stay out of them.
+    // Without a hold they draw now, and need their textures.
+    if(fixed||!r.backend?.isWebGPUBackend){
+      await settled()
+      if(version!==selection){discard(next,landscape);return false}
+    }
+    const hold=fixed ? null : holdPipelines(r,next), present=new Set(next.children)
     if (swim && !params.has('noProbe')) {
       landscape.probe=createAirProbe(r,{size:ultra?768:innerWidth<700?256:512,samples,
         type:r.isWebGPURenderer || r.extensions.has('EXT_color_buffer_float') ? T.HalfFloatType:T.UnsignedByteType})
@@ -198,6 +244,16 @@ async function start() {
         width:ultra?1536:1024,height:ultra?1536:1024,type:r.isWebGPURenderer || r.extensions.has('EXT_color_buffer_float') ?
           T.HalfFloatType : T.UnsignedByteType}).capture(next)
     } else landscape.settings.survey = null
+    hold?.release()
+    captures=hold && {ready:hold.finish(),draw(){
+      if(scene!==next)return
+      if(lab?.capture)return lab.capture()
+      const late=next.children.filter(o=>o.visible&&!present.has(o))
+      for(const o of late)o.visible=false
+      landscape.probe?.capture(next,landscape.lake?2.54:.08,0,landscape.lake?2.35:1.04)
+      landscape.settings.survey?.capture(next)
+      for(const o of late)o.visible=true
+    }}
     if (water) {
       lab?.dispose()
       lab = null
@@ -221,17 +277,23 @@ async function start() {
     if(!replant)auto = true
     plants.setAttribute('aria-pressed',String(!neutral))
     plants.title=neutral?'Show vegetation':'Hide vegetation'
-    if(water)await splashes()
     sound?.set(soundMix())
-    if(water)await warm()
+    if(water)await warm(splashes())
     return true
   }
-  await choose(names.includes(params.get('scene')) ? params.get('scene') : 'creek')
-  water = await createWater({renderer:r,seed,detail:!params.has('lean'),samples,backend:params.get('bake') ?? 'auto',...site.settings,
+  if (!fixed) mipmapsAhead(r)
+  const ahead = fixed ? null : compileSurfaceAhead({renderer:r,samples,...surfaceGuess(opening,quality.level)})
+  await ahead?.started
+  // Hand the request over before the landscape takes this thread.
+  await new Promise(next => setTimeout(next))
+  document.body.appendChild(r.domElement)
+  await choose(opening)
+  water = await createWaterFromAtlas({renderer:r,seed,detail,samples,backend,...site.settings,
     dynamics: +(params.get('cells') ?? (params.has('lean') || !r.isWebGPURenderer && !r.extensions.has('EXT_color_buffer_float') ? 0 : 384)),
     mirror: mirrorScale(), sediment:0.72,
-    debug: params.get('debug') ?? 'final'})
-  await splashes()
+    debug: params.get('debug') ?? 'final'},baking)
+  const splashing = splashes()
+  if (studyName !== null || fixed) await splashing
   const listener=createWaterListener({water})
   const right=[1,0,0]
   let lastHeard=-Infinity
@@ -369,11 +431,16 @@ async function start() {
   }
   // The notice stays up, and the page responsive, until the shader is ready.
   let warming = !fixed
-  async function warm() {
+  async function warm(splashing) {
     if (fixed) return
     warming = true
     const note = setTimeout(()=>{status.textContent='Preparing water…';status.hidden=false},150)
-    try { await draw(seconds,false,true) }
+    try {
+      const captured = captures
+      captures = null
+      await Promise.all([draw(seconds,false,true),captured?.ready,ahead?.ready,splashing,settled()])
+      captured?.draw()
+    }
     finally { clearTimeout(note); warming = false }
     status.hidden = true
     refresh()
@@ -508,7 +575,18 @@ async function start() {
   document.addEventListener('visibilitychange',()=>{last = undefined; mute(); schedule()})
   window.addEventListener('resize',resize)
   resize()
-  await warm()
+  if (!fixed) {
+    // The panel is up before the water, as in the studies. A browser compiles
+    // shaders for the text too, and the first frames should not wait for them.
+    panel.inert=true
+    panel.hidden=params.has('clean')
+    // The three optical readouts occupy the bottom of the viewport.
+    $('footer').hidden=studyName==='optics' && params.get('inspect')==='1'
+    if($('footer').hidden){panel.classList.add('inspect');$('#reset').title='Return to the water scenes'}
+    label()
+  }
+  try { await warm(splashing) } finally { panel.inert=false }
+  ahead?.dispose()
   label()
   status.hidden = true
   if (fixed) {
@@ -517,11 +595,6 @@ async function start() {
       look(eye,target,t=seconds) {auto = false; camera.position.fromArray(eye); camera.lookAt(...target); draw(t)}}
     if (lab) Object.assign(window.study, {active: studyName, proof: () => lab?.proof() ?? null,
       chooseView(name) {params.set('view',name);auto=true}})
-  } else {
-    panel.hidden=params.has('clean')
-    // The three optical readouts occupy the bottom of the viewport.
-    $('footer').hidden=studyName==='optics' && params.get('inspect')==='1'
-    if($('footer').hidden){panel.classList.add('inspect');$('#reset').title='Return to the water scenes'}
   }
   if (!fixed && ['creek','lake'].includes(mode) && (params.has('swim')||params.has('height'))) {
     frame(seconds)

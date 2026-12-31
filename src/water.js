@@ -1,6 +1,6 @@
 import {
-  DataTexture, RedFormat, RGFormat, DepthTexture, Frustum, HalfFloatType, LinearFilter, Matrix3, Matrix4, OrthographicCamera,
-  RenderTarget, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector4
+  DataTexture, RedFormat, RGFormat, DepthTexture, Frustum, HalfFloatType, LinearFilter, Matrix3, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera,
+  PlaneGeometry, RenderTarget, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector4
 } from 'three'
 import { detailedBands, waterBands } from './spectrum.js'
 import { bakeWaveAtlas } from './wave-compute.js'
@@ -17,6 +17,7 @@ import { wakePeriods, wakeSchedule } from './shedding.js'
 import { hollowLimit, memoryBins } from './shore-memory.js'
 import { createShoreGrid } from './shore-grid.js'
 import { createSurfaceSet } from './surface-set.js'
+import { activeFeatures, surfaceFeatures, surfaceState } from './surface-variant.js'
 import { createFoamDrift } from './foam-drift.js'
 import { createDynamics } from './dynamics.js'
 import { sheetTarget } from './sheet.js'
@@ -27,6 +28,7 @@ import { checkAttachments } from './attachments.js'
 import { createWaterMirror } from './mirror.js'
 import { createDepthResolve } from './depth-resolve.js'
 import { compileAhead, compileShadow } from './compile.js'
+import { holdPipelines } from './pipelines.js'
 import { contactLimit, contactRate, createContactField, createContacts, wetTexture } from './contact.js'
 import { extinction, lightBend, packShades, reflectance, sunEntry, sunFocus, sunOpen } from './transit.js'
 
@@ -105,6 +107,94 @@ function checkClock(t) {
   if (!Number.isFinite(t)) throw new RangeError('Expected finite elapsed seconds')
 }
 
+function opaqueTarget(samples, hdr) {
+  const target = new RenderTarget(1, 1, {
+    samples, type: hdr ? HalfFloatType : UnsignedByteType, depthTexture: new DepthTexture(1, 1),
+    minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false
+  })
+  target.texture.name = 'WateryJS opaque colour'
+  target.depthTexture.name = 'WateryJS opaque depth'
+  return target
+}
+function surfaceUniforms({ texture, depthTexture }, { sky, phase, waves }) {
+  const u = {
+    waRays: { value: texture }, waBubbles: { value: sky }, waBank: { value: sky }, waAirProbe: { value: texture },
+    waHistory: { value: texture },
+    waBed: { value: texture }, waBedDepth: { value: depthTexture },
+    waSheet: { value: texture }, waSheetDepth: { value: depthTexture },
+    waColour: { value: texture }, waDepth: { value: depthTexture },
+    waEnv: { value: sky }, waMirror: { value: texture }, waField: { value: null },
+    waNoise: { value: phase }, waAtlas: { value: waves }
+  }
+  for (const [key, type] of Object.entries(inputs)) {
+    u[key] = { value: type === 'mat3' ? new Matrix3() : new Vector4() }
+  }
+  return u
+}
+
+/**
+ * Internal demo entry. The surface shader takes longer than everything else
+ * at the start, and depends on the scene only through its settings. Give the
+ * ones that matter as `values` per uniform, with optional `expected` features.
+ * Compile it while the scene is still under construction: three finds the
+ * same program again. A wrong guess costs a spare shader, never a picture.
+ * Call `dispose` once the real water has drawn.
+ */
+export function compileSurfaceAhead({ renderer, samples = 0, values, expected = [], media = [false] }) {
+  if (!renderer.backend?.isWebGPUBackend) return { started: Promise.resolve(), ready: Promise.resolve(), dispose() {} }
+  const target = opaqueTarget(samples, true)
+  const images = makeTextures({ data: new Uint8Array(16), layout: { n: 2, layers: 1 } }, 0)
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 2), geometry = new PlaneGeometry(2, 2), screen = new Scene()
+  let started, flat, resources = [target, geometry, ...Object.values(images)], disposed = false
+  async function compile() {
+    const native = await import('./gpu.js')
+    flat = samples ? createDepthResolve(native, target.depthTexture) : null
+    if (flat) resources.push(flat)
+    const u = surfaceUniforms({ texture: target.texture, depthTexture: flat?.texture ?? target.depthTexture }, images)
+    u.waField.value = images.sky
+    for (const { value } of Object.values(u)) if (value?.isVector4) value.set(0, 0, 0, 0)
+    for (const key in values) u[key].value.fromArray(values[key])
+    const need = activeFeatures(u, expected), state = surfaceState(native.tests, u)
+    const off = surfaceFeatures.filter(k => !need.includes(k))
+    for (const medium of media) {
+      const mesh = new Mesh(geometry, native.createPass(u, medium, off, state))
+      mesh.frustumCulled = false
+      screen.add(mesh)
+      resources.push(mesh.material)
+    }
+    // A held draw builds the graphs at once and leaves the canvas empty.
+    const hold = holdPipelines(renderer, screen)
+    if (!hold) return
+    try {
+      renderer.render(screen, camera)
+      // The passes these settings bring along.
+      if (u.waPool.value.z > 0) {
+        const rays = createLightField(native, u)
+        resources.push(rays)
+        rays.project(renderer, camera, 0, 16)
+      }
+      if (u.waPort.value.x > 0) {
+        const boundary = createInterface(native, u), layer = sheetTarget(true)
+        resources.push(boundary, layer)
+        boundary.render(renderer, new PerspectiveCamera(), layer, u.waPort.value.x)
+      }
+    } finally { renderer.setRenderTarget(null); hold.release() }
+    started()
+    await hold.finish()
+  }
+  const requested = new Promise(resolve => { started = resolve })
+  const ready = compile().catch(error => { console.warn('WateryJS: the surface was not prepared ahead', error) })
+  ready.then(started)
+  return {
+    /** The compiler has its work. A long task may block this thread from here on. */
+    started: requested, ready,
+    dispose() {
+      if (!disposed) for (const item of resources) item.dispose()
+      disposed = true
+    }
+  }
+}
+
 const slots = ['waHitA', 'waHitB', 'waHitC', 'waHitD', 'waHitE', 'waHitF']
 
 /**
@@ -112,9 +202,15 @@ const slots = ['waHitA', 'waHitB', 'waHitC', 'waHitD', 'waHitE', 'waHitF']
  * Host textures, the renderer and all external targets remain caller-owned.
  * See docs/rendering.md for units, integration order and depth requirements.
  */
-export async function createWater({
+export async function createWater(options = {}) {
+  return createWaterFromAtlas(options)
+}
+
+// Internal demo entry. Start baking as soon as the device is ready, while
+// the host constructs terrain and captures its static surveys.
+export async function createWaterFromAtlas({
   renderer, seed = 0, detail = false, samples = 0, backend = 'auto', signal, onProgress, ...settings
-} = {}) {
+}, baking) {
   if (!renderer?.isWebGPURenderer && !renderer?.isWebGLRenderer) throw new TypeError('Expected a Three.js renderer')
   if (typeof detail !== 'boolean') throw new TypeError('Expected boolean detail')
   if (samples !== 0 && samples !== 4) throw new RangeError('Expected 0 or 4 samples')
@@ -130,42 +226,29 @@ export async function createWater({
   }
   waterBodies(settings.bodies)
   const [atlas, native] = await Promise.all([
-    bakeWaveAtlas({ seed, bands:detail ? detailedBands : waterBands, backend, signal, onProgress, device: renderer.backend?.device }),
+    baking ?? bakeWaveAtlas({ seed, bands:detail ? detailedBands : waterBands, backend, signal, onProgress, device: renderer.backend?.device }),
     gpu ? import('./gpu.js') : null,
     settings.sheet?.prepareRunout?.(renderer,signal)
   ])
   signal?.throwIfAborted()
   const hdr = gpu || renderer.extensions.has('EXT_color_buffer_float') ||
     renderer.extensions.has('EXT_color_buffer_half_float')
-  const target = new RenderTarget(1, 1, {
-    samples, type: hdr ? HalfFloatType : UnsignedByteType, depthTexture: new DepthTexture(1, 1),
-    minFilter: LinearFilter, magFilter: LinearFilter, generateMipmaps: false
-  })
-  target.texture.name = 'WateryJS opaque colour'
-  target.depthTexture.name = 'WateryJS opaque depth'
+  const target = opaqueTarget(samples, hdr)
   // Three resolves colour on both backends and depth on WebGL 2 only. WebGPU
   // hands back depth with samples, which the surface shader cannot read.
   const flat = gpu && samples ? createDepthResolve(native, target.depthTexture) : null
   const opaque = flat ? { texture: target.texture, depthTexture: flat.texture, get width() { return target.width }, get height() { return target.height } } : target
   const images = makeTextures(atlas, seed)
-  const u = {
-    waRays: { value: target.texture }, waBubbles: { value: images.sky }, waBank: { value: images.sky }, waAirProbe: { value: target.texture },
-    waHistory: { value: target.texture },
-    waBed: { value: target.texture }, waBedDepth: { value: opaque.depthTexture },
-    waSheet: { value: target.texture }, waSheetDepth: { value: opaque.depthTexture },
-    waColour: { value: target.texture }, waDepth: { value: opaque.depthTexture },
-    waEnv: { value: images.sky }, waMirror: { value: target.texture }, waField: { value: null },
-    waNoise: { value: images.phase }, waAtlas: { value: images.waves }
-  }
-  for (const [key, type] of Object.entries(inputs)) {
-    u[key] = { value: type === 'mat3' ? new Matrix3() : new Vector4() }
-  }
+  const u = surfaceUniforms(opaque, images)
   u.waTiles.value.set(1/atlas.bands[0].length,1/atlas.bands[1].length,detail?1/atlas.bands[2].length:0,0)
   const size = new Vector2(), axes = new Matrix4()
   const camera2d = new OrthographicCamera(-1, 1, 1, -1, 0, 2)
   const screen = new Scene()
   const events = slots.map(() => ({ time: -Infinity, x: 0, z: 0, strength: 0, silt:0, vx:0, vz:0, radius:.085 }))
   const lifts=slots.map((_,i)=>u['waLift'+i].value)
+  // Passes that keep their result between frames, and those of them that have
+  // really been drawn. A held pass leaves its target empty.
+  const settled = new WeakSet(), kept = () => [bankGrid,touchField,wakeTarget,dynamics,drift,rays,cfg.sheet]
   let disposed = false, drawing = false, warming = null, cursor = 0, time = 0, frame = 0, surface
   const cfg = { ...defaults }
   // `run` is cfg with the gated current (flow × stream). The stream gate
@@ -632,7 +715,11 @@ export async function createWater({
       u.waMotion.value.w=forcing.state.rain
     }
     if(cfg.foamDrift && cfg.shoreFoam && cfg.field && cfg.bank && !cfg.sheet && !bodies){
-      if(drift===undefined)drift=createFoamDrift(native,u,cfg,seed,wake,touch)
+      if(drift===undefined&&warming?.held){
+        // Its paths take a while on this thread. Ask for the pipelines first.
+        warming.later=true
+        u.waDrift.value.set(1,0,stoneFlow,unsteady)
+      }else if(drift===undefined)drift=createFoamDrift(native,u,cfg,seed,wake,touch)
       if(drift){
         u.waSheet.value=drift.project(renderer,camera2d,seconds,flowTime(seconds))
         u.waDrift.value.set(drift.density,drift.count,stoneFlow,unsteady)
@@ -852,12 +939,16 @@ export async function createWater({
           Math.max(1,Math.round(source.height*cfg.mirror)))
       }
       draw(camera, source, seconds, output, cfg.reflections ? reflected : null,output===previous?cubeFace:0,output===previous?mip:0)
+      if(!warming)settle()
     } finally {
       renderer.setRenderTarget(previous, cubeFace, mip)
       renderer.autoClear = autoClear
       drawing = false
     }
   }
+
+  function settle() { for (const item of kept()) if (item) settled.add(item) }
+  function repeat() { for (const item of kept()) if (item && !settled.has(item)) (item.refresh ?? item.invalidate ?? item.clear)?.() }
 
   function dispose() {
     if (disposed) return
@@ -883,7 +974,8 @@ export async function createWater({
     set(settings)
     surface=createSurfaceSet({renderer,screen,camera:camera2d,uniforms:u,
       expected:()=>[cfg.sheet?.plume&&'plume',cfg.sheet?.plume&&'mist',cfg.memory&&'ponds',contacts.live&&'hulls'],
-      material:(wet,off)=>gpu?native.createPass(u,wet,off):
+      tests:native?.tests,
+      material:(wet,off,state)=>gpu?native.createPass(u,wet,off,state):
       new ShaderMaterial({
         name: wet?'WateryJS submerged':'WateryJS surface', uniforms: u, vertexShader,
         fragmentShader:cameraFragment(wet,off), depthTest: false, depthWrite: false
@@ -1093,7 +1185,7 @@ export async function createWater({
       drawing = true
       const face=renderer.getActiveCubeFace?.()??0,mip=renderer.getActiveMipmapLevel?.()??0
       const autoClear=renderer.autoClear
-      try { simulate(seconds);time=seconds }
+      try { simulate(seconds);time=seconds;settle() }
       finally { renderer.setRenderTarget(previous,face,mip);renderer.autoClear=autoClear;drawing=false }
     },
     /**
@@ -1251,10 +1343,20 @@ export async function createWater({
      */
     async prepare(scene, camera, seconds = time, output = renderer.getRenderTarget()) {
       if (!scene?.isObject3D) throw new TypeError('Expected a Three.js scene')
-      const job = warming = {}
-      try { pass(scene, camera, opaque, seconds, output) }
-      finally { warming = null }
-      await job.ready
+      const dry = first => {
+        const hold = holdPipelines(renderer, scene), job = warming = { held: first && !!hold }
+        try { pass(scene, camera, opaque, seconds, output) }
+        finally { warming = null; hold?.release() }
+        return { later: job.later, done: Promise.all([hold?.finish(), job.ready]) }
+      }
+      const jobs = [dry(true)]
+      if (jobs[0].later) {
+        // A task of its own hands the requests over.
+        await new Promise(next => setTimeout(next))
+        if (!disposed) jobs.push(dry(false))
+      }
+      const counts = await Promise.all(jobs.map(job => job.done))
+      if (!disposed && counts.some(([count]) => count)) repeat()
     },
     /**
      * Compile an object of the host before it joins the scene. Frames may go on
@@ -1264,13 +1366,18 @@ export async function createWater({
     async compile(object, scene, camera) {
       alive()
       if (!object?.isObject3D || !scene?.isObject3D) throw new TypeError('Expected a Three.js object and scene')
-      await compileAhead(renderer, object, camera, scene, target)
+      const opaqueJob = compileAhead(renderer, object, camera, scene, target)
       if (gpu && samples && !disposed && cfg.mirror) {
         // The mirror has no samples, which makes it another pipeline.
         const plain = new RenderTarget(1, 1, { type: target.texture.type })
-        try { await compileAhead(renderer, object, camera, scene, plain) }
-        finally { plain.dispose() }
-      }
+        async function compileMirror() {
+          try { await compileAhead(renderer, object, camera, scene, plain) }
+          finally { plain.dispose() }
+        }
+        // Both jobs use the host object. Let both finish even on failure.
+        const jobs = await Promise.allSettled([opaqueJob, compileMirror()])
+        for (const job of jobs) if (job.status === 'rejected') throw job.reason
+      } else await opaqueJob
       if (!disposed) await compileShadow(renderer, object, scene)
     },
     compose(camera, source, seconds, output = null) {

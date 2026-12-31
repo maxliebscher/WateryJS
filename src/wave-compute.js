@@ -160,6 +160,10 @@ export async function bakeWaveAtlasGPU(fields,bands=waterBands,onProgress=null,e
    const batch=Math.min(packSize,longest);
    const spectrumBytes=fields[0].byteLength;
    const scratch=batch*layerBytes,U=GPUBufferUsage;
+   // Without a callback or a signal the whole atlas is queued at once and read
+   // back in one piece: every wait costs a turn of a main thread that is busy
+   // with the scene at this time. Otherwise each eight frames report and can stop.
+   const whole=!!borrowed&&!signal&&!onProgress&&bytes<=67108864;
    const buffer=(size,usage)=>{
      const item=device.createBuffer({label,size,usage});
      resources.push(item);
@@ -174,7 +178,7 @@ export async function bakeWaveAtlasGPU(fields,bands=waterBands,onProgress=null,e
      const layout=device.createPipelineLayout({label,bindGroupLayouts:[groupLayout]});
      bindings=[buffer(spectrumBytes+16*Math.max(n/2,longest),U.STORAGE|U.COPY_DST),buffer(scratch*2,U.STORAGE),
        buffer(scratch,U.STORAGE),buffer(scratch,U.STORAGE),buffer(scratch,U.STORAGE|U.COPY_SRC),buffer(32,U.UNIFORM|U.COPY_DST)];
-     target=buffer(scratch,U.COPY_DST|U.MAP_READ);
+     target=buffer(whole?layerBytes*bands.reduce((sum,b)=>sum+b.frames,0):scratch,U.COPY_DST|U.MAP_READ);
      group=device.createBindGroup({label,layout:groupLayout,
        entries:bindings.map((buffer,binding)=>({binding,resource:{buffer}}))});
      return Promise.all(['east','north','focusRays','finish'].map(entryPoint=>
@@ -182,35 +186,50 @@ export async function bakeWaveAtlasGPU(fields,bands=waterBands,onProgress=null,e
    });
    const data=new Uint8Array(bytes);
    const config=new ArrayBuffer(32),params=new Uint32Array(config),band=new Float32Array(config,4,3);
-   for(const [index,{length,focus,heightScale,frames}] of bands.entries()){
-     band.set([n/length,(1-1/1.333)*focus*n/length,heightScale??waveEncoding.height]);
-     params[4]=frames;
+   function queueBatch(index,frame,at){
+     const {length,focus,heightScale,frames}=bands[index],count=Math.min(batch,frames-frame);
+     if(!frame){
+       band.set([n/length,(1-1/1.333)*focus*n/length,heightScale??waveEncoding.height]);
+       params[4]=frames;
+       device.queue.writeBuffer(bindings[0],0,fields[index]);
+       if(!index||frames!==bands[index-1].frames)
+         device.queue.writeBuffer(bindings[0],spectrumBytes,roots(n,frames));
+     }
+     params[0]=frame;
+     device.queue.writeBuffer(bindings[5],0,config);
+     const encoder=device.createCommandEncoder({label});
+     const pass=encoder.beginComputePass({label});
+     pass.setBindGroup(0,group);
+     for(const [stage,pipeline]of stages.entries()){
+       pass.setPipeline(pipeline);
+       if(stage<2)pass.dispatchWorkgroups(n,count);
+       else pass.dispatchWorkgroups(n/8,n/8,count);
+     }
+     pass.end();
+     encoder.copyBufferToBuffer(bindings[4],0,target,at,count*layerBytes);
+     device.queue.submit([encoder.finish()]);
+   }
+   function collect(size,at){
+     try{data.set(new Uint8Array(target.getMappedRange(0,size)),at)}
+     finally{target.unmap()}
+   }
+   if(whole){
+     const size=target.size;
+     await checked(device,()=>{
+       for(const [index,{frames}]of bands.entries())
+         for(let frame=0;frame<frames;frame+=batch)queueBatch(index,frame,(starts[index]+frame)*layerBytes);
+       return target.mapAsync(GPUMapMode.READ,0,size);
+     });
+     collect(size,0);
+   }else for(const [index,{frames}]of bands.entries()){
      for(let frame=0;frame<frames;frame+=batch){
        signal?.throwIfAborted();
        const count=Math.min(batch,frames-frame),size=count*layerBytes;
        await checked(device,()=>{
-         if(!frame){
-           device.queue.writeBuffer(bindings[0],0,fields[index]);
-           if(!index||frames!==bands[index-1].frames)
-             device.queue.writeBuffer(bindings[0],spectrumBytes,roots(n,frames));
-         }
-         params[0]=frame;
-         device.queue.writeBuffer(bindings[5],0,config);
-         const encoder=device.createCommandEncoder({label});
-         const pass=encoder.beginComputePass({label});
-         pass.setBindGroup(0,group);
-         for(const [stage,pipeline]of stages.entries()){
-           pass.setPipeline(pipeline);
-           if(stage<2)pass.dispatchWorkgroups(n,count);
-           else pass.dispatchWorkgroups(n/8,n/8,count);
-         }
-         pass.end();
-         encoder.copyBufferToBuffer(bindings[4],0,target,0,size);
-         device.queue.submit([encoder.finish()]);
+         queueBatch(index,frame,0);
          return target.mapAsync(GPUMapMode.READ,0,size);
        });
-       try{data.set(new Uint8Array(target.getMappedRange(0,size)),(starts[index]+frame)*layerBytes)}
-       finally{target.unmap()}
+       collect(size,(starts[index]+frame)*layerBytes);
        signal?.throwIfAborted();
        onProgress?.(starts[index]+frame+count);
        signal?.throwIfAborted();

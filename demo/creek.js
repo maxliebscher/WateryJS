@@ -1,18 +1,19 @@
 import {
   Color, DirectionalLight, Float32BufferAttribute, HemisphereLight, Mesh, MeshStandardMaterial,
-  PlaneGeometry, InstancedMesh, InstancedBufferAttribute, Object3D, Vector2, FogExp2, DataTexture,
+  PlaneGeometry, Object3D, Vector2, FogExp2, DataTexture,
   LinearFilter, RedFormat
 } from 'three'
 import { aquaticPlants } from './plants.js'
 import { createRapids } from '../src/rapids.js'
 import { createSpillway, createCascade } from '../src/plunge.js'
 import { riparian } from './riparian.js'
-import { boulder, plainContour, stoneSkin } from './boulder.js'
+import { boulder, heap, plainContour, stoneSkin } from './boulder.js'
 import * as hydrology from '../src/reach.js'
 import { currentMap, stoneCurrent, sampleCurrent, shoreField, shoreStages, basinChart } from '../src/index.js'
 import { stoneHead } from '../src/stone-head.js'
 import { mineral } from './mineral.js'
 import { eveningSun, farShore, horizon } from './horizon.js'
+import { aside } from './early.js'
 import { unfold } from './unfold.js'
 import { random, ridge, smooth, turn } from './seed.js'
 
@@ -169,7 +170,7 @@ export function creek(scene, mode = 'creek', seed = 6138, shedding = true, { bar
       } else tint.push(v * (0.9 - 0.67 * b), v * (0.67 - 0.48 * b), v * (0.66 - 0.55 * b))
     }
     // The study's two grids share one plain chart.
-    if (!study) uv.copyArray(unfold(position, 225, 289, 1.42))
+    if (!study) aside('unfold', [position.array, 225, 289, 1.42], unfold, chart => { uv.copyArray(chart); uv.needsUpdate = true })
     geometry.computeVertexNormals()
     geometry.setAttribute('color', new Float32BufferAttribute(tint,3))
     geometry.setAttribute('uv1', new Float32BufferAttribute(uv1,2))
@@ -255,6 +256,7 @@ export function creek(scene, mode = 'creek', seed = 6138, shedding = true, { bar
   const doubled = (a, pebble) => !a.wet && boulders.some(b => (pebble || b.y > a.y) && Math.hypot(b.x-a.x,b.y-a.y,b.z-a.z) < 0.31*b.size + 0.14*a.size)
   const crowded = new Set(boulders.filter(a => doubled(a)).map(a => a.x))
   for (let i = cuts.length; i--;) if (crowded.has(cuts[i].matrix[12])) cuts.splice(i, 1)
+  const stones = []
   for (const { matrices: m, colours: c, form, n, floor, pebble } of piles) {
     const kept = [], tint = []
     for (let i = 0; i < c.length/3; i++) {
@@ -266,12 +268,11 @@ export function creek(scene, mode = 'creek', seed = 6138, shedding = true, { bar
     if (!tint.length) continue
     // Fine meshes only where a silhouette can fill the view. Only the smallest
     // lose their buried base: on the steep bank that of a larger one can show.
-    const mesh = new InstancedMesh(form.geometry(n, floor), material, tint.length/3)
-    mesh.instanceMatrix.array.set(kept)
-    mesh.instanceColor = new InstancedBufferAttribute(new Float32Array(tint),3)
-    mesh.receiveShadow = mesh.castShadow = true
-    scene.add(mesh)
+    stones.push({ geometry: form.geometry(n, floor), matrices: kept, colours: tint })
   }
+  const rocks = new Mesh(heap(stones), material)
+  rocks.receiveShadow = rocks.castShadow = true
+  scene.add(rocks)
   // The study keeps the bar itself open; the cut bank behind keeps its plants.
   // An optics study keeps its test basin free of plants (per scene rectangle).
   const open = clearing?.[mode] ?? null

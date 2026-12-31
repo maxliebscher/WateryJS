@@ -76,7 +76,11 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
       if(off)solids.push(off)
     }
     const volume=solids.reduce((v,s)=>v+measure(s).volume,0),goal=mix(26,58,power)
-    const ready=solids.flatMap((s,i)=>shatter(s,{seed:id+i*7,piece:volume/goal,limit:Math.max(1,Math.ceil(1.6*goal*measure(s).volume/volume))}))
+    const ready=[]
+    for(const [i,s] of solids.entries()){
+      yield
+      ready.push(...shatter(s,{seed:id+i*7,piece:volume/goal,limit:Math.max(1,Math.ceil(1.6*goal*measure(s).volume/volume))}))
+    }
     const lean=style==='lean'?1:style==='drop'?.12:.15+.75*h(1)
     const slip=.62*(1-.45*lean),pivot=[cx,base,edge-5*size],axis=new Vector3(Math.cos(yaw),0,-Math.sin(yaw)).normalize()
     // Motion of the tower while it still holds together.
@@ -151,25 +155,26 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
       b.row<=c.row+1&&Math.abs(b.x-c.x)<30*size&&Math.abs(b.z-c.z)<27*size)))
     const lost=[...cells,...before.flatMap(e=>e.cells)]
     for(const b of behind){
-      yield
       const start=scar.index.length
       // Only what faced the lost ice turns blue.
-      for(const s of b.slabs)scar.add(s.map(f=>{
+      for(const s of b.slabs){yield;scar.add(s.map(f=>{
         if(f.kind===faces.top||f.hidden)return f
         let x=0,y=0,z=0,n=f.pts.length/3
         for(let i=0;i<f.pts.length;i+=3){x+=f.pts[i]/n;y+=f.pts[i+1]/n;z+=f.pts[i+2]/n}
         const open=lost.some(c=>(c.x-x)*f.n[0]+(c.z-z)*f.n[2]>1.5*size&&Math.hypot(c.x-x,c.z-z)<26*size)
         return open&&y>base-12*size?raw(f):f
-      }),b.row<2?step.map(v=>v*size):[3*size,4*size,3*size])
+      }),b.row<2?step.map(v=>v*size):[3*size,4*size,3*size])}
       ranges.set(b,[start,scar.index.length-start])
     }
     for(const s of stubs)scar.add(s.map(f=>f.n[1]>.9?raw(f):f),step.map(v=>v*size))
+    yield
     const scarGeometry=iceGeometry(scar),wound=new Mesh(scarGeometry,material)
     wound.castShadow=wound.receiveShadow=true;wound.name='Fresh scar'
     group.add(wound);free.push(scarGeometry)
 
+    yield
     // Small blocks that run ahead of the break and rain along with it.
-    const crumbs=[],amount=Math.round(mix(60,230,power))
+    const crumbs=[],amount=crumbCount(power)
     for(let i=0;i<amount;i++){
       const j=k=>hash01(id+9173,i,k),early=i<amount*.3
       const x=cx+(j(1)-.5)*(cells.length*22)*size,y=mix(base+.1*tall,top,j(2)**.7)
@@ -183,6 +188,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     rain.frustumCulled=false;rain.renderOrder=1;rain.name='Ice crumbs';rain.receiveShadow=true
     group.add(rain)
 
+    yield
     // Puffs. Dust from the cracks first, then the columns and the base surge.
     const puffs=[],puff=o=>puffs.push({drag:.8,fall:3,size:2,grow:2,alpha:.5,turn:0,lit:.8,cell:0,floor:waterline-2,...o})
     const normal=[Math.sin(yaw),Math.cos(yaw)]
@@ -199,6 +205,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     // one and the inside stay blue.
     const side=(x,z,k)=>Math.max(.04,Math.min(1,.40+.42*((x-cx)/wide*-.85+(z-edge)/wide*.35)+.5*(k-.5)))
     for(const [i,a] of sources.entries()){
+      yield
       const j=(k,q)=>hash01(id+i*977+3,k,q),big=Math.min(1,a.r/(3.2*size)),n=budget*a.m/total
       // Dense water: jets of drops on their own way through the air. Each is
       // a thin bright streak along its speed, so ice shows between them.
@@ -221,6 +228,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
           size:size*(.7+1.3*w(10)),grow:1.1+w(11),alpha:.26+.24*w(12),turn:6.283*w(3),cell:Math.floor(4*w(4)),lit:side(a.x+cos*8,a.z+sin*8,w(5))})
       }
     }
+    yield
     // Thin mist comes later and slower: torn strings of faint puffs that
     // hang low, sink and drift apart.
     const when=sources.reduce((s,a)=>s+a.t*a.m,0)/total,veils=Math.round(mix(6,20,power))
@@ -240,8 +248,21 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     const undo=sea?.burst?.({x:impact.x,z:impact.z+5*size,at:impact.t-.45,height:size*mix(.8,3.9,power),length:size*mix(22,52,power),speed:Math.sqrt(g*size*mix(22,52,power)/6.283)*1.05,
       foam:size*mix(22,72,power)})
     object.add(group)
+    event.stand.dispose()
     Object.assign(event,{style:lean>.6?'lean':'drop',impact,behind:[...behind],wound:{geometry:scarGeometry,ranges,full:scarGeometry.index.array.slice(),hidden:new Set()},group,batch,pieces,crumbs,rain,puffs,free,undo,carried,whole,pivot,axis})
   }
+  // A batch and a cloud of crumbs without any extent, from the start. Their
+  // shaders then compile with the glacier and not in the moment of the fall.
+  function standIn(power){
+    const flat=iceGeometry({position:new Array(9).fill(0),normal:[0,1,0,0,1,0,0,1,0],ice:new Array(12).fill(0),color:new Array(9).fill(0),index:[0,1,2]})
+    const batch=new BatchedMesh(1,3,3,material),rain=new InstancedMesh(flat,material,crumbCount(power)),group=new Group()
+    batch.addInstance(batch.addGeometry(flat));rain.instanceMatrix.array.fill(0)
+    batch.frustumCulled=batch.perObjectFrustumCulled=batch.sortObjects=rain.frustumCulled=false
+    batch.castShadow=batch.receiveShadow=rain.receiveShadow=true
+    group.name='Calving shaders';group.add(batch,rain);object.add(group)
+    return {group,dispose(){group.removeFromParent();flat.dispose();batch.dispose();rain.dispose()}}
+  }
+  const crumbCount=power=>Math.round(mix(60,230,power))
   const finish=e=>{while(e.work)if(e.work.next().done)e.work=null}
   function add(at,{where=0,size:power=.6,style='auto'}={}){
     if(![at,where,power].every(Number.isFinite)||power<=0||power>1||Math.abs(where)>front.width/2||!['auto','drop','lean'].includes(style))
@@ -250,7 +271,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     if(events.length&&at<events.at(-1).at)throw RangeError('Add calving events in order of time')
     const cells=pick(at,where,power>.75?2:1)
     if(!cells.length)throw RangeError('Nothing is left to calve there')
-    const e={at,where:cells.reduce((s,c)=>s+c.x,0)/cells.length,size:power,style,cells}
+    const e={at,where:cells.reduce((s,c)=>s+c.x,0)/cells.length,size:power,style,cells,stand:standIn(power)}
     e.work=plan(e,where,style);events.push(e)
     return {at,where:e.where,size:power}
   }
@@ -287,7 +308,11 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     for(const e of events){
       const s=t-e.at,on=s>=-3.2
       if(on)finish(e)
-      else if(e.work&&s>-14)for(let k=0;k<3&&e.work;k++)if(e.work.next().done)e.work=null
+      else if(e.work&&s>-14){
+        // A few milliseconds of every frame, and at least one step.
+        const start=performance.now()
+        do{if(e.work.next().done)e.work=null}while(e.work&&performance.now()-start<4)
+      }
       if(!e.group)continue
       e.group.visible=on
       if(!on)continue
@@ -335,5 +360,5 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
   // Crumbs are under a pixel in a half-size mirror.
   function simple(on){for(const e of events)if(e.rain)e.rain.visible=!on&&e.rain.count>0}
   return {object,add,update,stamp,rough,simple,events,plume,
-    dispose(){for(const e of events){e.undo?.();for(const f of e.free??[])f.dispose();e.rain?.dispose();e.batch?.dispose()}crumbGeometry.dispose();plume.dispose();object.removeFromParent()}}
+    dispose(){for(const e of events){e.undo?.();if(e.work)e.stand.dispose();for(const f of e.free??[])f.dispose();e.rain?.dispose();e.batch?.dispose()}crumbGeometry.dispose();plume.dispose();object.removeFromParent()}}
 }

@@ -2,6 +2,7 @@ import * as T from 'three/webgpu'
 import {texture,uv,vec2,vec3,instanceIndex,hash,mix,positionWorld} from 'three/tsl'
 import {createWaterGrain} from '../src/microstructure.js'
 import {createClearIce} from '../src/ice/index.js'
+import {compileTogether,mipmapsAhead} from '../src/pipelines.js'
 import {conifers} from './conifers.js'
 
 const params=new URLSearchParams(location.search),view=params.get('view')??'own'
@@ -17,7 +18,7 @@ else for(const name of view==='own'?['own']:['down','trunks','glide','shore']){
 }
 const renderer=new T.WebGPURenderer({antialias:true,forceWebGL:params.has('gl')})
 await renderer.init()
-document.body.append(renderer.domElement)
+mipmapsAhead(renderer,['rgba8unorm'])
 const scene=new T.Scene(),camera=new T.PerspectiveCamera(51,1,.02,380)
 scene.background=new T.Color(.17,.36,.78)
 const meta=await (await fetch(url?url+'/scene.json':new URL('./ice/scene.json',import.meta.url))).json()
@@ -114,7 +115,9 @@ for(let i=0;i<8;i++){
   const geo=new T.PlaneGeometry()
   const uv=geo.attributes.uv
   for(let k=0;k<4;k++)uv.setX(k,(uv.getX(k)+i)/8)
-  const trees=new T.InstancedMesh(geo,fir,rows.length)
+  // One capacity for all: three writes it into the shader.
+  const trees=new T.InstancedMesh(geo,fir,Math.ceil(meta.trees.length/8))
+  trees.count=rows.length
   pose.rotation.set(0,0,0)
   rows.forEach(([x,y,z,h],j)=>{
     pose.position.set(x,h*.5+(meta.land?y-.31:0),z)
@@ -148,6 +151,14 @@ function draw(time){
     document.body.dataset.ready=JSON.stringify([renderer.backend.isWebGPUBackend?"gpu":"gl",build,renderer.info.render.triangles,renderer.info.render.drawCalls])
   }
 }
+await compileTogether(renderer,scene,()=>{
+  const f=frames[0]
+  ice.update(meta.sparkles[view][0])
+  camera.position.set(f[0],f[1],f[2])
+  camera.rotation.set(f[4],-f[3],0,'YXZ')
+  renderer.render(scene,camera)
+})
+document.body.append(renderer.domElement)
 if(frames.length>1&&!params.has('frame')){
   renderer.setAnimationLoop(draw)
   if(view==='own'){

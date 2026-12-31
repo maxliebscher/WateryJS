@@ -3,6 +3,8 @@ import { setPlay } from './dock.js'
 import { grade } from './grade.js'
 import { createPacer } from './pace.js'
 import { qualityControl } from './quality.js'
+import { holdPipelines, mipmapsAhead } from '../src/pipelines.js'
+import { settled } from './early.js'
 
 const params = new URLSearchParams(location.search)
 const fixed = params.has('frame')
@@ -26,8 +28,9 @@ async function renderer() {
   return new T.WebGLRenderer(options)
 }
 
-export async function open(build,{label,views}) {
+export async function open(build,{label,views,surface,waves}) {
   const r = await renderer()
+  if (!fixed) mipmapsAhead(r)
   await grade(r)
   r.toneMappingExposure = 1.1
   r.shadowMap.enabled = true
@@ -45,7 +48,6 @@ export async function open(build,{label,views}) {
     resize()
   })
   let pacer = createPacer(quality.fps)
-  document.body.prepend(r.domElement)
   function resize() {
     const dpr = quality.ratio(Math.min(1.5,devicePixelRatio,Math.sqrt(2380000/Math.max(1,innerWidth*innerHeight))))
     r.setPixelRatio(dpr)
@@ -62,6 +64,15 @@ export async function open(build,{label,views}) {
     drawing = true
     try { lab.draw(t,dt,view); transport?.reflect() } finally { drawing = false }
   }
+  // Draw once with the pipelines held, so that all of them compile together.
+  // The canvas joins the page afterwards. Static shadows repeat in a new frame.
+  async function pipelines() {
+    const hold = holdPipelines(r,scene)
+    if (!hold) return
+    try { draw(time) } finally { hold.release() }
+    const [count] = await Promise.all([hold.finish(),new Promise(next=>requestAnimationFrame(next))])
+    if (count) lab.repeat?.()
+  }
   function schedule() {
     if (!fixed && !document.hidden && !request && (playing || dirty)) request = requestAnimationFrame(update)
   }
@@ -77,7 +88,18 @@ export async function open(build,{label,views}) {
     }
     schedule()
   }
-  lab = await build({r,scene,camera,params,seed,fixed,inputs,invalidate,quality})
+  const ahead = surface && !fixed && r.isWebGPURenderer ? (await import('../src/water.js')).compileSurfaceAhead({renderer:r,...surface}) : null
+  let baking
+  if (ahead) {
+    if (waves && !params.has('bake')) {
+      const [{bakeWaveAtlas},{detailedBands}] = await Promise.all([import('../src/wave-compute.js'),import('../src/spectrum.js')])
+      baking = bakeWaveAtlas({seed,bands:detailedBands,device:r.backend.device})
+      baking.catch(()=>{})
+    }
+    await ahead.started
+    await new Promise(next=>setTimeout(next))
+  }
+  lab = await build({r,scene,camera,params,seed,fixed,inputs,invalidate,quality,baking})
   quality.shadows(scene)
   const water = lab.water
   if (water?.stats?.renderer !== (r.isWebGPURenderer ? 'webgpu':'webgl2')) throw Error('Water renderer failed to initialise')
@@ -190,7 +212,10 @@ export async function open(build,{label,views}) {
     lab.dispose?.()
     r.dispose()
   })
-  if (!fixed) await lab.prepare?.(time,view)
+  await settled()
+  if (!fixed) await (lab.prepare ? lab.prepare(time,view) : pipelines())
+  ahead?.ready.then(()=>ahead.dispose())
+  document.body.prepend(r.domElement)
   draw(time)
   state.textContent = ''
   window.ready = true

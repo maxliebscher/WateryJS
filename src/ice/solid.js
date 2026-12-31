@@ -80,7 +80,7 @@ function* carve(seed){
 const volumes=new Map()
 async function volume(seed){
   let v=volumes.get(seed)
-  if(!v)volumes.set(seed,v={map:null,users:0,job:runSliced(carve(seed)).then(data=>{
+  if(!v)volumes.set(seed,v={map:null,users:0,job:runSliced(carve(seed),'ice volume '+seed).then(data=>{
     const map=new Data3DTexture(data,N,N,N)
     map.wrapS=map.wrapT=map.wrapR=RepeatWrapping
     map.minFilter=map.magFilter=LinearFilter;map.generateMipmaps=false

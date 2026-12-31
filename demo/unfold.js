@@ -3,11 +3,11 @@
 // The symmetric root of the surface metric is the stretch a patch of ground
 // needs, without turning it. No flat chart has it everywhere, so take the one
 // closest to it. Runs once at startup; the shader and its cost stay the same.
-export function unfold(position, columns, rows, scale) {
+export function unfold(points, columns, rows, scale) {
   const n = columns * rows, u = new Float32Array(n), v = new Float32Array(n)
-  const dx = position.getX(1) - position.getX(0), dz = position.getZ(columns) - position.getZ(0)
+  const dx = points[3] - points[0], dz = points[3 * columns + 2] - points[2]
   const ax = new Float32Array(n), az = new Float32Array(n), b = new Float32Array(n)
-  const y = (i, j) => position.getY(Math.max(0, Math.min(rows - 1, j)) * columns + Math.max(0, Math.min(columns - 1, i)))
+  const y = (i, j) => points[3 * (Math.max(0, Math.min(rows - 1, j)) * columns + Math.max(0, Math.min(columns - 1, i))) + 1]
   for (let j = 0, k = 0; j < rows; j++) for (let i = 0; i < columns; i++, k++) {
     const hx = (y(i + 1, j) - y(i - 1, j)) / (2 * dx), hz = (y(i, j + 1) - y(i, j - 1)) / (2 * dz)
     const s = hx * hx + hz * hz, w = 1 / (1 + Math.sqrt(1 + s))
@@ -29,8 +29,8 @@ export function unfold(position, columns, rows, scale) {
   solve(u, ax, b); solve(v, b, az)
   const uv = new Float32Array(2 * n)
   for (let k = 0; k < n; k++) {
-    uv[2 * k] = (position.getX(k) + u[k]) / scale
-    uv[2 * k + 1] = (position.getZ(k) + v[k]) / scale
+    uv[2 * k] = (points[3 * k] + u[k]) / scale
+    uv[2 * k + 1] = (points[3 * k + 2] + v[k]) / scale
   }
   return uv
 }

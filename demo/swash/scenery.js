@@ -1,6 +1,8 @@
 import * as T from 'three'
 import { fbm, lattice, noise, stoneRadius } from '../../src/swash/beach.js'
 import { grid, stoneSkin } from '../boulder.js'
+import { filled } from '../early.js'
+import { sandPixels } from '../grains.js'
 import { sat, smooth } from '../seed.js'
 
 // Restrained cove scenery: one graded terrain mesh (sand, headland rock and
@@ -17,64 +19,19 @@ function axis(lo, hi, step, outerLo, outerHi, growth) {
   return [...down.reverse(), ...core, ...up]
 }
 
-// Fine sand grain: albedo speckle and a matching normal map, 0.55 m tile.
-export function grainTextures(seed, size = 512) {
-  const height = new Float32Array(size * size), albedo = new Uint8Array(size * size * 4), normal = new Uint8Array(size * size * 4)
-  const wrap = v => (v + size) % size
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const k = y * size + x
-    // Periodic value noise at a few scales.
-    let hgt = 0
-    for (const [f, a] of [[8, .45], [32, .3], [128, .25]]) {
-      const fx = x * f / size, fy = y * f / size
-      const i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j
-      const p = (a1, b1) => lattice(seed + f, ((a1 % f) + f) % f, ((b1 % f) + f) % f)
-      const su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v)
-      hgt += a * (p(i, j) * (1 - su) * (1 - sv) + p(i + 1, j) * su * (1 - sv) + p(i, j + 1) * (1 - su) * sv + p(i + 1, j + 1) * su * sv)
-    }
-    height[k] = hgt
-  }
-  // Sparse grains and shell bits, 1–3 px.
-  const grains = Math.round(size * size * .06)
-  for (let g = 0; g < grains; g++) {
-    const cx = lattice(seed ^ 0x51, g, 1) * size, cy = lattice(seed ^ 0x51, g, 2) * size
-    const r = .7 + 1.6 * lattice(seed ^ 0x51, g, 3) ** 2, bump = .35 + .5 * lattice(seed ^ 0x51, g, 4)
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) {
-      const d = Math.hypot(dx + (cx % 1) - .5, dy + (cy % 1) - .5)
-      if (d < r) height[wrap(Math.floor(cy) + dy) * size + wrap(Math.floor(cx) + dx)] += bump * Math.sqrt(1 - (d / r) ** 2) * .5
-    }
-  }
-  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
-    const k = y * size + x, q = 4 * k
-    const n = lattice(seed ^ 0x77, x, y)
-    let tone = .86 + .22 * (height[k] - .5)
-    if (n < .035) tone *= .45 + 6 * n
-    else if (n > .975) tone *= 1.22
-    const warm = lattice(seed ^ 0x99, x >> 1, y >> 1)
-    albedo[q] = Math.min(255, 255 * tone * (1 + .04 * (warm - .5)))
-    albedo[q + 1] = Math.min(255, 255 * tone)
-    albedo[q + 2] = Math.min(255, 255 * tone * (1 - .05 * (warm - .5)))
-    albedo[q + 3] = 255
-    const hx = height[y * size + wrap(x + 1)] - height[y * size + wrap(x - 1)]
-    const hy = height[wrap(y + 1) * size + x] - height[wrap(y - 1) * size + x]
-    const s = 2.2, len = Math.hypot(hx * s, hy * s, 1)
-    normal[q] = 128 + 127 * (-hx * s / len)
-    normal[q + 1] = 128 + 127 * (-hy * s / len)
-    normal[q + 2] = 128 + 127 / len
-    normal[q + 3] = 255
-  }
-  const make = (data, srgb) => {
-    const t = new T.DataTexture(data, size, size, T.RGBAFormat, T.UnsignedByteType)
+export function grainTextures(seed) {
+  const skin = filled('sand', [seed], sandPixels, (data, width, height) => {
+    const t = new T.DataTexture(data, width, height, T.RGBAFormat, T.UnsignedByteType)
     t.wrapS = t.wrapT = T.RepeatWrapping
     t.magFilter = T.LinearFilter
     t.minFilter = T.LinearMipmapLinearFilter
     t.generateMipmaps = true
     t.anisotropy = 8
-    if (srgb) t.colorSpace = T.SRGBColorSpace
-    t.needsUpdate = true
+    if (data) t.needsUpdate = true
     return t
-  }
-  return { map: make(albedo, true), normalMap: make(normal, false) }
+  })
+  skin.map.colorSpace = T.SRGBColorSpace
+  return skin
 }
 
 function terrain(beach, seed) {

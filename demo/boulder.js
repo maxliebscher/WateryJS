@@ -1,4 +1,6 @@
-import { BufferGeometry, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter } from 'three'
+import { BufferAttribute, BufferGeometry, DataTexture, Float32BufferAttribute, LinearFilter, LinearMipmapLinearFilter } from 'three'
+import { filled } from './early.js'
+import { cubeChart as chart, stonePixels, unit, value } from './grains.js'
 import { piece } from './land/piece.js'
 import { random, sat, smooth, turn } from './seed.js'
 
@@ -7,28 +9,6 @@ import { random, sat, smooth, turn } from './seed.js'
 // off, then a few large planes and one soft ledge give it a readable form.
 // The skin is a direction field baked once on a cube atlas. All forms share
 // it, so it costs one texture pair, never stretches and has no seams.
-
-// Value noise, 0–1, on a 32³ lattice that repeats. The skin reads it about
-// seven million times at load, so it avoids hashes and allocations.
-const lattice = Float32Array.from({ length: 32768 }, random(977))
-function value(x, y, z) {
-  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z)
-  let u = x - i, v = y - j, w = z - k
-  u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); w *= w * (3 - 2 * w)
-  const i0 = i & 31, i1 = (i + 1) & 31, j0 = (j & 31) << 5, j1 = ((j + 1) & 31) << 5, k0 = (k & 31) << 10, k1 = ((k + 1) & 31) << 10
-  const a = lattice[i0 | j0 | k0], b = lattice[i0 | j1 | k0], c = lattice[i0 | j0 | k1], d = lattice[i0 | j1 | k1]
-  const e = a + (lattice[i1 | j0 | k0] - a) * u, f = b + (lattice[i1 | j1 | k0] - b) * u
-  const g = c + (lattice[i1 | j0 | k1] - c) * u, h = d + (lattice[i1 | j1 | k1] - d) * u
-  const p = e + (f - e) * v
-  return p + (g + (h - g) * v - p) * w
-}
-const unit = (x, y, z) => { const l = 1 / Math.sqrt(x * x + y * y + z * z); return [x * l, y * l, z * l] }
-
-// Equal-angle cube chart: the cells keep nearly the same size everywhere.
-function chart(face, u, v) {
-  const a = Math.tan((u - 0.5) * Math.PI / 2), b = Math.tan((v - 0.5) * Math.PI / 2), s = face & 1 ? -1 : 1
-  return face < 2 ? unit(s, b, -s * a) : face < 4 ? unit(a, s, -s * b) : unit(s * a, b, s)
-}
 
 // Every skin keeps a gutter of 1/40 of a side, so one set of UVs fits all sizes.
 const edge = 1 / 42
@@ -40,101 +20,13 @@ function texture(data, width, height) {
   map.minFilter = LinearMipmapLinearFilter
   map.magFilter = LinearFilter
   map.anisotropy = 4
-  map.needsUpdate = true
+  if (data) map.needsUpdate = true
   return map
 }
 
 /** Colour and relief of worn stone by direction. Moss grows on +Y only. */
-export function stoneSkin({ moss = false, side = moss ? 400 : 320 } = {}) {
-  // Moss needs the finer grid for its torn fringe. `side` is a multiple of 80.
-  const gutter = side / 40, tileSize = side + 2 * gutter
-  const width = 3 * tileSize, height = 2 * tileSize
-  const colour = new Uint8Array(4 * width * height), normal = new Uint8Array(4 * width * height)
-  const warm = moss ? 1.03 : 1.015, cool = moss ? 0.9 : 0.965
-  const relief = new Float32Array(tileSize * tileSize)
-  // The broad fields change slowly; every fourth texel is enough for them.
-  const coarse = tileSize / 4 + 1, broad = new Float32Array(coarse * coarse * 5), row = new Float32Array(coarse * 5)
-  const ramp = Float64Array.from({ length: tileSize }, (_, i) => Math.tan(((i + 0.5 - gutter) / side - 0.5) * Math.PI / 2))
-  for (let face = 0; face < 6; face++) {
-    for (let j = 0, o = 0; j < coarse; j++) for (let i = 0; i < coarse; i++, o += 5) {
-      const [x, y, z] = chart(face, (4 * i + 0.5 - gutter) / side, (4 * j + 0.5 - gutter) / side)
-      const a = value(1.7 * x + 5, 1.7 * y, 1.7 * z), b = value(3.9 * x, 3.9 * y + 9, 3.9 * z), c = value(8.3 * x, 8.3 * y, 8.3 * z + 4)
-      broad[o] = 0.5 * a + 0.32 * b + 0.18 * c
-      // Two sets of beds dip through the block and fade in and out.
-      broad[o + 1] = 2.1 * (0.86 * y + 0.34 * x - 0.38 * z) + 0.42 * a + 0.13 * b
-      broad[o + 2] = value(2.6 * x - 7, 2.6 * y, 2.6 * z)
-      broad[o + 3] = 0.62 * value(4.6 * x, 4.6 * y, 4.6 * z - 8) + 0.38 * c
-      broad[o + 4] = y + 0.16 * x + 1.15 * (broad[o] - 0.5) + 0.5 * (broad[o + 2] - 0.5)
-    }
-    const s = face & 1 ? -1 : 1, px = (face % 3) * tileSize, py = (face / 3 | 0) * tileSize
-    for (let j = 0, i1 = 0; j < tileSize; j++) {
-      const line = 5 * coarse * (j >> 2), fv = (j & 3) / 4, q = ramp[j]
-      for (let k = 0; k < row.length; k++) row[k] = broad[line + k] + (broad[line + k + row.length] - broad[line + k]) * fv
-      for (let i = 0; i < tileSize; i++, i1++) {
-        const o = 5 * (i >> 2), fu = (i & 3) / 4
-        const body = row[o] + (row[o + 5] - row[o]) * fu, dip = row[o + 1] + (row[o + 6] - row[o + 1]) * fu
-        const part = row[o + 2] + (row[o + 7] - row[o + 2]) * fu, spread = row[o + 3] + (row[o + 8] - row[o + 3]) * fu
-        const crown = row[o + 4] + (row[o + 9] - row[o + 4]) * fu
-        const p = ramp[i], w = 1 / Math.sqrt(1 + p * p + q * q)
-        const x = w * (face < 2 ? s : face < 4 ? p : s * p), y = w * (face > 1 && face < 4 ? s : q), z = w * (face < 2 ? -s * p : face < 4 ? -s * q : s)
-        const m = value(19 * x, 19 * y, 19 * z), f = value(47 * x, 47 * y, 47 * z)
-        const torn = 0.56 * (m - 0.5) + 0.36 * (f - 0.5)
-        const bed = dip + 0.03 * (m - 0.5), off = bed - Math.round(bed)
-        // Broad tones first, then bands of unequal width along the bedding.
-        const band = value(6.2 * bed, 3.5, 0.5) - 0.5
-        let l = (0.3 + 0.34 * smooth(0.3, 0.7, body) + 0.24 * band * part + 0.12 * (part - 0.5)) * (0.91 + 0.11 * m + 0.07 * f)
-        let h = 0.2 * body + 0.012 * band + 0.011 * m + 0.0032 * f
-        // A parting is a worn lip: steep above, running out below.
-        if (off > -0.03 && off < 0.2 && part > 0.5) {
-          const open = smooth(0.5, 0.68, part), lip = smooth(-0.024, 0.004, off) * (1 - smooth(0.004, 0.2, off))
-          l *= 1 - 0.36 * open * lip * lip
-          h -= 0.017 * open * lip
-        }
-        const across = Math.abs(1.3 * x - 0.5 * y + 0.9 * z + 0.2 * body + 0.012 * m - 0.3)
-        if (across < 0.022) l += 0.1 * (1 - smooth(0.005, 0.022, across)) * smooth(0.38, 0.56, spread)
-        const crust = spread + 0.2 * torn
-        let rust = 0
-        if (crust > 0.57 && y > -0.35) {
-          const lichen = smooth(0.57, 0.62, crust) * smooth(-0.35, 0.3, y)
-          l += (0.6 - l) * 0.5 * lichen
-          h += 0.002 * lichen
-          rust = lichen * smooth(0.62, 0.7, crust)
-        }
-        // Iron warms some beds; the heart of an old lichen turns ochre.
-        const iron = 0.1 * (part - 0.5) + 0.1 * band * part + 0.09 * rust
-        let r = l * (warm + 0.06 * (spread - 0.5) + iron), gr = l * (1 + 0.15 * iron), b = l * (cool - 1.1 * iron)
-        if (moss) {
-          // Thick cushions on the crown, a torn fringe below them, and a thin
-          // olive bloom that ties the fringe to the stone.
-          // Its noise is turned against the chart axes and stays well above
-          // the texel size: aligned to both, the fringe broke into squares.
-          const a = 0.8 * x + 0.36 * y - 0.48 * z, c = 0.6 * z + 0.8 * y, e = 0.6 * x - 0.48 * y + 0.64 * z
-          const lobe = value(15 * a, 15 * c, 15 * e) - 0.5, tuft = value(38 * a, 38 * c, 38 * e)
-          const bloom = smooth(0.2, 0.72, crown + 0.12 * lobe), grow = crown + 0.5 * lobe + 0.24 * (tuft - 0.5)
-          r *= 1 - 0.24 * bloom; gr *= 1 - 0.1 * bloom; b *= 1 - 0.36 * bloom
-          if (grow > 0.57) {
-            const cover = smooth(0.57, 0.69, grow), g = value(70 * a, 70 * c, 70 * e)
-            const deep = 0.56 + 0.34 * tuft + 0.16 * (g - 0.5) + 0.5 * (body - 0.5)
-            r += (0.2 * deep - r) * cover; gr += (0.3 * deep - gr) * cover; b += (0.085 * deep - b) * cover
-            h += (0.006 + 0.006 * tuft + 0.001 * g) * cover + 0.006 * smooth(0.5, 0.9, grow)
-          }
-        }
-        const k = 4 * ((py + j) * width + px + i)
-        colour[k] = 255 * sat(r); colour[k + 1] = 255 * sat(gr); colour[k + 2] = 255 * sat(b); colour[k + 3] = 255
-        relief[i1] = h
-      }
-    }
-    const t = tileSize, scale = side / 3.2
-    for (let j = 0; j < t; j++) {
-      const up = j ? -t : 0, down = j < t - 1 ? t : 0
-      for (let i = 0, o = j * t, k = 4 * ((py + j) * width + px); i < t; i++, o++, k += 4) {
-        const dx = (relief[i ? o - 1 : o] - relief[i < t - 1 ? o + 1 : o]) * scale, dy = (relief[o + up] - relief[o + down]) * scale
-        const n = 127 / Math.sqrt(dx * dx + dy * dy + 1)
-        normal[k] = 128 + dx * n; normal[k + 1] = 128 + dy * n; normal[k + 2] = 128 + n; normal[k + 3] = 255
-      }
-    }
-  }
-  return { map: texture(colour, width, height), normalMap: texture(normal, width, height) }
+export function stoneSkin(options = {}) {
+  return filled('stone', [options], stonePixels, texture)
 }
 
 const grids = new Map()
@@ -312,4 +204,48 @@ export function plainContour(section, tolerance = 0.004) {
     return ring.filter((_, i) => keep.has(i))
   })
   return { ...section, contours }
+}
+
+/**
+ * One geometry from many placed stones. Each entry of `piles` is
+ * { geometry, matrices, colours } with 16 and 3 numbers per stone. An
+ * instanced mesh per form gets shaders of its own for every pass, because
+ * three writes the number of instances into the source.
+ */
+export function heap(piles) {
+  let vertices = 0, corners = 0
+  for (const { geometry: g, colours } of piles) {
+    vertices += g.attributes.position.count * colours.length / 3
+    corners += g.index.count * colours.length / 3
+  }
+  const position = new Float32Array(3 * vertices), normal = new Float32Array(3 * vertices), color = new Float32Array(3 * vertices)
+  const uv = new Float32Array(2 * vertices), index = new Uint32Array(corners)
+  let v = 0, c = 0
+  for (const { geometry: g, matrices: m, colours } of piles) {
+    const { position: { array: p, count }, normal: { array: n }, color: { array: tint } } = g.attributes, corner = g.index.array
+    for (let s = 0, o = 0; s < colours.length; s += 3, o += 16) {
+      const a = m[o], b = m[o + 1], d = m[o + 2], e = m[o + 4], f = m[o + 5], h = m[o + 6], i = m[o + 8], j = m[o + 9], k = m[o + 10]
+      // Columns are orthogonal: the inverse transpose divides by their squared lengths.
+      const u = 1 / (a * a + b * b + d * d), w = 1 / (e * e + f * f + h * h), q = 1 / (i * i + j * j + k * k)
+      for (let t = 0; t < corner.length; t++) index[c++] = v + corner[t]
+      uv.set(g.attributes.uv.array, 2 * v)
+      for (let t = 0, l = 3 * v; t < 3 * count; t += 3, l += 3) {
+        const x = p[t], y = p[t + 1], z = p[t + 2], nx = n[t] * u, ny = n[t + 1] * w, nz = n[t + 2] * q
+        position[l] = a * x + e * y + i * z + m[o + 12]
+        position[l + 1] = b * x + f * y + j * z + m[o + 13]
+        position[l + 2] = d * x + h * y + k * z + m[o + 14]
+        const X = a * nx + e * ny + i * nz, Y = b * nx + f * ny + j * nz, Z = d * nx + h * ny + k * nz, r = 1 / Math.sqrt(X * X + Y * Y + Z * Z)
+        normal[l] = X * r; normal[l + 1] = Y * r; normal[l + 2] = Z * r
+        color[l] = tint[t] * colours[s]; color[l + 1] = tint[t + 1] * colours[s + 1]; color[l + 2] = tint[t + 2] * colours[s + 2]
+      }
+      v += count
+    }
+  }
+  const out = new BufferGeometry()
+  out.setAttribute('position', new BufferAttribute(position, 3))
+  out.setAttribute('normal', new BufferAttribute(normal, 3))
+  out.setAttribute('color', new BufferAttribute(color, 3))
+  out.setAttribute('uv', new BufferAttribute(uv, 2))
+  out.setIndex(new BufferAttribute(index, 1))
+  return out
 }

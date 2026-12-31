@@ -6,6 +6,8 @@ import {skyRadiance} from '../../src/offshore/ocean-shader.js'
 import {displayed} from '../grade.js'
 import {noise,smooth} from '../seed.js'
 import {createLand} from './land.js'
+import {bring} from '../../src/ice/slices.js'
+import {elsewhere} from '../early.js'
 
 const shots={
   front:{eye:[84,2.8,84],to:[-40,25,-4],fov:60},
@@ -14,14 +16,25 @@ const shots={
   berg:{eye:null,fov:46}
 }
 // ?eye=x,y,z,x,y,z places the camera by hand.
-export async function build({r,scene,camera,params,seed,inputs,quality}){
+export async function build({r,scene,camera,params,seed,fixed,inputs,quality}){
+  const view=shots[params.get('view')]?.eye??shots.front.eye,detail=Number(params.get('detail'))||(quality?.level===2?1.15:.7)
+  const eye0={x:view[0],y:view[1],z:view[2]}
+  // Workers take what needs nothing but the seed.
+  const ahead=!fixed&&!params.has('eye')
+  if(ahead){
+    for(let part=0;part<6;part++)bring('glacier wall',elsewhere('wall',{seed,detail,eye:eye0,part,parts:6}))
+    bring('ice volume '+seed,elsewhere('volume',seed))
+    bring(`relief ${seed} 3`,elsewhere('relief',seed,3))
+    bring(`relief ${seed%7+71} 0`,elsewhere('relief',seed%7+71,0))
+  }
+  const mountains=ahead?elsewhere('land',{seed},{seed:seed%7}):undefined
   const gpu=!!r.isWebGPURenderer
   const sunlight=[1,.70,.43],sun=[-.80,.34,.42],optics={calm:1,fog:.00021,sun,sunlight,intensity:1.9,
     horizon:[.95,.70,.62,5.2],zenith:[.085,.20,.49,.55],volume:[.003,.068,.112],density:.8}
   const sea=await createOpenSea({renderer:r,seed,optics,scene:true,physicsGrid:64,windGain:.34,swellGain:.16,
     grid:{step:.3,growth:.034}})
-  const glacier=await createGlacier({renderer:r,seed,sea,detail:Number(params.get('detail'))||(quality?.level===2?1.15:.7),events:[{at:5,where:-18,size:.9},{at:42,where:-104,size:.6},{at:80,where:52,size:.7}]})
-  const land=await createLand(glacier.front,{gpu,seed:seed%7})
+  const glacier=await createGlacier({renderer:r,seed,sea,detail,events:[{at:5,where:-18,size:.9},{at:42,where:-104,size:.6},{at:80,where:52,size:.7}]})
+  const land=await createLand(glacier.front,{gpu,seed:seed%7,data:await mountains?.catch(()=>undefined)})
   scene.add(sea.object,land.mesh,glacier.object)
   const direction=new T.Vector3(...sun).normalize()
   const key=new T.DirectionalLight(new T.Color(...sunlight),3.9)

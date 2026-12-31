@@ -5,6 +5,7 @@ import { createSwash, createSwashSimulation } from '../../src/swash/solver.js'
 import { createSplash, createShoreSplash } from '../../src/splash.js'
 import { createSwashWater } from '../../src/swash/water.js'
 import { scenery } from './scenery.js'
+import { holdPipelines } from '../../src/pipelines.js'
 
 // R03 · Strand, Auflauf und Rückzug. Land-side views onto a small cove:
 // swash tongue over a real sand bed, foam carried forth and back, wet
@@ -28,8 +29,17 @@ export async function build({ r, scene, camera, params, seed, fixed, inputs, inv
   const train = createWaveTrain({ seed, anchor: 6.0, depth: .4 })
   const swash = await createSwashSimulation({ renderer: r, backend: params.get('solver') ?? 'auto', beach, waves: train })
   const offshore = createOffshore({ train, profile: z => beach.profileAt(0, z) - beach.level, edge: swash.minZ })
-  const world = scenery(scene, beach, { seed, ...light })
   const water = await createSwashWater({ renderer: r, swash, offshore, stones: beach.stones, ...light })
+  if (!fixed) {
+    // The compiler starts on the water while the cove is built.
+    const hold = holdPipelines(r, scene)
+    if (hold) {
+      try { water.render(scene, camera, 0) } finally { hold.release() }
+      hold.finish().catch(() => {})
+      await new Promise(next => setTimeout(next))
+    }
+  }
+  const world = scenery(scene, beach, { seed, ...light })
   // A coarse CPU twin of the same waves finds the impacts. The visible
   // solver stays on the device and is never read back.
   const splash = params.get('spray') === '0' ? null : await createSplash({ renderer: r, seed, level: beach.level - .4, sun: light.sun,

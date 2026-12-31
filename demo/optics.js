@@ -202,10 +202,13 @@ export function opticsStudy(scene, water, { renderer, site, inspect = false } = 
   const contactAt = base.clone().addScaledVector(axis, reach)
   const contactRadius = post.radius * (1 + 1 / axis.y) / 2
   // Static captures see the new geometry: bed survey, air probe, shadows.
-  site.settings.survey?.capture(scene)
-  if (site.probe) site.probe.capture(scene, spot.x, 0, spot.z)
-  if (renderer) renderer.shadowMap.needsUpdate = true
-  if (sun) sun.shadow.needsUpdate = true
+  function capture() {
+    site.settings.survey?.capture(scene)
+    if (site.probe) site.probe.capture(scene, spot.x, 0, spot.z)
+    if (renderer) renderer.shadowMap.needsUpdate = true
+    if (sun) sun.shadow.needsUpdate = true
+  }
+  capture()
 
   // Receiver for the measurement: on the sun side of the post, mid-depth.
   const measureDepth = Math.min(.5 * (-bed(post.x, post.z)), .22)
@@ -292,7 +295,7 @@ export function opticsStudy(scene, water, { renderer, site, inspect = false } = 
     return out
   }
   return {
-    shades, receiver,
+    shades, receiver, capture,
     pose(view, t, camera, orbitTarget) {
       lens = camera
       if (view !== 'transit') return false

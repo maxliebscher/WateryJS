@@ -146,6 +146,7 @@ export function createFoamDrift(native,refs,cfg,seed,wake,touch=null,lag=.55){
   let last,lastFlow
   return {
     density:width/w,count,
+    invalidate(){last=undefined},
     // flowSeconds: the parcel clock (stands still with a gated stream).
     project(renderer,camera,seconds,flowSeconds=seconds){
       const live=!!touch?.contacts.live,running=!!touch?.field?.running

@@ -64,7 +64,8 @@ export function createPlume({capacity=3000}={}){
         uv[w]=((p.cell&1)+.5+.5*x)/2;uv[w+1]=((p.cell>>1)+.5+.5*y)/2
       }
     }
-    geometry.setDrawRange(0,6*n);mesh.visible=n>0
+    // An empty cloud stays in the scene, so that its shader compiles with the rest.
+    geometry.setDrawRange(0,6*n);mesh.visible=true
     if(n)for(const b of buffers){b.clearUpdateRanges();b.addUpdateRange(0,4*n*b.itemSize);b.needsUpdate=true}
     return n
   }

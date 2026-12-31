@@ -25,14 +25,13 @@ const frames={
 }
 const first=document.getElementById('first')
 first.src=frames[view==='vessel'&&params.get('angle')==='close'?'needles':view].href
-const modules=Promise.all([import('three/webgpu'),import('../src/ice/seasonal.js')])
+const modules=Promise.all([import('three/webgpu'),import('../src/ice/seasonal.js'),import('../src/pipelines.js')])
 // A missing frame must never prevent interactive rendering.
 await first.decode().catch(()=>{})
 await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
-const [T,{createSeasonalIce}]=await modules
+const [T,{createSeasonalIce},{compileTogether}]=await modules
 const renderer=new T.WebGPURenderer({forceWebGL:params.has('gl'),antialias:!params.has('light')})
 const ready=renderer.init()
-document.body.append(renderer.domElement)
 const scene=new T.Scene(),quality=params.has('light')?'light':'high'
 const tier=document.createElement('a'),link=new URL(location.href)
 if(quality==='light')link.searchParams.delete('light')
@@ -140,7 +139,10 @@ if(kind==='lake'){
 input.oninput=age
 input.onchange=syncLinks
 window.onresize=()=>{sizeCanvas();draw()}
-syncLinks();sizeCanvas();age()
+syncLinks();sizeCanvas()
+await compileTogether(renderer,scene,age)
+document.body.append(renderer.domElement)
+age()
 first.remove()
 document.querySelector('header small').remove()
 document.body.dataset.ready='true'

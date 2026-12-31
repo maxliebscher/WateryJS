@@ -93,9 +93,11 @@ export function* reliefData(seed,splits=3){
   }
   return data
 }
+/** The bytes of createRelief() in one go, for a worker. */
+export const makeRelief=(seed,splits)=>runThrough(reliefData(seed,splits))
 /** Tile of broken ice for the crag option of the ice material. */
 export async function createRelief(seed=6138,{sliced=true,splits=3}={}){
-  const data=sliced?await runSliced(reliefData(seed,splits)):runThrough(reliefData(seed,splits))
+  const data=sliced?await runSliced(reliefData(seed,splits),`relief ${seed} ${splits}`):runThrough(reliefData(seed,splits))
   const map=new DataTexture(data,RELIEF,RELIEF,RGBAFormat,UnsignedByteType)
   map.wrapS=map.wrapT=RepeatWrapping;map.magFilter=LinearFilter;map.minFilter=LinearMipmapLinearFilter
   map.generateMipmaps=true;map.name='Broken ice';map.needsUpdate=true

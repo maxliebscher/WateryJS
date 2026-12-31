@@ -125,10 +125,14 @@ export function aquaticPlants(scene,{seed,lake,center,bed,light,shelf,clear}) {
   const material=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,roughness:0.77})
   // Seen against the sun a glossy pad turns wholly orange.
   const matt=new MeshStandardMaterial({vertexColors:true,side:DoubleSide,roughness:1})
+  // The size of the instance buffer is part of the shader source. With one
+  // size for all, the plants share their pipelines.
+  const room=Math.max(1,...Object.values(spots).map(instances=>instances.length))
   for(const [name,instances] of Object.entries(spots)) {
     if(!instances.length)continue
     const pads=lake&&(name==='whiteWaterLily'||name==='waterCrowfoot')
-    const m=new InstancedMesh(types[name],pads?matt:material,instances.length)
+    const m=new InstancedMesh(types[name],pads?matt:material,room)
+    m.count=instances.length
     m.name=name
     if(name==='whiteWaterLily'||name==='waterCrowfoot')floaters.push(m)
     for(const [i,[x,y,z,s,a]] of instances.entries()) {
@@ -152,7 +156,7 @@ export function aquaticPlants(scene,{seed,lake,center,bed,light,shelf,clear}) {
     last=t
     for(const mesh of floaters){
       const array=mesh.instanceMatrix.array
-      for(let k=0;k<array.length;k+=16){
+      for(let k=0;k<16*mesh.count;k+=16){
         const x=array[k+12],z=array[k+14]
         const span=mesh.name==='whiteWaterLily'?.116:.036
         const base=water.heightAt(x,z,t)
