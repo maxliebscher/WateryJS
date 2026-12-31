@@ -1,7 +1,10 @@
 import * as T from 'three'
 import { diveRig } from './dive.js'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
-import { createAirProbe, createWaterSpray, createSplash, createSurfSplash, createBedSurvey, createDropletCloud, createWater, createWaterSound, createWaterListener } from '../src/index.js'
+import { createAirProbe, createWaterSpray, createSplash, createSurfSplash, createBedSurvey, createDropletCloud, createWaterSound, createWaterListener } from '../src/index.js'
+import { createWaterFromAtlas } from '../src/water.js'
+import { bakeWaveAtlas } from '../src/wave-compute.js'
+import { waterBands, detailedBands } from '../src/spectrum.js'
 import { wadeStudy } from './wade.js'
 import { inland as names, setPlay } from './dock.js'
 import { createPacer } from './pace.js'
@@ -81,6 +84,12 @@ function release(scene) {
 
 async function start() {
   const [r] = await Promise.all([renderer(),neutral ? null : preparePlants()])
+  const detail = !params.has('lean'), backend = params.get('bake') ?? 'auto'
+  const baking = r.isWebGPURenderer && backend !== 'cpu'
+    ? bakeWaveAtlas({seed,backend,bands:detail ? detailedBands : waterBands,device:r.backend.device})
+    : null
+  // Observe early failure until createWaterFromAtlas awaits the original promise.
+  baking?.catch(() => {})
   await grade(r)
   r.toneMappingExposure = params.has('exposure') ? +params.get('exposure') : 1.12
   r.shadowMap.enabled = true
@@ -227,10 +236,10 @@ async function start() {
     return true
   }
   await choose(names.includes(params.get('scene')) ? params.get('scene') : 'creek')
-  water = await createWater({renderer:r,seed,detail:!params.has('lean'),samples,backend:params.get('bake') ?? 'auto',...site.settings,
+  water = await createWaterFromAtlas({renderer:r,seed,detail,samples,backend,...site.settings,
     dynamics: +(params.get('cells') ?? (params.has('lean') || !r.isWebGPURenderer && !r.extensions.has('EXT_color_buffer_float') ? 0 : 384)),
     mirror: mirrorScale(), sediment:0.72,
-    debug: params.get('debug') ?? 'final'})
+    debug: params.get('debug') ?? 'final'},baking)
   await splashes()
   const listener=createWaterListener({water})
   const right=[1,0,0]

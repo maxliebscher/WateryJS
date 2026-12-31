@@ -112,9 +112,15 @@ const slots = ['waHitA', 'waHitB', 'waHitC', 'waHitD', 'waHitE', 'waHitF']
  * Host textures, the renderer and all external targets remain caller-owned.
  * See docs/rendering.md for units, integration order and depth requirements.
  */
-export async function createWater({
+export async function createWater(options = {}) {
+  return createWaterFromAtlas(options)
+}
+
+// Internal demo entry. Start baking as soon as the device is ready, while
+// the host constructs terrain and captures its static surveys.
+export async function createWaterFromAtlas({
   renderer, seed = 0, detail = false, samples = 0, backend = 'auto', signal, onProgress, ...settings
-} = {}) {
+}, baking) {
   if (!renderer?.isWebGPURenderer && !renderer?.isWebGLRenderer) throw new TypeError('Expected a Three.js renderer')
   if (typeof detail !== 'boolean') throw new TypeError('Expected boolean detail')
   if (samples !== 0 && samples !== 4) throw new RangeError('Expected 0 or 4 samples')
@@ -130,7 +136,7 @@ export async function createWater({
   }
   waterBodies(settings.bodies)
   const [atlas, native] = await Promise.all([
-    bakeWaveAtlas({ seed, bands:detail ? detailedBands : waterBands, backend, signal, onProgress, device: renderer.backend?.device }),
+    baking ?? bakeWaveAtlas({ seed, bands:detail ? detailedBands : waterBands, backend, signal, onProgress, device: renderer.backend?.device }),
     gpu ? import('./gpu.js') : null,
     settings.sheet?.prepareRunout?.(renderer,signal)
   ])
@@ -1264,13 +1270,16 @@ export async function createWater({
     async compile(object, scene, camera) {
       alive()
       if (!object?.isObject3D || !scene?.isObject3D) throw new TypeError('Expected a Three.js object and scene')
-      await compileAhead(renderer, object, camera, scene, target)
+      const opaqueJob = compileAhead(renderer, object, camera, scene, target)
       if (gpu && samples && !disposed && cfg.mirror) {
         // The mirror has no samples, which makes it another pipeline.
         const plain = new RenderTarget(1, 1, { type: target.texture.type })
-        try { await compileAhead(renderer, object, camera, scene, plain) }
+        try {
+          const jobs = await Promise.allSettled([opaqueJob, compileAhead(renderer, object, camera, scene, plain)])
+          for (const job of jobs) if (job.status === 'rejected') throw job.reason
+        }
         finally { plain.dispose() }
-      }
+      } else await opaqueJob
       if (!disposed) await compileShadow(renderer, object, scene)
     },
     compose(camera, source, seconds, output = null) {

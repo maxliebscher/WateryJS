@@ -54,14 +54,13 @@ export async function native(canvas,atlas,device){
   const format=navigator.gpu.getPreferredCanvasFormat()
   const profile=bankProfile(atlas.size===64)
   const module=device.createShaderModule({code:code.replace('PROFILE_WIDTH',profile.width+'.')})
-  const survey=await device.createRenderPipelineAsync({
+  const [survey,pipeline]=await Promise.all([device.createRenderPipelineAsync({
     layout:'auto',vertex:{module,entryPoint:'vertex'},
     fragment:{module,entryPoint:'profilePass',targets:[{format:'rgba8unorm'}]}
-  })
-  const pipeline=await device.createRenderPipelineAsync({
+  }),device.createRenderPipelineAsync({
     layout:'auto',vertex:{module,entryPoint:'vertex'},
     fragment:{module,entryPoint:'fragment',targets:[{format}]}
-  })
+  })])
   context.configure({device,format})
   function upload(width,layers,data){
     const size=[width,width,layers]
