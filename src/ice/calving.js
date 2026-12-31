@@ -76,7 +76,11 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
       if(off)solids.push(off)
     }
     const volume=solids.reduce((v,s)=>v+measure(s).volume,0),goal=mix(26,58,power)
-    const ready=solids.flatMap((s,i)=>shatter(s,{seed:id+i*7,piece:volume/goal,limit:Math.max(1,Math.ceil(1.6*goal*measure(s).volume/volume))}))
+    const ready=[]
+    for(const [i,s] of solids.entries()){
+      yield
+      ready.push(...shatter(s,{seed:id+i*7,piece:volume/goal,limit:Math.max(1,Math.ceil(1.6*goal*measure(s).volume/volume))}))
+    }
     const lean=style==='lean'?1:style==='drop'?.12:.15+.75*h(1)
     const slip=.62*(1-.45*lean),pivot=[cx,base,edge-5*size],axis=new Vector3(Math.cos(yaw),0,-Math.sin(yaw)).normalize()
     // Motion of the tower while it still holds together.
@@ -151,23 +155,24 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
       b.row<=c.row+1&&Math.abs(b.x-c.x)<30*size&&Math.abs(b.z-c.z)<27*size)))
     const lost=[...cells,...before.flatMap(e=>e.cells)]
     for(const b of behind){
-      yield
       const start=scar.index.length
       // Only what faced the lost ice turns blue.
-      for(const s of b.slabs)scar.add(s.map(f=>{
+      for(const s of b.slabs){yield;scar.add(s.map(f=>{
         if(f.kind===faces.top||f.hidden)return f
         let x=0,y=0,z=0,n=f.pts.length/3
         for(let i=0;i<f.pts.length;i+=3){x+=f.pts[i]/n;y+=f.pts[i+1]/n;z+=f.pts[i+2]/n}
         const open=lost.some(c=>(c.x-x)*f.n[0]+(c.z-z)*f.n[2]>1.5*size&&Math.hypot(c.x-x,c.z-z)<26*size)
         return open&&y>base-12*size?raw(f):f
-      }),b.row<2?step.map(v=>v*size):[3*size,4*size,3*size])
+      }),b.row<2?step.map(v=>v*size):[3*size,4*size,3*size])}
       ranges.set(b,[start,scar.index.length-start])
     }
     for(const s of stubs)scar.add(s.map(f=>f.n[1]>.9?raw(f):f),step.map(v=>v*size))
+    yield
     const scarGeometry=iceGeometry(scar),wound=new Mesh(scarGeometry,material)
     wound.castShadow=wound.receiveShadow=true;wound.name='Fresh scar'
     group.add(wound);free.push(scarGeometry)
 
+    yield
     // Small blocks that run ahead of the break and rain along with it.
     const crumbs=[],amount=crumbCount(power)
     for(let i=0;i<amount;i++){
@@ -183,6 +188,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     rain.frustumCulled=false;rain.renderOrder=1;rain.name='Ice crumbs';rain.receiveShadow=true
     group.add(rain)
 
+    yield
     // Puffs. Dust from the cracks first, then the columns and the base surge.
     const puffs=[],puff=o=>puffs.push({drag:.8,fall:3,size:2,grow:2,alpha:.5,turn:0,lit:.8,cell:0,floor:waterline-2,...o})
     const normal=[Math.sin(yaw),Math.cos(yaw)]
@@ -199,6 +205,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     // one and the inside stay blue.
     const side=(x,z,k)=>Math.max(.04,Math.min(1,.40+.42*((x-cx)/wide*-.85+(z-edge)/wide*.35)+.5*(k-.5)))
     for(const [i,a] of sources.entries()){
+      yield
       const j=(k,q)=>hash01(id+i*977+3,k,q),big=Math.min(1,a.r/(3.2*size)),n=budget*a.m/total
       // Dense water: jets of drops on their own way through the air. Each is
       // a thin bright streak along its speed, so ice shows between them.
@@ -221,6 +228,7 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
           size:size*(.7+1.3*w(10)),grow:1.1+w(11),alpha:.26+.24*w(12),turn:6.283*w(3),cell:Math.floor(4*w(4)),lit:side(a.x+cos*8,a.z+sin*8,w(5))})
       }
     }
+    yield
     // Thin mist comes later and slower: torn strings of faint puffs that
     // hang low, sink and drift apart.
     const when=sources.reduce((s,a)=>s+a.t*a.m,0)/total,veils=Math.round(mix(6,20,power))
@@ -300,7 +308,11 @@ export function createCalving({front,light,paint,material,sea,height,near=()=>1,
     for(const e of events){
       const s=t-e.at,on=s>=-3.2
       if(on)finish(e)
-      else if(e.work&&s>-14)for(let k=0;k<3&&e.work;k++)if(e.work.next().done)e.work=null
+      else if(e.work&&s>-14){
+        // A few milliseconds of every frame, and at least one step.
+        const start=performance.now()
+        do{if(e.work.next().done)e.work=null}while(e.work&&performance.now()-start<4)
+      }
       if(!e.group)continue
       e.group.visible=on
       if(!on)continue
