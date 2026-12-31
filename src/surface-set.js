@@ -1,9 +1,8 @@
 import { Mesh, PlaneGeometry } from 'three'
 import { activeFeatures, surfaceFeatures } from './surface-variant.js'
 
-// The first frame gets a shader with only the features it needs. Complete
-// ones, one per side of the water line, follow in the background and take
-// over as soon as a feature appears that the first shader left out.
+// The first frame gets a shader with only the features it needs. WebGL
+// also prepares both full variants. WebGPU only warms a crossing partner.
 export function createSurfaceSet({ renderer, screen, camera, uniforms, expected, material }) {
   const geometry = new PlaneGeometry(2, 2), all = []
   let shown = [], started = false, disposed = false
@@ -21,7 +20,7 @@ export function createSurfaceSet({ renderer, screen, camera, uniforms, expected,
     const fits = all.filter(v => v.medium === medium && !v.off.some(k => need.includes(k)))
     // A finished shader beats a blocking one. The smallest fit is cheapest.
     fits.sort((a, b) => b.off.length - a.off.length)
-    return fits.find(v => v.ready) ?? fits.find(v => v.off.length > 1) ??
+    return fits.find(v => v.ready) ?? (renderer.isWebGPURenderer ? fits[0] : fits.find(v => v.off.length > 1)) ??
       add(medium, surfaceFeatures.filter(k => !need.includes(k)))
   }
   function compile(v) {
@@ -54,6 +53,16 @@ export function createSurfaceSet({ renderer, screen, camera, uniforms, expected,
     /** Call after a frame was drawn with the selection. */
     drawn() {
       for (const v of shown) v.ready = true
+      // A WebGPU pipeline is specific to its target. Avoid starting two
+      // full variants on the presentation queue after the first submit.
+      // For a crossing, warm just the other side with the same features.
+      if (renderer.isWebGPURenderer) {
+        if (shown.length === 1 && !shown[0].paired && !shown[0].off.includes('port')) {
+          shown[0].paired = true
+          compile(pick(!shown[0].medium))?.catch(() => {})
+        }
+        return
+      }
       if (started) return
       started = true
       // Diagnostics are for development and compile on demand.

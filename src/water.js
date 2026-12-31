@@ -1274,11 +1274,13 @@ export async function createWaterFromAtlas({
       if (gpu && samples && !disposed && cfg.mirror) {
         // The mirror has no samples, which makes it another pipeline.
         const plain = new RenderTarget(1, 1, { type: target.texture.type })
-        try {
-          const jobs = await Promise.allSettled([opaqueJob, compileAhead(renderer, object, camera, scene, plain)])
-          for (const job of jobs) if (job.status === 'rejected') throw job.reason
+        async function compileMirror() {
+          try { await compileAhead(renderer, object, camera, scene, plain) }
+          finally { plain.dispose() }
         }
-        finally { plain.dispose() }
+        // Both jobs use the host object. Let both finish even on failure.
+        const jobs = await Promise.allSettled([opaqueJob, compileMirror()])
+        for (const job of jobs) if (job.status === 'rejected') throw job.reason
       } else await opaqueJob
       if (!disposed) await compileShadow(renderer, object, scene)
     },
