@@ -4,13 +4,17 @@ import {
 
 const vertexShader = 'varying vec2 waCoord; void main(){waCoord=uv;gl_Position=vec4(position.xy,0.,1.);}'
 
-// Moving contacts in metres and seconds. Each source keeps its previous and
-// latest host sample, so every fixed 1/60 s tick sees an interpolated body.
+// Moving contacts in metres and seconds. Each source keeps a short history of
+// host samples, so every fixed 1/60 s tick sees an interpolated body, also
+// when the host samples faster than the tick.
 // The volume pushed ahead and released behind is expressed in the water
 // frame: a body held still in a current still dams the flow in front of it.
 export const contactLimit = 4
 export const contactRate = 60
 const entry = .18, exit = .3, trailLimit = 64, trailLife = 3.2
+// Earlier host samples per source. Closer ones than `historyStep` are
+// merged, so the ring spans at least two ticks at any host rate.
+const historyLimit = 24, historyStep = 1 / 512
 const clamp = (x, lo = 0, hi = 1) => Math.max(lo, Math.min(x, hi))
 const smooth = x => { const t = clamp(x); return t * t * (3 - 2 * t) }
 
@@ -91,6 +95,10 @@ export const fieldImages = { ctPast: 'colour', ctField: 'map', ctWet: 'map' }
 const unrolled = (p, f, args) => Array.from({ length: contactLimit }, (_, i) => f(p + 'Body' + i, p + 'Move' + i, args)).join('\n  ')
 export const fieldBody = /* glsl */`
 ${contactGLSL('ct')}
+// The current and depth maps put their outer texels exactly on the bounds.
+vec2 ctSite(vec2 q){
+  return ctMap.xy+q*(vec2(1.)-2.*ctMap.xy);
+}
 vec4 ctAdd(vec4 s,vec2 at,vec4 body,vec4 pace,float dt){
   if(pace.w<=.0)return s;
   float radius=max(.001,body.z);
@@ -117,16 +125,15 @@ vec4 ctAdd(vec4 s,vec2 at,vec4 body,vec4 pace,float dt){
   return vec4(drag,air,clear);
 }
 vec4 ctStep(vec2 q){
-  float depth=read_ctWet(q,0.).r;
+  float depth=read_ctWet(ctSite(q),0.).r;
   if(depth<=0.||ctTouch.y<.5)return vec4(0.);
   vec2 at=ctArea.xy+q*ctArea.zw;
   float dt=ctTouch.x;
-  vec2 fq=ctMap.xy+q*(vec2(1.)-2.*ctMap.xy);
-  vec2 base=ctFlow.xy+(read_ctField(fq,0.).xy*255.-vec2(128.))*ctFlow.z;
+  vec2 base=ctFlow.xy+(read_ctField(ctSite(q),0.).xy*255.-vec2(128.))*ctFlow.z;
   vec2 around=${Array.from({ length: contactLimit }, (_, i) => 'ctAround(at,ctBody' + i + ',ctMove' + i + ')').join('+')};
   vec4 here=read_ctPast(q,0.)*ctTouch.z;
   vec2 upstream=q-(base+here.xy+around)*dt/ctArea.zw;
-  upstream=mix(q,upstream,smoothstep(.0,.013,read_ctWet(upstream,0.).r));
+  upstream=mix(q,upstream,smoothstep(.0,.013,read_ctWet(ctSite(upstream),0.).r));
   vec2 dx=vec2(ctGrid.x,.0);
   vec2 dz=vec2(.0,ctGrid.y);
   vec4 past=read_ctPast(upstream,0.);
@@ -158,7 +165,7 @@ function contactState(state) {
  * current in m/s, so the hull velocity can be expressed in the water frame.
  */
 export function createContacts(sample) {
-  const slots = Array.from({ length: contactLimit }, () => ({ id: null }))
+  const slots = Array.from({ length: contactLimit }, () => ({ id: null, history: new Float64Array(4 * historyLimit), head: 0, count: 0 }))
   const trail = Array.from({ length: trailLimit }, () => ({ time: -Infinity }))
   const flow = {}, out = { x: 0, z: 0, depth: 0 }, before = { x: 0, z: 0, depth: 0 }
   let head = 0, last = -Infinity, jumps = 0, flux = 0, lifted = 0
@@ -180,20 +187,39 @@ export function createContacts(sample) {
     const immersion = clamp(body[k + 3] / (.45 * radius)) * move[k + 3], inner = Math.min(1, (dx * dx + dz * dz) / (radius * radius))
     return (ideal + (Math.min(ideal, base) - ideal) * lee) * .051 * immersion * inner * (1 - smooth((r - 3 * radius) / (2 * radius)))
   }
+  // Keep the sample that the next one replaces: (time, x, z, depth).
+  function remember(s) {
+    if (s.count && s.time - s.history[4 * ((s.head + historyLimit - 1) % historyLimit)] < historyStep) return
+    const k = 4 * s.head, h = s.history
+    h[k] = s.time; h[k + 1] = s.x; h[k + 2] = s.z; h[k + 3] = s.depth
+    s.head = (s.head + 1) % historyLimit
+    if (s.count < historyLimit) s.count++
+  }
   function position(s, t, o) {
-    const span = s.time - s.ptime
-    const f = span > 1e-9 ? clamp((t - s.ptime) / span) : 1
-    o.x = s.px + (s.x - s.px) * f
-    o.z = s.pz + (s.z - s.pz) * f
-    o.depth = s.pdepth + (s.depth - s.pdepth) * f
+    let time = s.time, x = s.x, z = s.z, depth = s.depth
+    // Walk back to the pair of samples that brackets t.
+    for (let i = 1; t < time && i <= s.count; i++) {
+      const k = 4 * ((s.head + historyLimit - i) % historyLimit), h = s.history
+      if (t >= h[k]) {
+        const f = time - h[k] > 1e-9 ? (t - h[k]) / (time - h[k]) : 1
+        x = h[k + 1] + (x - h[k + 1]) * f
+        z = h[k + 2] + (z - h[k + 2]) * f
+        depth = h[k + 3] + (depth - h[k + 3]) * f
+        break
+      }
+      time = h[k]; x = h[k + 1]; z = h[k + 2]; depth = h[k + 3]
+    }
+    o.x = x
+    o.z = z
+    o.depth = depth
     const gain = smooth((t - s.born) / entry) * (1 - smooth((t - s.released) / exit))
     o.depth *= gain
     o.gain = gain
     return o
   }
   function restart(s, id, v, seconds) {
-    Object.assign(s, { id, x: v.x, z: v.z, px: v.x, pz: v.z, radius: v.radius, depth: v.depth, pdepth: v.depth,
-      time: seconds, ptime: seconds, born: seconds, released: Infinity, travel: 0, mark: null })
+    Object.assign(s, { id, x: v.x, z: v.z, radius: v.radius, depth: v.depth,
+      time: seconds, born: seconds, released: Infinity, travel: 0, mark: null, head: 0, count: 0 })
   }
   return {
     body, move, past,
@@ -202,7 +228,10 @@ export function createContacts(sample) {
       if (typeof id !== 'string' && !Number.isInteger(id)) throw new TypeError('Expected a string or integer contact id')
       let s = find(id)
       if (state === null) {
-        if (s && s.released === Infinity) s.released = Math.max(seconds, s.time)
+        if (!s) return
+        // Released before it entered, or after a rewind: nothing to fade out.
+        if (seconds < s.born - 1e-9 || seconds < s.time - .25) s.id = null
+        else if (s.released === Infinity) s.released = Math.max(seconds, s.time)
         return
       }
       const v = contactState(state)
@@ -218,9 +247,7 @@ export function createContacts(sample) {
         restart(s, id, v, seconds)
         return
       }
-      if (dt > 1e-9) {
-        s.px = s.x; s.pz = s.z; s.pdepth = s.depth; s.ptime = s.time
-      }
+      if (dt > 1e-9) remember(s)
       s.x = v.x; s.z = v.z; s.depth = v.depth; s.radius = v.radius; s.time = seconds
       if (s.released !== Infinity) s.released = Infinity
     },

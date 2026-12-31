@@ -87,13 +87,11 @@ export function createSpray({ budget = 720, seed = 1, wind = [0, 0], gravity = 9
   }
 
   // Visible density and radius at the current age (for rendering and tests).
-  function look(k) {
+  const radiusOf = k => size[k] + grow[k] * age[k]
+  function alphaOf(k) {
     const t = age[k] / life[k]
     const fadeIn = Math.min(1, age[k] / 0.12)
-    return {
-      radius: size[k] + grow[k] * age[k],
-      alpha: mass[k] * fadeIn * (1 - t) * (1 - t) * Math.exp(-2.2*age[k])
-    }
+    return mass[k] * fadeIn * (1 - t) * (1 - t) * Math.exp(-2.2*age[k])
   }
 
   // Fill instanced attributes sorted back to front: a = [x,y,z,radius],
@@ -110,13 +108,15 @@ export function createSpray({ budget = 720, seed = 1, wind = [0, 0], gravity = 9
     }
     const list = order.subarray(0, n).sort((i, j) => depth[j] - depth[i])
     for (let q = 0; q < n; q++) {
-      const k = list[q], o = q * 4, l = look(k)
-      a[o] = px[k] + vx[k]*ahead; a[o + 1] = py[k] + vy[k]*ahead; a[o + 2] = pz[k] + vz[k]*ahead; a[o + 3] = l.radius
-      b[o] = l.alpha; b[o + 1] = tag[k]; b[o + 2] = Math.min(1.5, Math.max(0,vy[k]) * .15)
+      const k = list[q], o = q * 4
+      a[o] = px[k] + vx[k]*ahead; a[o + 1] = py[k] + vy[k]*ahead; a[o + 2] = pz[k] + vz[k]*ahead; a[o + 3] = radiusOf(k)
+      b[o] = alphaOf(k); b[o + 1] = tag[k]; b[o + 2] = Math.min(1.5, Math.max(0,vy[k]) * .15)
       b[o + 3] = Math.tanh((vx[k]*right[0]+vz[k]*right[2])*.27)*.73
     }
     return n
   }
+
+  function look(k) { return { radius: radiusOf(k), alpha: alphaOf(k) } }
 
   function energy() {
     let e = 0

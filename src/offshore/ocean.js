@@ -14,6 +14,7 @@ import {
 } from './ocean-shader.js'
 import { foamNoise } from './noise.js'
 import { createOceanFields } from './fields.js'
+import { foamRunup } from './spectrum.js'
 
 const clamp = (x, lo, hi) => x < lo ? lo : x > hi ? hi : x
 const smoothstep = (a, b, x) => {
@@ -279,13 +280,18 @@ export async function createOcean({ renderer, sea, field, plan, optics = {}, gri
   spray.name = 'Offshore spray sheets'
 
   const eye = new Vector3(), fwd = new Vector3(), rect = [0, 0, 0, 0]
+  const from = [0, 0, 0], ahead3 = [0, 0, 0], right = [0, 0, 0, 0]
   const scratch = {}, local = {}, sampleOpts = { iterations: 3, channels:'heave' }
-  let disposed = false, time = 0, uploads = 0
+  let disposed = false, time = 0, uploads = 0, driftX = 0, driftZ = 0
 
   function update({ camera, seconds, hull, wake, drift = 0 }) {
     if (disposed) throw new Error('Ocean has been disposed')
     if (!Number.isFinite(seconds)) throw new RangeError('Invalid ocean time')
-    fields?.sim.update(seconds,sea.windGain,sea.swellGain)
+    if (fields) {
+      // Foam outlives its crest: run through what a jump or a stall skipped.
+      for (const t of foamRunup(fields.sim.time, seconds, fields.sim.step)) fields.sim.update(t, sea.windGain, sea.swellGain)
+      fields.sim.update(seconds, sea.windGain, sea.swellGain)
+    }
     time = seconds
     camera.updateMatrixWorld()
     eye.setFromMatrixPosition(camera.matrixWorld)
@@ -303,7 +309,8 @@ export async function createOcean({ renderer, sea, field, plan, optics = {}, gri
     }
     u.rect.value.set(...field.rect(rect))
     // Carry the contact film on with the water since its last step.
-    u.rect.value.x += sea.flow[0] * drift; u.rect.value.y += sea.flow[1] * drift
+    driftX = sea.flow[0] * drift; driftZ = sea.flow[1] * drift
+    u.rect.value.x += driftX; u.rect.value.y += driftZ
     sky.position.copy(eye)
   }
   // Default always uploads, as a host may mutate the raw field arrays without
@@ -322,7 +329,8 @@ export async function createOcean({ renderer, sea, field, plan, optics = {}, gri
   function uploadSpray(source, ahead = 0) {
     if(disposed)throw Error('Ocean has been disposed')
     if(source.budget>sprayBudget)throw RangeError('Spray source exceeds GPU capacity')
-    const n = source.pack(ia.array, ib.array, [eye.x, eye.y, eye.z], [fwd.x, fwd.y, fwd.z], u.right.value.toArray(), ahead)
+    eye.toArray(from); fwd.toArray(ahead3); u.right.value.toArray(right)
+    const n = source.pack(ia.array, ib.array, from, ahead3, right, ahead)
     sprayGeometry.instanceCount = n
     spray.visible = n > 0
     ia.needsUpdate = ib.needsUpdate = true
@@ -336,7 +344,7 @@ export async function createOcean({ renderer, sea, field, plan, optics = {}, gri
     if (!Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(seconds)) throw RangeError('Invalid ocean probe')
     const y = sea.sample(x, z, seconds, scratch, sampleOpts).y
     const edge = fieldEdge(x, z, u.rect.value)
-    const fh = edge > 0 ? field.sample(x, z, local).h * edge : 0
+    const fh = edge > 0 ? field.sample(x - driftX, z - driftZ, local).h * edge : 0
     return y + fh + bowWaveHeight(x, z, u.hull.value, u.plan.value, u.plan2.value, u.wake2.value.x)
   }
   // Fog colour toward a horizontal azimuth (for host materials).

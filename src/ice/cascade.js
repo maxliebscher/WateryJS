@@ -520,11 +520,12 @@ export async function createCascadeIce({renderer,cascade,seed=6138,mesh,bulk,ici
     plan.holds.forEach((h,i)=>{form.array[4*i+2]=Math.min(.86,h);form.array[4*i+3]=Math.min(1,h+.4)})
     object.add(hung.object);hung.set({freeze:0})
   }
-  let live=true
-  function set({freeze=state.x,wet=state.y,seconds=0}={}){
+  let live=true,clock=0
+  function set({freeze=state.x,wet=state.y,seconds=clock}={}){
     if(!live)throw Error('Cascade ice disposed')
     if(!(freeze>=0&&freeze<=1)||!(wet>=0&&wet<=1)||!Number.isFinite(seconds))throw RangeError('Invalid state of a frozen fall')
     const changed=freeze!==state.x
+    clock=seconds
     cascade.setFreeze(freeze)
     state.x=freeze;state.y=wet
     const count=freeze>0?plan.live(freeze):0

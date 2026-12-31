@@ -7,7 +7,7 @@ import { contactGLSL, contactLimit, contactUniforms } from './contact.js'
 // solid boundaries. The shallow-water speed is limited by the CFL condition.
 // Contacts add the change of their displaced column in the water frame:
 // volume ahead of a hull, relief behind it, and only on wet cells.
-export const stepInputs = Object.fromEntries(['dsBankRect','dsWetEdge','dsArea','dsGrid','dsFlow','dsClock',
+export const stepInputs = Object.fromEntries(['dsBankRect','dsWetEdge','dsArea','dsGrid','dsMap','dsFlow','dsClock',
   'dsA','dsB','dsC','dsD','dsE','dsF',...contactUniforms('ds'),
   ...Array.from({length:contactLimit},(_,i)=>'dsLast'+i)].map(k=>[k,'vec4']))
 export const stepImages = {dsBank:'map',dsPast:'colour',dsField:'map',dsWet:'map',dsNoise:'map',dsContact:'colour'}
@@ -20,16 +20,20 @@ float dsImpulse(vec2 p,vec4 hit){
   return hit.z*exp(-r)*(1.-r);
 }
 ${contactGLSL('ds')}
+// The current and depth maps put their outer texels exactly on the bounds.
+vec2 dsSite(vec2 q){
+  return dsMap.xy+q*(vec2(1.)-2.*dsMap.xy);
+}
 float dsHeight(vec2 p,float middle){
-  float wet=read_dsWet(p,0.).r;
+  float wet=read_dsWet(dsSite(p),0.).r;
   return mix(middle,read_dsPast(p,0.).r,smoothstep(.0,.017,wet));
 }
 vec4 dsStep(vec2 q){
-  vec2 bottom=read_dsWet(q,0.).rg;
+  vec2 bottom=read_dsWet(dsSite(q),0.).rg;
   float depth=bottom.r;
   if(depth<=0.)return vec4(0.);
   vec2 p=dsArea.xy+q*dsArea.zw;
-  vec3 field=read_dsField(q,0.).xyz;
+  vec3 field=read_dsField(dsSite(q),0.).xyz;
   vec2 velocity=dsFlow.xy+(field.xy*255.-vec2(128.))*dsFlow.z;
   // Waves travel in the undisturbed current. The flow around a hull and
   // the momentum it leaves are not divergence-free on this grid.
@@ -61,7 +65,7 @@ vec4 dsStep(vec2 q){
   vec4 past=vec4(0.);
   float laplace=0.;
   if(dsClock.y>.5){
-    float wet=read_dsWet(upstream,0.).r;
+    float wet=read_dsWet(dsSite(upstream),0.).r;
     upstream=mix(q,upstream,smoothstep(.0,.013,wet));
     past=read_dsPast(upstream,0.);
     float xx=dsHeight(upstream+dx,past.x)+dsHeight(upstream-dx,past.x)-2.*past.x;
@@ -131,6 +135,7 @@ export function createDynamics(native, u, wet, field, cells, touch = null, gain 
   const bodies=Array.from({length:contactLimit},(_,i)=>[refs['dsBody'+i].value,refs['dsMove'+i].value,refs['dsLast'+i].value])
   refs.dsArea.value.set(minX,minZ,w,h)
   refs.dsGrid.value.set(1/width,1/height,ix,iz)
+  refs.dsMap.value.set(.5/field.width,.5/field.height,0,0)
   const hits=['dsA','dsB','dsC','dsD','dsE','dsF'].map(k=>refs[k].value)
   const scene=new Scene()
   const material=native ? native.createStep(refs) : new ShaderMaterial({
@@ -152,6 +157,8 @@ export function createDynamics(native, u, wet, field, cells, touch = null, gain 
       const now=Math.floor(time*60+1e-6)
       const reset=last===undefined || now<last || now-last>6
       const start=reset ? now : Math.max(last+1,now-2)
+      // A reset replays from here on, so later impulses are due again.
+      if(reset)for(const hit of events)if(Math.ceil(hit.time*60-1e-6)>=start)hit.applied=false
       refs.dsBankRect.value.copy(u.waBankBounds.value)
       refs.dsWetEdge.value.set(cfg.bank ? cfg.shoreFoam : 0,cfg.wind,cfg.runup,Number((cfg.foamDrift>0||!!cfg.field?.stoneFlow)&&!cfg.sheet&&!!cfg.bank))
       refs.dsFlow.value.set(...cfg.current,range*cfg.flow/127,cfg.flow)

@@ -74,6 +74,8 @@ export function createRunout(zone,{minX=-7.2,maxX=7.2,minZ=zone.shore-1.42,maxZ=
   const stride=nx*nz*4,row=4*nx,gap=stride+row*2
   const box=[minX,minZ,1/(cell*nx),1/(cell*nz)]
   let last=-1,reach=0,forecast,sim,texture,pixels,data,pending,disposed=false
+  // Ends the shared preparation. A caller's signal only ends that caller's wait.
+  const shared=new AbortController()
   function alive(){if(disposed)throw Error('Runout disposed')}
   // Race a shared init promise against a caller's own AbortSignal so one
   // caller can cancel its wait without aborting another caller's init.
@@ -117,18 +119,15 @@ export function createRunout(zone,{minX=-7.2,maxX=7.2,minZ=zone.shore-1.42,maxZ=
       const task=(async()=>{
         await renderer.init()
         alive()
-        signal?.throwIfAborted()
         const limits=renderer.backend?.device?.limits
         if(!renderer.backend?.isWebGPUBackend||!(limits?.maxStorageBuffersPerShaderStage>=8)||
           Math.max(nx,2*(nz+2))>limits.maxTextureDimension2D)return
         const {createGpuSwash}=await import('./swash/compute.js')
         alive()
-        signal?.throwIfAborted()
-        const gpu=await createGpuSwash(renderer,domain,signal,{runout:true})
-        if(disposed||signal?.aborted){
+        const gpu=await createGpuSwash(renderer,domain,shared.signal,{runout:true})
+        if(disposed){
           gpu.dispose()
           alive()
-          signal.throwIfAborted()
         }
         sim=gpu
         texture=sim.maps[0]
@@ -238,6 +237,7 @@ export function createRunout(zone,{minX=-7.2,maxX=7.2,minZ=zone.shore-1.42,maxZ=
     dispose(){
       if(disposed)return
       disposed=true;forecast=null
+      shared.abort()
       if(sim?.dispose)sim.dispose()
       else texture?.dispose()
     }}

@@ -3,6 +3,8 @@ import {
   Vector3, Vector4, WebGPUCoordinateSystem
 } from 'three'
 
+const up = new Vector3(0,1,0), plane = new Plane(), clip = new Vector4(), corner = new Vector4()
+
 // A reflected camera with a right-handed frame: flip world Y, then local
 // up. The reflected image is sampled at (u,1-v), including lens shift.
 // Replace the near plane in clip space. The far corner stays fixed under
@@ -14,17 +16,18 @@ export function mirrorCamera(camera, level, out = new PerspectiveCamera()) {
   out.matrixAutoUpdate = false
   out.matrixWorldAutoUpdate = true
   const m = out.matrix.copy(camera.matrixWorld).elements
-  for (const i of [1,4,6,9]) m[i] = -m[i]
+  m[1] = -m[1]; m[4] = -m[4]; m[6] = -m[6]; m[9] = -m[9]
   m[13] = 2*level - m[13]
   out.matrix.decompose(out.position,out.quaternion,out.scale)
   out.updateMatrixWorld(true)
-  const plane = new Plane(new Vector3(0,1,0), -level + 0.001).applyMatrix4(out.matrixWorldInverse)
-  const clip = new Vector4(...plane.normal, plane.constant)
+  plane.set(up, -level + 0.001).applyMatrix4(out.matrixWorldInverse)
+  const n = plane.normal
+  clip.set(n.x, n.y, n.z, plane.constant)
   const reverse = camera.reversedDepth
   const zero = reverse || camera.coordinateSystem === WebGPUCoordinateSystem
   const p = out.projectionMatrix.elements
   p[9] = -p[9]
-  const corner = new Vector4(Math.sign(clip.x),Math.sign(clip.y),reverse ? 0 : 1,1)
+  corner.set(Math.sign(clip.x),Math.sign(clip.y),reverse ? 0 : 1,1)
     .applyMatrix4(out.projectionMatrixInverse.copy(out.projectionMatrix).invert())
   const span = clip.dot(corner)
   if (span <= 1e-6) return null
@@ -50,6 +53,14 @@ export function createWaterMirror(renderer, { type = HalfFloatType, filtered = t
       if (disposed) throw new Error('Mirror disposed')
       if (!camera?.isPerspectiveCamera || ![height,width].every(n=>Number.isInteger(n) && n>0) ||
           !Number.isFinite(level)) throw new TypeError('Expected a perspective camera, level and positive dimensions')
+      // The renderer converts a camera on its first draw and rebuilds the
+      // projection then, which would drop the oblique plane of the copy.
+      const reversed = renderer.reversedDepthBuffer === true && camera.reversedDepth !== true
+      if (reversed || renderer.coordinateSystem !== undefined && camera.coordinateSystem !== renderer.coordinateSystem) {
+        if (reversed) camera._reversedDepth = true
+        camera.coordinateSystem = renderer.coordinateSystem ?? camera.coordinateSystem
+        camera.updateProjectionMatrix()
+      }
       if (camera.matrixWorld.elements[13] <= level || !mirrorCamera(camera,level,virtual)) return null
       target.setSize(width,height)
       const previous = renderer.getRenderTarget()

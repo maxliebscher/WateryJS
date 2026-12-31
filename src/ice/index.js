@@ -57,7 +57,11 @@ export async function createIceEdge({renderer,seed=6138,thickness=.016,x=0,z=0,l
     alive()
     if(![at,force,roll,duration].every(Number.isFinite)||typeof held!=='boolean'||force<0||roll<.28||duration<0)
       throw RangeError('Invalid edge load')
-    if(contact&&(state?.opened>0||state?.release<=now+.106))return false
+    if(contact){
+      // Judge the earlier load at the new one's time, wherever the display stands.
+      const then=Math.max(now,at),earlier=edgeResponse(then,contact)
+      if(earlier.opened>0||earlier.release<=then+.106)return false
+    }
     let point=null
     if(x!==undefined||z!==undefined){
       if(!Number.isFinite(x)||!Number.isFinite(z))throw RangeError('Expected world-space load position')
@@ -90,6 +94,7 @@ export async function createIceEdge({renderer,seed=6138,thickness=.016,x=0,z=0,l
   sheet.mesh.onBeforeRender=(renderer,scene,camera)=>view(camera)
   function query(worldX,worldZ,out={},seconds=now){
     if(![worldX,worldZ].every(Number.isFinite))throw RangeError('Invalid ice probe')
+    const shown=now
     update(seconds)
     object.worldToLocal(local.set(worldX,object.position.y,worldZ))
     sheet.interval(local.x,local.z,out)
@@ -98,6 +103,8 @@ export async function createIceEdge({renderer,seed=6138,thickness=.016,x=0,z=0,l
       out.bottom=object.localToWorld(local.set(0,out.bottom,0)).y
     }
     out.material=out.covered?'ice':'water'
+    // A probe at another time must not move the drawn ice.
+    update(shown)
     return out
   }
   function events(from,to,emit) {

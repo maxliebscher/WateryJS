@@ -10,6 +10,7 @@ import { body, glslFragment, glslVertex, images, inputs, stoneLimit } from './sh
 // full-screen draw. Native WebGPU uses the same body through wgsl.js.
 
 const half = (n) => new Uint16Array(n)
+const vectors = ['sun', 'sunlight', 'horizon', 'zenith', 'hemiSky', 'hemiGround']
 
 export async function createSwashWater({ renderer, swash, offshore, stones = [], sun = [-.38, .62, -.69], sunlight = [1, .955, .9],
   intensity = 2.7, horizon = [.63, .68, .73], zenith = [.29, .42, .6], haze = .0042, hemiSky = [.62, .68, .76],
@@ -19,6 +20,17 @@ export async function createSwashWater({ renderer, swash, offshore, stones = [],
   const compute = swash?.backend === 'webgpu'
   if (compute && swash.renderer !== renderer) throw new TypeError('Swash and renderer must share a device')
   if (!swash || (!compute && typeof swash.pack !== 'function') || !offshore?.update) throw new TypeError('Expected a swash solver and an offshore field')
+  // The pass reads the depth itself and knows the standard and reversed forms.
+  if (renderer.logarithmicDepthBuffer || renderer.capabilities?.logarithmicDepthBuffer)
+    throw new RangeError('Swash water does not support a logarithmic depth buffer')
+  const cfg = { sun, sunlight, intensity, horizon, zenith, haze, hemiSky, hemiGround, ambient, turbidity, foam, ripples, caustics, causticScale }
+  function check(k, v) {
+    if (!Object.hasOwn(cfg, k)) throw new TypeError('Unknown swash water setting: ' + k)
+    if (vectors.includes(k) ? !(Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) : !Number.isFinite(v))
+      throw new RangeError('Invalid ' + k)
+    if (k === 'causticScale' && v < 0) throw new RangeError('Expected a nonnegative causticScale')
+  }
+  for (const [k, v] of Object.entries(cfg)) check(k, v)
   const gpu = !!renderer.isWebGPURenderer
   if (gpu) {
     await renderer.init()
@@ -64,18 +76,15 @@ export async function createSwashWater({ renderer, swash, offshore, stones = [],
 
   const grain = createWaterGrain(37921), caps = createCaps()
   const u = {}
-  for (const k of Object.keys(inputs)) u[k] = { value: new Vector4() }
+  // All zero: the default w of 1 would make every unused stone a 1 m sphere.
+  for (const k of Object.keys(inputs)) u[k] = { value: new Vector4(0, 0, 0, 0) }
   const tex = { swColor: target.texture, swDepth: target.depthTexture, swFlow: flowMap, swMem: memMap, swCoord: coordMap, swFarWave: farMap, swNoise: noise, swGrain: grain, swCaps: caps }
   for (const [k, v] of Object.entries(tex)) u[k] = { value: v }
-  const cfg = { sun, sunlight, intensity, horizon, zenith, haze, hemiSky, hemiGround, ambient, turbidity, foam, ripples, caustics, causticScale }
   function set(changes = {}) {
-    for (const [k, v] of Object.entries(changes)) {
-      if (!Object.hasOwn(cfg, k)) throw new TypeError('Unknown swash water setting: ' + k)
-      if (Array.isArray(cfg[k]) ? !(Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)) : !Number.isFinite(v))
-        throw new RangeError('Invalid ' + k)
-      if (k === 'causticScale' && v < 0) throw new RangeError('Expected a nonnegative causticScale')
-      cfg[k] = Array.isArray(v) ? [...v] : v
-    }
+    // All or nothing: a rejected entry leaves the water as it was.
+    const entries = Object.entries(changes)
+    for (const [k, v] of entries) check(k, v)
+    for (const [k, v] of entries) cfg[k] = Array.isArray(v) ? [...v] : v
     u.swSun.value.set(...cfg.sun, 0).normalize().w = cfg.intensity
     u.swSunColor.value.set(...cfg.sunlight, u.swSunColor.value.w)
     u.swSkyA.value.set(...cfg.horizon, cfg.haze)
@@ -88,6 +97,7 @@ export async function createSwashWater({ renderer, swash, offshore, stones = [],
   u.swDomain.value.set(swash.minX, swash.minZ, 1 / (swash.maxX - swash.minX), 1 / (swash.maxZ - swash.minZ))
   u.swGrid.value.set(swash.cell, 1 / nx, 1 / nz, swash.level)
   u.swFar.value.set(offshore.minX, 1 / (offshore.maxX - offshore.minX), 1 / offshore.distance, offshore.edge)
+  u.swFarGrid.value.set(1 / offshore.columns, 1 / offshore.rows, 0, 0)
   // Largest stones first; spheres approximate them for sun and reflection.
   const chosen = [...stones].sort((a, b) => b.r - a.r).slice(0, stoneLimit)
   chosen.forEach((st, i) => u['swStone' + i].value.set(st.x, st.y + st.ry * .25, st.z, Math.cbrt(st.rx * st.ry * st.rz) * 1.05))
@@ -130,13 +140,15 @@ export async function createSwashWater({ renderer, swash, offshore, stones = [],
   }
 
   // Airborne water from createSplash(). The host keeps ownership.
-  let splash = null
+  let splash = null, wanted = 0
   async function setSplash(next) {
+    const call = ++wanted
     splash?.object?.removeFromParent()
     splash = null
     if (!next) return
     const object = next.object ?? await next.prepare(target.depthTexture)
-    if (disposed) return
+    // A later call wins, also one that asked for none.
+    if (disposed || call !== wanted) return
     screen.add(object)
     splash = next
   }
@@ -159,6 +171,7 @@ export async function createSwashWater({ renderer, swash, offshore, stones = [],
     u.swBack.value.set(m[8], m[9], m[10], 0)
     u.swLens.value.set(.5 * p[0], .5 * p[5], .5 - .5 * p[8], .5 - .5 * p[9])
     u.swClip.value.set(camera.near, camera.far, 1 / w, 1 / h)
+    u.swFarGrid.value.z = renderer.reversedDepthBuffer || renderer.capabilities?.reversedDepthBuffer || camera.reversedDepth ? 1 : 0
     u.swSunColor.value.w = 2 / (p[5] * h)
     splash?.frame(camera, seconds, target.depthTexture, null, h)
     const previous = renderer.getRenderTarget(), clear = renderer.autoClear

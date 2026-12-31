@@ -215,7 +215,13 @@ export async function createSwashSimulation({renderer, backend='auto', signal, .
   }
   if (backend === 'webgpu') throw new RangeError('Swash requires a native WebGPU device')
   signal?.throwIfAborted()
-  return createSwash(options)
+  // The CPU state needs no release. It can be disposed like the GPU one.
+  const sim = createSwash(options)
+  let disposed = false
+  return Object.defineProperties(sim, {
+    dispose: { value() { disposed = true }, enumerable: true },
+    disposed: { get: () => disposed, enumerable: true }
+  })
 }
 
 export function createSwash(options) {
@@ -435,10 +441,10 @@ export function swashFromDomain(domain) {
           const sum = e + o + n1 + s1
           if (sum > filmDepth) {
             for (let c = 0; c < 2; c++) {
-              const from = A => ((e ? e * A[a0 + 2 + c] : 0) + (o ? o * A[a0 - 2 + c] : 0) +
-                (n1 ? n1 * A[a0 + 2 * nx + c] : 0) + (s1 ? s1 * A[a0 - 2 * nx + c] : 0)) / sum
-              DN[a0 + c] = resetA ? 0 : from(D)
-              BN[a0 + c] = resetB ? 0 : from(B)
+              // Written out: a closure here would be made for every dry cell.
+              const east = a0 + 2 + c, west = a0 - 2 + c, north = a0 + 2 * nx + c, south = a0 - 2 * nx + c
+              DN[a0 + c] = resetA ? 0 : ((e ? e * D[east] : 0) + (o ? o * D[west] : 0) + (n1 ? n1 * D[north] : 0) + (s1 ? s1 * D[south] : 0)) / sum
+              BN[a0 + c] = resetB ? 0 : ((e ? e * B[east] : 0) + (o ? o * B[west] : 0) + (n1 ? n1 * B[north] : 0) + (s1 ? s1 * B[south] : 0)) / sum
             }
             continue
           }

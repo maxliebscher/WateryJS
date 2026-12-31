@@ -61,6 +61,8 @@ export function createIceContact(edge, interactions, { id = 'ice' } = {}) {
       return edge.state
     }
 
+    // query() leaves the displayed time alone: advance the ice itself.
+    edge.update(t)
     edge.query(x, z, q, t)
     const breakable = q.covered && q.piece != null && q.piece !== 'plate'
     const top = q.covered ? q.top : null

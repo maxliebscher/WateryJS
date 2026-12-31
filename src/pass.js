@@ -90,10 +90,10 @@ vec2 waPulse(vec2 p,vec4 hit,float width){
   float fade=(1.-smoothstep(.012,.065,width))*smoothstep(.001,.064,r);
   return delta*(sin(phase)*envelope*hit.w*fade*.19/r);
 }
-vec3 waDrops(vec2 p,float t,float width){
+vec3 waDrops(vec2 p,float t,float width,vec2 stride){
   vec4 seed=read_waNoise((floor(p)+vec2(.5))*.00390625,0.);
   float epoch=floor(t+seed.z);
-  vec2 jitter=fract(seed.xy+vec2(.47540984,.73224044)*epoch);
+  vec2 jitter=fract(seed.xy+stride*epoch);
   vec2 delta=fract(p)-mix(vec2(.343),vec2(.657),jitter);
   float r=length(delta);
   float age=fract(t+seed.z);
@@ -998,8 +998,8 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
     rings+=waPulse(p,waHitD,width)+waPulse(p,waHitE,width)+waPulse(p,waHitF,width);
     if(waDynamics.x>0.)rings*=1.-.32*available;
     if(rain>.001){
-      vec3 wet=waDrops(p*2.75,t*1.83,width);
-      wet+=waDrops(vec2(.6*p.x+.8*p.y,.8*p.x-.6*p.y)*4.7,t*2.24,width);
+      vec3 wet=waDrops(p*2.75,t*1.83,width,vec2(.47540984,.73224044));
+      wet+=waDrops(vec2(.6*p.x+.8*p.y,.8*p.x-.6*p.y)*4.7,t*2.24,width,vec2(106./224.,164./224.));
       rings+=wet.xy*rain*.52;
       rainRim=wet.z*rain;
     }
@@ -1342,6 +1342,7 @@ vec3 waComposite(vec2 uv,float wetSide,float crossing,float mode){
       if(crown<1.){
         float turn=floor(waClock.y);
         float later=floor(waClock.y+.5);
+        later-=128.*floor(later/128.);
         vec2 fresh=3.*fract(turn*vec2(.7548777,.5698403));
         vec2 shift=vec2(.717,1.212)+3.*fract(later*vec2(.5698403,.7548777));
         vec4 oldA=waRollFilm(p-flow*((a-.5)*.81)+fresh,white,width);

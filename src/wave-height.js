@@ -67,21 +67,23 @@ export function waveHeight(atlas,cfg,x,z,seconds,scratch,origin=zeroTime,wake,we
   current.z=cfg.current[1]+current.z*cfg.flow
   if(wake)wake.perturb(x,z,seconds,current)
   const vx=current.x,vz=current.z
+  // Waves and weather lie in world coordinates, maps and banks in local ones.
+  const px=x+(cfg.originXZ?.[0]??0),pz=z+(cfg.originXZ?.[1]??0)
   const driftX=phase*(cfg.current[0]+.016),driftZ=phase*(cfg.current[1]+.009)
   const field=cfg.weatherField
   // Hold weather at the caller's tick during a material derivative.
-  field?.advance(weatherTime)
-  const weather=field?.sample(x,z,scratch)
+  if(weatherTime!==null)field?.advance(weatherTime)
+  const weather=field?.sample(px,pz,scratch)
   const wind=weather?.long??cfg.wind
   const gain=weather?.short!=null?.19+.9*Math.min(1.47,weather.short):1
-  const swell=bandAt(atlas,0,phase,x-driftX,z-driftZ,field?.first)
+  const swell=bandAt(atlas,0,phase,px-driftX,pz-driftZ,field?.first)
   let ripples
-  if(vx*vx+vz*vz<.00001) ripples=bandAt(atlas,1,short,x,z,field?.second)
+  if(vx*vx+vz*vz<.00001) ripples=bandAt(atlas,1,short,px,pz,field?.second)
   else {
     const a=((short%.81)/.81+1)%1,b=(a+.5)%1
     const u=(a-.5)*.81,v=(b-.5)*.81
-    ripples=mix(bandAt(atlas,1,short,x-vx*u,z-vz*u,field?.second),
-      bandAt(atlas,1,short,x-vx*v,z-vz*v,field?.second),fade(Math.abs(2*a-1)))
+    ripples=mix(bandAt(atlas,1,short,px-vx*u,pz-vz*u,field?.second),
+      bandAt(atlas,1,short,px-vx*v,pz-vz*v,field?.second),fade(Math.abs(2*a-1)))
   }
   const d=shoreAt(cfg.bank,x,z),t=seconds%100
   const h=(swell*(.00032+.00038*wind)+ripples*.00012*gain)*mix(.43,1,fade(d/.53))

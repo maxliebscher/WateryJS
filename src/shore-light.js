@@ -270,7 +270,7 @@ vec4 waPonds(vec3 colour,vec3 start,vec3 sight,vec3 view,vec3 base,float z){
   vec4 ripple=waSample(at.xz*1.9+waPhase.zw*.21,waBandB,waTiles.y,lod+.4);
   vec2 slope=ripple.xy*(.045+.15*waMotion.z)*(1.-smoothstep(.02,.2,width));
   if(waMotion.w>.001&&width<.063){
-    vec3 drops=waDrops(at.xz*2.75,waClock.x*1.83,width);
+    vec3 drops=waDrops(at.xz*2.75,waClock.x*1.83,width,vec2(.47540984,.73224044));
     slope+=drops.xy*waMotion.w*.4;
   }
   vec3 normal=normalize(vec3(-slope.x,1.,-slope.y));

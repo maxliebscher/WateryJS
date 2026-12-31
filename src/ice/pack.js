@@ -462,13 +462,25 @@ export async function createPackIce({renderer,sea,material,seed=6138,extent=[300
     alive()
     const f=state.freeze??(Number.isNaN(freeze)?0:freeze),m=state.melt??(Number.isNaN(melt)?0:melt)
     if(!Number.isFinite(seconds)||!unit(f)||!unit(m))throw RangeError('Invalid pack ice state')
-    const moved=state.camera?state.camera.matrixWorld.elements.join()+':'+state.camera.projectionMatrix.elements.join():''
-    if(!solve(seconds,f,m)&&drawn===version&&moved===seen)return false
-    seen=moved
+    const moved=turned(state.camera)
+    if(!solve(seconds,f,m)&&drawn===version&&!moved)return false
     thaw();dress(state.camera);draw();drawn=version
     return true
   }
-  let drawn=-1,seen=''
+  // The camera of the last drawing: world and projection matrix.
+  const seen=new Float64Array(32)
+  let drawn=-1,held=false
+  function turned(camera){
+    let moved=held!==!!camera
+    held=!!camera
+    if(!camera)return moved
+    const a=camera.matrixWorld.elements,b=camera.projectionMatrix.elements
+    for(let i=0;i<16;i++){
+      if(seen[i]!==a[i]){seen[i]=a[i];moved=true}
+      if(seen[16+i]!==b[i]){seen[16+i]=b[i];moved=true}
+    }
+    return moved
+  }
   const inverse=new Matrix4(),ask={}
   /** What stands at a world position: the ice, or the water between it. */
   function query(x,z,seconds=now,out={}){

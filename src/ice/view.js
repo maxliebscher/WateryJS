@@ -30,7 +30,11 @@ export function createIceView({sight=.5,scale=1}={}){
     get sight(){return way.x},
     set sight(v){if(!(v>0&&v<1e4))throw RangeError('Invalid sight through ice');way.x=v},
     // The node material reads its textures through nodes of its own.
-    link(color,depth){nodes.push([color,depth])},
+    link(color,depth){
+      const pair=[color,depth]
+      nodes.push(pair)
+      return ()=>{const i=nodes.indexOf(pair);if(i>=0)nodes.splice(i,1)}
+    },
     capture(renderer,scene,camera){
       if(!live)throw Error('Ice view disposed')
       renderer.getDrawingBufferSize(size)

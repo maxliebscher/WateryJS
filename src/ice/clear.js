@@ -137,10 +137,13 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
     object.add(mesh)
     owned.push(mesh,geo,mat)
   }
-  let previous=null
+  // A copy of the last pairs: the host may refill and pass one array.
+  const previous=[]
   function update(hits){
     if(!hits||typeof hits.length!=='number')throw new RangeError('Expected chip index and strength pairs')
-    if(hits===previous)return
+    let same=hits.length===previous.length
+    for(let i=0;same&&i<hits.length;i++)same=hits[i]===previous[i]
+    if(same)return
     if(!Number.isInteger(hits.length)||hits.length%2)throw new RangeError('Expected chip index and strength pairs')
     for(let i=0;i<hits.length;i+=2){
       const id=hits[i],strength=hits[i+1]
@@ -148,7 +151,7 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
         throw new RangeError('Invalid ice highlight')
     }
     const matrices=flakes.instanceMatrix.array
-    if(previous)for(let i=0;i<previous.length;i+=2){
+    for(let i=0;i<previous.length;i+=2){
       const offset=previous[i]*16
       for(let j=0;j<12;j++)matrices[offset+j]=rest[offset+j]
     }
@@ -156,7 +159,8 @@ export async function createClearIce({seed=6138,marks=iceMarks({seed}),size=160,
       const offset=hits[i]*16,scale=1+hits[i+1]/65
       for(let j=0;j<12;j++)matrices[offset+j]=rest[offset+j]*scale
     }
-    previous=hits
+    previous.length=hits.length
+    for(let i=0;i<hits.length;i++)previous[i]=hits[i]
     flakes.instanceMatrix.needsUpdate=true
   }
   function dispose(){

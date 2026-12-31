@@ -12,6 +12,8 @@ import { depressionStorage } from './drainage.js'
 // reproducible in any call order. No GPU readback is involved.
 export const memoryRate=20
 export const memoryBins=16
+// Longest replay of one call, in seconds.
+const replayLimit=86400
 export const hollowLimit=4
 const clamp=(x,lo,hi)=>Math.max(lo,Math.min(x,hi))
 const never=-1e9
@@ -51,7 +53,8 @@ export function createShoreMemory({minX,maxX,minZ,maxZ,cell=.02,ground,low,high,
   const storage=depressionStorage(height,columns)
   const spill=new Float32Array(n)
   for(let k=0;k<n;k++)spill[k]=height[k]+storage[k]
-  const surface=new Float32Array(n),flooded=new Float32Array(n)
+  // Double precision: seepage per step is finer than a float at high ground.
+  const surface=new Float64Array(n),flooded=new Float32Array(n)
   const hMin=low-.02,hMax=high+swash+.03,hStep=(hMax-hMin)/(memoryBins-1)
   const binTime=new Float64Array(memoryBins)
   const label=new Int32Array(n),queue=new Int32Array(n)
@@ -91,8 +94,10 @@ export function createShoreMemory({minX,maxX,minZ,maxZ,cell=.02,ground,low,high,
     if(!Number.isFinite(seconds))throw new RangeError('Expected finite seconds')
     const at=typeof levelAt==='function'?levelAt:()=>levelAt
     const now=Math.floor(seconds*memoryRate+1e-6)
+    // Skipping ticks would make the state depend on the order of the calls.
+    if(now-(now<tick?-1:tick)>memoryRate*replayLimit)throw new RangeError('Shore memory replays at most one day per call')
     if(now<tick)reset()
-    for(let k=Math.max(tick+1,now-memoryRate*600);k<=now;k++){
+    for(let k=tick+1;k<=now;k++){
       const L=at(k/memoryRate)
       if(!Number.isFinite(L))throw new RangeError('Expected a finite level')
       step(k/memoryRate,L)
