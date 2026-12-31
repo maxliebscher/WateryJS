@@ -68,7 +68,8 @@ export function createSurfaceSet({ renderer, screen, camera, uniforms, expected,
       // Diagnostics are for development and compile on demand.
       for (const medium of [false, true]) compile(add(medium, ['diagnostics']))?.catch(() => {})
     },
-    get stats() { return { variants: all.length, complete: all.filter(v => v.off.length < 2 && v.ready).length, lean: shown.some(v => v.off.length > 1) } },
+    get stats() { return { variants: all.length, complete: all.filter(v => v.off.length < 2 && v.ready).length, lean: shown.some(v => v.off.length > 1),
+      shown: shown.map(v => (v.medium ? 'wet: ' : 'dry: ') + surfaceFeatures.filter(k => !v.off.includes(k)).join(' ')) } },
     dispose() {
       disposed = true
       for (const v of all) { v.mesh.removeFromParent(); if (!v.job || v.ready) v.mesh.material.dispose() }

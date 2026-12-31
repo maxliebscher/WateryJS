@@ -726,5 +726,6 @@ export function createCascade({spill,bed,center=()=>spill.centre,columns=164,row
     /** Compile the frozen water ahead of the first frost, once frames are drawn. Optional. */
     async compileFrost(renderer,camera){await fall.warm(renderer,camera);await basin.warm(renderer,camera)},
     update(t,native,renderer,camera){fall.update(t,native,renderer,camera);basin.update(t,native,renderer,camera)},
+    refresh(){fall.refresh();basin.refresh()},
     dispose(){fall.dispose();basin.dispose();for(const m of cold?.maps??[])m?.dispose()}}
 }

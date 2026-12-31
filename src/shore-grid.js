@@ -36,7 +36,7 @@ export function createShoreGrid(field,native,limit){
     lower=grid.z;weight=grid.w
     draws++
   }
-  return {texture:target.texture,update,get draws(){return draws},dispose(){
+  return {texture:target.texture,update,invalidate(){lower=weight=-1;draws=0},get draws(){return draws},dispose(){
     pages.dispose();target.dispose();mesh.geometry.dispose();material.dispose()
   }}
 }

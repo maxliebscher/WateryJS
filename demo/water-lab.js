@@ -3,6 +3,7 @@ import { setPlay } from './dock.js'
 import { grade } from './grade.js'
 import { createPacer } from './pace.js'
 import { qualityControl } from './quality.js'
+import { holdPipelines } from '../src/pipelines.js'
 
 const params = new URLSearchParams(location.search)
 const fixed = params.has('frame')
@@ -45,7 +46,6 @@ export async function open(build,{label,views}) {
     resize()
   })
   let pacer = createPacer(quality.fps)
-  document.body.prepend(r.domElement)
   function resize() {
     const dpr = quality.ratio(Math.min(1.5,devicePixelRatio,Math.sqrt(2380000/Math.max(1,innerWidth*innerHeight))))
     r.setPixelRatio(dpr)
@@ -61,6 +61,15 @@ export async function open(build,{label,views}) {
     inputs.playing = playing
     drawing = true
     try { lab.draw(t,dt,view); transport?.reflect() } finally { drawing = false }
+  }
+  // Draw once with the pipelines held, so that all of them compile together.
+  // The canvas joins the page afterwards. Static shadows repeat in a new frame.
+  async function pipelines() {
+    const hold = holdPipelines(r,scene)
+    if (!hold) return
+    try { draw(time) } finally { hold.release() }
+    const [count] = await Promise.all([hold.finish(),new Promise(next=>requestAnimationFrame(next))])
+    if (count) lab.repeat?.()
   }
   function schedule() {
     if (!fixed && !document.hidden && !request && (playing || dirty)) request = requestAnimationFrame(update)
@@ -190,7 +199,8 @@ export async function open(build,{label,views}) {
     lab.dispose?.()
     r.dispose()
   })
-  if (!fixed) await lab.prepare?.(time,view)
+  if (!fixed) await (lab.prepare ? lab.prepare(time,view) : pipelines())
+  document.body.prepend(r.domElement)
   draw(time)
   state.textContent = ''
   window.ready = true

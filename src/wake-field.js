@@ -99,6 +99,7 @@ export function createWakeField(native,base,bank,field,clock,cfg,touch=null,page
   scene.add(mesh)
   let last,lastFlow,lastShare,touched=false
   return {
+    invalidate(){last=undefined},
     // flowSeconds: the vortex clock, which stands still while a gated
     // stream is off. Contacts always use host seconds.
     // `flow` is the share the readers decode with: cfg.flow behind its gate.
