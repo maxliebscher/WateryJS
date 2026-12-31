@@ -54,7 +54,7 @@ export function* duckweedAtlas({ size=6, seed=17, quality='high', coverage, sunl
     }
   }
   for (let i=0;i<214000;i++) {
-    if(i && i%1024===0) yield
+    if(i && i%256===0) yield
     const x=rand(), y=rand(), zone=noise(x*6,y*6), detail=noise(x*39,y*39)
     const trail=Math.abs(x-.42-.14*Math.sin(y*8)+.065*(noise(22*y,8)-.5))
     if (zone+.23*detail < .345 || trail<.035*detail**2 || rand()>.65+zone*.6) continue
@@ -72,7 +72,7 @@ export function* duckweedAtlas({ size=6, seed=17, quality='high', coverage, sunl
   if(coverage){
     const edge=randomStream(seed+293)
     for(let i=0;i<(low?17000:51000);i++){
-      if(i%2048===0) yield
+      if(i%1024===0) yield
       const u=edge(), v=edge(), x=(u-.5)*size, z=(v-.5)*size
       const cover=coverage(x,z)
       if(cover<-.39||cover>.53) continue

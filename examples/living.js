@@ -67,7 +67,7 @@ if(view==='film'||view==='pollen'){
   renderer.domElement.dataset.stage='interactive'
   const work=duckweedAtlas(cover)
   let result, previous=performance.now()
-  // A few milliseconds of every frame go into the picture that follows.
+  // Most of every second frame goes into the picture that follows.
   async function spread(work,shown=true) {
     do {
       const now=await new Promise(resolve=>requestAnimationFrame(resolve))
@@ -79,7 +79,7 @@ if(view==='film'||view==='pollen'){
       previous=now
       const start=performance.now()
       do result=work.next()
-      while(!result.done && performance.now()-start<8)
+      while(!result.done && performance.now()-start<14)
     }while(!result.done)
     return result.value
   }
@@ -102,6 +102,7 @@ if(view==='film'||view==='pollen'){
   reflect=pondReflection(renderer,scene,camera,mirror,layer.mesh,quality==='low')
   if(renderer.backend?.isWebGPUBackend){
     // Compile the mirror and the view while the preview is still up.
+    await new Promise(next=>setTimeout(next))
     await compileTogether(renderer,scene,()=>reflect(0))
     await renderer.compileAsync(scene,camera)
     reflect(0,true)
