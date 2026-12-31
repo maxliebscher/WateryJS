@@ -22,7 +22,7 @@ export async function build({r,scene,camera,params,seed,fixed,inputs,quality}){
   // Workers take what needs nothing but the seed.
   const ahead=!fixed&&!params.has('eye')
   if(ahead){
-    for(let part=0;part<4;part++)bring('glacier wall',elsewhere('wall',{seed,detail,eye:eye0,part,parts:4}))
+    for(let part=0;part<6;part++)bring('glacier wall',elsewhere('wall',{seed,detail,eye:eye0,part,parts:6}))
     bring('ice volume '+seed,elsewhere('volume',seed))
     bring(`relief ${seed} 3`,elsewhere('relief',seed,3))
     bring(`relief ${seed%7+71} 0`,elsewhere('relief',seed%7+71,0))
