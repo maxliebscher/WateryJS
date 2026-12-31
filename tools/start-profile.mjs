@@ -1,0 +1,158 @@
+// Run from the repository root. One JSON record per page, times in ms from navigation.
+import { build, preview } from 'vite'
+import { chromium } from 'playwright'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+
+const pages = {
+  ...Object.fromEntries('creek rapids falls lake rain shore'.split(' ').map(k => [k,'?scene='+k])),
+  snell:'?scene=lake&view=snell&env=original', ride:'?scene=shore&study=barrel&view=ride',
+  frost:'?scene=falls&study=frost',
+  ...Object.fromEntries('swash lagoon mangrove swell offshore skiff connected freeze icicles glacier pack'.split(' ').map(k => [k,'?study='+k])),
+  ...Object.fromEntries('lab courses still barrel reef-life ice ice-studies living above'.split(' ').map(k => [k,'examples/'+k+'.html']))
+}
+const options = process.argv.slice(2), selected = options.filter(k => !k.startsWith('--'))
+const software = options.includes('--software')
+const args = ['--enable-unsafe-webgpu']
+if (software) args.push('--enable-features=Vulkan','--enable-unsafe-swiftshader','--use-angle=swiftshader',
+  '--use-vulkan=swiftshader','--disable-vulkan-surface','--use-webgpu-adapter=swiftshader')
+
+// Instrument the pinned Three build in a temporary production bundle only.
+const plugin = {
+  name:'start-profile',
+  transform(code,id) {
+    if (!id.endsWith('/three.webgpu.js')) return
+    if (!code.includes('this.prebuild();')) throw Error('Check NodeBuilder hooks for this revision')
+    return code.replaceAll('this.prebuild();','const startBuild=performance.now();this.prebuild();')
+      .replaceAll('this.buildUpdateNodes();','this.buildUpdateNodes();globalThis.recordBuild(this,startBuild);')
+  }
+}
+function observe() {
+  const now = () => performance.now()
+  const data = window.profile = {graphs:[],shaders:[],pipelines:[],dispatches:[],frames:0,worstGap:null,errors:[]}
+  const sources = new Map(), modules = new WeakMap()
+  function source(code) {
+    if (!sources.has(code)) sources.set(code,sources.size)
+    return sources.get(code)
+  }
+  window.recordBuild = (builder,start) => {
+    const ms = now()-start
+    const stages = [builder.vertexShader,builder.fragmentShader,builder.computeShader].filter(Boolean).map(source)
+    data.graphs.push({start,ms,name:builder.material?.name || builder.material?.type,stages})
+  }
+  let previous, acquired = false
+  function frame() {
+    const t = now()
+    data.frames++
+    if (previous !== undefined) data.worstGap = Math.max(data.worstGap,t-previous)
+    previous = t
+    data.firstSubmit ??= t
+    if (data.frames === 1) requestAnimationFrame(() => { data.firstFrame = now() })
+  }
+  function wrap(proto,key,run) {
+    const original = proto[key]
+    proto[key] = function(...args) { return run(() => original.apply(this,args),args[0],this) }
+  }
+  if (window.GPUDevice) {
+    wrap(GPUCanvasContext.prototype,'getCurrentTexture',(call,_,ctx) => {
+      if (ctx.canvas.isConnected) acquired = true
+      return call()
+    })
+    wrap(GPUQueue.prototype,'submit',(call,_,queue) => {
+      const result = call()
+      if (acquired) {
+        acquired = false
+        frame()
+        if (data.frames === 1) queue.onSubmittedWorkDone().then(() => { data.firstGPU = now() })
+      }
+      return result
+    })
+    wrap(GPUDevice.prototype,'createShaderModule',(call,d,device) => {
+      const start = now(), result = call(), ms = now()-start
+      const info = device.adapterInfo
+      data.adapter ??= [info.vendor,info.architecture,info.description,info.isFallbackAdapter]
+      modules.set(result,data.shaders.length)
+      data.shaders.push({start,ms,label:d.label,id:source(d.code),bytes:new TextEncoder().encode(d.code).length})
+      return result
+    })
+    const pipelines = new WeakMap(), active = new WeakMap()
+    wrap(GPUComputePassEncoder.prototype,'setPipeline',(call,pipeline,pass) => {
+      active.set(pass,pipelines.get(pipeline))
+      return call()
+    })
+    for (const method of ['dispatchWorkgroups','dispatchWorkgroupsIndirect']) {
+      wrap(GPUComputePassEncoder.prototype,method,(call,_,pass) => {
+        if (!data.frames) data.dispatches.push({start:now(),pipeline:active.get(pass)})
+        return call()
+      })
+    }
+    for (const kind of ['Render','Compute']) for (const suffix of ['','Async']) {
+      const method = 'create'+kind+'Pipeline'+suffix
+      wrap(GPUDevice.prototype,method,(call,d) => {
+        const stages = [d.vertex,d.fragment,d.compute].filter(Boolean).map(s => [modules.get(s.module),s.entryPoint])
+        const row = {method,label:d.label,stages,start:now()}
+        const index = data.pipelines.push(row)-1
+        const result = call()
+        const end = pipeline => {
+          row.ms = now()-row.start
+          if (pipeline) pipelines.set(pipeline,index)
+        }
+        if (suffix) result.then(end,e => { end(); data.errors.push(String(e)) })
+        else end(result)
+        return result
+      })
+    }
+  }
+  // Legacy examples have no WGSL. Count one default-framebuffer draw per animation tick.
+  let drawn = false
+  for (const key of ['drawArrays','drawElements','drawArraysInstanced','drawElementsInstanced']) {
+    wrap(WebGL2RenderingContext.prototype,key,(call,_,gl) => {
+      const result = call()
+      if (!drawn && gl.canvas.isConnected && !gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)) {
+        drawn = true
+        frame()
+        requestAnimationFrame(() => { drawn = false })
+      }
+      return result
+    })
+  }
+}
+async function measure(name,base) {
+  const url = new URL(pages[name],base)
+  url.searchParams.set(name==='living'?'webgpu':'gpu','1')
+  const browser = await chromium.launch({args,executablePath:process.env.CHROMIUM,headless:!options.includes('--headed')})
+  const errors = []
+  try {
+    const page = await browser.newPage({viewport:software?{width:480,height:270}:{width:1920,height:1080}})
+    page.on('console',m => {
+      if (m.type()==='error' || /GPUValidationError/.test(m.text())) errors.push(m.text().slice(0,500))
+    })
+    page.on('pageerror',e => errors.push(e.message))
+    await page.addInitScript(observe)
+    await page.goto(url.href,{waitUntil:'commit'})
+    await page.waitForFunction(() => window.failure || window.profile?.firstFrame,null,{timeout:90000})
+      .catch(e => errors.push(e.message))
+    await page.waitForTimeout(software?2000:8000)
+    const p = await page.evaluate(() => ({...window.profile,failure:window.failure,marks:performance.getEntriesByType('mark').map(m=>[m.name,m.startTime])}))
+    p.errors.push(...errors)
+    p.graphMs = p.graphs.reduce((sum,g)=>sum+g.ms,0)
+    p.pipelineCount = p.pipelines.length
+    p.lastPipeline = p.pipelines.reduce((t,r)=>Math.max(t,r.start+r.ms),0)
+    p.beforeFirst = p.pipelines.filter(r=>r.start<=p.firstSubmit).length
+    console.log(JSON.stringify({name,...p}))
+  } finally { await browser.close() }
+}
+const outDir = await mkdtemp(join(tmpdir(),'watery-profile-'))
+let server
+try {
+  await build({base:'./',plugins:[plugin],build:{outDir},logLevel:'error'})
+  server = await preview({build:{outDir},preview:{host:'127.0.0.1'},logLevel:'error'})
+  for (const name of selected.length?selected:Object.keys(pages)) {
+    if (!Object.hasOwn(pages,name)) throw Error('Unknown page '+name)
+    await measure(name,server.resolvedUrls.local[0]).catch(e => console.log(JSON.stringify({name,error:e.message})))
+  }
+} finally {
+  await server?.close()
+  await rm(outDir,{recursive:true,force:true})
+}
