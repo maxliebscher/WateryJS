@@ -1,5 +1,5 @@
 import {
-  DataTexture, RedFormat, RGFormat, DepthTexture, Frustum, HalfFloatType, LinearFilter, Matrix3, Matrix4, Mesh, OrthographicCamera,
+  DataTexture, RedFormat, RGFormat, DepthTexture, Frustum, HalfFloatType, LinearFilter, Matrix3, Matrix4, Mesh, OrthographicCamera, PerspectiveCamera,
   PlaneGeometry, RenderTarget, Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector4
 } from 'three'
 import { detailedBands, waterBands } from './spectrum.js'
@@ -165,7 +165,20 @@ export function compileSurfaceAhead({ renderer, samples = 0, values, expected = 
     // A held draw builds the graphs at once and leaves the canvas empty.
     const hold = holdPipelines(renderer, screen)
     if (!hold) return
-    try { renderer.render(screen, camera) } finally { hold.release() }
+    try {
+      renderer.render(screen, camera)
+      // The passes these settings bring along.
+      if (u.waPool.value.z > 0) {
+        const rays = createLightField(native, u)
+        resources.push(rays)
+        rays.project(renderer, camera, 0, 16)
+      }
+      if (u.waPort.value.x > 0) {
+        const boundary = createInterface(native, u), layer = sheetTarget(true)
+        resources.push(boundary, layer)
+        boundary.render(renderer, new PerspectiveCamera(), layer, u.waPort.value.x)
+      }
+    } finally { renderer.setRenderTarget(null); hold.release() }
     started()
     await hold.finish()
   }

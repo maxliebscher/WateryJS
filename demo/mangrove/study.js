@@ -23,7 +23,7 @@ const waves=1.9
 const shade=[.165,.23,.235],sea=[.255,.345,.33]
 
 export async function build({r,scene,camera,params,seed,inputs,quality,baking}){
-  const site=createSite(scene,seed)
+  const site=await createSite(scene,seed)
   await settled()
   // The reflected camera clips the dome at the water. Below that edge it would
   // see black, and every distant crest would get a dark dotted rim.

@@ -16,7 +16,7 @@ function next() {
   if (!queue.length) return
   let worker = idle.pop()
   if (!worker) {
-    if (workers >= Math.max(1, Math.min(5, (navigator.hardwareConcurrency || 4) - 2))) return
+    if (workers >= Math.max(1, Math.min(8, (navigator.hardwareConcurrency || 4) - 2))) return
     workers++
     worker = new Worker(new URL('./early-worker.js', import.meta.url), { type: 'module' })
   }

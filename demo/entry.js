@@ -17,23 +17,24 @@ const scenes = {
   pack: {label:'Pack ice',volumes:[0],views:{edge:'Ice edge',leads:'Leads',below:'Under the pack'},load:()=>import('./pack/study.js')},
   skiff: {label:'Skiff',grains:[['stone',{side:160}]],views:{chase:'Chase',high:'Bank',top:'Overhead',stern:'Stern'},load:()=>import('./skiff/study.js')},
   offshore: {label:'Workboat',views:{beam:'Broadside',bow:'Bow wave',ahead:'Head-on',water:'Waterline'},load:()=>import('./offshore/study.js')},
-  swash: {label:'Beach',grains:[['stone',{side:240}]],views:{cove:'Cove',macro:'Foam edge',profile:'Shallows',reef:'Reef lagoon'},load:()=>import('./swash/study.js')},
+  swash: {label:'Beach',grains:[['stone',{side:240}],['sand']],views:{cove:'Cove',macro:'Foam edge',profile:'Shallows',reef:'Reef lagoon'},load:()=>import('./swash/study.js')},
   lagoon: {label:'Lagoon',views:lagoonViews,load:()=>import('./lagoon/study.js')},
   mangrove: {label:'Mangroves',views:{edge:'Root belt',roots:'Between roots',above:'From above'},load:()=>import('./mangrove/study.js'),
-    waves:true,grains:[['mineral',false,true]],
+    waves:true,maps:'mangrove',grains:[['mineral',false,true]],
     surface:{values:{waBankBounds:[0,0,.1,.1],waChart:[0,3.3,1,1],waDrift:[0,0,1,1],waDynamics:[1,0,0,0],waFetch:[0,0,.05,.05],waFilter:[0,0,0,1],waOccU0:[1,0,0,0],
       waOpt:[1,1.9,1,0],waOptions:[-1,0,1,.4],waPool:[0,0,.2,0],waPort:[.105,0,.2,.4],waRest:[.1,0,.4,2],waTiles:[1,1,.7,0],waTransit:[.7,1,1,0],waVolume:[4,0,0,1]}}}
 }
 if (Object.hasOwn(scenes,request)) {
   dock(request)
   try {
-    const {volumes,grains}=scenes[request]
+    const {volumes,grains,maps}=scenes[request]
     const [{bring},{early,elsewhere}]=await Promise.all([import('../src/ice/slices.js'),import('./early.js')])
     if (navigator.gpu && !params.has('gl') && !params.has('frame')) {
       // The inside of the ice comes from its seed alone. Workers carve it.
       const seed=Number(params.get('seed')??6138)>>>0
       for (const k of volumes??[]) bring('ice volume '+(seed+k),elsewhere('volume',seed+k))
-      if (grains) early(grains)
+      if (maps) bring(maps+' '+seed,elsewhere(maps,seed))
+      if (grains) early(grains.map(k=>k[0]==='sand'?['sand',seed]:k))
     }
     const [host,scene] = await Promise.all([import('./water-lab.js'),scenes[request].load()])
     await host.open(scene.build,scenes[request])

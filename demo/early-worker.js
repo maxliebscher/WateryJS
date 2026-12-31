@@ -1,10 +1,12 @@
 const kinds = {
   mineral: async (...a) => (await import('./grains.js')).mineralPixels(...a),
   stone: async (...a) => (await import('./grains.js')).stonePixels(...a),
+  sand: async (...a) => (await import('./grains.js')).sandPixels(...a),
   unfold: async (...a) => (await import('./unfold.js')).unfold(...a),
   volume: async seed => (await import('../src/ice/solid.js')).makeIceVolume(seed),
   relief: async (...a) => (await import('../src/ice/relief.js')).makeRelief(...a),
   wall: async options => (await import('../src/ice/wall.js')).wallParts(options),
+  mangrove: async seed => (await import('./mangrove/waters.js')).waters(seed),
   land: async (measure, options) => {
     const [{ createFront }, { landData }] = await Promise.all([import('../src/ice/front.js'), import('./glacier/heights.js')])
     return landData(createFront(measure), options)
