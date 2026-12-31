@@ -1,4 +1,5 @@
 // Run from the repository root. One JSON record per page, times in ms from navigation.
+import { baseline } from './start-reference.mjs'
 import { build, preview } from 'vite'
 import { chromium } from 'playwright'
 import { mkdtemp, rm } from 'node:fs/promises'
@@ -24,37 +25,53 @@ const plugin = {
   transform(code,id) {
     if (!id.endsWith('/three.webgpu.js')) return
     if (!code.includes('this.prebuild();')) throw Error('Check NodeBuilder hooks for this revision')
-    return code.replaceAll('this.prebuild();','const startBuild=performance.now();this.prebuild();')
-      .replaceAll('this.buildUpdateNodes();','this.buildUpdateNodes();globalThis.recordBuild(this,startBuild);')
+    return code.replace(/async buildAsync\(\) \{\s*this\.prebuild\(\);[\s\S]*?this\.buildUpdateNodes\(\);/,section=>
+      section.replaceAll('await yieldToMain();','const paused=performance.now();await yieldToMain();idle+=performance.now()-paused;'))
+      .replaceAll('this.prebuild();','const startBuild=performance.now();let idle=0;this.prebuild();')
+      .replaceAll('this.buildUpdateNodes();','this.buildUpdateNodes();globalThis.recordBuild(this,startBuild,idle);')
   }
 }
 function observe() {
   const now = () => performance.now()
-  const data = window.profile = {graphs:[],shaders:[],pipelines:[],dispatches:[],frames:0,worstGap:null,errors:[]}
+  const data = window.profile = {graphs:[],shaders:[],pipelines:[],dispatches:[],readbacks:[],frames:0,worstGap:null,errors:[]}
   const sources = new Map(), modules = new WeakMap()
   function source(code) {
     if (!sources.has(code)) sources.set(code,sources.size)
     return sources.get(code)
   }
-  window.recordBuild = (builder,start) => {
-    const ms = now()-start
+  window.recordBuild = (builder,start,idle) => {
+    const ms = now()-start-idle
     const stages = [builder.vertexShader,builder.fragmentShader,builder.computeShader].filter(Boolean).map(source)
-    data.graphs.push({start,ms,name:builder.material?.name || builder.material?.type,stages})
+    data.graphs.push({start,ms,idle,name:builder.material?.name || builder.material?.type,stages})
   }
   let previous, acquired = false
-  function frame() {
+  function frame(queue) {
     const t = now()
     data.frames++
     if (previous !== undefined) data.worstGap = Math.max(data.worstGap,t-previous)
     previous = t
     data.firstSubmit ??= t
-    if (data.frames === 1) requestAnimationFrame(() => { data.firstFrame = now() })
+    if (data.frames !== 1) return
+    const presented = () => requestAnimationFrame(() => { data.firstFrame = now() })
+    if (!queue) return presented()
+    queue.onSubmittedWorkDone().then(() => {
+      data.firstGPU = now()
+      presented()
+    },e => { data.errors.push(String(e)); window.failure = 'First submission failed' })
   }
   function wrap(proto,key,run) {
     const original = proto[key]
     proto[key] = function(...args) { return run(() => original.apply(this,args),args[0],this) }
   }
   if (window.GPUDevice) {
+    wrap(GPUBuffer.prototype,'mapAsync',(call,mode,buffer) => {
+      if (data.frames || !(mode & GPUMapMode.READ)) return call()
+      const row = {label:buffer.label,bytes:buffer.size,start:now()}
+      data.readbacks.push(row)
+      const result = call()
+      result.then(()=>{ row.ms = now()-row.start },e=>{ row.error = String(e) })
+      return result
+    })
     wrap(GPUCanvasContext.prototype,'getCurrentTexture',(call,_,ctx) => {
       if (ctx.canvas.isConnected) acquired = true
       return call()
@@ -63,8 +80,7 @@ function observe() {
       const result = call()
       if (acquired) {
         acquired = false
-        frame()
-        if (data.frames === 1) queue.onSubmittedWorkDone().then(() => { data.firstGPU = now() })
+        frame(queue)
       }
       return result
     })
@@ -126,7 +142,8 @@ async function measure(name,base) {
   try {
     const page = await browser.newPage({viewport:software?{width:480,height:270}:{width:1920,height:1080}})
     page.on('console',m => {
-      if (m.type()==='error' || /GPUValidationError/.test(m.text())) errors.push(m.text().slice(0,500))
+      if (m.location().url.endsWith('/favicon.ico')) return
+      if (m.type()==='error' || /GPUValidationError/.test(m.text())) errors.push(m.location().url+' '+m.text().slice(0,500))
     })
     page.on('pageerror',e => errors.push(e.message))
     await page.addInitScript(observe)
@@ -134,19 +151,25 @@ async function measure(name,base) {
     await page.waitForFunction(() => window.failure || window.profile?.firstFrame,null,{timeout:90000})
       .catch(e => errors.push(e.message))
     await page.waitForTimeout(software?2000:8000)
+    await page.waitForFunction(()=>window.failure || window.profile.pipelines.every(r=>r.ms!==undefined),null,{timeout:30000})
+      .catch(e=>errors.push(e.message))
     const p = await page.evaluate(() => ({...window.profile,failure:window.failure,marks:performance.getEntriesByType('mark').map(m=>[m.name,m.startTime])}))
     p.errors.push(...errors)
     p.graphMs = p.graphs.reduce((sum,g)=>sum+g.ms,0)
+    p.backend = p.adapter ? 'webgpu' : p.frames ? 'webgl2' : 'unknown'
     p.pipelineCount = p.pipelines.length
-    p.lastPipeline = p.pipelines.reduce((t,r)=>Math.max(t,r.start+r.ms),0)
+    p.pending = p.pipelines.filter(r=>r.ms===undefined).length
+    p.lastPipeline = p.pending ? null : p.pipelines.reduce((t,r)=>Math.max(t,r.start+r.ms),0)
+    p.readyEstimate = p.firstFrame && !p.pending ? Math.max(p.firstFrame,p.lastPipeline,...p.marks.filter(([k])=>k.endsWith('ready')).map(([,t])=>t)) : null
+    p.repeatBuilds = p.graphs.length-new Set(p.graphs.map(g=>g.stages.join('/'))).size
     p.beforeFirst = p.pipelines.filter(r=>r.start<=p.firstSubmit).length
-    console.log(JSON.stringify({name,...p}))
+    console.log(JSON.stringify({name,baseline:options.includes('--baseline'),...p}))
   } finally { await browser.close() }
 }
 const outDir = await mkdtemp(join(tmpdir(),'watery-profile-'))
 let server
 try {
-  await build({base:'./',plugins:[plugin],build:{outDir},logLevel:'error'})
+  await build({base:'./',plugins:options.includes('--baseline')?[baseline,plugin]:[plugin],build:{outDir},logLevel:'error'})
   server = await preview({build:{outDir},preview:{host:'127.0.0.1'},logLevel:'error'})
   for (const name of selected.length?selected:Object.keys(pages)) {
     if (!Object.hasOwn(pages,name)) throw Error('Unknown page '+name)
