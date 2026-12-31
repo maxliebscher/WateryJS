@@ -26,7 +26,6 @@ mipmapsAhead(renderer,['rgba8unorm','rgba16float'])
 const canvas=renderer.domElement
 let opening=!query.has('time')
 if(opening)canvas.dataset.opening=''
-document.body.append(renderer.domElement)
 const scene=new Scene(), camera=new PerspectiveCamera(58,1,.025,60)
 let initial=await local
 local=null
@@ -106,7 +105,7 @@ function draw(t){
   }
 }
 if(!query.has('time')){
-  // The canvas stays hidden until every shader of the first view is ready.
+  // The canvas joins the page once every shader of the first view is ready.
   await compileTogether(renderer,scene,()=>{
     guide(0)
     life.update(0)
@@ -114,6 +113,7 @@ if(!query.has('time')){
   })
   start=last=performance.now()
 }
+document.body.append(canvas)
 if(pending){
   // Let the first habitat reach the compositor before growing the coast.
   requestAnimationFrame(()=>requestAnimationFrame(async()=>{

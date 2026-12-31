@@ -92,6 +92,7 @@ export async function build({ r, scene, camera, params, seed, fixed, inputs, inv
 
   const water = await createSkiffWater({ renderer: r, waves, hull, wake, land: landSamples(), optics, sky, mirror: quality?.level===2?.75:.5 })
   const pointer = { yaw: 0, pitch: 0, zoom: 1 }
+  let warming = !fixed
   function draw(t, dt, view) {
     if (!Number.isFinite(t) || t < 0) t = 0
     helm.held.clear()
@@ -112,6 +113,9 @@ export async function build({ r, scene, camera, params, seed, fixed, inputs, inv
     rig.place(camera, view, pointer, camera.aspect, shown.rig)
     dome.position.copy(camera.position)
     spray.update(t, camera, r.getDrawingBufferSize(buffer).height)
+    // No drop flies at the start. The first draw only collects the shaders.
+    if (warming && r.isWebGPURenderer) { spray.object.count = 1; spray.object.visible = true }
+    warming = false
     water.boat(boat.frame, Math.hypot(c.u, c.v), { load: Math.abs(c.thrust) / 1500, motor: b.motor, yaw: c.r, slip: c.v })
     water.render(scene, camera, t, spray.object)
   }

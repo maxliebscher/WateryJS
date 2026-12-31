@@ -105,7 +105,6 @@ if(view==='film'||view==='pollen'){
     await new Promise(next=>setTimeout(next))
     await compileTogether(renderer,scene,()=>reflect(0))
     await renderer.compileAsync(scene,camera)
-    reflect(0,true)
   }
 }
 if(!layer.mesh.parent) scene.add(layer.mesh)
@@ -116,12 +115,14 @@ function resize(){
 }
 resize()
 addEventListener('resize',resize)
-let last=0
+let last=0,first=true
 function frame(t){
   const dt=Math.min(.05,(t-last)/1000)
   layer.update(dt)
   insects?.(dt)
-  reflect?.(dt)
+  // The insects have their places now. Capture them, not the compile pass.
+  reflect?.(dt,first)
+  first=false
   last=t
   renderer.render(scene,camera)
   requestAnimationFrame(frame)
