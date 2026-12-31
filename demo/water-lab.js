@@ -4,6 +4,7 @@ import { grade } from './grade.js'
 import { createPacer } from './pace.js'
 import { qualityControl } from './quality.js'
 import { holdPipelines, mipmapsAhead } from '../src/pipelines.js'
+import { settled } from './early.js'
 
 const params = new URLSearchParams(location.search)
 const fixed = params.has('frame')
@@ -211,6 +212,7 @@ export async function open(build,{label,views,surface,waves}) {
     lab.dispose?.()
     r.dispose()
   })
+  await settled()
   if (!fixed) await (lab.prepare ? lab.prepare(time,view) : pipelines())
   ahead?.ready.then(()=>ahead.dispose())
   document.body.prepend(r.domElement)

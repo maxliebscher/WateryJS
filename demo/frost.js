@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { createCascadeIce } from '../src/index.js'
+import { holdPipelines } from '../src/pipelines.js'
 
 // Flow, standing time, flow, frost, hold, melt. One film clock drives two
 // others: the seconds of the water and the freeze level. Both are closed
@@ -20,7 +21,7 @@ export async function frostStudy(scene, water, { renderer, camera, site, params,
   const speed = params.has('speed') ? Math.max(0, Number(params.get('speed')) || 0) : null
   const begin = performance.now()
   // Stills wait for the ice. The film needs it only after ten seconds.
-  let ice = null, built = 0, gone = false, warm = false, frames = 0, running
+  let ice = null, built = 0, gone = false, warm = false, held = null, frames = 0, running
   const runs = new Promise(done => { running = done })
   const film = fixed === null && !params.has('frame')
   const ready = createCascadeIce({ renderer, cascade: sheet, seed: 6138 }).then(async made => {
@@ -105,6 +106,12 @@ export async function frostStudy(scene, water, { renderer, camera, site, params,
       if (ice?.set({ freeze, wet: thaw, seconds: time(t) })) {
         renderer.shadowMap.needsUpdate = true
         for (const sun of suns) sun.shadow.needsUpdate = true
+      }
+      if (warm && !held && !gone) {
+        // The shadow of the ice has shaders of its own. This frame only asks
+        // for them and leaves the ice out; a later one uploads the rest.
+        held = holdPipelines(renderer, scene)
+        if (held) Promise.resolve().then(() => held.finish()).then(() => { warm = !gone })
       }
       level = freeze
       warm = false
