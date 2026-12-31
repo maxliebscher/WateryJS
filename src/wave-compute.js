@@ -160,6 +160,11 @@ export async function bakeWaveAtlasGPU(fields,bands=waterBands,onProgress=null,e
    const batch=Math.min(packSize,longest);
    const spectrumBytes=fields[0].byteLength;
    const scratch=batch*layerBytes,U=GPUBufferUsage;
+   // Queue several eight-frame dispatches before waiting for a readback.
+   // Keep the original callback and cancellation boundaries when requested.
+   // Only the staging buffer grows (at most 2 MiB for the standard atlas).
+   const packs=borrowed&&!signal&&!onProgress?Math.min(4,Math.ceil(longest/batch),Math.max(1,Math.floor(2097152/scratch))):1;
+   const chunk=batch*packs;
    const buffer=(size,usage)=>{
      const item=device.createBuffer({label,size,usage});
      resources.push(item);
@@ -174,7 +179,7 @@ export async function bakeWaveAtlasGPU(fields,bands=waterBands,onProgress=null,e
      const layout=device.createPipelineLayout({label,bindGroupLayouts:[groupLayout]});
      bindings=[buffer(spectrumBytes+16*Math.max(n/2,longest),U.STORAGE|U.COPY_DST),buffer(scratch*2,U.STORAGE),
        buffer(scratch,U.STORAGE),buffer(scratch,U.STORAGE),buffer(scratch,U.STORAGE|U.COPY_SRC),buffer(32,U.UNIFORM|U.COPY_DST)];
-     target=buffer(scratch,U.COPY_DST|U.MAP_READ);
+     target=buffer(scratch*packs,U.COPY_DST|U.MAP_READ);
      group=device.createBindGroup({label,layout:groupLayout,
        entries:bindings.map((buffer,binding)=>({binding,resource:{buffer}}))});
      return Promise.all(['east','north','focusRays','finish'].map(entryPoint=>
@@ -185,34 +190,37 @@ export async function bakeWaveAtlasGPU(fields,bands=waterBands,onProgress=null,e
    for(const [index,{length,focus,heightScale,frames}] of bands.entries()){
      band.set([n/length,(1-1/1.333)*focus*n/length,heightScale??waveEncoding.height]);
      params[4]=frames;
-     for(let frame=0;frame<frames;frame+=batch){
+     for(let frame=0;frame<frames;frame+=chunk){
        signal?.throwIfAborted();
-       const count=Math.min(batch,frames-frame),size=count*layerBytes;
+       const total=Math.min(chunk,frames-frame),size=total*layerBytes;
        await checked(device,()=>{
          if(!frame){
            device.queue.writeBuffer(bindings[0],0,fields[index]);
            if(!index||frames!==bands[index-1].frames)
              device.queue.writeBuffer(bindings[0],spectrumBytes,roots(n,frames));
          }
-         params[0]=frame;
-         device.queue.writeBuffer(bindings[5],0,config);
-         const encoder=device.createCommandEncoder({label});
-         const pass=encoder.beginComputePass({label});
-         pass.setBindGroup(0,group);
-         for(const [stage,pipeline]of stages.entries()){
-           pass.setPipeline(pipeline);
-           if(stage<2)pass.dispatchWorkgroups(n,count);
-           else pass.dispatchWorkgroups(n/8,n/8,count);
+         for(let offset=0;offset<total;offset+=batch){
+           const count=Math.min(batch,total-offset);
+           params[0]=frame+offset;
+           device.queue.writeBuffer(bindings[5],0,config);
+           const encoder=device.createCommandEncoder({label});
+           const pass=encoder.beginComputePass({label});
+           pass.setBindGroup(0,group);
+           for(const [stage,pipeline]of stages.entries()){
+             pass.setPipeline(pipeline);
+             if(stage<2)pass.dispatchWorkgroups(n,count);
+             else pass.dispatchWorkgroups(n/8,n/8,count);
+           }
+           pass.end();
+           encoder.copyBufferToBuffer(bindings[4],0,target,offset*layerBytes,count*layerBytes);
+           device.queue.submit([encoder.finish()]);
          }
-         pass.end();
-         encoder.copyBufferToBuffer(bindings[4],0,target,0,size);
-         device.queue.submit([encoder.finish()]);
          return target.mapAsync(GPUMapMode.READ,0,size);
        });
        try{data.set(new Uint8Array(target.getMappedRange(0,size)),(starts[index]+frame)*layerBytes)}
        finally{target.unmap()}
        signal?.throwIfAborted();
-       onProgress?.(starts[index]+frame+count);
+       onProgress?.(starts[index]+frame+total);
        signal?.throwIfAborted();
      }
    }
