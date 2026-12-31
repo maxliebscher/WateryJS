@@ -575,7 +575,17 @@ async function start() {
   document.addEventListener('visibilitychange',()=>{last = undefined; mute(); schedule()})
   window.addEventListener('resize',resize)
   resize()
-  await warm(splashing)
+  if (!fixed) {
+    // The panel is up before the water, as in the studies. A browser compiles
+    // shaders for the text too, and the first frames should not wait for them.
+    panel.inert=true
+    panel.hidden=params.has('clean')
+    // The three optical readouts occupy the bottom of the viewport.
+    $('footer').hidden=studyName==='optics' && params.get('inspect')==='1'
+    if($('footer').hidden){panel.classList.add('inspect');$('#reset').title='Return to the water scenes'}
+    label()
+  }
+  try { await warm(splashing) } finally { panel.inert=false }
   ahead?.dispose()
   label()
   status.hidden = true
@@ -585,11 +595,6 @@ async function start() {
       look(eye,target,t=seconds) {auto = false; camera.position.fromArray(eye); camera.lookAt(...target); draw(t)}}
     if (lab) Object.assign(window.study, {active: studyName, proof: () => lab?.proof() ?? null,
       chooseView(name) {params.set('view',name);auto=true}})
-  } else {
-    panel.hidden=params.has('clean')
-    // The three optical readouts occupy the bottom of the viewport.
-    $('footer').hidden=studyName==='optics' && params.get('inspect')==='1'
-    if($('footer').hidden){panel.classList.add('inspect');$('#reset').title='Return to the water scenes'}
   }
   if (!fixed && ['creek','lake'].includes(mode) && (params.has('swim')||params.has('height'))) {
     frame(seconds)
