@@ -1,5 +1,4 @@
 import {catchment} from './catchment.js'
-import {bankProfile} from './profile.js'
 import {scene} from './scene-wgsl.js'
 import {relief,crownField} from './fields.js'
 
@@ -49,18 +48,22 @@ ${scene}
   return vec4f(shade(uv,u.camera,u.settings,u.heading),1.);
 }`
 
-export async function native(canvas,atlas,device){
+export async function native(canvas,bake,device,profile){
   const context=canvas.getContext('webgpu')
   const format=navigator.gpu.getPreferredCanvasFormat()
-  const profile=bankProfile(atlas.size===64)
   const module=device.createShaderModule({code:code.replace('PROFILE_WIDTH',profile.width+'.')})
-  const [survey,pipeline]=await Promise.all([device.createRenderPipelineAsync({
+  const pipelines=Promise.all([device.createRenderPipelineAsync({
     layout:'auto',vertex:{module,entryPoint:'vertex'},
     fragment:{module,entryPoint:'profilePass',targets:[{format:'rgba8unorm'}]}
   }),device.createRenderPipelineAsync({
     layout:'auto',vertex:{module,entryPoint:'vertex'},
     fragment:{module,entryPoint:'fragment',targets:[{format}]}
   })])
+  // The compiler works while this thread makes the maps. The requests leave
+  // with the end of a task.
+  pipelines.catch(()=>{})
+  await new Promise(next=>setTimeout(next))
+  const atlas=bake()
   context.configure({device,format})
   function upload(width,layers,data){
     const size=[width,width,layers]
@@ -75,6 +78,7 @@ export async function native(canvas,atlas,device){
   const transport=upload(512,1,sediment)
   const crowns=upload(512,1,crownField())
   const field=upload(512,1,relief())
+  const [survey,pipeline]=await pipelines
   const sampler=device.createSampler({addressModeU:'repeat',addressModeV:'repeat',magFilter:'linear',minFilter:'linear'})
   const values=new Float32Array(12)
   const buffer=device.createBuffer({size:48,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST})

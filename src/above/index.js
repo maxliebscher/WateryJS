@@ -140,7 +140,7 @@ function webgl(canvas,atlas){
 export async function createLandscape(canvas,{light=false,device}={}){
   if(device){
     const {native}=await import("./native.js")
-    return native(canvas,seaAtlas(light),device)
+    return native(canvas,()=>seaAtlas(light),device,bankProfile(light))
   }
   return webgl(canvas,seaAtlas(light))
 }
