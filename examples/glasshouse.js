@@ -3,10 +3,14 @@ import { paint, pixels, randomStream, noiseField } from '../src/living/field.js'
 import { surfaceLayer } from '../src/living/layers.js'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
-export function glasshouse(scene,quality) {
+// Yields between its parts, so that a page may go on answering.
+export function* glasshouse(scene,quality) {
   ferns(scene,quality==='low')
+  yield
   climbers(scene)
+  yield
   pondBank(scene,quality==='low')
+  yield
   const c=paint(1536), r=randomStream(73)
   c.scale(1.5,1.5)
   const sky=c.createLinearGradient(0,0,0,560)
@@ -15,6 +19,7 @@ export function glasshouse(scene,quality) {
   c.fillStyle=sky
   c.fillRect(0,0,1024,1024)
   for(let i=0;i<22000;i++){
+    if(i && i%5500===0) yield
     const x=r()*1024,y=10+r()*500+18*Math.sin(x*.012)
     const l=12+r()*45
     c.fillStyle=`hsl(${68+r()*56} 72% ${l}%)`
@@ -52,6 +57,7 @@ export function glasshouse(scene,quality) {
     c.fillStyle=dew()<.5?'#fffef352':'#28582d29'
     c.fillRect(x,y,.5+dew(),.6+dew()**14*16)
   }
+  yield
   // Overhanging branches with alternating, folded blades.
   for(let i=0;i<42;i++){
     const root=r()*1024, span=29+137*r(), bend=(r()-.5)*210
@@ -84,6 +90,7 @@ export function glasshouse(scene,quality) {
   }
   scene.background=new CanvasTexture(c.canvas)
   scene.background.colorSpace=SRGBColorSpace
+  yield
   // The reflected camera looks past the bank into the overhead trellis.
   // Leave skylights open between clusters so the same opening can reflect
   // both a dark leaf and a bright sliver of glass.
@@ -116,6 +123,7 @@ export function glasshouse(scene,quality) {
     }
     ceiling.restore()
   }
+  yield
   const roof=surfaceLayer(ceiling.canvas,15,1,false)
   roof.mesh.material.side=T.BackSide
   roof.mesh.position.y=3
@@ -143,6 +151,7 @@ export function glasshouse(scene,quality) {
   const bank=paint(2048)
   bank.scale(2,2)
   for(let i=0;i<460;i++){
+    if(i && i%115===0) yield
     const x=r()*1024, y=880+r()*54
     const length=(.12+r()**3)*56*(1.05+.6*Math.cos(.012*x))
     const lean=r()*3-1.5, light=6+r()*29+14*Math.sin(x*.021)
@@ -166,6 +175,7 @@ export function glasshouse(scene,quality) {
     bank.restore()
   }
   for(let i=0;i<32000;i++){
+    if(i%8000===0) yield
     const x=r()*1024, y=910+11*Math.sin(x*.038)+r()*21
     bank.fillStyle=`hsl(${62+r()*26} 74% ${6+r()*30}%)`
     bank.fillRect(x,y,1+r()*2,1+r()*3)

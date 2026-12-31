@@ -1,5 +1,6 @@
 import {Scene,PerspectiveCamera,WebGPURenderer,Vector3} from 'three/webgpu'
 import {createReefLife} from '../src/reef-life.js'
+import {compileTogether,mipmapsAhead} from '../src/pipelines.js'
 import {freeSwim,heightMap} from './swim.js'
 
 const query=new URLSearchParams(location.search)
@@ -21,6 +22,7 @@ function load(focus){
 }
 let local=progressive?load((first%4)*5).catch(()=>null):null
 await renderer.init()
+mipmapsAhead(renderer,['rgba8unorm','rgba16float'])
 const canvas=renderer.domElement
 let opening=!query.has('time')
 if(opening)canvas.dataset.opening=''
@@ -102,6 +104,15 @@ function draw(t){
     canvas.dataset.ready=''
     performance.mark('reef-opening-drawn')
   }
+}
+if(!query.has('time')){
+  // The canvas stays hidden until every shader of the first view is ready.
+  await compileTogether(renderer,scene,()=>{
+    guide(0)
+    life.update(0)
+    renderer.render(scene,camera)
+  })
+  start=last=performance.now()
 }
 if(pending){
   // Let the first habitat reach the compositor before growing the coast.

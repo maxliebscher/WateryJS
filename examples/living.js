@@ -7,6 +7,7 @@ import { createSurfaceFilm } from '../src/living/film.js'
 import { firstGrowth, glasshouse, litter, pondCover } from './glasshouse.js'
 import * as T from 'three'
 import { duckweedAtlas, movingCarpet } from '../src/living/layers.js'
+import { compileTogether } from '../src/pipelines.js'
 const params=new URLSearchParams(location.search), view=params.get('view')||'pond'
 const quality=params.get('quality')||'high'
 const Renderer=params.has('webgpu')?(await import('three/webgpu')).WebGPURenderer:T.WebGLRenderer
@@ -66,25 +67,45 @@ if(view==='film'||view==='pollen'){
   renderer.domElement.dataset.stage='interactive'
   const work=duckweedAtlas(cover)
   let result, previous=performance.now()
-  do {
-    const now=await new Promise(resolve=>requestAnimationFrame(resolve))
-    if(previewFrames>0){
-      previewFrames--
-      layer.update(Math.max(0,Math.min(.05,(now-previous)/1000)))
-      renderer.render(scene,camera)
-    }
-    previous=now
-    result=work.next()
-  }while(!result.done)
+  // A few milliseconds of every frame go into the picture that follows.
+  async function spread(work,shown=true) {
+    do {
+      const now=await new Promise(resolve=>requestAnimationFrame(resolve))
+      if(shown && previewFrames>0){
+        previewFrames--
+        layer.update(Math.max(0,Math.min(.05,(now-previous)/1000)))
+        renderer.render(scene,camera)
+      }
+      previous=now
+      const start=performance.now()
+      do result=work.next()
+      while(!result.done && performance.now()-start<8)
+    }while(!result.done)
+    return result.value
+  }
+  const fine=await spread(work)
   scene.remove(backing)
   backing.geometry.dispose()
   backing.material.dispose()
   scene.background.dispose()
-  litter(scene,layer,cover.sunlight)
-  layer.refine(result.value)
-  const mirror=glasshouse(scene,quality)
+  // The scene is incomplete from here on. The last preview stays up.
+  let mirror
+  await spread(function*(){
+    litter(scene,layer,cover.sunlight)
+    yield
+    layer.refine(fine)
+    yield
+    mirror=yield* glasshouse(scene,quality)
+    yield
+    insects=striders(scene)
+  }(),false)
   reflect=pondReflection(renderer,scene,camera,mirror,layer.mesh,quality==='low')
-  insects=striders(scene)
+  if(renderer.backend?.isWebGPUBackend){
+    // Compile the mirror and the view while the preview is still up.
+    await compileTogether(renderer,scene,()=>reflect(0))
+    await renderer.compileAsync(scene,camera)
+    reflect(0,true)
+  }
 }
 if(!layer.mesh.parent) scene.add(layer.mesh)
 function resize(){

@@ -23,10 +23,11 @@ export function pondReflection(renderer,scene,camera,mirror,cover,low) {
   const rest=uv.array.slice(), height=cover.geometry.attributes.position
   const side=Math.sqrt(position.count)
   let time=0
-  return dt=>{
+  // `again` captures the bank once more, after its shaders have arrived.
+  return (dt,again=false)=>{
     time+=dt
     camera.updateMatrixWorld()
-    if(!last.equals(camera.matrixWorld) || !projection.equals(camera.projectionMatrix)){
+    if(again || !last.equals(camera.matrixWorld) || !projection.equals(camera.projectionMatrix)){
       const background=scene.background
       scene.background=sky
       cover.visible=mesh.visible=false
