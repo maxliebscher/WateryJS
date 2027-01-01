@@ -56,7 +56,7 @@ view.onchange=()=>{
   draw()
 }
 window.onresize=resize
-if(query.has('clean'))document.querySelector('nav').hidden=true
+if(query.has('clean'))for(const el of document.querySelectorAll('nav,.source'))el.hidden=true
 resize()
 last=performance.now()
 if(playing)frameId=requestAnimationFrame(tick)

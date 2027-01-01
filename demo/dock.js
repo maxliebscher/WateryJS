@@ -9,7 +9,10 @@ const places = [
   ['pack','Pack ice'],
   ['frost','Frozen falls','scene=falls&study=frost'], ['cove','Cove']
 ]
+// The left and right arrow keys steer the boat, the swimmer or the camera here.
+const steered = ['skiff','lagoon','swash']
 const icons = {
+  github:'M9 21c-4.4 1.4-4.4-2.2-6.2-2.7M15.2 22v-3.5c0-1 .1-1.6-.5-2.3 3.3-.4 6.6-1.7 6.6-7.3 0-1.6-.5-2.8-1.4-3.8.2-.6.5-2.1-.2-3.8 0 0-1.2-.4-4 1.5a15 15 0 0 0-7.4 0C5.5.9 4.3 1.3 4.3 1.3c-.7 1.7-.4 3.2-.2 3.8-.9 1-1.4 2.2-1.4 3.8 0 5.6 3.3 6.9 6.6 7.3-.6.7-.5 1.3-.5 2.3V22',
   mark:'M1 7q4 3 11-1t11-1M1 12q4 3 11-1t11-1M1 17q4 3 11-1t11-1',
   prev:'M15 5l-7 7 7 7',next:'M9 5l7 7-7 7',chevron:'M6 9l6 6 6-6',
   leaf:'M5 18C0 7 13 6 20 3c1 10-1 19-13 16M3 22l11-11',
@@ -31,11 +34,11 @@ export function dock(current,{primary=false,cove=false}={}){
   const panel=$('panel')
   panel.innerHTML=`
     <header>
-      <button id="brand" type="button" aria-expanded="true" title="Collapse controls" aria-label="Collapse controls">${icon('mark')}<strong>WateryJS</strong></button>
+      <a id="brand" href="https://github.com/maxliebscher/WateryJS" title="WateryJS on GitHub" aria-label="WateryJS on GitHub">${icon('mark')}<strong>WateryJS</strong>${icon('github')}</a>
       <div class="picker">
         ${button('prev','Previous scene',icon('prev'))}
-        <label class="choice"><span id="counter"></span><select id="area" aria-label="Scene"></select>${icon('chevron')}</label>
         ${button('next','Next scene',icon('next'))}
+        <label class="choice"><span id="counter"></span><select id="area" aria-label="Scene"></select>${icon('chevron')}</label>
       </div>
       ${primary||cove?'':'<label class="lens">'+icon('camera')+'<select id="view" aria-label="Camera"></select>'+icon('chevron')+'</label>'}
       <label class="quality"><span>Quality</span><select id="quality" aria-label="Quality"><option value="2">Ultra</option><option value="1">High</option><option value="0">Eco</option></select>${icon('chevron')}</label>
@@ -44,6 +47,7 @@ export function dock(current,{primary=false,cove=false}={}){
         ${button('reset',primary?'Reset camera':'Restart',icon('reset'))}
         ${cove?'':button('sound','Sound',icon('off')+icon('on'))}
         ${button('play','Pause','<svg aria-hidden="true" viewBox="0 0 24 24"><path class="on" d="M5 4h5v16H5zm9 0h5v16h-5z"/><path class="off" d="M6 3l15 9-15 9z"/></svg>')}
+        <button id="fold" type="button" aria-expanded="true" title="Collapse controls" aria-label="Collapse controls">${icon('chevron')}</button>
       </div>
     </header>
     <footer>
@@ -54,7 +58,7 @@ export function dock(current,{primary=false,cove=false}={}){
       ${cove?`<div id="presets"><button data-p="lagoon">Lagoon</button><button data-p="river">River</button><button data-p="ocean">Ocean</button><button data-p="glacier">Glacier</button><button id="dive">Dive ↓</button></div>`:''}
       ${cove?'':'<small id="keys">Drag to orbit · Scroll to zoom · Tap to splash</small>'}
     </footer>`
-  const area=$('area'),brand=$('brand')
+  const area=$('area'),fold=$('fold')
   for(const [id,title] of places)area.add(new Option(title,id))
   function update(id){
     current=id
@@ -84,14 +88,16 @@ export function dock(current,{primary=false,cove=false}={}){
   for(const [id,delta] of [['prev',-1],['next',1]]){
     $(id).onclick=()=>go(places[(places.findIndex(p=>p[0]===current)+delta+places.length)%places.length][0])
   }
-  brand.onclick=()=>{
+  fold.onclick=()=>{
     const folded=panel.classList.toggle('folded')
-    brand.setAttribute('aria-expanded',String(!folded))
-    brand.title=folded?'Show controls':'Collapse controls'
-    brand.setAttribute('aria-label',brand.title)
+    fold.setAttribute('aria-expanded',String(!folded))
+    fold.title=folded?'Show controls':'Collapse controls'
+    fold.setAttribute('aria-label',fold.title)
   }
   addEventListener('keydown',e=>{
     if(e.repeat||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('select,input,textarea'))return
+    if(e.code==='ArrowLeft'&&!steered.includes(current))$('prev').click()
+    if(e.code==='ArrowRight'&&!steered.includes(current))$('next').click()
     if(e.code==='KeyH')panel.hidden=!panel.hidden
     if(e.code==='KeyR')$('reset').click()
     if(e.code==='Space'&&!e.target.closest('button')){e.preventDefault();$('play').click()}
