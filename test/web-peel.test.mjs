@@ -116,3 +116,28 @@ for(const lite of [false,true])test('contact spray mass and seam, '+(lite?'lite'
     assert.ok(spray.records[4*i]>=w.sources[i%(w.sources.length/5)*5])
   }
 })
+
+const scene=JSON.parse(readFileSync(new URL('../examples/dawn.json',import.meta.url)))
+test('dawn coast instances have valid indexed triangles and positive scale',()=>{
+  const rocks=JSON.parse(readFileSync(new URL('../examples/basalt.json',import.meta.url)))
+  for(const [name,x,y,z,...scale] of scene.coast){
+    const {indices,positions}=rocks[name]
+    assert.ok([x,y,z,...positions].every(Number.isFinite))
+    assert.ok(scale.length===3&&scale.every(s=>s>0))
+    assert.equal(indices.length%3,0)
+    assert.ok(indices.length&&indices.every(i=>Number.isInteger(i)&&i>=0&&3*i+2<positions.length))
+  }
+})
+test('dawn lens has clearance at both quality levels',()=>{
+  const [preferred,h,z]=scene.tube.eye
+  for(const wave of [w,decode(file.buffer.slice(file.byteOffset,file.byteOffset+file.length),true)]){
+    for(let t=0;t<wave.count;t+=.25){
+      wave.sample(t)
+      const x=lens(wave,h,preferred)
+      const start=wave.lensRow*wave.stride*3,p=wave.positions
+      assert.equal(p[start+2],z)
+      for(let k=start;k<start+3*wave.stride;k+=3)
+        assert.ok(Math.hypot(p[k]-x,p[k+1]-h)>.08)
+    }
+  }
+})

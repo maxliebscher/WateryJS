@@ -1,5 +1,10 @@
 """Persistent secondary droplets from WWA4 parcels. Units are metres and seconds."""
+import json
+from pathlib import Path
 import numpy as np
+
+assets = Path(__file__).resolve().parents[2] / "examples"
+dawn = json.loads((assets / "dawn.json").read_text())
 
 
 def radii(u):
@@ -16,7 +21,7 @@ def siblings(ids, seed, count, capacity):
     return whole+(h < (2**32*remainder)//min(4000000,capacity)).astype(np.int32)
 
 
-def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0), capacity=None):
+def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0), capacity=None, with_ids=False):
     if not 1 <= count <= 20000000:
         raise ValueError("WATERY_DROPS must be between 1 and 20000000")
     # The exported radius includes the square root of the optical fade.
@@ -37,12 +42,15 @@ def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0), capaci
     if ids is None:
         ids = np.rint((spray[:,7]+1)*32767).astype('uint32')
     if not len(ids) or not np.any(strength):
-        return np.empty((0,7),dtype='f')
+        empty = np.empty((0,7),dtype='f')
+        return (empty,np.empty(0,dtype=np.uint32)) if with_ids else empty
     copies = siblings(ids,seed,count,capacity or len(ids))
     # Prefix sums only address output storage. The number of children
     # never depends on the instantaneous sum of entrainment weights.
     ends = np.cumsum(copies,dtype=np.int64)
     out = np.empty((ends[-1],7),dtype=np.float32)
+    if with_ids:
+        labels = np.empty(len(out),dtype=np.uint32)
     for start in range(0,len(out),131072):
         block = out[start:start+131072]
         index = np.arange(start,start+len(block))
@@ -50,6 +58,9 @@ def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0), capaci
         p = spray[parent]
         rank = index-ends[parent]+copies[parent]
         key = (ids[parent] ^ rank.astype('uint32')*np.uint32(2654435761) ^ np.uint32(seed))
+
+        if with_ids:
+            labels[start:start+len(block)] = key
 
         def unit(channel):
             h = key+np.uint32(channel*7919)
@@ -79,7 +90,7 @@ def populate(spray, local, camera, seed, count, ids=None, offset=(0,0,0), capaci
         block[:,3] = np.minimum(np.minimum(radius*1.85,.015),near*.0019)*np.sqrt(strength[parent])
         block[:,4:] = velocity
         block[:,6] -= 9.81*t[:,0]
-    return out
+    return (out,labels) if with_ids else out
 
 
 def track_pose(track, frame, origin, lateral):
@@ -87,7 +98,8 @@ def track_pose(track, frame, origin, lateral):
     line = (frame-track["intercept"])/track["slope"]
     x = .355*frame-3-origin
     along = np.clip(line,2,15)-lateral
-    t = np.clip((frame-32)/47,0,1)
-    eye = (7.85+x+1.6*t, -along+.6, 2.67+.23*t)
-    target = (2.7+x, -along+2.55, 3.35)
-    return eye, target, line-lateral
+    def world(point):
+        # The tracking origin follows contact in the moving tank window.
+        return (point[0]+x, -along-1.2-point[2], point[1])
+    shot = dawn["outside"]
+    return world(shot["eye"]), world(shot["aim"]), line-lateral

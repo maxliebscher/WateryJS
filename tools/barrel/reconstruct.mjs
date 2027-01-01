@@ -1,4 +1,4 @@
-import {streamNoise} from '../../src/plunge.js'
+import {streamNoise} from '../../src/stream-noise.js'
 import {airPockets} from './pockets.mjs'
 // Reconstruct in a translating 20 x 8 x 12 m band around the crest.
 // Each frame also advances the separate population of entrained particles.

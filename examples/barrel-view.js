@@ -1,4 +1,6 @@
-import {launches,sprayVertex,sprayFragment} from './barrel-spray.js'
+import dawn from './dawn.json'
+import rocks from './basalt.json'
+import {launches,spindrift,sprayVertex,sprayFragment} from './barrel-spray.js'
 import * as T from 'three'
 import {decode,lens} from './peel.js'
 import {light,water} from './barrel-light.js'
@@ -26,7 +28,14 @@ export async function startBarrel(){
   grain.wrapS=grain.wrapT=T.RepeatWrapping
   grain.generateMipmaps=true
   grain.needsUpdate=true
-  const uniforms={speed:{value:wave.speed},grain:{value:grain},time:{value:0},tube:{value:0}}
+  const uniforms={
+    sunDir:{value:new T.Vector3(...dawn.sun).normalize()},
+    sunlight:{value:new T.Vector3(...dawn.light)},
+    horizon:{value:new T.Vector3(...dawn.horizon)},
+    zenith:{value:new T.Vector3(...dawn.zenith)},
+    cloudScale:{value:dawn.cloudScale},
+    rate:{value:1},
+    speed:{value:wave.speed},grain:{value:grain},time:{value:0},tube:{value:0}}
   const vertexShader=`
   attribute float column;
   varying float depthM;
@@ -36,7 +45,7 @@ export async function startBarrel(){
   void main(){
     arc=float(gl_VertexID%${wave.stride})*${13.68/(wave.stride-5)};
     depthM=column;
-    world=position;
+    world=(modelMatrix*vec4(position,1.)).xyz;
     N=normal;
     gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
   }`
@@ -56,7 +65,49 @@ export async function startBarrel(){
     void main(){gl_FragColor=vec4(sky(normalize(world-cameraPosition)),1.);}`
   })))
 
-  const drops=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1))
+  const basalt=new T.ShaderMaterial({uniforms,vertexShader:`
+    uniform float tube;
+    varying vec3 world;
+    void main(){
+      world=(modelMatrix*vec4(position,1.)).xyz;
+      // Let the two distant benches descend into the water at the inlet.
+      if(tube>.5 && world.z < -104.){
+        float reach=world.x+1.6*sin(world.z*.7)+.8*sin(world.x*1.7);
+        float taper=smoothstep(24.,53.,reach);
+        world.y*=1.-.96*taper;
+      }
+      gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
+    }`,fragmentShader:light+`
+    void main(){
+      vec3 normal=normalize(cross(dFdx(world),dFdy(world)));
+      float rim=max(0.,dot(normal,sunDir));
+      float fissure=fb(world.xy*vec2(2.,.38)+world.z);
+      float stratum=fb(world.xz*.84+world.y*.08);
+      float joint=smoothstep(.24,.54,stratum);
+      float slope=.5+.5*normal.x;
+      float wet=exp(-.31*max(0.,world.y-2.));
+      vec3 rock=vec3(.085,.124,.17)+vec3(.13,.14,.17)*joint*(.3+slope);
+      rock+=sunlight*(.08*fissure+.32*rim*fissure);
+      rock*=1.-.52*wet;
+      float distanceM=length(world-cameraPosition);
+      float haze=.065+.36*smoothstep(74.,185.,distanceM)+.19*wet;
+      vec3 air=mix(zenith,horizon,.27+.58*wet);
+      gl_FragColor=vec4(mix(rock,air,haze),1.);
+    }`})
+  const shapes={}
+  for(const [name,x,y,z,w,h,d] of dawn.coast){
+    if(!shapes[name]){
+      const shape=new T.BufferGeometry()
+      shape.setAttribute('position',new T.Float32BufferAttribute(rocks[name].positions,3))
+      shape.setIndex(rocks[name].indices)
+      shapes[name]=shape
+    }
+    const cliff=new T.Mesh(shapes[name],basalt)
+    cliff.position.set(x,y,z)
+    cliff.scale.set(w,h,d)
+    scene.add(cliff)
+  }
+
   const composite=new T.Scene()
   const target=new T.WebGLRenderTarget(1,1,{depthTexture:new T.DepthTexture(1,1)})
   const inverseSize=new T.Vector2()
@@ -70,18 +121,20 @@ export async function startBarrel(){
   }))
   background.frustumCulled=false
   composite.add(background)
-  const {count,origins,records,motion}=launches(wave,lite)
-  drops.instanceCount=count
-  drops.setAttribute('motion',new T.InstancedBufferAttribute(motion,4))
-  drops.setAttribute('source',new T.InstancedBufferAttribute(origins,3))
-  drops.setAttribute('launch',new T.InstancedBufferAttribute(records,4))
-  const spray=new T.Mesh(drops,new T.ShaderMaterial({
-    uniforms,transparent:true,depthWrite:false,
-    defines:lite?{LITE:1}:{},
-    vertexShader:sprayVertex,fragmentShader:sprayFragment
-  }))
-  spray.frustumCulled=false
-  composite.add(spray)
+  for(const {count,origins,records,motion} of [launches(wave,lite),spindrift(wave,lite,dawn.offshore)]){
+    const drops=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1))
+    drops.instanceCount=count
+    drops.setAttribute('motion',new T.InstancedBufferAttribute(motion,4))
+    drops.setAttribute('source',new T.InstancedBufferAttribute(origins,3))
+    drops.setAttribute('launch',new T.InstancedBufferAttribute(records,4))
+    const spray=new T.Mesh(drops,new T.ShaderMaterial({
+      uniforms,transparent:true,depthWrite:false,
+      defines:lite?{LITE:1}:{},
+      vertexShader:sprayVertex,fragmentShader:sprayFragment
+    }))
+    spray.frustumCulled=false
+    composite.add(spray)
+  }
 
   let tube=params.get('view')==='tube',paused=params.has('frame'),slow=false
   let yaw=0,pitch=0,time=Number(params.get('frame')||0)
@@ -90,13 +143,15 @@ export async function startBarrel(){
     column.needsUpdate=position.needsUpdate=normal.needsUpdate=true
     uniforms.time.value=t
     uniforms.tube.value=+tube
+    uniforms.rate.value=slow ? .25 : 1
+    const {eye,aim}=tube?dawn.tube:dawn.outside
     if(tube){
-      const x=lens(wave)
-      camera.position.set(x,2.84,.25)
-      camera.lookAt(x+1.02+yaw,3.12+pitch,-6)
+      const x=lens(wave,eye[1],eye[0])
+      camera.position.set(x,eye[1],eye[2])
+      camera.lookAt(x+aim[0]-eye[0]+yaw,aim[1]+pitch,aim[2])
     }else{
-      camera.position.set(8.28+Math.sin(yaw)*1.3,3.03+pitch,1.65+3*Math.sin(yaw))
-      camera.lookAt(2.4,3.27,-2.35)
+      camera.position.set(eye[0]+Math.sin(yaw)*1.3,eye[1]+pitch,eye[2]+3*Math.sin(yaw))
+      camera.lookAt(aim[0],aim[1],aim[2])
     }
     renderer.setRenderTarget(target)
     renderer.render(scene,camera)
@@ -105,7 +160,7 @@ export async function startBarrel(){
   }
   function resize(){
     camera.aspect=innerWidth/innerHeight
-    camera.fov=tube?72:48
+    camera.fov=(tube?dawn.tube:dawn.outside).fov
     camera.updateProjectionMatrix()
     renderer.setPixelRatio(Math.min(1,1080/innerHeight)*(lite ? .5 : 1))
     renderer.setSize(innerWidth,innerHeight)

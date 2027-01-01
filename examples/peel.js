@@ -133,19 +133,19 @@ export function decode(buffer,lite=false){
 
 // Intersect the actual interpolated row at lens height. The first interval
 // in front of the rear wall ends at the lip if it reaches this height.
-export function lens(wave){
+export function lens(wave,height=2.84,preferred=2.36){
   const p=wave.positions,begin=wave.lensRow*wave.stride*3
   let left=-Infinity,right=4
   for(let i=begin+3;i<begin+(wave.stride-3)*3;i+=3){
     const y=p[i+1],h=p[i-2]
-    if((y>2.84)===(h>2.84))continue
-    const x=p[i]+(p[i-3]-p[i])*(2.84-y)/(h-y)
+    if((y>height)===(h>height))continue
+    const x=p[i]+(p[i-3]-p[i])*(height-y)/(h-y)
     if(left===-Infinity)left=x
     else{right=x;break}
   }
   if(!Number.isFinite(left)||!(right-left>.23))throw Error('Insufficient tube clearance')
   const margin=Math.min(.29,(right-left)*.5)
-  return Math.max(left+margin,Math.min(2.36,right-margin))
+  return Math.max(left+margin,Math.min(preferred,right-margin))
 }
 
 // A vertical ray stays in its crest section. Each run of increasing X is

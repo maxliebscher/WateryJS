@@ -2,6 +2,15 @@
 
 Run from the repository root with Node 24 and Blender on PATH. The GPU solve also needs Chromium with hardware WebGPU. Cycles uses OptiX when available and otherwise falls back to CPU. Check the console for the device name. The default output is 1280 × 720 at 24 fps.
 
+## Dawn coast
+
+WebGL and Cycles read the sky, wind, sun, coast instances and camera rigs from
+`examples/dawn.json`. Coordinates are metres, Y up, with vertical fields of
+view in degrees. Cycles maps XYZ to X, −Z, Y and tracks the breaking line.
+The tube lens is constrained to the open water corridor. The shared mesh
+`examples/basalt.json` contains GeoloJS 3ceb658 far-detail seaStack and organ
+formations at seed 42, rounded to millimetres. Cycles offsets the cape vertices in world space to vary the cliff breaks. No runtime generator is needed.
+
 ## One command
 
 For a fresh 16 m solve at 14 cells/m, seed 6138, run
@@ -18,16 +27,17 @@ The arguments are view, first frame, last frame (inclusive), Cycles samples and 
 | export | Existing g14 frames 24–80 | peel15, film15 and impact16-stable for frames 32–79, then PNGs |
 | render (default) | Existing film15 and impact16-stable, plus peel15 for tube | png20/VIEW/NNNNN.png |
 
-The current revisions need only rendering. For phased tube shots keep peel15/config.json and the raw files for the shot plus 50.raw. Set WATERY_PEEL to override the default sibling path. If these were discarded, regenerate only the phased markers from the matching g14 solve with `node tools/film/peel.mjs .barrel-cache/g14 .barrel-cache/peel15`. The two exterior shots use only the film and impact caches. To update the affected ranges run
+The current revisions need only rendering. For phased tube shots keep peel15/config.json and the raw files for the shot plus 50.raw. Set WATERY_PEEL to override the default sibling path. If these were discarded, regenerate only the phased markers from the matching g14 solve with `node tools/film/peel.mjs .barrel-cache/g14 .barrel-cache/peel15`. The two exterior shots use only the film and impact caches. To check the opening, landing and outer lip with existing caches run
 
 ```sh
 node tools/film/render.mjs headland 32 41 96
 node tools/film/render.mjs headland 70 79 96
+node tools/film/render.mjs outside 50 50 96
 ```
 
 The inner wall uses the marker positions at frame 50 as a three-dimensional chart. The renderer streams corresponding rows from the current frame and anchor, filters displacement and interpolates it to the surface. This avoids changing the chart origin when rendering a subset. Expect increasing stretch far from the anchor. Rim jets use the strip in tank coordinates and a staggered clock. The opening shot filters connected surface neighbours and fades optical coverage at the boundary. Headland reuses the full film15 mesh sequence. Even a single closing frame reads history starting at frame 64. Keep these WWF files in place. The renderer does not rewrite either export.
 
-The closing shot searches 25 cm lanes in tank coordinates. In each lane a downward-moving surface sample must connect along short mesh edges to low water. An air gap fails this check even when both sheets enter the same height band. Each lane retains its first bridge, launch point and velocity. Drop IDs are the lane and birth slot. The crown develops over about eight frames and falls back under gravity. The opening and closing corrections blend to zero at frames 42 and 69 respectively. The bridge criterion is a surface proxy. A low-resolution mesh can join early or miss a narrow connection. The secondary spray is a rendering approximation.
+The closing shot searches 25 cm lanes in tank coordinates. In each lane a downward-moving surface sample must connect along short mesh edges to low water. An air gap fails this check even when both sheets enter the same height band. Each lane retains its first bridge, launch point and velocity. Drop IDs are the lane and birth slot. Foam blends only between active deposits, conserving the coverage sum in each seam. Extra bubbles require local entrainment. A transverse height filter relaxes narrow troughs below the falling lip. The crown develops over about eight frames and falls back under gravity. The opening and closing corrections blend to zero at frames 42 and 69 respectively. The bridge criterion is a surface proxy. A low-resolution mesh can join early or miss a narrow connection. The secondary spray is a rendering approximation.
 
 To render the entire exterior track and an outside still run
 
@@ -38,7 +48,7 @@ node tools/film/render.mjs outside 50 50 96
 
 The other views are collapse and sheet. The tube follows the fitted landing line on phased data. Unphased exports use the stored eye. Short mesh edges are smoothed locally before shading. The tube approximates underwater scattering with a depth gradient and a moving caustic field. Only a small fraction of rays sample glass near the foot. This is a lighting approximation.
 
-Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube exposes half an output frame. Start at 42 or later to avoid lens intersections.
+Set WATERY_WIDTH for smaller previews, WATERY_PASS=clay for unshaded geometry or WATERY_CROP=x,y,width,height for a top-left pixel crop. Use separate output folders with the direct Blender command below to keep variants of the same frame. WATERY_SHUTTER defaults to 0.1 outside. The tube exposes half an output frame at normal speed and 0.10 in slow motion. WATERY_SHUTTER overrides either value in output frames, so at 4× slow motion the default exposure spans 0.025 source frames. Start at 42 or later to avoid lens intersections.
 
 ### Fractional tube playback
 
@@ -47,11 +57,13 @@ node tools/film/render.mjs tube 56 58 96 --slow=4
 ffmpeg -framerate 24 -start_number 224 -i .barrel-cache/png20/tube-x4/%05d.png -frames:v 8 -c:v libx264 -pix_fmt yuv420p tube-x4.mp4
 ```
 
-The inclusive range produces nine files numbered 224 through 232. Factors 2, 4 and 8 sample cache time at output number divided by factor. Integers use the existing surface. Between them Node rebuilds a temporary mesh from corresponding rows of adjacent peel15 files. Keep those files and frame 50 for material labels. Fractional shoulders use a single reconstruction pilot. Labelled WWA4 spray follows birth IDs with tapered unmatched tracks. Unlabelled mist uses approximate local velocity transport. Allow extra temporary disk and reconstruction time per intermediate frame.
+The inclusive range produces nine files numbered 224 through 232. Factors 2, 4 and 8 sample cache time at output number divided by factor. Integers use the existing surface. Between them Node runs without node_modules and rebuilds a temporary mesh from corresponding rows of adjacent peel15 files. Keep those files and frame 50 for material labels. Fractional shoulders use a single reconstruction pilot. Labelled WWA4 spray follows birth IDs with tapered unmatched tracks. Unlabelled mist uses approximate local velocity transport. Allow extra temporary disk and reconstruction time per intermediate frame.
 
 ## Stable spray on an existing phased track
 
 Pass 6 keeps the WWA4 binary layout, with ID32 at byte 48 and AGE1 at byte 52. The birth frame is the integer quotient of the label and the population cap. A smoothstep gates optical weight over four frames at birth, the last sixth of a second and the continuous window margin. A fixed hash threshold selects explicit parents over the whole run. Children use the parent label and sibling rank. A fixed ratio to the configured parent capacity sets the sibling count, with deterministic fractional rounding per label. WATERY_DROPS is a nominal budget. The visible count varies and an unchanged parent keeps its sample offsets through compaction. When a parent submerges it stops emitting visible spray. Old unlabelled exports do not provide identity guarantees.
+
+Headland groups labelled drops by their local 3D density and emits short ballistic fans from rising impact parcels. The renderer estimates lip thickness from the front sheet chord. Both use the existing caches. Keep the default shutter and drop budget.
 
 To measure flicker, render the same consecutive crop with WATERY_RENDER_SEED=135 and 271 in separate folders. This changes only the Cycles path sampling seed. Convert each crop to an 8-bit binary grayscale PGM with the same numbered filename in each folder, for example with `convert 00052.png -strip -depth 8 -colorspace Gray 00052.pgm`. Run `python3 tools/film/flicker.py first-folder second-folder`. Use matching sample counts and disable denoising with WATERY_DENOISE=0. The checker estimates symmetric motion from adjacent frames alone by matching 32 px tiles over ±16 px in 4 px steps. It subtracts the average of the aligned neighbours from the centre frame in 8 px blocks. The cross moment of two independent residuals estimates signal variance, while the half variance of their difference estimates noise. Occlusion, guide errors and non-linear motion can still contribute.
 
@@ -85,7 +97,7 @@ At 14 cells/m allow about 52 GB for the original solve and another 52 GB for the
 
 ## Headland and input geometry
 
-WATERY_SCENE optionally points to a JSON file. Omit coast for the procedural cliffs and low scrub, or pass an empty array for open water. Each mesh contains metre coordinates in the local WWF1 frame and zero-based, consistently wound triangles. The meshes share the slope and haze material. They are scenery only. XYZ denotes propagation, negative crest and up. Still water is at Z = 2. Example scene.json input (store separately from the export manifest) follows.
+WATERY_SCENE optionally points to a JSON file. Omit coast for the shared basalt stacks and capes, or pass an empty array for open water. Each mesh contains metre coordinates in the local WWF1 frame and zero-based, consistently wound triangles. The meshes share the wet basalt and distance haze material. They are scenery only. XYZ denotes propagation, negative crest and up. Still water is at Z = 2. Example scene.json input (store separately from the export manifest) follows.
 
 ```json
 {
@@ -125,6 +137,7 @@ Run the repository suite and the NumPy checks from the root.
 ```sh
 npm test
 python3 -B tools/film/foam_check.py
+python3 -B tools/film/plume_check.py
 python3 -B tools/film/hollow_check.py
 python3 -B tools/film/transport_check.py
 ```
@@ -132,3 +145,12 @@ python3 -B tools/film/transport_check.py
 The hollow checks cover a ray passing through a shared triangle edge, clearance inside the air gap, local dent attenuation and preservation of tube parcel data. Inspect tube frames 48–53 in sequence after changing the camera.
 
 For consecutive wall motion, use WATERY_WIDTH=288 and WATERY_CROP=8,24,94,100 for frames 48–53 at 24 samples. Convert both sets to binary 8-bit grayscale PGM files numbered 00048.pgm through 00053.pgm. Run `python3 -B tools/film/wall_motion.py before after`. The top-left 90 × 96 pixels exclude the opening. The checker smooths luma with a 1.5 px Gaussian and estimates forward flow independently for each 16 px tile within ±10 px. It reports RMS after matching and overall luma standard deviation. Spray, occlusion and sampling noise remain in this measure.
+
+### Calm-water geometry check
+
+Run `blender -b --factory-startup --python-exit-code 1 -P tools/film/apron_check.py`
+to check upward slivers, projected volume and the opening spray.
+The exterior renderer filters calm-water elevations with a 5 cm area-weighted
+kernel before Blender computes smooth normals. The opening shot estimates
+optical depth from the projected disc areas of labelled spray and foam together.
+Both operations run at render time and leave the cache files unchanged.
