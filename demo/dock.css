@@ -88,7 +88,7 @@ footer:has(section#dive:not([hidden])) small,footer:not(:has(> :not([hidden]))),
   .quality,.lens{width:100%;min-height:36px;border-radius:11px}
   .lens{flex:1 0 110px;min-width:0}
   .quality{flex:0 0 88px}
-  header:not(:has(.lens)) .quality{flex:1;max-width:126px}
+  header:not(:has(.lens)) .quality{flex:1}
   .quality span{display:none}
   #quality{height:36px;font-size:14px;padding-top:0}
   header:not(:has(.lens)) #plants span{display:inline}
