@@ -14,9 +14,10 @@ button,select{appearance:none;cursor:pointer;border:none;background:none;color:i
 button{border-radius:11px;min-height:38px;min-width:38px;padding:0 9px;white-space:nowrap;gap:8px}
 button:disabled,select:disabled{opacity:.6;cursor:progress}
 button:active{transform:translateY(1px)}
-:is(button,select,input):focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+:is(a,button,select,input):focus-visible{outline:2px solid var(--mint);outline-offset:1px}
 svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex:none;pointer-events:none}
-#brand{padding:0 5px}
+#brand{display:flex;align-items:center;gap:7px;flex:none;min-height:38px;padding:0 5px;border-radius:11px;color:inherit;text-decoration:none}
+#brand .github{width:16px;height:16px;color:#c5d9d4}
 .mark{color:var(--mint);width:26px;height:26px;stroke-width:2}
 strong{font-size:19px;letter-spacing:-.8px;font-weight:700}
 .quality{position:relative;display:flex;align-items:center;width:92px;flex-shrink:0}
@@ -31,6 +32,7 @@ option{color:#f4fffb;background:#10292e}
 #area{padding:12px 18px 0 8px;font-size:16px;letter-spacing:-.25px}
 .chevron{position:absolute;right:9px;width:15px;color:#c5d9d4}
 .choice .chevron{right:4px;top:19px}
+#fold .chevron{position:static;width:19px}
 .lens{width:166px}
 .camera{position:absolute;left:11px;width:17px;color:#bbdbd5}
 #view{padding-left:34px}
@@ -54,15 +56,17 @@ output,#timeline span{color:var(--mint);font-size:12px;font-weight:600;font-vari
 #presets button{flex:1}
 #presets #dive{border-left:1px solid var(--line);color:var(--mint)}
 small{font-size:12px;color:#c1d4d1;line-height:20px;text-align:center}
-footer:has(section#dive:not([hidden])) small,footer:not(:has(> :not([hidden]))),#panel.folded header>:not(#brand),#panel.folded :is(footer,strong){display:none}
-#panel.folded{padding:4px;border-radius:50%}
-@media(hover:hover){button:hover,#plants:hover,select:hover{background:#bdfff11b;color:white}#play:hover{background:#dcfff5;color:#081b18}}
-@media(max-width:815px){
+footer:has(section#dive:not([hidden])) small,footer:not(:has(> :not([hidden]))),#panel.folded header>:not(#brand,.actions),#panel.folded .actions>:not(#fold),#panel.folded footer{display:none}
+#panel.folded{padding:4px 6px 4px 10px;border-radius:25px}
+#panel.folded header{gap:0}
+#panel.folded #fold svg{transform:rotate(180deg)}
+@media(hover:hover){button:hover,#plants:hover,select:hover,#brand:hover{background:#bdfff11b;color:white}#play:hover{background:#dcfff5;color:#081b18}}
+@media(max-width:900px){
   .quality{width:80px}
   .quality span{letter-spacing:.8px;font-size:9px}
   #quality{font-size:14px}
   #panel{padding:8px;bottom:max(10px,env(safe-area-inset-bottom));max-width:calc(100% - 16px);border-radius:19px}
-  header{gap:7px}strong{display:none}
+  header{gap:7px}
   .choice{width:118px}
   #area{font-size:15px}
   #plants span{display:none}
@@ -75,18 +79,16 @@ footer:has(section#dive:not([hidden])) small,footer:not(:has(> :not([hidden]))),
   section#dive{gap:3px}
   .angles{padding-left:3px}
 }
-@media(max-width:650px){
+@media(max-width:900px){
   #panel:not(.folded){width:min(440px,calc(100% - 14px))}
-  header{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"brand picker actions" "lens lens quality";gap:6px}
-  header:not(:has(.lens)){grid-template-areas:"brand picker picker" "quality quality actions"}
-  #panel.folded header{display:flex}
-  #brand{grid-area:brand}
-  .picker{grid-area:picker;min-width:0}
+  header{flex-wrap:wrap;gap:6px}
+  .picker{flex:1 0 calc(100% - 130px);min-width:0}
   .choice{flex:1;min-width:0}
-  .actions{grid-area:actions;justify-content:flex-end}
+  .actions{justify-content:flex-end}
   .quality,.lens{width:100%;min-height:36px;border-radius:11px}
-  .lens{grid-area:lens}
-  .quality{grid-area:quality;min-width:80px;max-width:126px}
+  .lens{flex:1 0 110px;min-width:0}
+  .quality{flex:0 0 88px}
+  header:not(:has(.lens)) .quality{flex:1;max-width:126px}
   .quality span{display:none}
   #quality{height:36px;font-size:14px;padding-top:0}
   header:not(:has(.lens)) #plants span{display:inline}
@@ -102,8 +104,9 @@ footer:has(section#dive:not([hidden])) small,footer:not(:has(> :not([hidden]))),
   #presets button{padding:0 4px;font-size:12px}
   #timeline{gap:3px}
   #timeline button{padding:0 6px}
+  strong{font-size:16px;letter-spacing:-.5px}
   .mark{width:22px;height:22px}
-  #brand{min-width:27px;padding:0 1px}
+  #brand{gap:5px;padding:0 2px}
   .choice .chevron{right:1px}
   #area{padding:12px 14px 0 4px}
   #counter{left:4px;font-size:9px;letter-spacing:.7px}
@@ -112,7 +115,9 @@ footer:has(section#dive:not([hidden])) small,footer:not(:has(> :not([hidden]))),
 @media(max-width:395px){
   header{gap:3px}
   .actions button,.picker button{min-width:31px}
-  #brand{min-width:23px}
+  #brand{gap:4px}
+  .quality{flex-basis:76px}
+  header:not(:has(.lens)) #plants span{display:none}
   #area{font-size:14px}
   #play{width:33px;height:33px;min-width:33px;min-height:33px}
   .choice .chevron{display:none}
