@@ -4,6 +4,7 @@ const notices = ['LICENSE', 'demo/land/LICENSE', 'demo/land/WeedsJS.txt', 'node_
 const text = await Promise.all(notices.map(path => readFile(file(path), 'utf8')))
 await writeFile(file('dist/LICENSE.txt'), text.join('\n\n'))
 await writeFile(file('dist/.nojekyll'), '')
+await copyFile(file('docs/media/share.jpg'), file('dist/share.jpg')) // link preview
 await copyFile(file('promo/WateryJS-Launch.mp4'),file('dist/WateryJS-Launch.mp4'))
 
 const media=['WateryJS.mp4','creek.jpg']
